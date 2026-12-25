@@ -7,28 +7,23 @@ extends Resource
 ## four bytes a point: shade of the hair on the skin, how much hair shows on the scalp there, how much nearer than it
 ## lies it is drawn (steps of 0.2 mm), and which of the wearer's colours it has (PersonLook.SLOTS)
 @export_storage var mark: PackedByteArray
-## "12:hands-s" → [points, marks] of section 12 when it lies under steel gauntlets
+## "12:hands-s" → [which points, where they go, their marks] of section 12 when it lies under steel gauntlets. A way that
+## changes nothing is left out.
 @export_storage var ways: Dictionary[StringName, Array]
 
 
-## Points and marks with each section as `way` (section → key) says; sections it does not name lie as they are.
-func lying(mesh: PersonMesh, way: Dictionary[int, StringName]) -> Array:
-	if way.is_empty():
-		return [at, mark]
-	var points := PackedVector3Array()
-	var marks := PackedByteArray()
-	var from := 0
-	# whatever lies between two changed sections is taken over in one piece
-	for i: int in range(0, mesh.sections.size(), 3):
-		var key: StringName = way.get(mesh.sections[i], &"")
-		if key == &"" or not ways.has(key):
+## Points and marks with each section as `way` (section → key, PersonCut) says; sections it does not name lie as they are.
+func lying(way: Dictionary[int, StringName]) -> Array:
+	var points := at.duplicate()
+	var marks := mark.duplicate()
+	for section: int in way:
+		if not ways.has(way[section]):
 			continue
-		var first: int = mesh.sections[i + 1]
-		points.append_array(at.slice(from, first))
-		marks.append_array(mark.slice(from * 4, first * 4))
-		points.append_array(ways[key][0] as PackedVector3Array)
-		marks.append_array(ways[key][1] as PackedByteArray)
-		from = first + mesh.sections[i + 2]
-	points.append_array(at.slice(from))
-	marks.append_array(mark.slice(from * 4))
+		var w: Array = ways[way[section]]
+		var ids: PackedInt32Array = w[0]
+		var moved: PackedVector3Array = w[1]
+		var changed: PackedByteArray = w[2]
+		for i: int in ids.size():
+			points[ids[i]] = moved[i]
+			marks.encode_u32(ids[i] * 4, changed.decode_u32(i * 4))
 	return [points, marks]

@@ -137,13 +137,29 @@ func _fit(raw: Raw, m: PersonMesh, on: String) -> PersonFit:
 	var f: PersonFit = FitFile.new()
 	for i: int in range(0, m.sections.size(), 3):
 		var id := m.sections[i]
-		f.at.append_array(raw.points("%s%d/at" % [on, id], 16384.0))
-		f.mark.append_array(_marks(raw, id, "%s%d/lift" % [on, id]))
+		var first := m.sections[i + 1]
+		var points := raw.points("%s%d/at" % [on, id], 16384.0)
+		var marks := _marks(raw, id, "%s%d/lift" % [on, id])
+		f.at.append_array(points)
+		f.mark.append_array(marks)
 		for key: String in raw.meta.arrays:
 			var head := "%s%d:" % [on, id]
-			if key.begins_with(head) and key.ends_with("/at"):
-				var way := key.trim_suffix("/at")
-				f.ways[StringName(way.trim_prefix(on))] = [raw.points(key, 16384.0), _marks(raw, id, way + "/lift")]
+			if not (key.begins_with(head) and key.ends_with("/at")):
+				continue
+			# only what lies otherwise is kept
+			var way := key.trim_suffix("/at")
+			var there := raw.points(key, 16384.0)
+			var marked := _marks(raw, id, way + "/lift")
+			var ids := PackedInt32Array()
+			var moved := PackedVector3Array()
+			var changed := PackedByteArray()
+			for k: int in there.size():
+				if points[k].distance_squared_to(there[k]) > 2.5e-9 or absi(marks[k * 4 + 2] - marked[k * 4 + 2]) > 1:
+					ids.append(first + k)
+					moved.append(there[k])
+					changed.append_array(marked.slice(k * 4, k * 4 + 4))
+			if ids.size() > 0:
+				f.ways[StringName(way.trim_prefix(on))] = [ids, moved, changed]
 	return f
 
 
@@ -237,6 +253,11 @@ func _clip(raw: Raw, c: Dictionary, names: PackedStringArray) -> Animation:
 	a.length = (frames - 1) / fps
 	a.step = 1.0 / fps
 	a.loop_mode = Animation.LOOP_LINEAR if c.loop else Animation.LOOP_NONE
+	# how long the move itself takes (a little of the way back follows), when it strikes (0 to 1), and how fast it walks
+	a.set_meta(&"seconds", float(c.seconds))
+	for k: String in ["strike", "speed"]:
+		if c.has(k):
+			a.set_meta(StringName(k), float(c[k]))
 	var bones := names.size()
 	for b: int in bones:
 		_turn(a, names[b], d, b * 4, wide, frames, fps)

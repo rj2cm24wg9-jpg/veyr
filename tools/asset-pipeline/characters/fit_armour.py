@@ -93,6 +93,10 @@ def fit(sid, spec, D, figures):
         F, _, P, UV = split(F, P[:, ax] - v, np.ones(len(F), bool), P, UV); c = P[F].mean(1); F = F[~((c >= lo) & (c <= hi)).all(1)]; w = weld(P); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); k = w[e]; key = np.sort(k, 1) @ [len(P), 1]; _, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
         rim = e[(cnt[inv.ravel()] == 1) & (np.abs(P[e][..., ax] - v) < 1e-4).all(1)]
         if len(rim): P = np.concatenate([P, P[rim].mean((0, 1))[None]]); UV = np.concatenate([UV, UV[rim[0]].mean(0)[None]]); F = np.concatenate([F, np.stack([rim[:, 1], rim[:, 0], np.full(len(rim), len(P) - 1)], 1)])
+    for box in spec.get("press", []):   # what stands out of a smooth surface, such as the tongue of a strap: its points are drawn in between those round the box
+        lo, hi = np.array(box, float).T; w = weld(P); first = np.zeros(w.max() + 1, int); first[w] = np.arange(len(P)); Q = P[first]; e = edges(w[F]); free = ((Q > lo) & (Q < hi)).all(1); e = e[free[e].any(1)]; deg = np.maximum(np.bincount(e.ravel(), minlength=len(Q)), 1)[:, None]
+        for _ in range(800): s = np.zeros_like(Q); np.add.at(s, e[:, 0], Q[e[:, 1]]); np.add.at(s, e[:, 1], Q[e[:, 0]]); Q[free] = (s / deg)[free]
+        print("   pressed flat", int(free.sum()), "points, the furthest by", np.linalg.norm(Q[w] - P, axis=1).max().round(3)); P = Q[w]
     if spec.get("soles"):   # boots sawn off a plinth are open below: each loop of that edge is closed over its middle, in one colour of the boot
         w = weld(P); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); _, inv, cnt = np.unique(np.sort(w[e], 1) @ [len(P), 1], return_inverse=True, return_counts=True)
         rim = e[(cnt[inv.ravel()] == 1) & (np.abs(P[e][..., 2] - spec["floor"]) < 1e-4).all(1)]; loop = components(w[rim][:, [0, 1, 1]], w.max() + 1); made = 0

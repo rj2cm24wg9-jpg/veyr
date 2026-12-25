@@ -78,6 +78,7 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 | `soles` | `true` closes the hole that the `floor` cut leaves under each boot, in a colour of the boot. Without it a rolling or fallen wearer shows hollow boots |
 | `drop` | Boxes to cut away: weapons, capes. A cape hangs further back at the calves than at the shoulders: give each height its own box, or the box bites into the legs |
 | `cap` | Boxes to cut away and close behind the cut: horns |
+| `press` | Boxes in which whatever stands out of a smooth surface is pressed flat: the tongues of straps |
 | `drop_tone` | Remove faces by colour: `chroma` (red over blue, at least), `hue` (from, to; 0 red, 0.5 brown, 1 yellow), `green` or `blue` (over the other two); `light` (the least green); `box` |
 | `patch_tone` | The same tests, but the faces are repainted like their nearest neighbour. Both fields take a list of tests |
 | `cuff`, `wrist` | Where the glove's cuff and the hand begin, as a share of the way from elbow to wrist. `wrist` is 0.93 if left out. What lies beyond it is thrown away |

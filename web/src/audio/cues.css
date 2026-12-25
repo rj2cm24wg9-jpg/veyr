@@ -1,5 +1,5 @@
-/* Sound cues (audio/cues.ts): Xbox only, at the right edge, clear of the bars above and the hotbar below. */
-.vm-cues { position: absolute; z-index: 12; right: calc(20px + var(--sar)); top: 46%; display: grid; justify-items: end; gap: 6px; pointer-events: none; }
+/* Sound cues (audio/cues.ts): Xbox only, in the bottom left corner, clear of the boss line, the prompt and the button hints. */
+.vm-cues { position: absolute; z-index: 12; left: calc(12px + var(--sal)); bottom: calc(12px + var(--sab)); max-width: 22em; display: grid; justify-items: start; gap: 6px; pointer-events: none; }
 .vm-cues p { margin: 0; padding: 6px 14px; border-radius: 8px; background: rgba(18, 15, 13, 0.86); color: #f4ead8; font: 400 19px/1.25 var(--font-body); }
 :root[data-hud-text="large"] .vm-cues p { font-size: 21px; }
 :root[data-hud-text="largest"] .vm-cues p { font-size: 23px; }

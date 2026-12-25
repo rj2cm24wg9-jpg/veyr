@@ -4670,7 +4670,7 @@ html.vm-sheet-page body {
 }
 /* in a narrow window it keeps clear of the words in the middle */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 1100px) {
-  .vm-home-entry.vm-mining { bottom: calc(148px + var(--sab)); }
+  .vm-home-entry.vm-mining { bottom: calc(154px + var(--sab)); }
   .vm-mining-word { display: none; }
 }
 /* and in a low one, where the quest reaches down to there, it lies beside the eye with its buttons only */
@@ -4678,9 +4678,17 @@ html.vm-sheet-page body {
   .vm-home-entry.vm-mining { left: calc(66px + var(--sal)); top: auto; bottom: calc(82px + var(--sab)); }
   .vm-mining p { display: none; }
 }
-/* in one both narrow and low the words step up over it instead, as far as the middle of the view lets them */
+/* in one both narrow and low the words step up over it instead, as far as the middle of the view lets them; in a fight it makes room, as on a phone */
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 1100px) and (max-height: 560px) {
-  .vm-root:has(.vm-mining) .vm-cluster > .vm-prompt { bottom: min(138px, 50vh - 72px); }
+  .vm-root:has(.vm-guard-read) .vm-mining { visibility: hidden; }
+  .vm-root:has(.vm-mining):not(:has(.vm-guard-read)) .vm-cluster > .vm-prompt { bottom: min(138px, 50vh - 72px); }
+}
+/* and what is said in passing keeps to the right of it */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 900px) and (min-height: 461px) {
+  .vm-root:has(.vm-mining) .vm-toast:not(.vm-build-toast) { left: calc(50% + 168px); max-width: calc(100vw - 365px); }
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) and (max-width: 1100px) and (min-height: 461px) and (max-height: 560px) {
+  .vm-root:has(.vm-mining):not(:has(.vm-guard-read)) .vm-toast:not(.vm-build-toast) { left: calc(50% + 168px); bottom: 92px; max-width: calc(100vw - 365px); }
 }
 /* the quest's words have been read: the title stays, a tap or a pointer brings them back */
 .vm-tracker > #vm-tracker-details { transition: opacity var(--t-slow); }

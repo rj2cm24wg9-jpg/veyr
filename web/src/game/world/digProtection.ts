@@ -67,8 +67,8 @@ const STANDS: readonly { x: number; z: number; r: number; why: string }[] = [
   ...FINDS.filter(here).map(({ x, z, kind }) => ({ x, z, r: 1.4, why: kind === "stone" ? "An old stone stands on this ground." : "Somebody hid a box here." })),
   ...CACHE_DEFS.filter(here).map(({ x, z }) => ({ x, z, r: 1.4, why: "Somebody hid a box here." })),
   ...VEINS.filter(here).map(({ x, z }) => ({ x, z, r: 2.6, why: "The rockfall rests on this ground." })),
-  // as far as their rock reaches: once mined out it is gone for a while, and then stands there again
-  ...SEAMS.filter(here).map(({ x, z, face }) => ({ x, z, r: face ? 1.8 : 1.45, why: "This seam grows back. Dig beside it." })),
+  // every block their rock reaches over: once mined out it is gone for a while, and then stands there again
+  ...SEAMS.filter(here).map(({ x, z, face }) => ({ x, z, r: face ? 1.8 : 2, why: "This seam grows back. Dig beside it." })),
   ...ENCOUNTERS.filter((e) => here(e) && e.kind === "cart").map(({ x, z }) => ({ x, z, r: 1.9, why: "A cart stands on this ground." })),
   // the boulders round a cave's mouth, and the ground before it where one comes back out
   ...(CAVES as readonly CaveDef[]).filter((c) => c.host === "over").map((c) => ({ x: c.x + Math.sin(c.yaw) * 0.6, z: c.z + Math.cos(c.yaw) * 0.6, r: 7, why: "The cave's mouth rests on this ground." })),
@@ -81,7 +81,6 @@ const STANDS: readonly { x: number; z: number; r: number; why: string }[] = [
 /** Why a block of the Hearthfen country may not be changed, or null. Below its footing, everything may be tunnelled. */
 export function landRefusal({ height, water, plot, gate, trees = () => [] }: Site) {
   const known = new Map<number, string | null>();
-  const stands = (x: number, z: number) => STANDS.find((s) => Math.hypot(x - s.x, z - s.z) < s.r)?.why ?? (trees().some((t) => Math.hypot(x - t.x, z - t.z) < 0.35 * t.scale + 0.45) ? ROOTS : null);
   const wet = (i: number, l: number) => [[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => water(i + a, l + b) > 0.1);
   return (c: Cell): string | null => {
     const wall = wallGround(c[0], c[2]);
@@ -100,11 +99,12 @@ export function landRefusal({ height, water, plot, gate, trees = () => [] }: Sit
       else if (wet(i, l)) why = "The water would come in.";
       else {
         const id = protectedVolumeIds("over", { min: [i, Math.min(j, h - 0.5), l], max: [i + 1, Math.max(j + 1, Math.min(h, j + 1 + FOOTING)), l + 1] }, height)[0];
-        why = id ? reason(id) : h - j < STAND ? stands(i + 0.5, l + 0.5) : null;
+        why = id ? reason(id) : h - j < STAND ? STANDS.find((s) => Math.hypot(i + 0.5 - s.x, l + 0.5 - s.z) < s.r)?.why ?? null : null;
       }
       if (known.size > 20000) known.clear();
       known.set(k, why);
     }
-    return why;
+    // asked afresh each time: the first questions come before the trees are planted
+    return why ?? (trees().some((t) => Math.hypot(c[0] + 0.5 - t.x, c[2] + 0.5 - t.z) < 0.4 * t.scale + 0.71 && height(c[0] + 0.5, c[2] + 0.5) - c[1] < STAND) ? ROOTS : null);
   };
 }

@@ -15,6 +15,9 @@ export const BIRCH_LODS = [
 ] as const;
 
 const LOD_DIST = [0, 30, 60] as const;
+/** Where the trunk stands in the model: half a metre beside its middle. A birch is planted by its trunk, for its wall is there, and there its ground is kept. */
+export const TRUNK = { x: -0.035, z: 0.5 };
+const byTheTrunk = new THREE.Matrix4().makeTranslation(-TRUNK.x, 0, -TRUNK.z);
 const PATHS = [PATH_MAIN, PATH_EAST, PATH_CAMP, PATH_SHRINE];
 
 export const GROVES: readonly { x: number; z: number; r: number; n: number }[] = [
@@ -103,7 +106,7 @@ export function buildBirchGroves(
             new THREE.Vector3(spot.x - g.x, groundAt(spot.x, spot.z) - y - 0.05, spot.z - g.z),
             rotation.setFromAxisAngle(up, spot.yaw),
             scale.setScalar(spot.scale),
-          ).multiply(mesh.matrixWorld);
+          ).multiply(byTheTrunk).multiply(mesh.matrixWorld);
           instances.setMatrixAt(i, matrix);
         }
         instances.instanceMatrix.needsUpdate = true;

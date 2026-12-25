@@ -98,12 +98,26 @@ test("trees that Low leaves out keep their ground there too: the hole would stil
   assert.equal(at(birch.x, birch.z), null, "nothing else keeps it");
   assert.equal(cell(0), "Old roots hold this ground.", "words that make sense where no tree is to be seen");
   assert.ok(cell(0, -3) && !cell(0, -5) && !cell(2), "no more of it than the tree needs");
+  // wherever in its block it stands, no part of the trunk is over ground that may go
+  for (const scale of [0.85, 1.15]) for (const x of [0, 0.25, 0.5, 0.9]) for (const z of [0, 0.4, 0.75]) {
+    const tree = { x: -44 + x, z: 24 + z, scale }, kept = landRefusal({ height: () => 0, water: () => 0, plot: () => false, gate: () => true, trees: () => [tree] });
+    for (let a = 0; a < 24; a++) assert.ok(kept([Math.floor(tree.x + Math.cos(a * Math.PI / 12) * 0.4 * scale), -1, Math.floor(tree.z + Math.sin(a * Math.PI / 12) * 0.4 * scale)]), `${x}, ${z}, ${scale}, ${a}`);
+  }
+});
+
+test("a tree planted after its ground was first asked about keeps it all the same", () => {
+  const trees: { x: number; z: number; scale: number }[] = [], told = landRefusal({ height: () => 0, water: () => 0, plot: () => false, gate: () => true, trees: () => trees });
+  assert.equal(told([-45, -1, 24]), null);
+  trees.push({ x: -44.4, z: 24.7, scale: 1 });
+  assert.equal(told([-45, -1, 24]), "Old roots hold this ground.");
 });
 
 test("an ore seam that has been mined out, and flax, keep the ground they grow back on", () => {
   const seams = SEAMS.filter((s) => s.zone === "over");
   assert.ok(seams.length >= 13);
   for (const s of seams) for (const [a, b] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) assert.ok(at(s.x + a, s.z + b), `${s.id} would hang over a hole`);
+  // the rock of a boulder reaches 1.25 m from its middle, all round
+  for (const s of seams) for (let a = 0; a < 24; a++) { const r = s.face ? 1.05 : 1.25; assert.ok(at(s.x + Math.cos(a * Math.PI / 12) * r, s.z + Math.sin(a * Math.PI / 12) * r), `${s.id}: its rim would hang over a hole`); }
   assert.equal(at(-23, 22), "This seam grows back. Dig beside it.");
   assert.ok([[3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, b]) => !at(-23 + a, 22 + b)), "and beside it one may dig");
   const flax = readFileSync(new URL("overworld.ts", import.meta.url), "utf8").match(/\(\[(.*)\] as \[number, number\]\[\]\)\.entries\(\)\) mkNode\("fibre_"/)![1].match(/-?[\d.]+, -?[\d.]+/g)!;

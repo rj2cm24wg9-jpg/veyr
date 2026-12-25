@@ -38,9 +38,10 @@ func _init() -> void:
 	board = GameData.from_web(BOARD_AT.x, BOARD_AT.y)
 	var stop: Dictionary = GameData.npc("tanic").stops[0]
 	tanic = GameData.from_web(stop.x, stop.z)
-	for row: Dictionary in GameData.rows("gather_nodes"):
-		if row.zone == "over" and row.item in ["mat_flint", "mat_wood"] and Vector2(row.x, row.z).length() < HALF:
-			nodes.append(GatherNode.make(row))
+	for item: String in ["mat_flint", "mat_wood", "mat_fibre"]:
+		for row: Dictionary in GameData.rows("gather_nodes"):
+			if row.zone == "over" and row.item == item and Vector2(row.x, row.z).length() < HALF:
+				nodes.append(GatherNode.make(row))
 	for p: Vector2 in [Vector2(-18, 46), Vector2(-14, 52), Vector2(24, 48)]:
 		foe_spots.append(GameData.from_web(p.x, p.y))
 
@@ -193,7 +194,7 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 		var s := r.randf_range(0.8, 1.5)
 		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s)
 		# after the dice, so the rest of the forest stands where it always has
-		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5):
+		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
 			continue
 		var k := Still.square(p)
 		if not squares.has(k):

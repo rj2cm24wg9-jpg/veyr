@@ -16,6 +16,7 @@ import { LIGHT } from "../game/data/second-bell.ts";
 import { setFitting, setHung, setLoopGoal, setLoopMark, setWaymark, type Keepsake } from "../game/world/loop-mark-spot";
 import { capOf, castleOf, copperOf, dawnOf, nightOf, brambleOf, pennOf, swordOf, useBoardRead, wolvesOf, type BoardRead } from "./boardRead";
 import { Glyph, ItemIcon } from "./icons";
+import { firstLoopNeedLabel } from "./firstLoopNeedLabel";
 import { ToyLead } from "./ToyLead";
 import { SHORT_PHONE } from "./HudParts";
 import { useFold } from "./useFold";
@@ -181,7 +182,7 @@ export function FirstLoopOr({ api, hud, onCraft, children }: { api: GameApi; hud
           {card.needs.length > 0 && (
             <div className="vm-loop-needs">
               {card.needs.map((n) => (
-                <em key={n.name} className={n.have >= n.n ? "is-got" : ""}>{n.id ? <ItemIcon id={n.id} size={18} /> : <Glyph name="target" size={18} />}{n.name} {n.have}/{n.n}</em>
+                <em key={n.name} className={n.have >= n.n ? "is-got" : ""} role="img" aria-label={firstLoopNeedLabel(n)}>{n.id ? <ItemIcon id={n.id} size={18} /> : <Glyph name="target" size={18} />}{n.name} {n.have}/{n.n}</em>
               ))}
             </div>
           )}

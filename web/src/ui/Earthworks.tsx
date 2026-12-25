@@ -1,4 +1,5 @@
 import type { GameApi, Hud } from "../game/Game";
+import { earthworksApplyLabel } from "./earthworksApplyLabel";
 
 export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hud["earth"]> }) {
   const command = api.earthCommand;
@@ -28,6 +29,6 @@ export function Earthworks({ api, state }: { api: GameApi; state: NonNullable<Hu
         <span role="status">{state.status}</span>
       </div>
     </div>
-    <button disabled={!state.valid || state.busy} onClick={() => command("apply", state.revision)}>{state.busy ? "Saving…" : "Apply " + state.work}</button>
+    <button disabled={!state.valid || state.busy} aria-label={earthworksApplyLabel(state)} onClick={() => command("apply", state.revision)}>{state.busy ? "Saving…" : "Apply " + state.work}</button>
   </section>;
 }

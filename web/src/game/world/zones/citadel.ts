@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tag } from "../../engine/tag";
+import { mourner } from "../../look/mourner.ts";
 import { CACHE_DEFS } from "../../data/world.ts";
 import { ZONES } from "../../data/zones.ts";
 import { Batch, boxUV } from "../../engine/kit";
@@ -11,7 +11,7 @@ import type { ZoneBuild, ZoneEnv } from "../zone";
 
 /**
  * The Dead Citadel: a gate hall, a long nave of pillars and green braziers, and the Throne of
- * Femurs in a round hall where the spectral court kneels in a slow circle around the Grave King.
+ * Femurs in a round hall where a stone court bows round the Grave King.
  * Local coordinates: x across (0 = centre line), z from the door (0) to the back passage (138).
  */
 const X = ZONES.citadel.ox;
@@ -174,6 +174,14 @@ export function buildCitadel(env: ZoneEnv): ZoneBuild {
     put(ctx, "flat", new THREE.CylinderGeometry(0.05, 0.06, 0.6 + r() * 0.4, 4), F(x, z, r() * 6), 0, 0.06, 0, Math.PI / 2, 0, 0, 0xd8d0bc, false);
   }
 
+  // the court in stone: mourners bowed round the wall, clear of the fight and of both ways through
+  for (let i = 0; i < 14; i++) {
+    if (i % 7 === 0) continue;
+    const a = (i / 14) * Math.PI * 2;
+    const f = F(ARENA.x + Math.sin(a) * (ARENA.r - 0.5), ARENA.z + Math.cos(a) * (ARENA.r - 0.5), a + Math.PI + Math.sin(i * 5.1) * 0.12);
+    put(ctx, "stoneDark", mourner(i), f, 0, 0, 0, 0, 0, Math.sin(i * 3.7) * 0.025);
+  }
+
   batch.build(root);
   // Batch 7 landmarks: the shipped placements that clear existing geometry
   // (skipped rows are listed in LANDMARK_SKIP in landmark-placement.ts).
@@ -183,38 +191,12 @@ export function buildCitadel(env: ZoneEnv): ZoneBuild {
   if (placedLandmarks) root.add(placedLandmarks);
   const nodes = zoneNodes(M, root, col, "citadel", groundAt);
 
-  // the spectral court: kneeling ghosts that circle the throne room slowly
-  const court = new THREE.Group();
-  court.position.set(X + ARENA.x, 0, ARENA.z);
-  const ghostMat = new THREE.MeshBasicMaterial({ color: 0x9ad8c8, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
-  const body = new THREE.CylinderGeometry(0.28, 0.5, 1.3, 7);
-  const head = new THREE.SphereGeometry(0.24, 8, 6);
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const g = new THREE.Group();
-    const b = tag(new THREE.Mesh(body, ghostMat), "actor");
-    b.position.y = 0.65;
-    const h = tag(new THREE.Mesh(head, ghostMat), "actor");
-    h.position.set(0, 1.45, 0.12);
-    g.add(b, h);
-    g.position.set(Math.sin(a) * (ARENA.r - 4), 0, Math.cos(a) * (ARENA.r - 4));
-    g.rotation.y = a + Math.PI;
-    court.add(g);
-  }
-  root.add(court);
-
   const regionAt = (_x: number, z: number) => (z < 30 ? "gatehall" : z < 94 ? "nave" : "throne");
   const regions: Record<string, [string, string]> = {
     gatehall: ["The Gate Hall", "Two stone kings, kneeling"],
     nave: ["The Nave of the Dead", "Green fire, and the sound of marching"],
     throne: ["The Throne of Femurs", "The court kneels. The king does not."],
   };
-  const update = (_dt: number, t: number) => {
-    court.rotation.y = t * 0.05;
-    ghostMat.opacity = 0.22 + Math.sin(t * 1.3) * 0.08;
-    court.children.forEach((g, i) => (g.position.y = Math.sin(t * 0.8 + i) * 0.15 + 0.2));
-  };
-
   return {
     root,
     groundAt,
@@ -229,7 +211,6 @@ export function buildCitadel(env: ZoneEnv): ZoneBuild {
     smoke,
     nodes,
     anchors,
-    update,
     fog: { color: 0x141820, density: 0.03 },
   };
 }

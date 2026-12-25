@@ -1,6 +1,7 @@
 // `?ui=sheet`: every interface component on one page, drawn with the real classes and tokens.
 // Used for screen tests and for checking a token change in one place. The game does not start here.
 import { GLYPH_NAMES, Glyph, IconDefs, ItemIcon } from "./icons";
+import { qualitySegTitle } from "./qualitySegTitle";
 import { PLAY_ITEMS as ITEM_DEFS } from "../game/data/items";
 
 const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-text", "--c-text-dim", "--c-accent", "--c-danger", "--c-good", "--c-surface", "--c-line", "--c-focus"];
@@ -99,9 +100,9 @@ export function Sheet() {
           <div className="vm-field">
             <label>Graphics</label>
             <div className="vm-seg">
-              <button className="on">Low</button>
-              <button>Medium</button>
-              <button>High</button>
+              <button className="on" title={qualitySegTitle("Low", true)}>Low</button>
+              <button title={qualitySegTitle("Medium", false)}>Medium</button>
+              <button title={qualitySegTitle("High", false)}>High</button>
             </div>
           </div>
           <div className="vm-field">

@@ -52,6 +52,28 @@ static func _at(x: float, z: float) -> Vector3:
 	return Vector3(-x, 0.0, -z)
 
 
+# What every zone answers. The baked zones answer the same four.
+
+## Where the ground is, ignoring anything built on it or dug out of it.
+func height_at(_x: float, _z: float) -> float:
+	return 0.0
+
+
+## "grass", "path", "stone", "wood", "sand", "snow", "mud" or "water"
+func surface_at(x: float, _z: float) -> String:
+	return "path" if absf(x) < 2.2 else "grass"
+
+
+## The height of the water's face there, or -INF where there is none.
+func water_at(_x: float, _z: float) -> float:
+	return -INF
+
+
+## The walkable ground, x and z.
+func bounds() -> Rect2:
+	return Rect2(-HALF, -HALF, HALF * 2, HALF * 2)
+
+
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.
 func _floor(hill: Vector3, half: Vector2) -> void:
 	var x0 := hill.x - half.x

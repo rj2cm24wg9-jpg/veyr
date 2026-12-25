@@ -18,6 +18,8 @@ const AUTOSAVE := 60.0
 ## Tests turn this off, and save only where they say.
 static var saving := true
 static var slot := 1
+## Who a new journey is about, as the character screen left it: {"name": ..., "look": {body, skin, hair, hairColor, coat, beard}}
+static var newcomer: Dictionary = {}
 
 var world: Hearthfen
 var hero: Hero
@@ -45,6 +47,9 @@ func _ready() -> void:
 			systems[path.get_file().get_basename()] = s
 			add_child(s)
 	if kept.is_empty():
+		if not newcomer.is_empty() and Game.realm.has_method("new_member"):
+			Game.realm.new_member(Game.member, newcomer)
+			Game.refresh("all")
 		hero.give_starter()
 	else:
 		restore(kept)

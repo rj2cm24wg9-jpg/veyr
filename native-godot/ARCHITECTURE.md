@@ -28,6 +28,17 @@ read it, never change it from here.
 | `scripts/audio/`, `net/`, `gfx/` | Sound, co-op and chat, presets and effects. |
 | `tests/` | One file for each area. All headless. |
 
+## Adding a system
+
+- A system is a node with a script listed in `Main.SYSTEMS`. It is added if the file is there, and talks to the others only
+  through `Events` (what happened), `Game` (who, where, what is around, `ask()`) and `Interact` (what the X button does here).
+- What it must remember goes in its own `to_data()` and `from_data(d)`: `Main` keeps them in the save under the script's name.
+- `Game.world` is the zone. Every zone answers `height_at`, `surface_at`, `water_at` and `bounds`. `Game.foes` is what can be
+  fought, `Game.friends` the other players, `Game.offers` what can be used.
+- `GameData.table("shops")` reads `data/shops.json`. The script that wrote it from `web/src` sits in `tools/`.
+- Tests: `tests/<area>/test_<what>.gd` extends `Suite`, run with `tests/run.sh <area>`. Pictures: `tests/<area>/shots.gd` extends
+  `Pictures`, taken with `tests/shoot.sh <folder> <area>`.
+
 ## Rules of the house
 
 - **`Realm` decides, nodes show.** A node asks the realm (`Game.ask("craft", {...})`) and draws the answer. Alone, the realm is

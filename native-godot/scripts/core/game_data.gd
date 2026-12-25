@@ -18,6 +18,7 @@ var load_limit: int = 40
 var heal_cap: int = 4
 var reach: float = 3.0
 var _recipes: Array = []
+var _tables: Dictionary = {}
 
 
 func _init() -> void:
@@ -53,6 +54,14 @@ func item(id: String) -> Dictionary:
 ## A place on the web game's map. The axes are the same: +X east, +Z north.
 static func from_web(x: float, z: float) -> Vector3:
 	return Vector3(x, 0.0, z)
+
+
+## Any other exported table, data/<name>.json, read once. Empty if there is no such file.
+func table(name_: String) -> Variant:
+	if not _tables.has(name_):
+		var path := "res://data/%s.json" % name_
+		_tables[name_] = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {}
+	return _tables[name_]
 
 
 ## Every recipe: {id, out, station, level, inputs: [{id, n}]}. Empty until the exported tables hold them.

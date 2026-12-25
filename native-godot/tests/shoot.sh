@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 godot="${GODOT:-godot}"; size="${SIZE:-1280x720}"; folder="$1"; area="$2"; shift 2
 file="tests/$area/shots.gd"; [ -f "$file" ] || { echo "no $file"; exit 2; }
 mkdir -p "$folder"; log="$folder/log.txt"
+exec 9>/tmp/veyr-shoot.lock; flock 9 # the software renderer takes every core, so one at a time
 grep -q "Could not\|Parse Error" <("$godot" --headless --path . --import 2>&1) && { "$godot" --headless --path . --import 2>&1 | grep -A2 "Parse Error"; exit 1; }
 timeout "${LIMIT:-55}" xvfb-run -a -s "-screen 0 ${size}x24" "$godot" --audio-driver Dummy --rendering-method forward_plus --rendering-driver vulkan \
 	--resolution "$size" --path . res://tests/shots.tscn -- "$folder" "$file" "$@" >"$log" 2>&1

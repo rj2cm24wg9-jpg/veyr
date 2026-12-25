@@ -14,6 +14,11 @@ var kills: Dictionary = {}
 var place := ""
 
 
+func new_member(_member: String, who: Dictionary) -> void:
+	name = str(who.get("name", name)).left(24)
+	look = who.get("look", {})
+
+
 func ask(_member: String, rule: String, args: Dictionary = {}) -> Dictionary:
 	match rule:
 		"equip":

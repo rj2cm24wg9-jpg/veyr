@@ -14,6 +14,8 @@ var _now := ""
 func run(only: PackedStringArray) -> bool:
 	Main.saving = false
 	SaveGame.folder = SAVES
+	Settings.path = SAVES + "_settings.json" # never the player's own, nor another run's
+	Settings.reload()
 	await get_tree().process_frame
 	for m: Dictionary in get_script().get_script_method_list():
 		if not m.name.begins_with("test_") or not (only.is_empty() or only.has(m.name)):
@@ -31,6 +33,7 @@ func run(only: PackedStringArray) -> bool:
 		print("%s %s (%d)" % ["ok  " if _failed.size() == bad else "FAIL", _now, _checks - had])
 	_clear_saves()
 	DirAccess.remove_absolute(SAVES)
+	DirAccess.remove_absolute(Settings.path)
 	if _checks == 0:
 		_failed.append("no test ran")
 	for f in _failed:

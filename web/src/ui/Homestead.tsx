@@ -3,10 +3,12 @@ import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
 import { CHEST_FULL_TEXT, chestFull, depositBlocked, depositLabelSuffix } from "./chestFull";
+import { salvageEmptyText } from "./salvageEmpty";
 import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds } from "../game/systems/homestead";
+import { actionLabel } from "./PadGlyph";
 import { codes, keyLabel, type Binding } from "../game/bindings";
 import { usePanelFocus } from "./usePanelFocus";
 
@@ -27,12 +29,13 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? actionLabel("build") : key("build")}</kbd></button>;
   const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
   const kinds = pieceKinds();
   const knownSet = new Set(known);
   const undiscovered = undiscoveredLabel(kinds.length, known.length);
   const piece = BUILD[selected].name;
+  const emptySalvage = salvageEmptyText(removing, cost.length);
   const settlement = home.settlement;
   const next = settlement.next;
   return (
@@ -65,6 +68,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{removing ? "Salvage" : piece}</strong>
           {cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
+          {emptySalvage && <span>{emptySalvage}</span>}
         </div>
         <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         </div>
@@ -73,7 +77,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           <button aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
           <button aria-label={`${removing ? "Remove piece" : `Place ${piece}`}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`} disabled={!valid || busy} onClick={() => api.build("place")}>{removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
         </div>
-        <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `${home.first ? "Look" : "Aim"} and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
+        <small className="vm-build-help">{pad ? "Right stick to aim · D-pad up and down for distance · LB / RB to pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `${home.first ? "Look" : "Aim"} and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
       </section>
     </>
   );

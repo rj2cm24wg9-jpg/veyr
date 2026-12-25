@@ -4,6 +4,7 @@ import App from "./App";
 import { isOptional } from "./optional";
 import { applyFlags } from "./ui/flags";
 import { applyHudText } from "./ui/hudText";
+import { applyPlatform } from "./input/platform";
 import "@fontsource/cinzel/latin-500.css";
 import "@fontsource/cinzel/latin-700.css";
 import "@fontsource/alegreya-sans/latin-400.css";
@@ -11,6 +12,7 @@ import "@fontsource/alegreya-sans/latin-400-italic.css";
 import "@fontsource/alegreya-sans/latin-700.css";
 import "./styles.css";
 import "./ui/phoneHud.css";
+import "./ui/xbox.css";
 
 // A tab opened before a new deployment asks for code files that are no longer served (each
 // deployment has its own), so Play would wait on "Reaching the realm…" forever. Reload once to
@@ -39,6 +41,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 
 applyFlags();
 applyHudText();
+applyPlatform();
 const root = createRoot(document.getElementById("root")!);
 // `?ui=sheet` draws the component sheet instead of the game (U-01).
 if (new URLSearchParams(location.search).get("ui") === "sheet") {

@@ -37,12 +37,14 @@ manifest's last two numbers 0.
 
 | Refused because | Do |
 | --- | --- |
-| Not above the last one in `released.json`, for example 0.1.6.0 again. Happens when the workflow file was renamed, which starts its count at 1 | Raise the minor number: 0.1.0.0 to 0.2.0.0 |
+| Not above the last one in `released.json`, for example 0.1.6.0 again. Happens when the workflow file was renamed, which starts its count at 1 | Raise the minor number, 0.1.0.0 to 0.2.0.0, and add its line to `counts.json` |
 | The run number is above 65535, the most Windows allows | Rename `xbox.yml` **and** raise the minor number, in one commit. Either one alone is refused |
 | The minor number is above 65535, or is 65535 and used | Raise the major number, set the minor to 0 |
 
-**After any rename, raise the minor number at once**, even if a run is not refused. Only handed-out versions are in the record, so
-a new count could reach a number that an older, unrecorded build already had. Never lower or delete an entry to get a build through.
+**Renaming the workflow file needs a new minor number in the same commit.** Only handed-out versions are in `released.json`, so a new count
+could reach a number that an older, unrecorded build already had. [counts.json](counts.json) says which file counted each `major.minor`, and a
+test refuses a rename, a second workflow that makes versions, or a minor number without a line. The package job waits for that test. Only add
+lines, never edit one. A move to a **new repository** starts the count again too and no test can see that: raise the minor number then as well. Never lower or delete an entry to get a build through.
 
 What a console does with a wrong version: the same number with other contents is refused (`0x80073CFB`), a lower one too
 (`0x80073D06`). The installed app and its saves stay. Never uninstall to get past it: that loses the saves.

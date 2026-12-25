@@ -62,8 +62,9 @@ Judged by what is newest, not by experience:
 
 | The message | It means | Do |
 | --- | --- | --- |
-| `package version`: 0.1.6.0 (or lower) is not above 0.1.6.0 | GitHub's count started again. Nothing was built, and 0.1.6.0 is not affected | Raise the minor number in `Package.appxmanifest`; step 3 again |
+| `package version`: 0.1.6.0 (or lower) is not above 0.1.6.0 | GitHub's count started again. Nothing was built, and 0.1.6.0 is not affected | Raise the minor number in `Package.appxmanifest`, add its line to `counts.json`; step 3 again |
 | `package version`: run number … is used up | Above 65535 | Rename `xbox.yml` and raise the minor number in one commit |
+| `controller bridge tests` fails on "the workflow that counts…" | The workflow file was renamed, or there are two. Nothing was built | As the message says: a new minor number with its line, never a changed line |
 | `the certificate's dates` | The machine's clock, or the certificate command, is not as expected. Nothing was signed; the key is removed | Re-run failed jobs once, then look at `Set-Signature` |
 | `the package can still be installed` (`check.mjs`) | That folder's certificate has expired, or this computer's clock is wrong | Check the clock. Expired: build a new version. Never sign the old one again |
 

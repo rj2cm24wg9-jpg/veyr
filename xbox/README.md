@@ -12,6 +12,7 @@ settings and multiplayer are the web game's own. Xbox mode in the console's Edge
 | `Veyrmarch/MainPage.xaml.cs` | WebView2, the "no connection, press A" and "not running as a game" screens; only the game's own address may open |
 | `Veyrmarch/PadBridge.cs` | Reads controllers with `Windows.Gaming.Input`; vibration |
 | `Veyrmarch/Bridge/diag.js` | Renderer and frame rate report |
+| `counts.json` | Which workflow file counted each `major.minor`, so that a rename cannot reuse a version |
 | `run.json`, `FIRST-RUN.md` | How far a CI run goes (preflight or package), and the order for the first real Windows run |
 | `tools/preflight.ps1`, `tools/package.ps1`, `tools/sign.ps1`, `tools/prove.ps1` | Rehearsal before the build; signing and re-versioning; making `ship\`; the install and update test |
 | `test/dry.test.mjs`, `test/dry/` | Runs the whole package job with stand-ins for Windows, once as it should go and once for each way it can break |

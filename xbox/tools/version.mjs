@@ -16,7 +16,7 @@ export const newer = (a, b) => {
 
 const MAX = 65535;
 const refuse = (why, fix) => Object.assign(new Error(why), { fix });
-const MINOR = "Raise the minor number in xbox/Veyrmarch/Package.appxmanifest (0.1.0.0 to 0.2.0.0) and push. Never lower or remove an entry in released.json.";
+const MINOR = "Raise the minor number in xbox/Veyrmarch/Package.appxmanifest (0.1.0.0 to 0.2.0.0), add its line to xbox/counts.json, and push. Never lower or remove an entry in released.json.";
 
 /** @returns {{ version: string, manifest: string }} */
 export function next(manifest, run, attempt, handedOut) {
@@ -27,7 +27,7 @@ export function next(manifest, run, attempt, handedOut) {
   if (parts.some((n) => !Number.isInteger(n) || n < 0)) throw refuse(`not a package version: ${parts.join(".")}`, "The run number and attempt come from xbox.yml: see its version step.");
   // Windows keeps each part in 16 bits. A higher minor does not help a run number that is too high: the count itself has to start again
   if (parts[2] > MAX) throw refuse(`run number ${parts[2]} is used up: no part of a version goes above ${MAX}`,
-    "Rename .github/workflows/xbox.yml, which starts GitHub's count at 1 again, and in the same commit raise the minor number in Package.appxmanifest.");
+    "Rename .github/workflows/xbox.yml, which starts GitHub's count at 1 again, and in the same commit raise the minor number in Package.appxmanifest and add its line to xbox/counts.json.");
   // one less for repeats: the update test needs a version above this one
   if (parts[3] >= MAX) throw refuse(`repeat ${parts[3]} leaves no version above it for the update test`, "Push, for a new run, instead of repeating this one.");
   if (parts[1] > MAX) throw refuse(`minor number ${parts[1]} is above ${MAX}`, "Raise the major number in Package.appxmanifest and set the minor to 0.");
@@ -36,6 +36,16 @@ export function next(manifest, run, attempt, handedOut) {
   const last = handedOut.reduce((a, b) => (newer(b, a) ? b : a), "0.0.0.0");
   if (!newer(version, last)) throw refuse(`${version} is not above ${last}, which has been handed out: a console would refuse it (0x80073CFB or 0x80073D06)`, parts[1] >= MAX ? "Raise the major number in Package.appxmanifest and set the minor to 0." : MINOR);
   return { version, manifest: manifest.replace(IDENTITY, `$1${version}$6`) };
+}
+
+/** GitHub counts runs per workflow file, so another file starts at 1 and would reach numbers that unrecorded builds already have.
+ *  counts.json says which file counts each major.minor. @returns {string | null} what is wrong and the way out */
+export function counted(manifest, files, counts) {
+  const m = IDENTITY.exec(manifest), series = m && `${m[2]}.${m[3]}`;
+  if (files.length !== 1) return `${files.length} workflows make versions (${files.join(", ")}): two counts would give the same numbers. Keep one.`;
+  if (!counts[series]) return `${series} has no line in xbox/counts.json. If no build ever had ${series}, add "${series}": "${files[0]}". Leave the older lines.`;
+  if (counts[series] !== files[0]) return `${series} was counted by ${counts[series]}, and ${files[0]} starts again at 1: it would reuse numbers. Do not edit that line: raise the minor number in Package.appxmanifest and add a new line for it to xbox/counts.json.`;
+  return null;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

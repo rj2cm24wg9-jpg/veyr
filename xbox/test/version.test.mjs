@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { newer, next } from "../tools/version.mjs";
+import { counted, newer, next } from "../tools/version.mjs";
 
 const real = readFileSync(new URL("../Veyrmarch/Package.appxmanifest", import.meta.url), "utf8");
 const record = JSON.parse(readFileSync(new URL("../released.json", import.meta.url), "utf8"));
@@ -42,6 +42,27 @@ test("each number that is used up is refused with the way out that works for it"
   says(() => next(at("0.65536.0.0"), 7, 1, released), /minor/, /Raise the major/);
   says(() => next(at("0.65535.0.0"), 1, 1, ["0.65535.1.0"]), /not above/, /Raise the major/);
   assert.equal(next(at("1.0.0.0"), 1, 1, ["0.65535.65535.0"]).version, "1.0.1.0");
+});
+const counts = JSON.parse(readFileSync(new URL("../counts.json", import.meta.url), "utf8"));
+test("the workflow that counts this major.minor is the one that always has", () => {
+  const dir = new URL("../../.github/workflows/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && readFileSync(new URL(f, dir), "utf8").includes("tools/version.mjs"));
+  const wrong = counted(real, files, counts);
+  assert.equal(wrong, null, wrong);
+  // history, not a setting: runs 1 to 6 were counted there, and only 0.1.6.0 of them is in released.json
+  assert.equal(counts["0.1"], "xbox.yml", "0.1 was counted by xbox.yml: put the line back and raise the minor number instead");
+  for (const r of record) assert.ok(counts[r.version.split(".").slice(0, 2).join(".")], `${r.version}: its line in counts.json is gone`);
+});
+test("a renamed or second workflow is refused until the minor number is raised", () => {
+  const was = { 0.1: "xbox.yml" }, raised = at("0.2.0.0");
+  // the gap this closes: the version alone looks fine once the new count has passed the last recorded one
+  assert.equal(next(manifest, 7, 1, released).version, "0.1.7.0");
+  assert.match(counted(manifest, ["console.yml"], was), /reuse numbers.*raise the minor/);
+  assert.match(counted(raised, ["console.yml"], was), /add "0\.2": "console\.yml"/);
+  assert.equal(counted(raised, ["console.yml"], { ...was, 0.2: "console.yml" }), null);
+  assert.equal(counted(manifest, ["xbox.yml"], was), null);
+  assert.match(counted(manifest, ["console.yml", "xbox.yml"], was), /Keep one/);
+  assert.match(counted(manifest, [], was), /^0 workflows/);
 });
 test("the name and publisher that installed consoles match updates and saves on are unchanged", () => {
   assert.match(real, /<Identity Name="Veyrmarch\.Shell" Publisher="CN=Veyrmarch" /);

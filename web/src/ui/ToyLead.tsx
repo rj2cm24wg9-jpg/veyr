@@ -10,6 +10,7 @@ import { SPOTS, setToy, toyWay } from "../game/world/toy-way";
 import { pickOf, shelterOf, toyOf, useBoardRead } from "./boardRead";
 import { Glyph } from "./icons";
 import { toyDistLabel } from "./toyDistLabel";
+import { toyFoldLabel } from "./toyFoldLabel";
 import { useFold } from "./useFold";
 import "./toy-lead.css";
 
@@ -110,6 +111,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
   const toy = here && !hud.meal ? toyCard(state) : null;
   const card = toy ?? atHome ?? trail;
   const { phone, open, toggle } = useFold(card ? card.title : null);
+  const foldLabel = card ? toyFoldLabel(card.title, open) : "";
   // the last reading may be for the step before this one: show none until it has caught up
   const to = toy ? way?.box : way?.goal && spots?.some((p) => p === way.goal!.at) ? way.goal : undefined;
   const aim = to && !toy ? (to as NonNullable<typeof way>["goal"]).at : null;
@@ -128,7 +130,7 @@ export function ToyLead({ api, hud, busy }: { api: GameApi; hud: Hud; busy: bool
       )}
       {card && (
         <div className={`vm-toy${card.done ? " is-done" : ""}${open ? "" : " is-folded"}`} role="status">
-          {phone && <button type="button" className="vm-fold" aria-expanded={open} aria-label={`${card.title}. ${open ? "Hide" : "Show"} the details`} onClick={toggle} />}
+          {phone && <button type="button" className="vm-fold" aria-expanded={open} aria-label={foldLabel} title={foldLabel} onClick={toggle} />}
           <b>{card.title}</b>
           <span>{card.sub}</span>
           {!card.done && to && !(card === trail && step === "make" && atBench) && (

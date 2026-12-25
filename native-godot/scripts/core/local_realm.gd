@@ -12,6 +12,8 @@ var look: Dictionary = {}
 var member_flags: Dictionary = {}
 var kills: Dictionary = {}
 var place := ""
+## what the people rules keep (scripts/npc/people_rules.gd): quests
+var people: Dictionary = {}
 
 
 func new_member(_member: String, who: Dictionary) -> void:
@@ -77,6 +79,9 @@ func ask(_member: String, rule: String, args: Dictionary = {}) -> Dictionary:
 			hp = clampf(float(args.get("hp", hp)), 0.0, progress.max_hp())
 			food = clampf(float(args.get("food", food)), 0.0, 100.0)
 			return {"hp": hp, "food": food}
+	var theirs: Variant = PeopleRules.ask(self, rule, args)
+	if theirs != null:
+		return theirs
 	return _no("The realm does not know \"%s\" yet." % rule)
 
 
@@ -87,12 +92,12 @@ func member_view(_member: String = "me") -> Dictionary:
 	return {
 		"name": name, "look": look, "hp": hp, "max_hp": progress.max_hp(), "max_stamina": progress.max_stamina(), "food": food,
 		"level": l, "xp": progress.xp, "xp_lo": int(xp[l - 1]), "xp_hi": int(xp[mini(l, xp.size() - 1)]), "crowns": progress.crowns,
-		"items": bag.stacks, "flags": progress.flags, "beats": progress.beats, "member_flags": member_flags, "kill_counts": kills, "quests": {},
+		"items": bag.stacks, "flags": progress.flags, "beats": progress.beats, "member_flags": member_flags, "kill_counts": kills, "quests": people.get("quests", {}),
 	}
 
 
 func to_data() -> Dictionary:
-	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills}
+	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills, "people": people}
 
 
 static func from_data(d: Dictionary) -> LocalRealm:
@@ -105,6 +110,7 @@ static func from_data(d: Dictionary) -> LocalRealm:
 	r.food = clampf(float(d.get("food", 100.0)), 0.0, 100.0)
 	r.member_flags = d.get("member_flags", {})
 	r.kills = d.get("kills", {})
+	r.people = d.get("people", {})
 	return r
 
 

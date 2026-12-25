@@ -4,7 +4,8 @@
 // Parts: "start" (first visit, settings, character, world) "play" (from inside the world), "save" (quit and come back), "bag" (items and hotbar),
 // "places" (stall, skills, chest), "falling" (earthworks, death), "arms" (sprint, heal, bow, staff), "bosses" (Bram, Stevie).
 //   node scripts/xbox.mjs --url http://127.0.0.1:4173/ --out xbox-out --part start|play|save|bag|places|falling|arms|bosses [--size 1920x1080]
-import { mkdirSync } from "node:fs";
+// With --bridge 1 the same controller arrives as the Developer Mode app sends it (../xbox): native readings posted to its bridge.js.
+import { mkdirSync, readFileSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "xbox-out");
@@ -16,7 +17,8 @@ const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ?
 
 const h = await open({ url, width, height, quality: "low", query: part === "falling" ? "?w02=1" : "", storage: part === "start" ? { "veyrmarch.platform": "ask", "veyrmarch.hint": "" } : { "veyrmarch.platform": "xbox" } });
 const { page, V, settle } = h;
-await page.addInitScript(() => {
+const bridge = arg("bridge", "") === "1";
+await page.addInitScript((bridge) => {
   const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
   window.__pad = pad;
   window.__padOn = true;
@@ -26,8 +28,22 @@ await page.addInitScript(() => {
     const real = WebGL2RenderingContext.prototype[f];
     WebGL2RenderingContext.prototype[f] = function (...a) { if (window.__draw) return real.apply(this, a); };
   }
-  navigator.getGamepads = () => (window.__padOn ? [pad] : [null]);
-});
+  if (!bridge) return void (navigator.getGamepads = () => (window.__padOn ? [pad] : [null]));
+  // the shell's side: Windows.Gaming.Input flags, up positive, sent each frame it changed
+  const FLAGS = [4, 8, 16, 32, 1024, 2048, 0, 0, 2, 1, 4096, 8192, 64, 128, 256, 512], host = new EventTarget();
+  window.__sent = [];
+  host.postMessage = (m) => window.__sent.push(m);
+  Object.defineProperty(window, "chrome", { configurable: true, value: { webview: host } });
+  let last = "";
+  const send = () => {
+    const [lx, ly, rx, ry] = pad.axes, on = window.__padOn;
+    const m = JSON.stringify(on ? { t: "pad", v: 1, i: 0, on, b: pad.buttons.reduce((b, x, i) => b | (x.pressed ? FLAGS[i] ?? 0 : 0), 0), l: pad.buttons[6].value, r: pad.buttons[7].value, lx, ly: -ly, rx, ry: -ry } : { t: "pad", v: 1, i: 0, on });
+    if (m !== last) { last = m; const e = new Event("message"); e.data = JSON.parse(m); host.dispatchEvent(e); }
+    requestAnimationFrame(send);
+  };
+  requestAnimationFrame(send);
+}, bridge);
+if (bridge) await page.addInitScript(readFileSync(new URL("../../xbox/Veyrmarch/Bridge/bridge.js", import.meta.url), "utf8").replace("%SHELL%", "0.0.0.0").replace("%MODEL%", "Xbox Series X"));
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, L3: 10, R3: 11, Up: 12, Down: 13, Left: 14, Right: 15 };
 const frames = (n) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
 const set = (b, on) => page.evaluate(([i, on]) => { window.__pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; }, [B[b], on]);
@@ -466,6 +482,7 @@ try {
   check("ran to the end", false, String(e).slice(0, 300) + ` (highlight: ${await at().catch(() => "?")})`);
   await shot("99-stopped").catch(() => {});
 }
+if (bridge) check("through the Developer Mode bridge", await page.evaluate(() => window.__veyrXbox?.bridge === 1 && window.__sent[0]?.t === "ready" && /Veyrmarch shell/.test(navigator.getGamepads()[0]?.id ?? "")));
 const errors = h.errors.filter((e) => !/favicon|net::ERR/.test(e));
 check("no page errors", errors.length === 0, errors.slice(0, 3));
 console.log(`${results.filter(Boolean).length}/${results.length} (simulated controller, not a console)`);

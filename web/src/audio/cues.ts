@@ -1,3 +1,5 @@
+import { cuesOn } from "../ui/dialogue/subtitleLook.ts";
+
 /** Xbox sound cues in words, for a player across the room who has not heard the sound: warnings, combat, gathering, gates and rewards.
  *  The engine names the sound as it plays it (game/engine/audio.ts), so one culled for distance is never told. */
 
@@ -56,7 +58,7 @@ let box: HTMLElement | null = null;
 export function tellCue(cue: Cue, pan?: number): void {
   if (typeof document === "undefined" || document.documentElement.dataset.platform !== "xbox") return;
   const root = document.querySelector(".vm-root");
-  if (!root) return;
+  if (!root || !cuesOn()) return;
   const text = news(cue, performance.now() / 1000, pan);
   if (!text) return;
   if (box?.parentElement !== root) {

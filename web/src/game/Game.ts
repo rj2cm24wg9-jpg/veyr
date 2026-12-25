@@ -52,6 +52,7 @@ import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment,
 import { Audio } from "./engine/audio";
 import { speakLine } from "../audio/voice.ts";
 import { subtitleMs } from "../ui/dialogue/subtitles.ts";
+import { keepSound, readSound } from "../audio/savedSound.ts";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
@@ -711,12 +712,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
-  audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
-  audio.setMusicMuted(localStorage.getItem("veyrmarch.muted.music") === "1"); // AUD
-  for (const k of ["master", "music", "ambience", "sfx"] as const) {
-    const v = Number(localStorage.getItem("veyrmarch.vol." + k) ?? NaN);
-    if (Number.isFinite(v)) audio.setVolume(k, v);
-  }
+  const sound = readSound();
+  audio.setMuted(sound.muted);
+  audio.setMusicMuted(sound.musicMuted); // AUD
+  for (const [k, v] of sound.vol) audio.setVolume(k, v);
   const pxScale = { value: 400 };
   const glowI = { value: 0 };
   const dust = new Particles(900, false, pxScale);
@@ -9742,18 +9741,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     setVolume(kind, v) {
       audio.setVolume(kind, v);
-      localStorage.setItem("veyrmarch.vol." + kind, String(audio.volume[kind]));
+      keepSound(`vol.${kind}`, String(audio.volume[kind]));
       push();
     },
     setMuted(m) {
       audio.setMuted(m);
-      localStorage.setItem("veyrmarch.muted", m ? "1" : "0");
+      keepSound("muted", m ? "1" : "0");
       push();
     },
     // AUD: music alone, kept beside the existing sound keys
     setMusicMuted(m) {
       audio.setMusicMuted(m);
-      localStorage.setItem("veyrmarch.muted.music", m ? "1" : "0");
+      keepSound("muted.music", m ? "1" : "0");
       push();
     },
     async startOnline(realm, e, isCurrent) {

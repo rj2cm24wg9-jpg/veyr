@@ -5,7 +5,13 @@ export type SubLook = { size: SubSize; plate: boolean };
 export const SUB_KEY = "veyrmarch.captions";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
-const storage = (): Store | undefined => (typeof localStorage === "undefined" ? undefined : localStorage);
+const storage = (): Store | undefined => {
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined; // some browsers throw on the name itself when storage is off
+  }
+};
 
 function kept(store?: Store): Record<string, unknown> {
   try {
@@ -35,4 +41,23 @@ export function saveSubLook(change: Partial<SubLook>, store = storage()): SubLoo
     /* storage is off: the choice lasts for the visit */
   }
   return next;
+}
+
+/** Sound captions on or off, under their own key: the recorded-voice captions rewrite SUB_KEY with their own fields. */
+export const CUES_KEY = "veyrmarch.cues";
+
+export function cuesOn(store = storage()): boolean {
+  try {
+    return store?.getItem(CUES_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function saveCuesOn(on: boolean, store = storage()): void {
+  try {
+    store?.setItem(CUES_KEY, on ? "on" : "off");
+  } catch {
+    /* storage is off: the choice lasts for the visit */
+  }
 }

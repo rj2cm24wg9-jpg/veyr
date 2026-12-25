@@ -1,6 +1,8 @@
 import { ZONES, type LandId, type ZoneId } from "../game/data/zones";
 import { isCave } from "../game/data/caves";
+import { usePlatform } from "../input/usePad";
 import { loadingMeter } from "./loadingPercent";
+import { loadingPadGuide } from "./loadingPadGuide";
 
 const paintings: Record<LandId, { light: string; haze: string; ridge: string; land: string; landmark: string }> = {
   over: { light: "#ffda92", haze: "#99745b", ridge: "#657558", land: "#273c32", landmark: "M132 176l14-24 14 24h-4v20h-20v-20z M168 184l11-19 11 19h-3v13h-16v-13z M199 194v-40l8-8 8 8v40z" },
@@ -62,6 +64,8 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
   const travel = progress === undefined && !indeterminate;
   const label = `Loading ${name}`;
   const meter = loadingMeter(progress, indeterminate);
+  // Boot and a zone trip both leave this screen by themselves. On a television, say so.
+  const guide = loadingPadGuide(usePlatform(), travel);
   return (
     <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={label}>
       <ZonePainting zone={zone} />
@@ -74,6 +78,7 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
           <progress aria-label={label} aria-valuetext={meter.valueText} max={1} value={indeterminate ? undefined : progress} />
           <span aria-hidden="true">{meter.text}</span>
         </div>
+        {guide && <p className="vm-sub">{guide}</p>}
       </div>
     </section>
   );

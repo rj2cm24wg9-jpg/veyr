@@ -15,6 +15,9 @@ func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
 	SaveGame.folder = SAVES
+	Settings.file = SAVES + "_settings.json" # never the player's own, nor that of the tests beside this one
+	Settings.reset("Screen")
+	Settings.read()
 	await get_tree().process_frame
 	for m: Dictionary in get_script().get_script_method_list():
 		if not str(m.name).begins_with("test_"):
@@ -31,6 +34,8 @@ func _ready() -> void:
 		print("%s %s (%d)" % ["ok  " if _failed.size() == bad else "FAIL", _now, _checks - had])
 	_clear_saves()
 	DirAccess.remove_absolute(SAVES)
+	Settings.write()
+	DirAccess.remove_absolute(Settings.file)
 	for f in _failed:
 		print("  ", f)
 	print("RESULT %s: %d checks, %d failed" % ["PASS" if _failed.is_empty() else "FAIL", _checks, _failed.size()])

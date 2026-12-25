@@ -7,6 +7,7 @@ var _folder := ""
 
 func _ready() -> void:
 	Main.saving = false
+	Settings.file = "user://loop_shots_%d.json" % OS.get_process_id()
 	Settings.put("show_speed", false)
 	_folder = OS.get_cmdline_user_args()[0]
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main

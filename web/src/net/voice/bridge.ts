@@ -216,8 +216,16 @@ export function session(self: string, factory: (t: Transport) => VoicePort, now:
       const queue = outbound.splice(0);
       const signals = queue.filter((e): e is Signal => e.k === "voice1" &&
         participants().has(e.to) && (!access || access.audio.has(e.to)));
+      const snapshot = voice.snapshot();
+      const channel = partyVoice ? "party" : "proximity";
+      const contacts = Array.from(participants().keys(), cid => {
+        const peer = snapshot.peers.find(p => p.cid === cid);
+        return { cid, blocked:blocked.has(cid), muted:muted.has(cid), text:chat.has(cid),
+          audio:!!peer, speaking:!!peer?.speaking, state:peer?.state ?? "off",
+          canVoice:!access || access.audio.has(cid), canText:!access || access.text.has(cid) };
+      });
       return JSON.stringify({
-        state: { ...voice.snapshot(), channel: partyVoice ? "party" : "proximity" },
+        state: { ...snapshot, channel, contacts, hasParty:!!party, online:fresh(), privateSocket:!!access },
         events: queue.filter(e => e.k === "chat1"),
         direct: [...routed.splice(0).filter(e => eligible(e.to, e.channel, e.scope)),
           ...signals.map(e => partyVoice ? {...e, party} : e)],

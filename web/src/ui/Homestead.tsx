@@ -1,6 +1,7 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
+import { homesteadBuildLabel } from "./homesteadBuildLabel";
 import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
 import { CHEST_FULL_TEXT, chestFull, depositBlocked, depositLabelSuffix } from "./chestFull";
 import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
@@ -27,7 +28,7 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" title={homesteadBuildLabel({ control: "entry" })} onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : key("build")}</kbd></button>;
   const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
   const kinds = pieceKinds();
   const knownSet = new Set(known);
@@ -69,9 +70,9 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         </div>
         <div className="vm-build-actions">
-          <button aria-label={`Rotate ${piece}`} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
-          <button aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
-          <button aria-label={`${removing ? "Remove piece" : `Place ${piece}`}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`} disabled={!valid || busy} onClick={() => api.build("place")}>{removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
+          <button aria-label={`Rotate ${piece}`} title={homesteadBuildLabel({ control: "rotate", piece })} onClick={() => api.build("rotate")}><RotateCw size={15} /> Rotate <kbd>{pad ? "Y" : key("rotate")}</kbd></button>
+          <button aria-label={removing ? "Leave salvage mode" : "Enter salvage mode"} title={homesteadBuildLabel({ control: "salvage", removing })} aria-pressed={removing} onClick={() => api.build("removal")}><Axe size={15} /> Salvage {!pad && <kbd>{key("salvage")}</kbd>}</button>
+          <button aria-label={`${removing ? "Remove piece" : `Place ${piece}`}${busy ? ", busy" : !valid ? `, ${status || "not ready"}` : ""}`} title={homesteadBuildLabel({ control: "place", piece, removing, busy, valid, status })} disabled={!valid || busy} onClick={() => api.build("place")}>{removing ? "Remove" : "Place"} <kbd>{pad ? "A" : key("place")}</kbd></button>
         </div>
         <small className="vm-build-help">{pad ? "Right stick to aim · ← / → pick" : (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? `Tap the ground to aim, then Place` : `${home.first ? "Look" : "Aim"} and click to place · ${key("previous")} / ${key("next")} pick`)}</small>
       </section>

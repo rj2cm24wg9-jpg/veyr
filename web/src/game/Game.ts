@@ -6,6 +6,7 @@ import { inputMethod, onInputMethod, rumble } from "../input/pad";
 import { CONSOLE_LABEL, isXbox, tv, tvRatio } from "../input/platform";
 import { XBOX_PROFILE, overBudget, xboxPixels } from "../input/xboxProfile";
 import { diagPin, sceneGeometryBytes } from "./engine/diag";
+import { menuDrawDue, safePixels, safeStart, softwareGpu } from "./engine/safeStart.ts";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
@@ -489,6 +490,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // A first run starts on Low unless the graphics chip is known to be strong: the title screen renders the full
   // Hearthfen scene, and High by default saturates weak GPUs before the player can reach Settings (playtest
   // blocker #11 / M2). A stored choice always wins.
+  // Xbox Safe Startup (engine/safeStart.ts): the first start on a console begins on Low
+  if (isXbox()) safeStart(localStorage);
+  const soft = isXbox() && softwareGpu(probeGpu());
   let preset: Quality = storedQuality(localStorage) ?? guessQuality({ gpu: isTouch ? "" : probeGpu(), touch: isTouch });
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
@@ -6890,6 +6894,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let autoTime = 0;
   let autoDrops = 0;
   let fpsT = 0;
+  /** Xbox Safe Startup: when the scene behind a menu was last drawn, and how long the frame after that took */
+  let drewAt = 0, menuCost = 0, drewLast = false;
   let smokeT = FREEZE ? Infinity : 0;
   let ambT = FREEZE ? Infinity : 0;
   let cullT = 0;
@@ -7752,8 +7758,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         cull();
       }
     } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
-      updateFireFx(rdt);
-      draw(rdt);
+      // on a console the scene behind a menu gives way to the menu: none while loading, and a slow one only now and then
+      const menu = xbox && (mode === "loading" || mode === "title" || mode === "select" || mode === "create");
+      if (drewLast) menuCost = real * 1000;
+      drewLast = !menu || (mode !== "loading" && menuDrawDue(now - drewAt, menuCost));
+      if (drewLast) {
+        drewAt = now;
+        updateFireFx(rdt);
+        draw(rdt);
+      }
     }
     hudT += rdt;
     if (hudT > 0.1) {
@@ -7772,7 +7785,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const cap = PIXEL_CAP[preset] * Math.max(1, gfx.scale);
     const most = Math.min(window.devicePixelRatio || 1, cap);
     // a television is held to a number of pixels, whatever its own resolution
-    const pr = (isXbox() && !BENCH ? tvRatio(most, w, h, xboxPixels(tv().console, quality)) : most) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
+    const pr = (isXbox() && !BENCH ? tvRatio(most, w, h, safePixels(preset, soft, xboxPixels(tv().console, quality))) : most) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
     if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
       renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);

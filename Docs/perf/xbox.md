@@ -70,3 +70,28 @@ Low holds more geometry than the higher presets in both places. It has not been 
 - Zones are unloaded behind the player in solo play only; in an online realm every zone visited stays in memory.
 - Compressed (KTX2) model textures are still behind `veyrmarch.ff.ktx2`; turning them on is the largest saving in texture memory left.
 - No boss fight, crowded village, night or online realm has been counted.
+
+## Safe Startup (first hardware run: slow menu, world not reached)
+
+`web/src/game/engine/safeStart.ts`, Xbox only:
+
+- The first start on a console begins on Low, once. A preset picked in the menu afterwards is kept.
+- Low draws at most 1280×720; a renderer that names itself software draws 640×360.
+- Behind the loading screen nothing is drawn. Behind title, select and create, a frame that takes over 50 ms is
+  followed by at least three times as long without drawing (2 s at most), so the page can read the controller.
+
+Measured with `node scripts/xbox-startup.mjs` (Chromium software renderer, 1920×1080, the storage the shell writes on
+a Series X). These compare two builds on one machine; they are not console times.
+
+| | before | after |
+| --- | --- | --- |
+| Title ready | 84.8 s | 11.2 s |
+| Longest freeze up to the title | 19.1 s | 5.9 s |
+| World reached | 198 s | 60.2 s |
+| Canvas | 1600×900 (after the step-down) | 640×360 |
+
+Before, the game compiled High's shaders, stepped down at the title screen and compiled Low's as well.
+
+Not established: whether the console draws with its graphics chip. Read the shell's report (hold both sticks in)
+or `?diag=1`. Still open: freezes of several seconds while shaders compile; a short press can fall between two
+controller reads when frames are slow (controller input).

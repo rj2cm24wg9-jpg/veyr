@@ -46,8 +46,9 @@ export const WEAPONS01: readonly Weapons01Asset[] = [
     itemIds: ["wpn_iron_mace"], fit: { rot: [0, 0, 0], at: [0, -0.16, 0], scale: 1 }, licence: "CC-BY-4.0",
   },
   {
+    // for all its name a stone pick, 0.9 m of stone across the haft: no item wears it, and the Iron Spear is the one weapons.ts builds
     key: "shared_weapon_spear_stonetipped", file: "shared_weapon_spear_stonetipped.glb", tris: 2850,
-    itemIds: ["wpn_iron_spear"], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "CC-BY-4.0",
+    itemIds: [], fit: { rot: [0, 0, 0], at: [0, -0.7, 0], scale: 1 }, licence: "CC-BY-4.0",
   },
 ] as const;
 

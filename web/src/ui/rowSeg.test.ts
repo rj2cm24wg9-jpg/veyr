@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { minimapButtonLabel } from "./minimapButtonLabel.ts";
 
 // Travel / bounty Claim / quest Follow rows were bare verbs, so
 // tabbing never said which shrine, bounty or quest they act on.
@@ -62,11 +63,15 @@ test("WebGL failure is announced as an alert", () => {
 });
 
 test("minimap button names the place and clock it shows", () => {
+  assert.equal(minimapButtonLabel("Hearthfen", "17:42"), "Minimap, Hearthfen, 17:42. Open the map");
+  assert.equal(minimapButtonLabel("", "06:30"), "Minimap, 06:30. Open the map");
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const minimap = src.slice(src.indexOf("function Minimap"), src.indexOf("function Bar("));
   assert.ok(
-    src.includes("aria-label={`Minimap${place ? `, ${place}` : \"\"}, ${clock}. Open the map`}"),
+    minimap.includes("const label = minimapButtonLabel(place, clock);") && minimap.includes("aria-label={label} title={label}"),
     "minimap place/clock are aria-hidden with a static label",
   );
+  assert.equal(minimap.split("minimapButtonLabel(").length - 1, 1, "minimap label computed more than once");
   assert.ok(src.includes('<span className="vm-mini-clock" aria-hidden="true">{clock}</span>'), "clock span does not share the label's value");
 });
 

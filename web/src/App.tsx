@@ -20,6 +20,7 @@ import { Bindings } from "./ui/Bindings";
 import { HUD_TEXT_LABEL, HUD_TEXT_SIZES, hudText, setHudText, type HudTextSize } from "./ui/hudText";
 import { CraftGlyph, Portrait, QuestTracker } from "./ui/HudParts";
 import { clockLabel } from "./ui/hudClock";
+import { minimapButtonLabel } from "./ui/minimapButtonLabel";
 import { REF_LAYOUT, useMedia } from "./ui/useMedia";
 import { BAG_CATS, bagCategory, inBagCategory, type BagCat } from "./ui/bagCategory";
 import { Crafting } from "./ui/Crafting";
@@ -682,8 +683,9 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   if (!radar) return null;
   const clock = clockLabel(hud.hour, hud.online && !hud.online.solo ? hud.online.day : 0);
   const place = hud.place;
+  const label = minimapButtonLabel(place, clock);
   return (
-    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label={`Minimap${place ? `, ${place}` : ""}, ${clock}. Open the map`} onClick={onOpen}>
+    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label={label} title={label} onClick={onOpen}>
       <canvas ref={ref} className="vm-minimap" aria-hidden="true" />
       {place && <span className="vm-mini-place" aria-hidden="true">{place}</span>}
       <span className="vm-mini-clock" aria-hidden="true">{clock}</span>
@@ -869,24 +871,24 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         )}
         <div className="vm-topright">
           {(showControls || mode === "map") && (
-            <button className="vm-icon vm-map-opener" onClick={() => api.map()} aria-label="Open map">
+            <button className="vm-icon vm-map-opener" onClick={() => api.map()} aria-label="Open map" title="Open map">
               <Glyph name="map" size={24} />
             </button>
           )}
           {hud.online && (
-            <button className="vm-icon" onClick={() => api.journal()} aria-label="Journal">
+            <button className="vm-icon" onClick={() => api.journal()} aria-label="Journal" title="Journal">
               <Glyph name="book" size={24} />
             </button>
           )}
           {showControls && (
-            <button className="vm-icon vm-nav-craft" onClick={() => { bagTabHint.current = "craft"; api.press("bag"); }} aria-label="Crafting">
+            <button className="vm-icon vm-nav-craft" onClick={() => { bagTabHint.current = "craft"; api.press("bag"); }} aria-label="Crafting" title="Crafting">
               <CraftGlyph size={24} />
             </button>
           )}
-          <button className="vm-icon" onClick={() => api.press("bag")} aria-label="Bag">
+          <button className="vm-icon" onClick={() => api.press("bag")} aria-label="Bag" title="Bag">
             <Glyph name="bag" size={24} />
           </button>
-          <button className="vm-icon" onClick={() => api.press("pause")} aria-label="Menu">
+          <button className="vm-icon" onClick={() => api.press("pause")} aria-label="Menu" title="Menu">
             <Glyph name="menu" size={24} />
           </button>
         </div>

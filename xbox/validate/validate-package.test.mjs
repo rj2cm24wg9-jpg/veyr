@@ -1,7 +1,7 @@
 // node --test xbox/validate/validate-package.test.mjs   (needs openssl for the throwaway certificate)
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash, X509Certificate } from "node:crypto";
 import { join } from "node:path";
@@ -749,4 +749,57 @@ test("pointing at one file says what that file is for, and what to do", () => {
     assert.equal(out.status, 1);
     assert.doesNotMatch(out.stdout, /ENOTDIR/);
   }
+});
+
+/** A folder holding only these files. */
+function holding(...names) {
+  const dir = mkdtempSync(join(root, "edge-"));
+  for (const n of names) (mkdirSync(join(dir, n, ".."), { recursive: true }), writeFileSync(join(dir, n), "x"));
+  return dir;
+}
+test("an empty, still zipped or unfinished folder says which, with one plain next step", () => {
+  for (const [files, why, step] of [
+    [[], /empty/, /unzip the zip/],
+    [[".DS_Store", "__MACOSX/._a"], /empty/, /unzip the zip/],
+    [["Veyrmarch-Xbox-0.1.6.0.zip"], /still zipped/, /unzip it/],
+    [["Veyrmarch-Xbox-0.1.6.0.zip.crdownload"], /not finished/, /wait for the download/],
+    [["INSTALL.txt"], /no \.msix/, /folder you unzipped/],
+  ]) {
+    const results = checkShip(holding(...files));
+    assert.equal(results.length, 1, String(files));
+    assert.match(results[0].note, why);
+    assert.match(results[0].send, step);
+    assert.match(faults(results), /one Veyrmarch/);
+  }
+});
+test("a half unzipped folder says to unzip again first", () => {
+  for (const drop of [[CER], DEPS.map((d) => `${d}.appx`), [`${DEPS[1]}.appx`]]) {
+    const dir = ship();
+    for (const f of drop) rmSync(join(dir, f));
+    const results = checkShip(dir);
+    faults(results);
+    for (const r of results.filter((x) => !x.ok)) assert.match(r.send, /Unzip the zip again.*Download the zip again if/, r.name);
+  }
+  const dir = ship();
+  rmSync(join(dir, APPX));
+  assert.match(checkShip(dir)[0].send, /unzip the zip again/);
+});
+test("extra files are named with a next step, do not fail, and a computer's litter is ignored", () => {
+  const dir = ship({ loose: { "notes.docx": "x", "setup.exe": "x", "old.zip": "x", ".DS_Store": "x", "Thumbs.db": "x", "desktop.ini": "x", "INSTALL.txt": "x" } });
+  const results = checkShip(dir);
+  assert.equal(faults(results), "");
+  const extra = results.find((r) => /not part of the download/.test(r.name));
+  assert.equal(extra.warn, true);
+  assert.match(extra.note, /notes\.docx.*Next: leave them out/s);
+  for (const f of ["setup.exe", "old.zip"]) assert.ok(extra.note.includes(f), f);
+  assert.doesNotMatch(extra.note, /DS_Store|Thumbs|desktop\.ini|INSTALL/);
+  assert.ok(!checkShip(ship()).some((r) => /not part of/.test(r.name)));
+  // a second package is not harmless
+  const two = ship();
+  copyFileSync(join(two, APPX), join(two, "Veyrmarch copy.msix"));
+  assert.match(faults(checkShip(two)), /exactly one Veyrmarch/);
+});
+test("no message ever advises uninstalling", () => {
+  const texts = [...SEND.map(([, t]) => t), ...checkShip(holding()).map((r) => r.send), ...checkShip(holding("a.zip")).map((r) => r.send)];
+  for (const text of texts) assert.doesNotMatch(text.replace(/(do not|never) uninstall( anything)?/gi, ""), /uninstall/i, text);
 });

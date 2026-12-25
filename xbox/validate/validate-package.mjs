@@ -113,6 +113,7 @@ const KEEP = "Next: do not install it over your game, and do not uninstall anyth
 const SHOW = "Next: start Veyrmarch, wait a minute, and download renderer.json again (TRIAGE.md, \"No renderer.json\"). If it is still not there, Send: a photo of the report box, the console model, and whether renderer.json is listed under LocalAppData > Veyrmarch.Shell > LocalState in Device Portal.";
 const REPORT = "Send: renderer.json itself, a photo of the report box, the console model and the package version you installed.";
 const AGAIN = `Next: keep it installed, and find this line's row in TRIAGE.md. ${REPORT}`;
+const INCOMPLETE = "Next: do not install it. Unzip the zip again into a new folder, wait until it has finished, and run this again. Download the zip again if files are still missing. If they still are, Send: this whole output, the zip's name and size in bytes, and the CI run link.";
 /** Matched in order against a failed check's name. A test holds that every failure has one. */
 export const SEND = [
   [/renderer\.json from the console/, SHOW],
@@ -127,11 +128,12 @@ export const SEND = [
   [/file name/, RENAMED],
   [/not one file/, "Next: run this again with the folder that holds the .msix. If it still fails, Send: this whole output."],
   [/folder can be read/, "Next: give the path of the unzipped folder (the one holding the .msix) and run this again. If it still fails, Send: this whole output."],
-  [/opens$|unpacks|block map|SHA256SUMS|exactly one Veyrmarch|^dependency .* is in the folder|public certificate|certificate can be read/, DOWNLOAD],
+  [/^dependency .* is in the folder|public certificate/, INCOMPLETE],
+  [/opens$|unpacks|block map|SHA256SUMS|exactly one Veyrmarch|certificate can be read/, DOWNLOAD],
   [/./, BUILD],
 ];
 const sendFor = (results) => {
-  for (const r of results) if (!r.ok) r.send = SEND.find(([re]) => re.test(r.name))[1];
+  for (const r of results) if (!r.ok) r.send ??= SEND.find(([re]) => re.test(r.name))[1];
   return results;
 };
 
@@ -192,13 +194,31 @@ const WRONG_FILE = [
   [/./, "this is a file, not the unzipped download folder"],
 ];
 
+const LITTER = /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini|\._[^\/]*)$|(^|\/)__MACOSX\//i;
+const HALF = /\.(crdownload|part|partial|download)$/i;
+const BELONGS = /\.(msix|appx|cer)$|(^|\/)(INSTALL\.txt|SHA256SUMS\.txt)$/i;
+
+/** No package at all: say which of the usual reasons it is. */
+function noPackage(there) {
+  const [note, next] = !there.length ? ["the folder is empty", "Next: unzip the zip from the CI run into this folder (or give the folder you unzipped it into) and run this again."]
+    : there.some((f) => HALF.test(f)) ? ["the download has not finished", "Next: wait for the download to finish, unzip it, and run this again with the unzipped folder."]
+    : there.some((f) => /\.zip$/i.test(f)) ? ["the download is still zipped", "Next: unzip it and run this again with the unzipped folder."]
+    : ["there is no .msix here", "Next: give the folder you unzipped the download into (it holds Veyrmarch_..._x64.msix) and run this again. If it has no .msix, unzip the zip again."];
+  return { name: "exactly one Veyrmarch package", ok: false, note, send: `${next} If it still fails, Send: this whole output and the names of the files in the folder.` };
+}
+
 export function checkShip(dir, options) {
   const results = [];
   if (existsSync(dir) && statSync(dir).isFile()) {
     return sendFor([{ name: "the path given is the unzipped folder, not one file", ok: false, note: WRONG_FILE.find(([re]) => re.test(basename(dir)))[1] }]);
   }
   try {
+    const there = files(dir).map((f) => f.slice(dir.length + 1).replaceAll("\\", "/")).filter((f) => !LITTER.test(f));
+    if (!there.some((f) => /\.msix(bundle)?$/i.test(f))) return sendFor([noPackage(there)]);
     shipChecks(dir, results, options);
+    // extra files do no harm on their own, but are not to be picked in Device Portal
+    const odd = there.filter((f) => !BELONGS.test(f) && !/\.(msix|appx)bundle$/i.test(f));
+    if (odd.length) results.push({ name: "files here that are not part of the download", ok: true, warn: true, note: `${odd.slice(0, 5).join(", ")}${odd.length > 5 ? ` and ${odd.length - 5} more` : ""}. Next: leave them out of Device Portal's Add` });
   } catch (e) {
     results.push({ name: "the folder can be read to the end", ok: false, note: e.message });
   }

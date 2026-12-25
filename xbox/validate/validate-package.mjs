@@ -125,6 +125,7 @@ export const SEND = [
   [/certificate has/, "Next: check the date on the console and on this machine, correct it and run this again. If the dates are right, do not install: it needs a new build. Send: this whole output and both dates."],
   [/installed app|installed one|thumbprint/, KEEP],
   [/file name/, RENAMED],
+  [/not one file/, "Next: run this again with the folder that holds the .msix. If it still fails, Send: this whole output."],
   [/folder can be read/, "Next: give the path of the unzipped folder (the one holding the .msix) and run this again. If it still fails, Send: this whole output."],
   [/opens$|unpacks|block map|SHA256SUMS|exactly one Veyrmarch|^dependency .* is in the folder|public certificate|certificate can be read/, DOWNLOAD],
   [/./, BUILD],
@@ -182,8 +183,20 @@ function opened(path) {
   return { path, entries, ...manifest(m.data().toString("utf8")) };
 }
 
+/** Someone who points at one file: say what that file is for, in Device Portal terms. */
+const WRONG_FILE = [
+  [/\.zip$/i, "this is the download still packed: unzip it, then use the folder. Device Portal cannot install a .zip"],
+  [/\.cer$/i, "this is the certificate: the Xbox does not need it. In Device Portal, Add takes Veyrmarch_..._x64.msix first"],
+  [/^Microsoft\..*\.appx$/i, "this is a dependency, not the game: in Device Portal choose Veyrmarch_..._x64.msix first, then add this with the other Microsoft files"],
+  [/\.msix$/i, "this is the right file to pick in Device Portal; to check it, give the folder that holds it"],
+  [/./, "this is a file, not the unzipped download folder"],
+];
+
 export function checkShip(dir, options) {
   const results = [];
+  if (existsSync(dir) && statSync(dir).isFile()) {
+    return sendFor([{ name: "the path given is the unzipped folder, not one file", ok: false, note: WRONG_FILE.find(([re]) => re.test(basename(dir)))[1] }]);
+  }
   try {
     shipChecks(dir, results, options);
   } catch (e) {

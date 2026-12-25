@@ -19,6 +19,8 @@ Find the row, do the one thing, send what it asks. **Do not uninstall** to fix a
 | Sign-in refused | Portal username or password | Set new ones in Dev Home | Nothing |
 | Files greyed out | The zip is still packed, or Safari's file picker | Unzip in Files; else use a computer on the same Wi-Fi | Which files were greyed |
 | Upload stops | iPhone slept or Safari went to the back | Keep it unlocked and in front | Which file it was on |
+| Refused at the first file | The `.zip` or `.cer` was chosen | Unzip first; choose `Veyrmarch_…_x64.msix` in **Add**. The Xbox does not need the `.cer` | Which file you chose |
+| Says done, but no Veyrmarch in the list | A `Microsoft.` file was probably chosen as the app | **Add** again, choosing `Veyrmarch_…_x64.msix` first, then the five `Microsoft.` files. Uninstall nothing | A photo of the list |
 
 ## Install (APPX errors)
 
@@ -28,7 +30,7 @@ The meanings are [Microsoft's for Windows](https://learn.microsoft.com/en-us/win
 | --- | --- | --- |
 | `0x80073CF3` | A dependency missing or wrong: often only one of the two VCLibs files was added | Add all five `Microsoft.*` files in one Add |
 | `0x80073CFB` | Same version already there with different contents | Stop. It needs a newer build |
-| `0x80073D06` | A newer version is already there | Stop. Send the installed version too |
+| `0x80073D06` | A newer version is already there | Stop: do not uninstall to force the older one. Keep playing the installed one and send its version |
 | `0x80073CFD` | Console system older than the package needs | Update the console, retry. Send the console's OS version |
 | `0x80073CFF` | Sideloading not allowed | Check the console is in Developer Mode |
 | `0x800B0100`, `0x800B0109` | The console does not accept the signature, or the download is damaged | Download again, retry once. If it repeats over an older install, say so: the certificate changes each build |

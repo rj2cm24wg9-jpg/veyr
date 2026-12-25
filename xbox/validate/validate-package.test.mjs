@@ -729,3 +729,24 @@ test("a renamed file says to unzip again, an older version says to keep what is 
 test("a missing or old build says to run the build", () => {
   assert.match(lines(page({ "package.json": "{}" }), "build output").join(), /Next: run `npm run build`/);
 });
+
+test("pointing at one file says what that file is for, and what to do", () => {
+  const dir = ship();
+  for (const [file, want] of [
+    ["Veyrmarch-Xbox-0.1.6.0.zip", /still packed.*cannot install a \.zip/],
+    [CER, /does not need it.*\.msix first/],
+    ["Microsoft.VCLibs.x64.14.00.appx", /dependency, not the game/],
+    [APPX, /right file to pick.*give the folder/],
+    ["INSTALL.txt", /a file, not the unzipped/],
+  ]) {
+    if (file !== CER && file !== APPX) writeFileSync(join(dir, file), "x");
+    const results = checkShip(join(dir, file));
+    assert.equal(results.length, 1, file);
+    assert.match(results[0].note, want, file);
+    assert.match(faults(results), /not one file/);
+    assert.match(results[0].send, /^Next: run this again with the folder/);
+    const out = cli([join(dir, file)]);
+    assert.equal(out.status, 1);
+    assert.doesNotMatch(out.stdout, /ENOTDIR/);
+  }
+});

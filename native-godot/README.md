@@ -20,6 +20,9 @@ godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/fo
 godot --path native-godot res://tests/story/shots/story_shots.tscn -- /absolute/folder    # the villagers and their quests
 ```
 
+A curtain (`scripts/world/curtain.gd`) stands before the world until the land is made and the graphics card has its programs for a
+first fight. A new scene can use it with one line, as `scripts/main.gd` does; tests and pictures (`Main.saving` off) go without.
+
 Without `run.sh`: `godot --headless --path native-godot --import` once, then
 `godot --headless --fixed-fps 60 --path native-godot res://tests/tests.tscn`. The exit code is 0 only if every check held;
 `run.sh` also fails on any script error.

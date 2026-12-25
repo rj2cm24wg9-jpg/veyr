@@ -63,9 +63,8 @@ static void say_what_it_was_doing(ID3D12Device *p_device) {
 		for (uint32_t i = done > 3 ? done - 3 : 0; i < MIN(done + 3, node->BreadcrumbCount); i++) {
 			steps += (i == done ? " >> " : ", ") + step_name(node->pCommandHistory[i]);
 		}
-		const String queue = node->pCommandQueueDebugNameW ? String::utf16((const char16_t *)node->pCommandQueueDebugNameW) : String("a queue");
 		// What is after >> was not finished.
-		ERR_PRINT(vformat("Graphics card: %s, %d of %d steps done: %s", queue, done, node->BreadcrumbCount, steps.trim_prefix(", ")));
+		ERR_PRINT(vformat("Graphics card: %d of %d steps done: %s", done, node->BreadcrumbCount, steps.trim_prefix(", ")));
 	}
 	ERR_PRINT(vformat("Graphics card: %d lists under way, %d without a finished step (%s).", under_way, at_start, hex((uint32_t)res)));
 	D3D12_DRED_PAGE_FAULT_OUTPUT fault = {};

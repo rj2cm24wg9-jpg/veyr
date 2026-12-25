@@ -29,9 +29,9 @@ export function StallGuard() {
       fps = Math.round((frames * 10000) / Math.max(1, now - last)) / 10;
       frames = 0;
       last = now;
-      const el = document.querySelector(".vm-loading, .vm-wait");
+      const el = document.querySelector(".vm-loading, .vm-wait, [data-wait]");
       const meter = el?.querySelector(".vm-loading-meter")?.textContent?.trim();
-      const stage = el ? [el.getAttribute("aria-label") ?? "Loading", meter].filter(Boolean).join(" ") : null;
+      const stage = el ? [el.getAttribute("data-wait") ?? el.getAttribute("aria-label") ?? "Loading", meter].filter(Boolean).join(" ") : null;
       const seconds = stall.current.see(now, stage);
       if (seconds === null) return setStuck("");
       const shell = (window as { __veyrXbox?: { shell?: string; model?: string } }).__veyrXbox;
@@ -50,6 +50,7 @@ export function StallGuard() {
         <h2>This is taking too long</h2>
         <p>Your saves are not touched by starting again. If it stops here again, photograph this screen.</p>
         <p className="vm-sub">{stuck}</p>
+        <p className="vm-sub">If a button does nothing, hold it for a second.</p>
         <button className="vm-mbtn primary" autoFocus onClick={() => location.reload()}>
           Start again
         </button>

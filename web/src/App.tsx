@@ -133,7 +133,17 @@ export default function App() {
     <div className="vm-root">
       <canvas ref={canvas} className="vm-canvas" />
       <div ref={overlay} className="vm-overlay" />
-      {error && <div className="vm-error" role="alert">This device could not start WebGL: {error}</div>}
+      {error && (
+        <div className="vm-error" role="alert">
+          {/* a .vm-qr box inside: the controller must be able to work it, or a console that fails here has no way on */}
+          <div className="vm-qr">
+            <div className="vm-qr-card">
+              <p>This device could not start WebGL: {error}</p>
+              <button className="vm-mbtn primary" autoFocus onClick={() => location.reload()}>Start again</button>
+            </div>
+          </div>
+        </div>
+      )}
       <IconDefs />
       {api && hud && <Screens api={api} hud={hud} />}
       {api && !platform && hud?.mode === "title" && <PlatformSelect api={api} />}
@@ -567,6 +577,7 @@ function Creator({ api, back, onConfirm, title = "The Unmarked", sub = "No class
           <button
             className="vm-mbtn primary"
             disabled={busy || !name.trim()}
+            data-wait={busy ? "Making your character" : undefined}
             aria-label={`${confirm}${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}`}
             onClick={async () => {
               if (!name.trim()) {
@@ -1870,6 +1881,7 @@ function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
             type="button"
             className="vm-mbtn primary vm-dead-wake"
             disabled={d.waking}
+            data-wait={d.waking ? "Waking" : undefined}
             onClick={() => api.press("wake")}
           >
             <span>{d.waking ? "Waking…" : "Wake"}</span>

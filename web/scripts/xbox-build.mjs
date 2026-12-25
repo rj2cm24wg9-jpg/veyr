@@ -1,5 +1,6 @@
 // Building, crafting and the backpack by SIMULATED controller (Chromium, software renderer): the parts added in
-// ui/PadBench. It proves the wiring, not a real Xbox. The pad helpers are those of xbox.mjs.
+// ui/PadBench, a full hotbar, and hold-RT gathering and mining. It proves the wiring, not a real Xbox. The mining
+// hooks need a test build: VITE_MP_TEST=1 npm run build, then vite preview. The pad helpers are those of xbox.mjs.
 //   node scripts/xbox-build.mjs --url http://127.0.0.1:4173/ --out xbox-build-out [--size 1920x1080]
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
@@ -138,6 +139,108 @@ try {
   await press("Y");
   check("Y takes it off again", await until(async () => !(await slotted()), 4000));
   await shut();
+
+  // ------------------------------------------------ gathering and mining: hold RT, let go, it stops
+  const count = async () => (await V("state")).items.reduce((n, i) => n + Number(i.split(":")[1] || 0), 0);
+  const stand = async (n, zone, gap) => {
+    const side = zone === "mine" ? Math.sign(n.x - 17004) : 1, x = n.x - side * gap, z = n.z - (zone === "mine" ? 1.1 : 0);
+    await V("teleport", x, z, zone); await V("face", Math.atan2(n.x - x, n.z - z), 0.3); await V("soloPlace"); await frames(14); // the realm checks where you stand, and a teleport does not tell it
+    return V("prompt");
+  };
+  let spot = null, prompt = "";
+  for (const kind of ["wood", "stone", "fibre", "flint", "copper", "tree", "rock", "herb"]) {
+    for (const n of (await V("nodes", kind)).filter((n) => n.left >= 3).slice(0, 6)) {
+      prompt = await stand(n, "over", 1.2);
+      if (/^(Gather|Mine|Chop|Cut|Dig|Quarry|Harvest)\b/.test(prompt)) { spot = { kind, ...n }; break; }
+    }
+    if (spot) break;
+  }
+  check("a gathering node shows its prompt", !!spot, prompt);
+  if (spot) {
+    const left = async () => (await V("nodes", spot.kind)).find((n) => n.id === spot.id)?.left ?? 0;
+    const from = await left(), had = await count();
+    await set("RT", true);
+    const twice = await until(async () => (await left()) <= from - 2, 60000);
+    await shot("6-gather-hold");
+    await set("RT", false); await frames(30);
+    const after = await left(); await frames(60);
+    check("holding RT gathers more than once", twice && (await count()) > had, { prompt, from, after, had, now: await count() });
+    check("letting RT go stops the gathering", (await left()) === after, [after, await left()]);
+  }
+
+  await V("give", "wpn_iron_pick", 1); await frames(8);
+  await press("Up"); await until(() => has(".vm-item"), 5000); await frames(4);
+  check("the pick is reached in the backpack", await go(/^Iron Pick/), await at());
+  await frames(4); await press("X"); await frames(20);
+  await shut();
+  await V("loadZone", "mine"); await V("teleport", 17000, 5, "mine"); await frames(30);
+  check("this realm mines seams", await until(async () => (await V("mining")).available, 30000));
+  const seam = (await V("mining")).nodes.find((n) => n.id === "seam_mine_iron_0") ?? (await V("mining")).nodes[0];
+  prompt = seam ? await stand(seam, "mine", 2.3) : "";
+  check("an ore seam shows its Mine prompt", /^Mine /.test(prompt), prompt);
+  if (seam) {
+    const leftOf = async (id) => (await V("mining")).nodes.find((n) => n.id === id).left;
+    const left = async () => (await V("mining")).nodes.find((n) => n.id === seam.id).left;
+    const from = await left();
+    await press("X");
+    const byX = await until(async () => (await left()) < from, 30000);
+    check("X strikes the seam", byX, [from, await left(), await V("prompt"), await V("state").then((q) => ({ action: q.action, mode: q.mode, x: q.x, z: q.z, hp: q.hp })), await page.evaluate(() => document.querySelector(".vm-toast, .vm-say")?.textContent ?? "")]);
+    // RT is an attack while the game says there is a fight (padPlay): wait the fight out as a player would
+    // while something is fighting you, RT is an attack and X still works: check that, then clear the gallery
+    const fighting = () => page.evaluate(() => [...document.querySelectorAll("*")].some((e) => !e.children.length && e.textContent === "Hold in view"));
+    console.log(`     in a fight after X: ${await fighting()}`);
+    for (let i = 0; i < 200; i++) {
+      const foe = (await V("zoneMobs", "mine")).find((m) => m.alive);
+      if (!foe) break;
+      await V("hitMob", foe.k, 99999);
+    }
+    check("the gallery is cleared and the fight ends", await until(async () => !(await fighting()), 30000));
+    let twice = false, start = 0, waits = 0, held = seam;
+    for (const other of (await V("mining")).nodes.filter((n) => /^(iron|coal)$/.test(n.ore) && n.left >= 3)) {
+      if (twice) break;
+      waits++; held = other;
+      await stand(other, "mine", 2.3);
+      start = await leftOf(other.id);
+      await set("RT", true);
+      twice = await until(async () => (await leftOf(other.id)) <= start - 2, 20000);
+      if (!twice) await set("RT", false);
+    }
+    await shot("7-mine-hold");
+    await set("RT", false); await frames(30);
+    const after = await leftOf(held.id); await frames(60);
+    check("holding RT strikes the seam again and again", twice, { seam: held.id, from: start, after, tried: waits });
+    check("letting RT go stops the mining", (await leftOf(held.id)) === after, [after, await leftOf(held.id)]);
+  }
+
+  // ------------------------------------------------ backpack: a full hotbar says so and keeps what is on it
+  const ids = ["wpn_iron_axe", "wpn_cookie_blade", "wpn_grave_blade", "wpn_horn_recurve", "cons_bread", "cons_draught", "cons_greater_draught", "cons_stew", "cons_home_salve", "cons_home_amethyst_tonic", "wpn_iron_sword", "wpn_steel_sword", "wpn_oak_staff", "wpn_ash_staff", "wpn_hunting_bow", "wpn_oak_longbow", "wpn_stone_pick"];
+  await V("loadZone", "over"); await V("teleport", 12.9, -35, "over"); await V("soloPlace"); await frames(20);
+  for (const id of ids) await V("give", id, 1);
+  await frames(8);
+  console.log("     carried:", (await V("state")).items.join(" "));
+  await press("Up"); await until(() => has(".vm-item"), 5000); await frames(4);
+  const hot = () => page.evaluate(() => [...document.querySelectorAll(".vm-hot-pick-slot")].map((e) => e.getAttribute("aria-label") || e.textContent).join("|"));
+  const full = () => page.evaluate(() => /Hotbar full/.test(document.querySelector(".vm-detail-actions")?.textContent ?? ""));
+  const filled = () => page.evaluate(() => document.querySelectorAll(".vm-hot-pick-slot.is-filled").length);
+  const names = await page.evaluate(() => [...document.querySelectorAll(".vm-item")].map((e) => (e.getAttribute("aria-label") || e.textContent).trim()).filter(Boolean));
+  console.log("     bag:", names.join("; "));
+  let tried = 0, said = false, most = 0;
+  for (const n of names) {
+    if (said) break;
+    // a thumb walks back to the grid for each one: A leaves the highlight on the detail's own button
+    if (!(await go(new RegExp("^" + n.replace(/[^A-Za-z0-9 ]/g, ".") + "$")))) continue;
+    await frames(4); tried++;
+    most = Math.max(most, await filled());
+    if (await full()) { said = true; break; }
+    if ((await has(".vm-detail-actions .vm-sub")) && !(await slotted())) { await press("Y"); await until(async () => !!(await slotted()), 3000); }
+    most = Math.max(most, await filled());
+  }
+  check("a full hotbar says to choose a slot", said, { tried, most, at: await at() });
+  const before = await hot(); await press("Y"); await frames(8);
+  check("Y then changes nothing", (await hot()) === before);
+  await shot("5-bag-full");
+  await shut();
+
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300));
   await shot("99-stopped").catch(() => {});

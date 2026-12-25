@@ -18,6 +18,13 @@ Not touched: `input/*`, `ui/PadLayer.tsx`, `ui/xbox.css`, `scripts/xbox.mjs`, `x
 - The panels use the existing `data-pad-y` hook in `padMenu.ts`. Keep it.
 - The bottom hint row (`PadHints`) does not list Y; the panels say it beside the control instead.
 
+- Seen while testing, not changed: a creature attacking keeps `hud.combat` on, and then `RT` attacks instead of
+  holding to mine (`X` still strikes). In one 3840x2160 build-mode picture the health and stamina numbers were
+  missing while hunger's showed; they show at 1280x720. Not investigated.
+
 ## Checked
-`node scripts/xbox-build.mjs` with a simulated controller at 1920x1080 in Chromium. Not tried on a real
-Xbox, at 720p or 4K, or with a full hotbar (unit test only). No frame-rate measurement.
+`node scripts/xbox-build.mjs` with a simulated controller in Chromium: 23/23 at 1280x720 and at 3840x2160,
+including a full hotbar, hold-RT wood gathering and hold-RT seam mining (mine creatures cleared first by a
+test hook). It needs a test build: `VITE_MP_TEST=1 npm run build`. 1920x1080 was run before the new cases.
+Only a real Series X can show: the controller in the console's own WebView, 4K output scaling and TV safe
+area, legibility from a sofa, trigger thresholds and feel, frame rate, and suspend/resume while holding RT.

@@ -42,6 +42,7 @@ import { gearCompare } from "./ui/gearCompare";
 import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { UpdateNotice } from "./update/UpdateNotice";
+import { OfflinePanel } from "./update/OfflinePanel";
 import { usePanelFocus } from "./ui/usePanelFocus";
 import { PadLayer } from "./ui/PadLayer";
 import { PlatformSelect } from "./ui/PlatformSelect";
@@ -314,6 +315,7 @@ function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo
           Settings
         </button>
       </div>
+      <OfflinePanel />
       {ios && !standalone ? (
         <div className="vm-title-foot">For full screen: Share → Add to Home Screen. Play in landscape.</div>
       ) : portrait ? (

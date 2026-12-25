@@ -52,6 +52,15 @@ if (decoder.length) fails.push(`dist/sw.js PRECACHE manifest is missing the text
 if (!precache.length || !hasAll) fails.push("dist/sw.js PRECACHE manifest is missing built chunks");
 else console.log(`ok   sw.js  PRECACHE has ${precache.length} built assets (${statSync(join(distDir, "sw.js")).size} B)`);
 
+// The Xbox full download (src/update/offline.ts) takes the files listed here; the list must be whole and within budget.
+const OFFLINE_BUDGET = 200_000_000;
+const listed = Object.entries(JSON.parse(readFileSync(join(distDir, "version.json"), "utf8")).offline ?? {});
+const total = listed.reduce((n, [, [size]]) => n + size, 0);
+const gone = listed.filter(([u, [size]]) => statSync(join(distDir, decodeURI(u)), { throwIfNoEntry: false })?.size !== size);
+if (!listed.length || gone.length) fails.push(`dist/version.json offline list is ${listed.length ? `out of date: ${gone.slice(0, 3).map(([u]) => u).join(", ")}` : "empty"}`);
+else if (total > OFFLINE_BUDGET) fails.push(`offline download is ${fmt(total)}, budget is ${fmt(OFFLINE_BUDGET)}`);
+else console.log(`ok   offline ${listed.length} files: ${fmt(total)} (budget ${fmt(OFFLINE_BUDGET)})`);
+
 if (fails.length) {
   console.error("Bundle check failed:\n- " + fails.join("\n- "));
   process.exit(1);

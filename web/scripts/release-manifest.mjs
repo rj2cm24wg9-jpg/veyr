@@ -1,7 +1,7 @@
 // What this build is made of, so a device can tell which of the files it kept are out of date: dist/version.json,
 // and the same build id in dist/index.html for the running page to compare against. Read by public/sw.js.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 /** Folders whose files keep their names between releases. The same list as KEPT in public/sw.js. */
@@ -19,8 +19,16 @@ export function releaseManifest(dist) {
       .map((f) => [url(f), hash(readFileSync(f))])
       .sort(([a], [b]) => (a < b ? -1 : 1)),
   );
+  // everything a device must hold to run with no network, as [bytes, hash]; the page itself is fetched as "/"
+  const offline = Object.fromEntries(
+    walk(dist)
+      .map((f) => [url(f), f])
+      .filter(([u]) => !["/index.html", "/sw.js", "/version.json"].includes(u))
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([u, f]) => [u, [statSync(f).size, hash(readFileSync(f))]]),
+  );
   // from the contents alone: the same files deployed twice are the same release
-  return { build: hash(JSON.stringify([chunks, files])), chunks, files };
+  return { build: hash(JSON.stringify([offline])), chunks, files, offline };
 }
 
 export function writeRelease(dist) {

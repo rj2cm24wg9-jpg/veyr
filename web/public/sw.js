@@ -78,6 +78,27 @@ self.addEventListener("message", (e) => {
   );
 });
 
+// Music plays through <audio>, which asks for a byte range: cut it from the kept copy, or music is silent offline.
+const part = async (req) => {
+  await checked();
+  const hit = await caches.match(req.url, { ignoreVary: true });
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range")) ?? [];
+  if (!hit || from === undefined) return fetch(req);
+  const all = await hit.arrayBuffer();
+  const start = Number(from);
+  const end = Math.min(to ? Number(to) : all.byteLength - 1, all.byteLength - 1);
+  if (start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${all.byteLength}` } });
+  return new Response(all.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      "Content-Type": hit.headers.get("Content-Type") ?? "",
+      "Content-Range": `bytes ${start}-${end}/${all.byteLength}`,
+      "Content-Length": String(end - start + 1),
+      "Accept-Ranges": "bytes",
+    },
+  });
+};
+
 const keep = async (req, res) => {
   if (res && res.ok && res.status === 200) (await caches.open(CACHE)).put(req, res.clone());
   return res;
@@ -85,10 +106,15 @@ const keep = async (req, res) => {
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || req.headers.has("range")) return;
+  // the full download (src/update/offline.ts) checks and keeps its own files
+  if (req.method !== "GET" || req.headers.has("x-veyr-download")) return;
   const url = new URL(req.url);
   const own = url.origin === self.location.origin;
   if (!own || url.pathname === RELEASE) return;
+  if (req.headers.has("range")) {
+    if (url.pathname.startsWith("/audio/")) e.respondWith(part(req));
+    return;
+  }
   // the page itself: newest when online, the last one seen when not
   if (own && req.mode === "navigate") {
     e.respondWith(

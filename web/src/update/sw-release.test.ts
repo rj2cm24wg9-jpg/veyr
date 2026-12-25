@@ -44,6 +44,13 @@ function worker(kept: Record<string, string>, served: Record<string, string>) {
       await Promise.all(waits);
     },
     has: (path: string) => store.has(HOST + path),
+    /** A request the worker may or may not take for itself. */
+    ask(path: string, headers: Record<string, string>) {
+      let answer: Promise<Response> | undefined;
+      const request = { method: "GET", url: HOST + path, headers: new Headers(headers) };
+      listeners.get("fetch")!({ request, respondWith: (p: Promise<Response>) => (answer = p), waitUntil() {} });
+      return answer;
+    },
   };
 }
 
@@ -84,6 +91,20 @@ test("with no list to be had, every kept file stays", async () => {
   const sw = worker({ "/models/a.glb": "a1" }, { "/": "page" });
   await sw.open();
   assert.ok(sw.has("/models/a.glb"));
+});
+
+test("a byte range of kept music is cut from it, with no network", async () => {
+  const sw = worker({ "/audio/m.opus": "0123456789" }, {});
+  const res = await sw.ask("/audio/m.opus", { range: "bytes=2-5" })!;
+  assert.equal(res.status, 206);
+  assert.equal(res.headers.get("Content-Range"), "bytes 2-5/10");
+  assert.equal(await res.text(), "2345");
+  assert.equal(await (await sw.ask("/audio/m.opus", { range: "bytes=7-" })!).text(), "789");
+  assert.equal((await sw.ask("/audio/m.opus", { range: "bytes=20-" })!).status, 416);
+});
+
+test("the full download's own requests pass the worker by", () => {
+  assert.equal(worker({ "/models/a.glb": "a" }, {}).ask("/models/a.glb", { "x-veyr-download": "1" }), undefined);
 });
 
 test("the build writes one id into the page and the list, and it follows the contents", () => {

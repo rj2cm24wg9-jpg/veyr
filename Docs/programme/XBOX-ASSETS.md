@@ -20,5 +20,13 @@ offers **Update now** (controller or touch); in play it says so once and waits.
 **The shell needs no change** for this. A new package is only needed when `xbox/` changes, and installing a higher
 version over the old one keeps saves.
 
-**Not verified:** a real console, or WebView2. Tested in Chromium with a simulated controller. Offline play covers
-what has been loaded once; nothing downloads the whole game ahead of time.
+## Full download (Xbox)
+
+On the Xbox title screen the whole game is fetched once (`web/src/update/offline.ts`), about 149 MB, each file checked
+against its hash in `/version.json`. It can be stopped and resumed from the controller; after a release only the changed
+files are fetched. A device takes one sound format, so the other (`.m4a` where Opus plays) and the `.woff` fonts are left.
+`npm run check:bundle` fails if the listed files pass 200 MB (170 MB now).
+
+Offline means Single Player. Shared worlds, sign-in and checking for updates need the network.
+
+**Not verified:** a real console, or WebView2. Tested in Chromium with a simulated controller.

@@ -1,12 +1,6 @@
-# When PR 289 merges: Series X checklist
+# PR 289 is live: Series X checklist
 
-The fix is a web change. No new package, nothing to Drive, do not uninstall anything.
-
-## Before the console (merge queue)
-
-1. PR 289's core checks are green on the head being merged (checked here at `cd259a4d`).
-2. After the merge, Vercel project `veyrmarch` shows that commit as the live production deployment.
-3. Open <https://veyrmarch.vercel.app/?platform=xbox> in any browser: the menu appears and Play opens.
+Merged 25 December 15:05 UTC; production was `e6304b63`, which includes it, at 16:40 UTC. The fix is a web change. No new package, nothing to Drive, do not uninstall anything.
 
 ## On the Series X (Charlie)
 
@@ -20,7 +14,9 @@ The fix is a web change. No new package, nothing to Drive, do not uninstall anyt
 5. **Single Player**, into a world. Note how long it takes. If it does not arrive in two minutes, photograph the screen.
 6. Walk in Hearthfen for a minute, then photograph the box again (frames a second, memory).
 7. **Play** (online): the character list appears, and a world opens.
-8. If graphics look plain, the game may have lowered them itself while it was slow: Settings, set them back.
+8. **A softer picture is expected.** The first start with this build drops to Low once and draws at most 1280×720
+   (640×360 if the processor is drawing). A higher preset picked in Settings afterwards is kept: leave it on Low
+   until the steps above have passed.
 
 Fixed only when Charlie says so. Saves are not touched by any step above.
 
@@ -34,13 +30,13 @@ startup stage, pending requests and errors, but it is **not live** until its own
 Branch `claude/dazzling-thompson-b9z1lh`. Waits for a PR slot (limit two); no PR is open for it.
 
 - Opens with **LB + RB + View**, held for two seconds. The multiplayer panel keeps View + Menu; the shell keeps both sticks.
-- Merges cleanly with PR 289; on the combined tree the type check, unit tests (8701 pass, 0 fail, 1 skip), build and
-  bundle check passed.
+- Merges cleanly with main at `e6304b63`; on that tree its 7 tests and the asset check passed. The type check, all unit
+  tests (8701 pass, 0 fail, 1 skip), build and bundle check passed with PR 289's head, before the later merges.
 - Not run in any browser: its **Clear downloaded files** and **Try signing in again** actions.
 
 ## Seen in simulation only (software graphics, shell's `bridge.js`, not a console)
 
-| Main menu | main | main + PR 289 |
+| Main menu | before PR 289 | with PR 289 |
 | --- | --- | --- |
 | 3D draw calls per frame | 121 to 148 | 0 |
 | Time until the menu appears | 96 to 224 s | 8 to 11 s |

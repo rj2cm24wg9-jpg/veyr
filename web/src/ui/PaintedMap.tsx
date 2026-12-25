@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Chart, ChartMark } from "../game/data/chart";
 import { CAVE_TIERS } from "../game/data/caves";
+import { padLabel } from "../input/pad";
 import { CaveSketch } from "./CaveSketch";
 import { exploredProgress, unseenCaveLabel } from "./exploredProgress";
+import { mapPadGuide } from "./mapPadGuide";
 import { mapPoint, paintMap } from "./mapPaint";
 
 type Kind = ChartMark["k"] | "me";
@@ -66,6 +68,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
   const { zone, survey, name, marks, explored, goalElsewhere, alliesElsewhere, lands, me } = chart;
   const { caves } = chart;
   const progress = exploredProgress(explored);
+  const guide = mapPadGuide(padLabel(1), padLabel(9));
 
   useLayoutEffect(() => {
     const node = field.current!;
@@ -101,6 +104,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
         <h3 className="vm-chart-name">{name}</h3>
         <span className="vm-chart-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.now} aria-valuetext={progress.text}>{explored}% explored</span>
       </div>
+      <p className="vm-chart-note">{guide}</p>
       <div className="vm-chart-field" ref={field}>
         <canvas ref={canvas} className="vm-chart-cv" role="img" aria-label={`Map of ${name}. You are marked with an arrow. ${notes.join(". ")}`} />
         <svg className="vm-chart-leaders" aria-hidden="true">

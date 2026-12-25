@@ -1,5 +1,7 @@
 # Veyrmarch for Xbox Developer Mode
 
+Godot is Veyrmarch's primary engine and the Xbox comes first; the browser game (`web/`) is fallback and reference only.
+
 The Godot game (`native-godot/`) as an ordinary Xbox app package. No console SDK and no paid licence: the package is a
 Universal Windows app, which Developer Mode installs from the Device Portal. Godot has no such export, so this folder adds it.
 
@@ -9,26 +11,47 @@ Universal Windows app, which Developer Mode installs from the Device Portal. God
 | `host/` | `Veyrmarch.exe`: window, system events, pads, and a report screen that says in plain words what went wrong. |
 | `engine/` | `veyrmarch_engine.dll`: official Godot at the commit in `version.json`, our `platform/uwp`, and a patch. |
 | `package/` | Manifest, logos, `make.ps1` (package and sign), `prove.ps1` (install, start, photograph). |
+| `tests/` | `run.sh` for the parts that need no Windows, `like_a_console.ps1` for a start with a console's manners. |
 
 `.github/workflows/xbox-native.yml` builds everything on GitHub's free machines and leaves the package as `Veyrmarch_xbox`.
 
 **What the automatic run proves:** the package installs, and the game starts and draws, inside an app container on Windows with a
-software renderer. **What it does not prove:** that it runs on a console, or how fast. Only a start on the console does.
+software renderer, also with a stand-in for the console's driver (below). **What it does not prove:** that it runs on a console,
+or how fast. Only a start on the console does.
 
 On the console hold **View + Menu** while the app opens for the report screen. The type must be **Game** (Dev Home, View details):
 an App gets 1 GB of memory and less than half of the graphics card.
 
-Before the first scene the engine makes one small texture (`preflight_uwp.cpp`). When the console refuses it, the report screen says so
-instead of a crash, and `start.log` has a `Graphics check:` line with what decides how textures are made.
-When the system takes the graphics card away (error `0x887a0005`), every later call fails with that number too. The first
-`! ERROR: The system took the graphics card away` line in `start.log` has the reason, and the `Graphics card:` lines after it what the
-card was doing (`graphics_lost_uwp.cpp`; the numbers are `D3D12_AUTO_BREADCRUMB_OP`). The recording costs a little speed and is always on for now.
+## What a console's driver does not forgive
 
-The app does not use Direct3D's enhanced barriers, even when the console offers them: the automatic run's Windows does not have
-them, so nothing has proven them (`barriers_uwp.h`).
-`sh xbox-native/tests/run.sh` tries the parts of the host that need no Windows.
+Learnt from 0.2.7.0 on a Series X and from other programs that run there as apps. Godot does some of it on its own: look here when
+the engine is updated.
+
+- **No pipeline library.** `CreatePipelineLibrary` and `GetCachedBlob` do not fail, they take the graphics card away. Every texture,
+  buffer and root signature after that fails with `0x887a0005`. By all that is known, this was the crash of 0.2.7.0.
+- **One queue, of the drawing kind,** for drawing and for filling the card's memory. Another program lost the card over other kinds,
+  and Godot's textures are not in the state that a copy queue asks for.
+- **No textures of three 32-bit channels, no tearing, no picture above 3840 × 2160, no experimental features.**
+- **No enhanced barriers,** whatever the driver offers, until somebody has seen them work on a console (`barriers_uwp.h`).
+
+`tests/stand_in.c` is a `d3d12.dll` with these manners and with the limits of a Series S. The job "like a console" puts it into the
+finished package and starts that twice: once with Direct3D's debug layer, which must have no error to tell, and once losing the card
+in play, which must end in the report screen. With it the unchanged 0.2.7.0 fails as it did on the console, in the same function.
+
+## When it stops
+
+Before the first scene the engine sends one small texture to the card and back (`preflight_uwp.cpp`): the `Graphics check:` lines in
+`start.log`. When the system takes the graphics card away, the log and the report screen have one line with the cause,
+`Cannot go on: The system took the graphics card away while …: reason …, memory …`. All errors after it are only its consequence.
 
 The logs are in `LocalState\logs` (Device Portal, File explorer): `start.log`, `start-1.log`, `crash.txt`. Extra engine
-arguments can be put in `LocalState\engine-arguments.txt`.
+arguments can be put in `LocalState\engine-arguments.txt`:
+
+| Argument | What it does |
+| --- | --- |
+| `--rendering-method mobile` | Simpler graphics; the report screen's X does the same. |
+| `--trace-graphics-card` | When the card is lost, `Graphics card:` lines say what it was doing (`D3D12_AUTO_BREADCRUMB_OP`). Costs a little speed. |
+| `--try-enhanced-barriers` | Uses them if the driver offers them. |
+| `--gpu-validation` | Direct3D's debug layer, where the system has one. A debugger hears it (`tests/listen.cpp`), the log does not. |
 
 To change the engine: `python xbox-native/engine/prepare.py <folder>`, edit there, then write `git diff` back to `patches/`.

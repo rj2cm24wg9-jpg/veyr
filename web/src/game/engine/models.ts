@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { tag } from "./tag.ts";
+import { lightByTheWorld } from "../look/selflit.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -70,6 +71,7 @@ export function loadModel(asked: string): Promise<ModelTemplate> {
   }
   const load = KTX2_URLS.has(url) ? ktx2CapableLoader().then((kl) => kl.loadAsync(url)) : l.loadAsync(url);
   const p = load.then((g) => {
+    lightByTheWorld(g.scene);
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;

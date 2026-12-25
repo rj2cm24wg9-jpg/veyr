@@ -24,6 +24,14 @@ vec3 vLocal(mat3 m, vec2 w) {
 }
 `;
 
+/** kit.ts's `vFront` for the game's own use: 0 in the calm, up to 1 as a gust crosses (x, z), at the same moment the plants there bend. */
+export function gustFront(x: number, z: number, t: number): number {
+  const [wx, wz] = WIND_DIR, d = x * wx + z * wz, c = x * wz - z * wx;
+  const g = 0.5 + 0.32 * Math.sin(d * 0.11 - t * 1.15 + Math.sin(c * 0.07) * 1.3) + 0.18 * Math.sin(d * 0.27 - t * 2.1 + c * 0.13);
+  const k = Math.min(1, Math.max(0, (g - 0.42) / 0.34));
+  return k * k * (3 - 2 * k) * (0.74 + 0.26 * Math.sin(d * 0.023 - t * 0.23));
+}
+
 /** A repeatable 0..1 for the plant at (x, z), stream `n`. Same on every device, so realms agree. */
 export function plantHash(x: number, z: number, n = 0): number {
   const v = Math.sin(x * 12.9898 + z * 78.233 + n * 37.719) * 43758.5453;

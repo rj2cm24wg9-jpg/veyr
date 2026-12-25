@@ -1,10 +1,16 @@
 import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, bushesOf, kinOf, logsOf, snagsOf, stand, stumpsOf } from "../../look/grove";
+import { Woodland } from "../../look/woodland";
+import { dressStones } from "../../look/crag";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
 import { Batch, ChunkBatch, Scatter, boxUV, bushGeo, fernGeo, grassGeo, logGeo, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
+import { distantMist } from "../../look/mist.ts";
 import { bannerTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
@@ -261,6 +267,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: B,
     step: 2.5,
+    ground: { set: GROUND_SETS.hunt, tracks: [{ line: TRACK, half: 2.1 }, ...TRAILS.map((line) => ({ line, half: 1 }))], ruts: 0.8 },
     sample: (x, z) => {
       const ro = roll(x, z);
       let h = ro + (fbm(x * 0.06, z * 0.06, 2) - 0.5) * 1.6;
@@ -628,12 +635,15 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
     const fx = FIREPIT.x;
     const fz = FIREPIT.z;
     const f = new Frame(X + fx, LH, fz, 0.3);
+    const ring: THREE.Mesh[] = [];
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * Math.PI * 2;
       const g = rockOf(k, false, 0.55);
       place(g, X + fx + Math.cos(a) * 0.85, LH + 0.08, fz + Math.sin(a) * 0.85, 0, a, 0, 0.26, 0.22, 0.22);
-      batch.add("clutter", M.clutter, g);
+      if (lowTier()) batch.add("clutter", M.clutter, g);
+      else ring.push(new THREE.Mesh(g));
     }
+    if (ring.length) dressStones(root, ring, { tone: 0x625c55, moss: false });
     put(ctx, "flat", new THREE.CircleGeometry(0.75, 12), f, 0, 0.03, 0, -Math.PI / 2, 0, 0, 0x1a1410, false);
     for (let k = 0; k < 4; k++) put(ctx, "bark", new THREE.CylinderGeometry(0.08, 0.09, 1.0, 6), f, 0, 0.2, 0, 1.25, (k / 4) * Math.PI * 2, 0, 0x6a5a48);
     put(ctx, "ember", new THREE.ConeGeometry(0.4, 0.6, 7), f, 0, 0.35, 0, 0, 0, 0, 0xffffff, false);
@@ -841,20 +851,24 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ Blackwood: pines and oaks
   const scatters: Cullable[] = [];
-  const forest = new ChunkBatch(64, 140);
+  const low = lowTier();
+  const forest = low ? new ChunkBatch(64, 140) : new Woodland(64, 260);
   const clutter = new ChunkBatch(64, 100);
   clutter.cat = "prop";
   scatters.push(forest, clutter);
   const pines = [1, 2, 3].map((v) => {
     const t = treeGeo("pine", v + 40);
+    if (!low) return { geo: stand(kinOf("pine"), [0.62, 0.7, 0.68, 0.7], true), far: undefined, r: t.radius };
     return { geo: darken(t.whole, 0.52, 0.6, 0.58), far: darken(t.far, 0.52, 0.6, 0.58), r: t.radius };
   });
   const oaks = [1, 2].map((v) => {
     const t = treeGeo("oak", v + 60);
+    if (!low) return { geo: stand(kinOf("oak"), [0.7, 0.74, 0.62, 0.75]), far: undefined, r: t.radius };
     return { geo: darken(t.whole, 0.6, 0.64, 0.52), far: darken(t.far, 0.6, 0.64, 0.52), r: t.radius };
   });
   const deadPine = (() => {
     const t = treeGeo("pine", 77);
+    if (!low) return { geo: stand(snagsOf(5, t.height * 0.8, t.radius), [1, 1, 1, 0.85]), r: t.radius };
     // keep only the trunk: a grey dead snag
     return { geo: darken(t.trunk, 0.7, 0.7, 0.72), r: t.radius };
   })();
@@ -921,14 +935,16 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
   }
   const fernSet = new Scatter([{ geo: fernG, mat: M.fern }], 64, 75);
   scatters.push(fernSet);
-  const bushGeos = [0, 1].map((i) => darken(bushGeo(i + 13, 1, true), 0.55, 0.62, 0.52));
+  const bushGeos = [0, 1].map((i) => (low ? darken(bushGeo(i + 13, 1, true), 0.55, 0.62, 0.52) : stand(bushesOf(), [0.65, 0.72, 0.62, 0.8])));
   const rockGeos = [0, 1, 2].map((i) => rockOf(i, true, 0.68));
   const logBig = logGeo(7, 0.5);
   const logSmall = logGeo(4, 0.34);
   const stumpG = stumpGeo(0.55, 0.7);
   const mushG = mushroomGeo(7);
+  const boulder = low ? null : stand(bouldersOf(true, 0x7a756b));
+  const grown = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(boulder ? [...rockGeos.map((g) => [g, boulder] as const), [logBig, stand(logsOf(7, 0.5), [1, 1, 1, 0.8])], [logSmall, stand(logsOf(4, 0.34), [1, 1, 1, 0.8])], [stumpG, stand(stumpsOf(0.55, 0.7), [1, 1, 1, 0.8])]] : []);
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) =>
-    clutter.add("flat", M.clutter, g, X + x, y, z, ry, sc, sy, false, undefined, g === mushG ? null : undefined); // PERF-04: no mushrooms in far chunks on Low
+    grown.has(g) ? forest.add("leaf", M.foliage, grown.get(g)!, X + x, y, z, ry, sc, sy) : clutter.add("flat", M.clutter, g, X + x, y, z, ry, sc, sy, false, undefined, g === mushG ? null : undefined); // PERF-04: no mushrooms in far chunks on Low
   const near = (x: number, z: number) => Math.min(trackDist(x, z), trailDist(x, z) + 1.4);
   for (let i = 0; i < 6500; i++) {
     const x = B.minX + 2 + r() * (B.maxX - B.minX - 4);
@@ -1044,7 +1060,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
       geo.computeBoundingSphere();
       return geo;
     })();
-    const mat = new THREE.MeshBasicMaterial({ map: mistTex(), color: 0xb4beb4, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide });
+    const mat = distantMist(new THREE.MeshBasicMaterial({ map: mistTex(), color: 0xb4beb4, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide }));
     const mist = tag(new THREE.Mesh(merged, mat), "fx");
     mist.renderOrder = 2;
     mist.name = "mist";

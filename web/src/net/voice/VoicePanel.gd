@@ -135,11 +135,15 @@ func _ready() -> void:
     var chat := Panel.new()
     chat.add_theme_stylebox_override("panel",_box(Color("25202f"),Color("514451")))
     _place("paper",chat,Rect2(728,306,800,222))
-    _label("author","",Rect2(752,322,750,42),26,MOSS)
+    _label("author","",Rect2(752,322,516,42),26,MOSS)
+    var more := _button("more","X   More",Rect2(1280,314,224,54),_next_page)
+    more.focus_mode = FOCUS_NONE
+    more.hide()
     _label("message","",Rect2(752,374,750,138),28)
     _ui.message.vertical_alignment = VERTICAL_ALIGNMENT_TOP
     _ui.message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _ui.message.clip_contents = true
+    _ui.message.max_lines_visible = 3
     var edit := LineEdit.new()
     edit.placeholder_text = "Write a message"
     edit.max_length = 240
@@ -192,8 +196,15 @@ func close() -> void:
         _focus_before.grab_focus()
     dismissed.emit()
 
+func _next_page() -> void:
+    var label: Label = _ui.message
+    var next := label.lines_skipped + 3
+    label.lines_skipped = next if next < label.get_line_count() else 0
+
 func _clear_chat() -> void:
     _sender = ""
+    _ui.more.hide()
+    _ui.message.lines_skipped = 0
     _ui.draft.clear()
     _ui.author.text = "No messages yet"
     _ui.message.text = ""
@@ -225,10 +236,16 @@ func display(batch: Dictionary, names: Dictionary) -> void:
     if _sender != "" and (not writer.get("text",false) or writer.muted or writer.blocked):
         _clear_chat()
     for line in batch.messages:
-        if line.get("channel") == _channel:
+        var author: Dictionary = _people.get(line.from,{})
+        if line.get("channel") == _channel and author.get("text",false) and not author.muted and not author.blocked:
             _sender = line.from
+            _ui.message.lines_skipped = 0
             _ui.author.text = _name_for(_sender)
             _ui.message.text = line.text
+    if not _sender.is_empty():
+        var pages := ceili(_ui.message.get_line_count()/3.0)
+        _ui.more.visible = pages > 1
+        _ui.more.text = "X   More   %d/%d" % [1 + int(_ui.message.lines_skipped/3.0),pages]
     var party: bool = _channel == "party"
     _ui.nearby.text = "Nearby   ·   24 m" if party else "Nearby   ·   Active"
     _ui.party.text = "Party   ·   Active" if party else "Party"
@@ -362,6 +379,11 @@ func _input(event: InputEvent) -> void:
     if event.is_action_pressed("ui_cancel") or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B and event.pressed):
         get_viewport().set_input_as_handled()
         close()
+        return
+    if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X and _ui.more.visible:
+        get_viewport().set_input_as_handled()
+        if event.pressed:
+            _next_page()
         return
     var focus := get_viewport().gui_get_focus_owner()
     if not event is InputEventJoypadButton:

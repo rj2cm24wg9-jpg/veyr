@@ -11,6 +11,9 @@ var _chat
 var _elapsed := 0.0
 var _state := {}
 var _banner := Label.new()
+# Single transient message while the panel is closed. No history or disk writes.
+var _pending := {}
+var _until := 0
 
 func _ready() -> void:
     layer = 20
@@ -67,8 +70,19 @@ func _send(text: String) -> void:
 func open() -> bool:
     if not _state.get("online",false):
         return false
-    panel.show_room(shell,{"state":_state,"messages":[]},_names)
+    var unread := [_pending] if _readable() else []
+    panel.show_room(shell,{"state":_state,"messages":unread},_names)
+    _pending = {}
+    _banner.hide()
     return panel.visible
+
+func _readable() -> bool:
+    if _pending.is_empty() or Time.get_ticks_msec() >= _until or _pending.channel != _state.channel:
+        return false
+    for person in _state.contacts:
+        if person.cid == _pending.from:
+            return person.canText and person.text and not person.blocked and not person.muted
+    return false
 
 func _process(delta: float) -> void:
     _elapsed += delta
@@ -87,10 +101,18 @@ func _process(delta: float) -> void:
     _chat.apply_snapshot(_state)
     if not _chat.online:
         panel.close()
+        _pending = {}
         _banner.hide()
         failure = "Chat offline"
         return
     failure = ""
+    if not panel.visible:
+        for message in batch.messages:
+            if message.get("channel") == _state.channel:
+                _pending = message
+                _until = Time.get_ticks_msec() + 12000
+    if not _readable():
+        _pending = {}
     panel.display(batch,_names)
     _activity()
 
@@ -106,6 +128,8 @@ func _activity() -> void:
         if peer.speaking and not peer.blocked:
             line += ("   ·   " if not line.is_empty() else "") + str(_names.get(peer.cid,"Player")).left(24) + " speaking"
             break
+    if not _pending.is_empty():
+        line += ("   ·   " if not line.is_empty() else "") + "New " + ("party" if _pending.channel == "party" else "nearby") + " message"
     _banner.visible = not panel.visible and not line.is_empty()
     if _banner.visible:
         var size := get_viewport().get_visible_rect().size
@@ -128,6 +152,7 @@ func stop() -> void:
         _chat = null
     _banner.hide()
     _state = {}
+    _pending = {}
     _names = {}
     _camera = null
     _socket = null

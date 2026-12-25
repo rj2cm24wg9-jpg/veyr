@@ -67,7 +67,7 @@ jobs:
         if: steps.built.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          python -m pip install --quiet scons==4.10.1
+          python -m pip install --quiet scons==4.10.1 zstandard
           python xbox-native/engine/prepare.py D:\godot
           if ($LASTEXITCODE) { exit 1 }
           Invoke-WebRequest https://github.com/godotengine/godot-nir-static/releases/download/25.3.1-3/godot-nir-static-x86_64-msvc-release.zip -OutFile mesa.zip
@@ -78,7 +78,7 @@ jobs:
         run: |
           $here = "$pwd"
           Set-Location D:\godot
-          scons platform=uwp target=template_release arch=x86_64 mesa_libs=D:\mesa mssdk_version=10.0.22621.0 scu_build=yes debug_symbols=no cache_path="$here\scons-cache" cache_limit=4 -j4 2>&1 | Tee-Object "$here\engine.log"
+          scons platform=uwp target=template_release arch=x86_64 mesa_libs=D:\mesa mssdk_version=10.0.22621.0 scu_build=yes debug_symbols=no cache_path="$here\scons-cache" cache_limit=4 -j4 -k 2>&1 | Tee-Object "$here\engine.log"
           if ($LASTEXITCODE) { Select-String -Path "$here\engine.log" -Pattern 'error [CL]\w+|unresolved' | Select-Object -First 80 | ForEach-Object Line; exit 1 }
           New-Item -ItemType Directory "$here\engine-out" | Out-Null
           Get-ChildItem bin | Format-Table Name, Length

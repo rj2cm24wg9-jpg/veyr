@@ -7,9 +7,19 @@
 // that is set on the console, and only the report shows whether it took.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { crc32, inflateRawSync } from "node:zlib";
+import * as zlib from "node:zlib";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
+
+/** zlib.crc32 is what decides it: Node 22.2 and later have it. */
+export const nodeProblem = (version = process.versions.node, crc32 = zlib.crc32) =>
+  typeof crc32 === "function" ? "" : `this check needs Node 22.2 or newer, and this is Node ${version}. Install a current Node from nodejs.org and run the same command again.\n     Send, only if it still fails: this whole output and what \`node -v\` prints.`;
+
+/** One line of plain text, whatever a damaged file put in a name or message. */
+export const plain = (text) => {
+  const s = String(text).replace(/[^\x20-\x7e]+/g, "?");
+  return s.length > 300 ? `${s.slice(0, 300)}...` : s;
+};
 
 export const EXPECT = {
   name: "Veyrmarch.Shell", publisher: "CN=Veyrmarch", capabilities: ["internetClient"],
@@ -59,8 +69,8 @@ export function zipEntries(buf) {
       data() {
         const start = where + 30 + buf.readUInt16LE(where + 26) + buf.readUInt16LE(where + 28);
         const raw = buf.subarray(start, start + csize);
-        const data = method === 0 ? raw : inflateRawSync(raw);
-        if (crc32(data) !== sum || (size !== 0xffffffff && data.length !== size)) throw new Error(`${name} is damaged (checksum does not match)`);
+        const data = method === 0 ? raw : zlib.inflateRawSync(raw);
+        if (zlib.crc32(data) !== sum || (size !== 0xffffffff && data.length !== size)) throw new Error(`${name} is damaged (checksum does not match)`);
         return data;
       },
     });
@@ -239,7 +249,12 @@ export function checkReport(json, version) {
   ]);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+function cli() {
+  const old = nodeProblem();
+  if (old) {
+    console.error(`FAIL ${old}`);
+    process.exit(2);
+  }
   const args = process.argv.slice(2);
   const take = (flag, hasValue) => {
     const i = args.indexOf(flag);
@@ -256,16 +271,26 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     try {
       console.log(JSON.stringify(describe(about), null, 2));
     } catch (e) {
-      console.error(`FAIL cannot describe ${about}: ${e.message}\n     ${DOWNLOAD}`);
+      console.error(`FAIL cannot describe ${plain(about)}: ${plain(e.message)}\n     ${DOWNLOAD}`);
       process.exit(1);
     }
     process.exit(0);
   }
   const installed = JSON.parse(readFileSync(new URL("./installed.json", import.meta.url), "utf8"));
   const results = report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
-  for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${r.name}${r.note ? "  (" + r.note + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
+  for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${plain(r.name)}${r.note ? "  (" + plain(r.note) + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
   console.log(`${results.length - bad}/${results.length} checks passed`);
   if (bad) console.log("Never send the Device Portal password or your player key.");
   process.exit(bad ? 1 : 0);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try {
+    cli();
+  } catch (e) {
+    // the last resort: whatever went wrong, say so in words
+    console.error(`FAIL the check itself could not finish  (${plain(e?.message ?? e)})\n     ${DOWNLOAD}`);
+    process.exit(1);
+  }
 }

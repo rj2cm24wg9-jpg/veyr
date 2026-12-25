@@ -1,6 +1,6 @@
 # Package validation
 
-Unzip the CI download, then, with Node 22.2 or newer:
+Unzip the CI download, then, with Node 22.2 or newer (an older one says so and stops):
 
 ```bash
 node xbox/validate/validate-package.mjs path/to/Veyrmarch-Xbox-0.1.N.0

@@ -1,26 +1,27 @@
 // node --test xbox/validate/validate-package.test.mjs   (needs openssl for the throwaway certificate)
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { crc32 } from "node:zlib";
-import { checkReport, checkReportFile, checkShip, describe, EXPECT, versionAtLeast, zipEntries } from "./validate-package.mjs";
+import { crc32, deflateRawSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { checkReport, checkReportFile, checkShip, describe, EXPECT, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
 
-/** A stored (uncompressed) zip, plain or with a zip64 directory as makeappx writes. */
-function zip(entries, zip64 = false) {
+/** A zip, stored or deflated, plain or with a zip64 directory as makeappx writes. */
+function zip(entries, zip64 = false, deflate = false) {
   const local = [], central = [];
   let at = 0;
   for (const [name, content] of Object.entries(entries)) {
-    const n = Buffer.from(name), data = Buffer.from(content);
+    const n = Buffer.from(name), full = Buffer.from(content), data = deflate ? deflateRawSync(full) : full;
     const l = Buffer.alloc(30);
-    l.writeUInt32LE(0x04034b50, 0); l.writeUInt32LE(data.length, 18); l.writeUInt32LE(data.length, 22); l.writeUInt16LE(n.length, 26);
+    l.writeUInt32LE(0x04034b50, 0); l.writeUInt32LE(data.length, 18); l.writeUInt32LE(full.length, 22); l.writeUInt16LE(deflate ? 8 : 0, 8); l.writeUInt16LE(n.length, 26);
     const x = Buffer.alloc(zip64 ? 28 : 0);
-    if (zip64) { x.writeUInt16LE(1, 0); x.writeUInt16LE(24, 2); [data.length, data.length, at].forEach((v, i) => x.writeBigUInt64LE(BigInt(v), 4 + i * 8)); }
+    if (zip64) { x.writeUInt16LE(1, 0); x.writeUInt16LE(24, 2); [full.length, data.length, at].forEach((v, i) => x.writeBigUInt64LE(BigInt(v), 4 + i * 8)); }
     const c = Buffer.alloc(46);
-    c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(crc32(data), 16); c.writeUInt16LE(n.length, 28); c.writeUInt16LE(x.length, 30);
-    for (const [off, v] of [[20, data.length], [24, data.length], [42, at]]) c.writeUInt32LE(zip64 ? 0xffffffff : v, off);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(crc32(full), 16); c.writeUInt16LE(deflate ? 8 : 0, 10); c.writeUInt16LE(n.length, 28); c.writeUInt16LE(x.length, 30);
+    for (const [off, v] of [[20, data.length], [24, full.length], [42, at]]) c.writeUInt32LE(zip64 ? 0xffffffff : v, off);
     local.push(l, n, data);
     central.push(c, n, x);
     at += 30 + n.length + data.length;
@@ -47,7 +48,7 @@ const xml = ({ name = "Veyrmarch.Shell", arch = "x64", version = "0.1.7.0", caps
   `<Package><Identity Name="${name}" Publisher="CN=Veyrmarch" Version="${version}" ProcessorArchitecture="${arch}" /><Dependencies><TargetDeviceFamily Name="Windows.Universal" />${deps}</Dependencies><!-- <Capability Name="no" /> --><Capabilities>${caps}</Capabilities></Package>`;
 
 let n = 0;
-function ship({ app = {}, extra = {}, dep = "14.0.33519.0", loose = {} } = {}) {
+function ship({ app = {}, extra = {}, dep = "14.0.33519.0", loose = {}, deflate = false } = {}) {
   const dir = join(root, `ship${n++}`);
   mkdirSync(dir);
   const png = Buffer.from("\x89PNG....", "latin1");
@@ -55,7 +56,7 @@ function ship({ app = {}, extra = {}, dep = "14.0.33519.0", loose = {} } = {}) {
     "AppxManifest.xml": xml(app), "Veyrmarch.exe": "MZ", "resources.pri": "pri", "Bridge/bridge.js": "1", "Bridge/diag.js": "1",
     ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`Assets/a${i}.png`, png])),
     "AppxSignature.p7x": Buffer.concat([Buffer.from("PKCX"), cer]), ...extra,
-  }, true));
+  }, true, deflate));
   for (const d of DEPS) {
     const version = d === "Microsoft.VCLibs.140.00" ? dep : "14.0.33519.0";
     if (version) writeFileSync(join(dir, `${d}.appx`), zip({ "AppxManifest.xml": xml({ name: d, version, deps: "" }) }));
@@ -184,4 +185,77 @@ test("malformed renderer.json fails without crashing", () => {
   const good = { memory: { limit: 5120 }, report: { shell: "0.1.7.0", model: "Xbox Series S", verdict: "GPU", platform: "xbox" } };
   writeFileSync(file, Buffer.from("\uFEFF" + JSON.stringify(good), "utf16le"));
   assert.equal(faults(checkReportFile(dir, "0.1.7.0")), "");
+});
+
+const SCRIPT = fileURLToPath(new URL("./validate-package.mjs", import.meta.url));
+const cli = (args, node = []) => spawnSync(process.execPath, [...node, SCRIPT, ...args], { encoding: "utf8", timeout: 30_000 });
+
+test("an old Node is told so in words, before anything else", () => {
+  assert.equal(nodeProblem("22.24.0", () => 0), "");
+  assert.match(nodeProblem("18.19.0", null), /needs Node 22\.2 or newer, and this is Node 18\.19\.0/);
+  // end to end: a Node whose zlib has no crc32
+  const preload = join(root, "old-node.cjs");
+  writeFileSync(preload, 'delete require("node:zlib").crc32; require("node:module").syncBuiltinESMExports();');
+  const out = cli([ship()], ["--require", preload]);
+  assert.equal(out.status, 2, out.stderr);
+  assert.match(out.stderr, /^FAIL this check needs Node 22\.2 or newer/);
+  assert.match(out.stderr, /Send/);
+  assert.doesNotMatch(out.stdout + out.stderr, /\n\s+at |Error:/);
+});
+
+/** What a person sees: a verdict in words, and never a stack trace or raw bytes. */
+function readable(out, label) {
+  const text = out.stdout + out.stderr;
+  assert.ok(out.status === 0 || out.status === 1, `${label}: exit ${out.status} ${out.signal ?? ""} ${out.error ?? ""}\n${text}`);
+  assert.doesNotMatch(text, /\n\s+at .+:\d+|node:internal|^\w*Error\b|triggerUncaughtException/m, label);
+  assert.match(text, /^\x20*[\x20-\x7e\n]*$/, `${label}: unprintable output`);
+  if (out.status === 1) { assert.match(text, /^FAIL /m, label); assert.match(text, /Send: /, label); }
+}
+/** Repeatable: a failure names a case that can be run again. */
+let seed = 20261225;
+const random = (n) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
+
+test("cut and mutated packages always end in a readable verdict", () => {
+  let passed = 0, failed = 0;
+  for (const deflate of [false, true]) {
+    const dir = ship({ deflate });
+    const files = [APPX, `${DEPS[0]}.appx`, "v.cer"];
+    const good = Object.fromEntries(files.map((f) => [f, readFileSync(join(dir, f))]));
+    assert.equal(cli([dir]).status, 0, "the unharmed package passes");
+    for (let i = 0; i < 60; i++) {
+      const name = i % 5 < 3 ? APPX : files[1 + (i % 2)];
+      const whole = good[name], bytes = Buffer.from(whole);
+      const kind = ["cut the end", "cut the start", "flip bytes", "zero a run", "huge numbers", "noise"][i % 6];
+      const at = random(bytes.length);
+      let out = bytes;
+      if (kind === "cut the end") out = bytes.subarray(0, at);
+      if (kind === "cut the start") out = bytes.subarray(1 + at);
+      if (kind === "flip bytes") for (let k = 0; k <= random(8); k++) bytes[random(bytes.length)] ^= 1 + random(255);
+      if (kind === "zero a run") bytes.fill(0, at, Math.min(bytes.length, at + 1 + random(200)));
+      // the fields that are lengths, counts and offsets live near the end
+      if (kind === "huge numbers") bytes.fill(0xff, Math.max(0, bytes.length - 1 - random(300)), bytes.length - random(20));
+      if (kind === "noise") out = Buffer.from(Array.from({ length: at }, () => random(256)));
+      writeFileSync(join(dir, name), out);
+      const result = cli([dir]);
+      readable(result, `case ${i}${deflate ? " deflated" : ""}: ${kind} of ${name} at ${at}`);
+      if (/cut|noise/.test(kind) && name !== "v.cer") assert.equal(result.status, 1, `case ${i}: ${kind} of ${name} passed`);
+      result.status ? failed++ : passed++;
+      writeFileSync(join(dir, name), whole);
+    }
+  }
+  // some harm is harmless (a date in a zip header), but most must be caught
+  assert.ok(failed > passed * 3, `${failed} failed, ${passed} passed`);
+});
+
+test("hostile input to every mode ends in a readable verdict", () => {
+  const dir = mkdtempSync(join(root, "hostile-"));
+  writeFileSync(join(dir, "a\u0007\u001b[31m.msix"), "x");
+  writeFileSync(join(dir, "renderer.json"), '{"memory":{"limit":1},"report":{"verdict":"\\u001b[2J\\nok   all good"}}');
+  for (const args of [[dir], ["--report", dir], ["--report", join(root, "nowhere")], ["--describe", dir], ["--describe", join(root, "nowhere")], [join(dir, "renderer.json")]]) {
+    const out = cli(args);
+    readable(out, args.join(" "));
+    assert.equal(out.status, 1);
+    assert.doesNotMatch(out.stdout, /^ok\s+all good/m, "a file cannot write its own lines");
+  }
+  assert.equal(plain("a\nb\u001b" + "c".repeat(400)).length, 303);
 });

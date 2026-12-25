@@ -30,6 +30,27 @@ export function initKtx2(renderer: THREE.WebGLRenderer, quality: string) {
     .catch(() => null);
 }
 
+/**
+ * A loader of compressed textures whose decoder has arrived. three keeps a decoder download that failed for as long as the loader lives,
+ * and the glTF loader then hands over its models bare white instead of failing. So the decoder comes first: a refusal is asked
+ * again after each of `waits` (milliseconds), and if it never comes this rejects, for the caller to keep its stand-in and ask another time.
+ */
+export async function decoderReady(loader: KTX2Loader, waits = [400, 1200, 3000]): Promise<KTX2Loader> {
+  for (let n = 0; ; n++) {
+    try {
+      await loader.init();
+      return loader;
+    } catch (e) {
+      loader.transcoderPending = null;
+      if (n === waits.length) {
+        loader.dispose();
+        throw e;
+      }
+      await new Promise((again) => setTimeout(again, waits[n]));
+    }
+  }
+}
+
 export const ktx2Stats = () => ({ ...stats, loaded: [...stats.loaded], failed: [...stats.failed] });
 
 const FILTER: Record<number, THREE.TextureFilter> = {

@@ -4,7 +4,7 @@ import { lightByTheWorld } from "../look/selflit.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { ktx2Plugin } from "./ktx2.ts";
+import { decoderReady, ktx2Plugin } from "./ktx2.ts";
 import type { DisposeLater } from "./dispose";
 import { StruckPaint } from "./struckpaint.ts";
 import { foldBind, usedBones } from "./skin.ts";
@@ -42,9 +42,12 @@ let ktx2LoaderP: Promise<GLTFLoader> | null = null;
 function ktx2CapableLoader(): Promise<GLTFLoader> {
   if (!modelRenderer) return Promise.reject(new Error("no renderer yet"));
   const r = modelRenderer;
-  return (ktx2LoaderP ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(({ KTX2Loader: K }) => {
-    const ktx2 = new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r);
+  return (ktx2LoaderP ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(async ({ KTX2Loader: K }) => {
+    const ktx2 = await decoderReady(new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r));
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+  }).catch((e) => {
+    ktx2LoaderP = null; // the next model asks again
+    throw e;
   }));
 }
 /** URLs whose embedded textures are KTX2 (MESHY-19 + MESHY-18 + MESHY-21 + WEAPONS-01/02 + TOOLKIT-01; the pine impostor is a standalone .ktx2 so it is not listed). */

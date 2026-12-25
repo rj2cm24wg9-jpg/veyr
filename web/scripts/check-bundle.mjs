@@ -53,6 +53,9 @@ const sw = readFileSync(join(distDir, "sw.js"), "utf8");
 const m = sw.match(/const PRECACHE = (\[[^\]]*\]);/);
 const precache = m ? JSON.parse(m[1]) : [];
 const hasAll = [entry, game, three].filter(Boolean).every((c) => precache.includes(`/assets/${c.name}`));
+// the texture decoder loads before the worker takes over on a first visit, so only this list gets it kept for the next one
+const decoder = ["basis_transcoder.js", "basis_transcoder.wasm"].filter((n) => !precache.includes(`/basis/${n}`) || !statSync(join(distDir, "basis", n), { throwIfNoEntry: false }));
+if (decoder.length) fails.push(`dist/sw.js PRECACHE manifest is missing the texture decoder: ${decoder.join(", ")}`);
 if (!precache.length || !hasAll) fails.push("dist/sw.js PRECACHE manifest is missing built chunks");
 else console.log(`ok   sw.js  PRECACHE has ${precache.length} built assets (${statSync(join(distDir, "sw.js")).size} B)`);
 

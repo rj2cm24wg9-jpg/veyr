@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Float32BufferAttribute } from "three";
-import { Matrix4 } from "three";
-import { AWAY_MS, STOCK, Stock, UNITS, buildTags } from "./hearthfen-stock.ts";
+import { Matrix4, Vector3, type BufferAttribute } from "three";
+import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, postBoards, groundBoards, recipeBoards, wanted } from "./hearthfen-stock.ts";
 import { Closing, LONG, buildClosing } from "./hearthfen-closing.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
 
@@ -167,6 +167,153 @@ describe("buying from Corrin", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     assert.match(game, /hour = \(hour \+ dt \/ 90\) % 24;\s*corrinStock\.tick\(hour\);/);
   });
+  it("says in the shop window what is left, what has gone and when it is back", () => {
+    const s = new Stock();
+    assert.equal(s.tail("cons_bandage"), " · 3\u00a0left");
+    assert.equal(s.tail("cons_apple"), "");
+    assert.equal(s.sign(), "");
+    s.sold("wpn_stone_pick", 1);
+    assert.equal(s.tail("wpn_stone_pick"), " · sold\u00a0out");
+    assert.equal(s.sign(), " · more at dawn");
+    s.restock();
+    assert.equal(s.sign(), "");
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    const view = game.slice(game.indexOf("  function shopView("), game.indexOf("  function buy("));
+    assert.match(view, /corrinStock\.tail\(it\)/);
+    assert.match(view, /corrinStock\.sign\(\)/);
+  });
+  it("puts what you sell him back on his counter, up to what it holds", () => {
+    const s = new Stock();
+    for (let i = 0; i < 3; i++) s.sold("mat_leather", 1);
+    s.redraw();
+    s.bought("mat_leather", 1);
+    assert.equal(s.left.mat_leather, 1);
+    assert.ok(s.redraw(), "the sold-out tag comes down");
+    assert.equal(s.sign(), "");
+    s.bought("mat_leather", 40);
+    assert.equal(s.left.mat_leather, 3);
+    s.bought("mat_iron", 2); // not a thing he lays out
+    assert.equal(s.tail("mat_iron"), "");
+    const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
+    const sell = game.slice(game.indexOf("  function sell("), game.indexOf("  function onlineHud("));
+    assert.ok(sell.indexOf('shopId === "hf_corrin"') < sell.indexOf('"vm_sell"'), "which shop is noted when the sale is sent");
+    assert.match(sell, /setItems\(r\.items\);[^]*corrinStock\.bought\(s\.def, n, hour\)/);
+  });
+  it("marks what you sold back as restocked, only while some of it is on the counter", () => {
+    const back = (n: number) => ` · restocked · ${n}\u00a0on\u00a0counter`;
+    const s = new Stock();
+    s.bought("mat_leather", 1); // the counter was already full: nothing came back out
+    assert.equal(s.tail("mat_leather"), " · 3\u00a0left");
+    for (let i = 0; i < 3; i++) s.sold("mat_leather", 1);
+    s.bought("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), back(1));
+    s.bought("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), back(2));
+    s.sold("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), back(1));
+    s.sold("mat_leather", 1);
+    assert.equal(s.tail("mat_leather"), " · sold\u00a0out");
+    s.sold("cons_bandage", 1);
+    s.bought("cons_bandage", 5);
+    assert.equal(s.tail("cons_bandage"), back(3), "the number is what is on the counter");
+    s.restock(); // a new morning's goods are Corrin's own
+    assert.equal(s.tail("cons_bandage"), " · 3\u00a0left");
+  });
+  it("names the last thing you sold back, for as long as the counter marks it", () => {
+    const s = new Stock();
+    assert.equal(s.latest(), undefined);
+    for (const i of ["mat_leather", "cons_bandage"]) s.sold(i, 2);
+    s.bought("mat_leather", 1);
+    s.bought("cons_bandage", 1);
+    assert.equal(s.latest(), "cons_bandage");
+    s.bought("mat_leather", 1);
+    assert.equal(s.latest(), "mat_leather");
+    s.sold("mat_leather", 3);
+    assert.equal(s.latest(), "cons_bandage", "what is still marked");
+    s.restock();
+    assert.equal(s.latest(), undefined);
+  });
+  it("names the newest sale still marked, not the first on the list", () => {
+    const s = new Stock();
+    const three = ["mat_leather", "mat_fibre", "cons_bandage"];
+    for (const i of three) s.sold(i, 1);
+    for (const i of three) s.bought(i, 1);
+    s.sold("cons_bandage", 3);
+    assert.equal(s.latest(), "mat_fibre");
+    s.sold("mat_fibre", 3);
+    assert.equal(s.latest(), "mat_leather");
+  });
+  it("hangs the board from the right-hand post, and holds it from behind too", () => {
+    const board = buildBoard([0, 0, 1, 1], [0, 0], new Matrix4(), new Stock());
+    const at = board.geo.getAttribute("position") as BufferAttribute, nor = board.geo.getAttribute("normal") as BufferAttribute;
+    const facing = (side: number) => Array.from({ length: board.fixed }, (_, i) => i).filter((i) => nor.getZ(i) * side > 0.5);
+    const cordsAndArm = 3 * 6;
+    assert.equal(facing(1).length, cordsAndArm);
+    assert.ok(facing(-1).length >= cordsAndArm + 6, "their backs, and the board's");
+    // the post in STALL_MESH: x 1.35 to 1.50, z 0.84 to 1.00
+    const inPost = facing(1).some((i) => at.getX(i) >= 1.35 && at.getX(i) <= 1.5 && at.getZ(i) >= 0.84 && at.getZ(i) <= 1);
+    assert.ok(inPost, "the arm comes out of the post");
+    for (let i = board.fixed; i < board.corners; i++) assert.ok(at.getX(i) > 1.5, "the board itself clears it");
+  });
+  it("stands the same words low under the market post and right of the stall, two-sided", () => {
+    const stock = new Stock();
+    stock.sold("mat_leather", 1);
+    stock.bought("mat_leather", 1);
+    for (const [frames, low, high] of [[postBoards(new Matrix4()), 0.2, 1.25], [groundBoards(new Matrix4()), -0.01, 1]] as const) {
+      const boards = frames.map((m) => buildBoard([0, 0, 1, 1], [0, 0], m, stock, false));
+      const faces = boards.map((b) => {
+        const at = b.geo.getAttribute("position") as BufferAttribute, nor = b.geo.getAttribute("normal") as BufferAttribute;
+        for (let i = 0; i < b.corners; i++) assert.ok(at.getY(i) > low || at.getX(i) === at.getX(0), "off the ground");
+        const f = b.fixed + BOARD_FACES.indexOf("mat_leather") * 6;
+        for (let i = f; i < f + 6; i++) assert.ok(at.getY(i) > low && at.getY(i) < high, "low enough to stay under a phone's top bar");
+        assert.ok(at.getY(f) !== at.getY(f + 1) || at.getX(f) !== at.getX(f + 1), "BACK IN LEATHER is the face out");
+        return new Vector3(nor.getX(f), 0, nor.getZ(f)).normalize();
+      });
+      assert.ok(faces[0].dot(faces[1]) < -0.99, "one face each way");
+    }
+    const right = groundBoards(new Matrix4())[0].elements;
+    assert.ok(right[8] > 0 && right[10] > 0, "turned to those coming from the right");
+    const market = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
+    assert.match(market, /postBoards\(/);
+    assert.match(market, /groundBoards\(/);
+  });
+  it("keeps the recipe slate's one face out, two-sided, left of the stall and off the ground", () => {
+    const boards = recipeBoards(new Matrix4()).map((m) => buildBoard([0, 0, 1, 1], [0, 0], m, new Stock(), false, true));
+    const faces = boards.map((b) => {
+      assert.equal(b.corners, b.fixed + 6, "one face");
+      const at = b.geo.getAttribute("position") as BufferAttribute, nor = b.geo.getAttribute("normal") as BufferAttribute;
+      for (let i = 0; i < b.corners; i++) assert.ok(at.getY(i) > -0.01 && at.getY(i) < 1 && at.getX(i) < -0.7, "low, and left of the middle of the counter");
+      assert.ok(at.getY(b.fixed) !== at.getY(b.fixed + 1) || at.getX(b.fixed) !== at.getX(b.fixed + 1), "not folded away");
+      return new Vector3(nor.getX(b.fixed), 0, nor.getZ(b.fixed)).normalize();
+    });
+    assert.ok(faces[0].dot(faces[1]) < -0.99, "one face each way");
+  });
+  it("hangs one chalk face at a time, the one that matches", () => {
+    const s = new Stock();
+    const open = { done: () => 0 } as unknown as Parameters<InstanceType<typeof Stock>["clock"]>[0];
+    const board = buildBoard([0, 0, 1, 1], [0, 0], new Matrix4(), s);
+    const at = board.geo.getAttribute("position") as BufferAttribute, nor = board.geo.getAttribute("normal") as BufferAttribute;
+    const shown = () => {
+      const faces: number[] = [];
+      for (let f = 0; f < BOARD_FACES.length; f++) {
+        const i = board.fixed + f * 6;
+        if (at.getX(i) !== at.getX(i + 1) || at.getY(i) !== at.getY(i + 1)) faces.push(f);
+      }
+      return faces.map((f) => BOARD_FACES[f]);
+    };
+    assert.deepEqual(shown(), [null]);
+    s.sold("mat_fibre", 1);
+    s.bought("mat_fibre", 1);
+    board.pose(at, nor, 0);
+    assert.deepEqual(shown(), ["mat_fibre"]);
+    s.restock();
+    board.pose(at, nor, 0);
+    assert.deepEqual(shown(), [null]);
+    assert.equal(board.corners, at.count);
+    assert.ok(open);
+    const market = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
+    assert.match(market, /c\.pose\(at, normal, first\)/);
+  });
   it("is what the game's buy() asks, and tells, for Corrin's stall alone", () => {
     const game = readFileSync(new URL("../Game.ts", import.meta.url), "utf8");
     const buy = game.slice(game.indexOf("  function buy("), game.indexOf("  function sell("));
@@ -175,5 +322,39 @@ describe("buying from Corrin", () => {
     assert.ok(buy.indexOf("corrinStock.hold(") < buy.indexOf('"vm_buy"'), "asked before the realm is");
     assert.match(buy, /audio\.pickup\(\);\s*(\/\/.*\n\s*)?if \(corrin\) corrinStock\.sold\(itemId, n, hour\);/);
     assert.match(buy, /\.finally\(/);
+  });
+});
+
+describe("today's want over a reload", () => {
+  it("stays met however long you were away, is met only once, and opens with another day", () => {
+    const g = globalThis as { localStorage?: unknown }, before = g.localStorage, store = new Map<string, string>([["veyrmarch.char", "ann"]]);
+    g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const stall = () => { const s = new Stock("stall"); s.load(); s.day = 7; return s; };
+    const kept = () => JSON.parse(store.get("veyrmarch.market.ann")!);
+    try {
+      assert.equal(stall().wantOpen(), true);
+      stall().bought(wanted(7), 3);
+      // a night away refills his counter, but not the want
+      const all = kept();
+      all.want.at -= AWAY_MS * 4;
+      store.set("veyrmarch.market.ann", JSON.stringify(all));
+      assert.equal(stall().wantMet(), true);
+      assert.equal(stall().wantOpen(), false);
+      const again = stall();
+      again.bought(wanted(7), 1);
+      assert.equal(again.wantOpen(), false, "a second sale of it opens nothing");
+      // the newest sale is still the newest after a reload, until laid-out goods are sold
+      assert.equal(stall().wantNewest(), true);
+      stall().bought("mat_fibre", 1);
+      assert.equal(stall().wantNewest(), false);
+      // yesterday's note
+      all.want.v.day = 6;
+      store.set("veyrmarch.market.ann", JSON.stringify(all));
+      assert.equal(stall().wantOpen(), true);
+      // another character's want is their own
+      stall().bought(wanted(7), 1);
+      store.set("veyrmarch.char", "bea");
+      assert.equal(stall().wantOpen(), true);
+    } finally { g.localStorage = before; }
   });
 });

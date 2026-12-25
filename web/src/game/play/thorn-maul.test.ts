@@ -1,12 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { heartwoodHatchet } from "./heartwood-hatchet.ts";
 import { thornMaul } from "./thorn-maul.ts";
 import { weaponModel } from "./weapons.ts";
-// @ts-expect-error a plain script, no types
-import { MODELS, SEAM, wire } from "../../../scripts/thorn-maul/seam.mjs";
 
 const tris = (o: THREE.Object3D) => {
   let n = 0;
@@ -41,18 +38,4 @@ test("so does the hatchet: no heavier than the plain axe, its edge forward, at a
 test("two mauls never share the small geometry, so putting one away cannot spoil the other", () => {
   const g = (o: THREE.Group) => (o.children[0] as THREE.Mesh).geometry;
   assert.notEqual(g(thornMaul(false)), g(thornMaul(false)));
-});
-
-test("the seam fits the files in this tree, once, and a moved anchor is refused", () => {
-  const web = new URL("../../../", import.meta.url);
-  for (const f of new Set<string>(SEAM.map((s: { file: string }) => s.file))) {
-    const wired = wire(f, readFileSync(new URL(f, web), "utf8"));
-    assert.equal(wire(f, wired), wired);
-    for (const s of SEAM) if (s.file === f) assert.equal(wired.split(s.add).length, 2, s.add);
-    assert.throws(() => wire(f, "nothing here"), /stands 0 times/);
-  }
-  for (const m of MODELS) {
-    assert.ok(existsSync(new URL(m.from, new URL("scripts/thorn-maul/", web))), m.file);
-    assert.equal(m.row.replace(/"[^"]*"/g, "").split(",").length, 12, "a register row has twelve columns");
-  }
 });

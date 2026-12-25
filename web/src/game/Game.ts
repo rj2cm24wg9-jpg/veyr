@@ -75,10 +75,17 @@ import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { clearView } from "./world/caveView";
+import { CAVE_DAYLIGHT_Z, CAVE_BY_ID, CAVE_TIERS, caveWarning, isCave, levelText } from "./data/caves";
+import type { Scene as RiverScene } from "./engine/riverlife";
+import { told } from "./engine/skim.ts";
+import { fordLead } from "./systems/ford-lead.ts";
+import type { RiverCue } from "./engine/riversound";
 import { signReads } from "./world/hearthfen-market";
 import { corrinStock } from "./world/hearthfen-stock";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { createCampMeal, type CampMeal, type MealHud } from "./world/camp-meal";
+import { nightfall } from "./systems/first-dawn.ts";
 import { mealHeld } from "./systems/meal-loop.ts";
 import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
@@ -88,7 +95,7 @@ import { buildBirchGroves } from "./world/birch_groves";
 import { buildMeshyNpc02 } from "./world/meshy-npc02";
 import { buildMeshyEnv01 } from "./world/meshy-env01";
 import { heldModels } from "./play/weapons";
-import type { SeamNode } from "./world/nodes";
+import { joinNodes, type SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
@@ -114,6 +121,7 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
 import { Woodcutting } from "./woodcutting";
 import { weaponModel, shieldCode } from "./play/weapons";
+import { TrinketWear } from "./play/worn-trinket";
 import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import type { SoloBackend } from "../net/solo";
@@ -138,7 +146,7 @@ import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, vein
 import { makeProtectedVolumeCheck } from "./world/protectedVolumes";
 import { footprint, planEarth, type Work, type Fill, type Earth, type Intent } from "./systems/earthworks";
 import type { Block } from "./world/excavation";
-import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
+import { GRAVES, NAME_ALL, NAME_CROWNS, QUEST_STONES, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { DIALOGUES } from "./data/dialogues";
 import { choose as chooseNode, show as showNode, startOf, type DialogueCtx, type Effect as TalkEffect, type Graph } from "./systems/dialogue/dialogue";
@@ -690,6 +698,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const glowI = { value: 0 };
   const dust = new Particles(900, false, pxScale);
   const sparks = new Particles(700, true, pxScale);
+  // the running water of Hearthfen (engine/river.ts, engine/riverlife.ts)
+  const riverBodies: { x: number; z: number }[] = [];
+  /** the most skips this sitting, and whether a stone is about to leave the hand */
+  let skimBest = 0;
+  let pendingSkim = false;
+  /** the nearest flint in the Giant Forest, while the bag is short of a knife's worth */
+  const nextFlint = () => countOf(items, "mat_flint") >= 2 ? null : (world?.nodes ?? []).filter((n) => n.kind === "flint" && nodeLeft(n) > 0).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] ?? null;
+  const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low", lead: () => fordLead(objective(), (id) => isActive(quests, id), nextFlint), tell: (line) => say(line) };
+  // the time of day, so that everyone on a bank sees the same leap
+  const riverClock = () => (FREEZE || FIXED ? wallT() : Date.now() / 1000);
+  const riverSplash = (x: number, y: number, z: number, hard: number, cue: RiverCue) => {
+    audio.river(cue, { pos: { x, y, z } });
+    if (hard > 0) dust.burst(Math.round(4 + hard * 8), x, y + 0.05, z, 0.5 + hard * 0.7, 0xc4d0cc, 0.45, 0.07, { up: 1 + hard * 1.5, grav: 9, a: 0.75, spread: 0.4 });
+  };
   const weather = new WeatherScaffold(quality);
   scene.add(dust.points, sparks.points);
   const woodcutting = new Woodcutting({
@@ -870,6 +892,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (zone !== "over") return zones.get(zone)?.surfaceAt?.(x, z) ?? "stone";
     if (!world) return "grass";
     if (world.decks.some((d) => x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ)) return "wood";
+    if (world.ford.on(x, z)) return "stone";
     return world.terrain.pathAt(x, z) > 0.3 ? "dirt" : "grass";
   }
   function blockedAt(x: number, z: number) {
@@ -918,7 +941,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "kingdom":
         return { theme: r === "harrenvale" || r === "market" ? "town" : "kingdom", intensity };
       default:
-        return { theme: P.zone, intensity };
+        // a cave plays the theme of the land it looks like (ZONES[cave].music)
+        return { theme: (isCave(P.zone) ? ZONES[P.zone].music : P.zone) as ThemeId, intensity };
     }
   }
 
@@ -1311,6 +1335,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let stowedId: string | null = null;
   let stowSocketBone: THREE.Object3D | null = null;
   let stowSocketGroup: THREE.Group | null = null;
+  const trinketWear = new TrinketWear();
 
   // camera
   let hands: FirstPerson | null = null;
@@ -1574,7 +1599,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           continue;
         }
         r.plate.style.display = "";
-        r.plate.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -100%)`;
+        r.place(p.x, p.y);
         r.plate.style.opacity = String(Math.max(0.35, Math.min(1, 1.4 - dist / 40)));
         r.plate.classList.toggle("down", st.dead);
         r.plate.classList.toggle("hurt", st.hp < st.maxHp);
@@ -2401,11 +2426,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       gate: () => flags.gate || (gateOpening && gateT > 0.8),
       starterExcavation: W02,
     });
+    world.yard.knocked = (at, vol) => audio.thud({ ...nodeAt(at), vol: 0.15 + vol * 0.45 });
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
     const camp = world.anchors.gladeCamp;
-    meal = createCampMeal(world.root, camp, groundAt(camp.x, camp.z), meshy19Url("over_prop_roast_a.glb"));
+    meal = createCampMeal(world.root, camp, groundAt(camp.x, camp.z), meshy19Url("over_prop_roast_a.glb"), meshy19Url("shared_mob_wolf_a.glb"), (x, z) => groundAt(x, z));
     // MESHY-19 world props reuse existing node positions and anchors; they have no interaction of their own.
     const woods = world.nodes.filter((n) => n.kind === "wood").slice(0, 3);
     for (const n of woods) loadWorldProp(meshy19Url("over_tree_birch_a.glb"), world.root, new THREE.Vector3(n.x, n.y, n.z), 1, n.x * 0.37);
@@ -2459,7 +2485,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildMeshyEnv01(world.root, world.groundAt, world.col, quality);
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
+    world.root.add((await import("./world/caveMouths")).buildCaveMouths("over", world.groundAt, mats, world.col, world.glows));
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
+    joinNodes(world.root, world.nodes);
+    addFarSmall(world.root);
     await spawnZoneBosses("over", world.root);
     loading = 0.6;
     push();
@@ -2516,6 +2545,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         worldFlag(f).catch(() => (worldFlags[f] = false));
       },
       say,
+      found,
       players: () => env.players(),
       hurt: (d, sx, sz) => void hurtPlayer(d, sx, sz, { knock: 1.2 }),
       shake: (a) => (shake = Math.max(shake, a)),
@@ -2611,7 +2641,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!p) {
       p = (async () => {
         zoneLoadStage.set(z, "chunk");
-        const builder = await load();
+        const [builder, { buildCaveMouths }] = await Promise.all([load(), import("./world/caveMouths")]);
         npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
         zoneLoadStage.set(z, "build");
         const b = await builder(zoneEnv(z));
@@ -2619,7 +2649,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
+        addFarSmall(b.root);
         addFireAnchors(z, b.root, b.fires);
+        if (!isCave(z)) b.root.add(buildCaveMouths(z, b.groundAt, mats, zoneEnv(z).col, b.glows));
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);
           b.root.add(gl.points);
@@ -2983,7 +3015,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.05), findMat.brass);
       lock.position.set(0, 0.4, 0.3);
       root.add(box, pivot, lock);
-      batchStarterProp(root, [...fittings, lock], quality, W02 && f.zone === "over");
+      batchStarterProp(root, [...fittings, lock], quality, true);
       lid = pivot;
       glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 1.0;
@@ -3009,8 +3041,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         wall.add(nug);
         orePieces.push(nug);
       }
-      batchStarterProp(wall, rocks, quality, W02 && f.zone === "over");
-      batchStarterProp(wall, orePieces, quality, W02 && f.zone === "over");
+      batchStarterProp(wall, rocks, quality, true);
+      batchStarterProp(wall, orePieces, quality, true);
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
@@ -3025,7 +3057,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
-      batchStarterProp(root, [slab, foot], quality, W02 && f.zone === "over");
+      batchStarterProp(root, [slab, foot], quality, true);
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }
@@ -3089,7 +3121,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         root.add(wheel);
         cart.push(wheel);
       }
-      batchStarterProp(root, cart, quality, W02 && e.zone === "over");
+      batchStarterProp(root, cart, quality, true);
       glow.position.y = 1.6;
     } else {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 0.35), findMat.stone);
@@ -3209,10 +3241,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const got = f.kind === "vein" ? broken(codex.mg, f.id) : f.kind === "grave" ? laid(codex.nd, f.id) || carried === f.id : found(f.id);
       const wall = f.kind === "vein" ? m.root.getObjectByName("wall") : null;
       if (wall) wall.visible = !got;
+      // in a shared world a quest's stone stands, without the glint that marks a name to take
+      const stoneOnly = sharedNow() && f.kind === "grave" && QUEST_STONES.has(f.id);
       // Low: a hidden cache is six small draws, so it is drawn only from where it can be made out
-      m.root.visible = !sharedNow() && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
-      m.glow.visible = !got;
-      if (!got) {
+      m.root.visible = (!sharedNow() || stoneOnly) && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
+      m.glow.visible = !got && !stoneOnly;
+      if (!got && !stoneOnly) {
         m.glow.position.y = (f.kind === "cache" ? 1.0 : f.kind === "vein" ? 2.1 : 1.35) + Math.sin(findT * 2 + m.x) * 0.06;
         (m.glow.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(findT * 3 + m.z) * 0.35;
         if (f.kind !== "cache") m.glow.rotation.z = findT * 0.6;
@@ -3317,10 +3351,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  /** Low leaves out what the haze has all but taken; without its file, everything is drawn as before */
+  const addFarSmall = (land: THREE.Object3D) => void import("./engine/far-small").then(({ FarSmall }) => land.add(new FarSmall(land, () => canvas.height)), () => {});
   function deferInstancedMeshes(root: THREE.Object3D) {
     root.traverse((o) => {
       const mesh = o as THREE.InstancedMesh;
-      if (mesh.isInstancedMesh && tagOf(mesh).owner !== "shared") deferDispose(mesh);
+      if ((mesh.isInstancedMesh || (o as THREE.BatchedMesh).isBatchedMesh) && tagOf(mesh).owner !== "shared") deferDispose(mesh);
     });
   }
 
@@ -3494,7 +3530,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!m) continue;
         interacts.push({ x: m.x, z: m.z, r: 3.2, zone: v.zone, label: () => (broken(codex.mg, v.id) ? null : "Break the ore wall"), act: () => breakVein(v) });
       }
-    if (!sharedNow())
+    if (sharedNow()) for (const g of GRAVES) { if (QUEST_STONES.has(g.id)) buildFind(g); }
+    else
       for (const g of GRAVES) {
         const m = buildFind(g);
         if (!m) continue;
@@ -3554,7 +3591,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of PORTALS) {
       if (p.edge || !zones.has(p.from)) continue;
       const w = toWorld(p.from, p.x, p.z);
-      const label = p.id === "castle_over_gate" ? () => (flags.cookie && bossDoneT < 0 && mode === "play" ? p.label : null) : () => p.label;
+      const cave = isCave(p.to) ? CAVE_BY_ID[p.to] : null;
+      // a cave mouth says how dangerous it is, and warns a player who is not ready
+      const caveLabel = (c: NonNullable<typeof cave>) => {
+        if (veinShut(p)) return null;
+        const warn = caveWarning(c, level);
+        return `${p.label} · ${CAVE_TIERS[c.tier].name} · ${levelText(c)}${warn ? ` — ${warn}` : ""}`;
+      };
+      const label = p.id === "castle_over_gate" ? () => (flags.cookie && bossDoneT < 0 && mode === "play" ? p.label : null) : cave ? () => caveLabel(cave) : () => p.label;
       interacts.push({ x: w.x, z: w.z, r: p.r, zone: p.from, label, act: () => travel(p) });
     }
     interacts.push({
@@ -3874,6 +3918,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         };
       }
     }
+    // standing at the water with nothing else to hand: a stone to skim (engine/skim.ts)
+    if (!promptAct && world && P.zone === "over" && !riding && combatT <= 0 && P.speed < 1 && world.riverLife.canSkim(P.x, P.z, camYaw)) {
+      prompt = "Skim a stone";
+      promptAct = () => {
+        if (P.action !== "none") return;
+        P.yaw = camYaw;
+        startAction("gather", 0.55, hitWindow("gather.mine").at);
+        pendingSkim = true;
+      };
+    }
+  }
+  /** The stone leaves the hand, here and on every other screen: what is sent is the throw, and each works out the same skips. */
+  function throwSkim() {
+    const o = { x: r2(P.x), z: r2(P.z), yaw: r2(P.yaw), seed: Math.floor(Math.random() * 1000) };
+    const flight = world?.riverLife.skim({ ...o, y: P.y }, (f) => {
+      say(told(f, skimBest));
+      skimBest = Math.max(skimBest, f.skips);
+    });
+    if (flight) online?.room.event({ k: "skim", ...o }, true);
   }
 
   async function changePlot(action: BuildAction, message?: string) {
@@ -4580,6 +4643,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       shrines: discovered,
       visited: codex.z,
       survey: codex.survey?.[P.zone],
+      surveys: codex.survey,
+      finds: codex.fd,
       places,
       objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
       allies,
@@ -4705,9 +4770,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
   const burgerShut = (p: PortalDef, shared = sharedNow()) => p.to === "burger" && shared;
-  const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
+  // the caves (data/caves.ts) are Single Player until the realm carries them (server/migrations/CAVES-01.sql)
+  const caveShut = (p: PortalDef, shared = sharedNow()) => isCave(p.to) && shared;
+  // a cave mouth walled with ore opens once the wall is broken (single-player codex)
+  const veinShut = (p: PortalDef) => !!p.vein && !broken(codex.mg, p.vein);
+  const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && !caveShut(p, shared) && !veinShut(p) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     burgerShut(p) ? "Burger Land is available in Single Player until this realm is updated." :
+    caveShut(p) ? "The caves are available in Single Player until this realm is updated." :
+    veinShut(p) ? "Fallen stone packed with ore seals the way. Break the ore wall with a good enough pick." :
     mineShut(p) ? "The mine is available in Single Player until this realm is updated." :
       chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;
@@ -4828,6 +4899,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     pendingExcavation = null;
     pendingRevive = null;
     pendingDress = null;
+    pendingSkim = false;
     actionCount++;
     P.action = a;
     P.at = 0;
@@ -5983,12 +6055,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function tickMeal(dt: number) {
     if (!meal || !world) return;
     const at = world.anchors.gladeCamp;
-    meal.tick(dt, {
+    const line = meal.tick(dt, {
+      night: nightfall(hour),
       key: codexId, level, hunger, bellDone: !!quests.q_bell?.done,
       full: roomFor(items, "cons_roast") < 1,
       held: mealHeld({ level, armoured: items.some((s) => s.equipped && ITEMS[s.def]?.kind === "armour" && ITEMS[s.def].slot !== "off" && ITEMS[s.def].defence > 0), castleBegun: isDone(quests, "q_cookie") || (quests.q_cookie?.s ?? 0) > 0 }),
       count: (id) => countOf(items, id), away: P.zone === "over" ? Math.hypot(P.x - at.x, P.z - at.z) : null,
     });
+    if (line) say(line);
+    // the first night by the fire: wolves leave you be in its light, as they do a Hound Bell (syncGear)
+    P.calm = meal.guarded() || items.some((s) => s.equipped && s.def === "trk_hound_bell");
   }
 
   function tickHunger(dt: number, inCombat: boolean) {
@@ -6300,7 +6376,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
-      const mineWall = P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z));
+      const mineWall = (P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z))) || (isCave(P.zone) && (z < CAVE_DAYLIGHT_Z + 0.6 || blockedAt(x, z)));
       const rock = close && camBoss.hides!(x, camTgt.y + dirY * s, z);
       if (mineWall || rock || env.col.hit(x, z, 0.25)) {
         dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(close ? 1.3 : 2.4, s - 0.35);
@@ -6317,10 +6393,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (y < g) y = g;
     if (P.zone === "castle" && !(P.z > DUN.galleryZ1 + 6)) y = Math.min(y, 6.6);
     else if (ZONES[P.zone].indoor && P.zone !== "castle") y = Math.min(y, zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 6.6);
+    const rock = FREEZE ? undefined : zones.get(P.zone)?.rock;
+    if (rock) ({ x, y, z } = clearView(camTgt, { x, y, z }, rock));
     const k = returning ? 1 : 1 - Math.exp(-rdt * 10);
     camPos.x += (x - camPos.x) * k;
     camPos.y += (y - camPos.y) * k;
     camPos.z += (z - camPos.z) * k;
+    if (rock) clearView(camTgt, camPos, rock); // easing round a corner may not cut through it
     camera.position.copy(camPos);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake * 0.6;
@@ -6818,6 +6897,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           void applyEarth({ cut: pendingExcavation });
           pendingExcavation = null;
         }
+        if (P.action === "gather" && pendingSkim) {
+          pendingSkim = false;
+          throwSkim();
+        }
         if (P.action === "gather" && pendingDress) {
           const m = pendingDress;
           pendingDress = null;
@@ -6970,6 +7053,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
     playerSkin?.sync();
+    trinketWear.update(items, playerRig, playerSkin, dt, hands?.["right"] ?? null);
   }
 
   function worldUpdate(dt: number, rdt: number) {
@@ -7000,7 +7084,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       n.mesh.scale.setScalar(s);
     }
     woodcutting.update(dt, zones.get(P.zone)?.nodes, nodeLeft, (id) => nodeState.get(id)?.regrow ?? 0, P, chopping);
+    world.yard.enter(online?.room);
+    world.yard.update(dt, online?.room.cid ?? "me", P.zone === "over" && !P.dead ? P : null,
+      livePeers().filter((q) => q.zone === "over" && !q.dead).map((q) => ({ id: q.cid ?? "", x: q.x, y: q.y, z: q.z })),
+      online?.room.peers.size ? (ev) => online?.room.event(ev) : undefined);
     // water and gate
+    if (P.zone === "over") {
+      riverBodies.length = 0;
+      riverBodies.push(P);
+      if (online) for (const r of online.remotes.values()) if (r.state.zone === "over" && r.live(performance.now())) riverBodies.push(r.rig.group.position);
+      // by the river's own clock, not the capped frame: on a slow phone its fish still settle when they do for everybody else
+      const since = riverClock() - riverScene.now;
+      riverScene.now += since;
+      riverScene.dt = dt && Math.max(dt, Math.min(0.2, since));
+      riverScene.eye = P;
+      riverScene.eyeY = P.y;
+      riverScene.dark = env.sky?.dark ?? 0;
+      riverScene.foul = env.sky?.foul ?? 0;
+      riverScene.rain = env.sky ? wx.precip : 0;
+      riverScene.quality = quality;
+      riverScene.finds = world.nodes;
+      world.stream.update(dt, env.sky ? wx.precip : 0);
+      world.riverLife.update(riverScene, riverSplash);
+    }
     world.gate.sealMat.uniforms.uTime.value = t;
     if (gateOpening) {
       gateT += dt;
@@ -8342,7 +8448,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function netState(): NetPlayer {
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
-      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0,
+      mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0, cr: codex.crafts, tr: mode === "shop" || (mode === "talk" && talk?.trades.length) ? 1 : 0,
       hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
     };
   }
@@ -8511,9 +8617,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         return;
       }
+      case "yd":
+        if (from !== me && !again) world?.yard.receive(ev, me);
+        return;
       case "wx":
         weightX = Math.max(weightX, Math.min(9, num(ev.v)));
         return;
+      case "skim": {
+        const s = o.remotes.get(from)?.state;
+        const x = num(ev.x, NaN), z = num(ev.z, NaN), yaw = num(ev.yaw, NaN);
+        // from somebody standing there, in the zone we are in
+        if (P.zone !== "over" || !s || s.zone !== "over" || !(Math.hypot(s.x - x, s.z - z) < 6) || Number.isNaN(yaw)) return;
+        world?.riverLife.skim({ x, y: groundAt(x, z), z, yaw, seed: num(ev.seed) });
+        return;
+      }
       case "bell":
         ringT = 3;
         if (P.zone === "over") audio.bell(0.22, 330);
@@ -8918,7 +9035,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         kills: Object.values(codex.k).reduce((n, v) => n + v, 0),
         deaths: Math.max(deaths, codex.falls),
         bosses: Object.keys(codex.k).filter((k) => k.startsWith("boss_")).length,
-        lands: codex.z.length,
+        lands: codex.z.filter((z) => !isCave(z)).length,
         places: places.filter((p) => p.found).length,
         placesOf: places.length,
         dodges: codex.dodges,
@@ -9188,10 +9305,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!sh) return null;
     const crowns = countOf(items, "coin_crown");
     return {
-      id: sh.id, name: sh.name, buys: sh.buys,
+      id: sh.id, name: sh.name + (sh.id === "hf_corrin" ? corrinStock.sign() : ""), buys: sh.buys,
       stock: sh.stock.map(([it, price]) => {
         const p = price ?? ITEMS[it]?.value ?? 1;
-        return { id: it, name: item(it).name, price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
+        return { id: it, name: item(it).name + (sh.id === "hf_corrin" ? corrinStock.tail(it) : ""), price: p, ok: crowns >= p && (sh.id !== "hf_corrin" || corrinStock.has(it, hour)) };
       }),
       sell: sh.buys
         ? items
@@ -9234,11 +9351,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function sell(uid: string, n: number) {
     if (!shopId) return;
-    const s = items.find((x) => x.uid === uid);
+    const s = items.find((x) => x.uid === uid), corrin = shopId === "hf_corrin";
     rpc<{ items: StackJson[]; crowns: number }>("vm_sell", { p_shop: shopId, p_uid: uid, p_n: n })
       .then((r) => {
         setItems(r.items);
         audio.pickup();
+        if (s && corrin) corrinStock.bought(s.def, n, hour); // back out on his counter
         if (s) say(`Sold ${n > 1 ? n + " " : ""}${item(s.def).name}`);
       })
       .catch(netError);
@@ -9857,6 +9975,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combatLog: () => combatLog.slice(),
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
+    river: () => world && { offer: { water: world.riverLife.canSkim(P.x, P.z, camYaw), fight: combatT > 0, speed: P.speed, face: world.stream.faceAt(P.x, P.z) }, ...world.riverLife.shown(), rings: world.stream.live(), heard: { ...audio.riverHeard } },
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
@@ -9947,10 +10066,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
+    /** test hook: what stands at a world point: ground height, whether a body of radius r is pushed out by any collider, and water depth */
+    site: (x: number, z: number, r = 0.45) => {
+      const s = world!.col.resolve(x, z, r);
+      const z0 = zoneAt(x);
+      return { y: groundAt(x, z), hit: Math.hypot(s.x - x, s.z - z) > 1e-3, wet: z0 === "over" ? world!.terrain.waterAt(x, z) : (zones.get(z0)?.waterAt?.(x, z) ?? 0) };
+    },
     /** test hook: where The Second Bell stands (world/second-bell.ts) */
     secondBell: () => secondBell?.state() ?? null,
+    yard: () => world?.yard.tumble.bodies.map((b) => [...b.p, ...b.q].map((v) => Math.round(v * 1000) / 1000)) ?? null,
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
-    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
+    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, shown: !!findMeshes.get(g.id)?.root.visible, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
     setLevel: (n: number) => applyProgress({ xp: LEVEL_XP[n - 1] ?? 0, level: n }),
     perspective: () => ({ ...view, atEye, pitch: camPitch, eye: camera.position.toArray(), fovNow: camera.fov,
@@ -9965,7 +10091,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const m = o as THREE.InstancedMesh;
         if (!m.isMesh || !m.geometry) return;
         const g = m.geometry;
-        const per = (g.index ? g.index.count : g.attributes.position?.count ?? 0) / 3;
+        const per = Math.min((g.index ? g.index.count : g.attributes.position?.count ?? 0) - g.drawRange.start, g.drawRange.count) / 3;
         const inst = m.isInstancedMesh ? m.count : 1;
         let name = o.name;
         for (let q = o.parent; !name && q; q = q.parent) name = q.name && q.name + ">";

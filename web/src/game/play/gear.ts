@@ -12,6 +12,8 @@ const STYLE_OF: Record<string, ArmourStyle> = {
   leather: "leather", iron: "iron", steel: "steel", gi: "grave", hunter: "leather",
   home_bronze: "iron", home_silver: "steel", home_gold: "steel",
   home_hardened: "leather", home_rivet: "iron", home_hound: "hound",
+  // the caves (data/caves.ts)
+  delver: "leather", silk: "leather", rimeglass: "steel", emberwarden: "bk",
 };
 
 export function armourLook(worn: ItemDef[]): ArmourLook {

@@ -5,17 +5,31 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { viewSpans } from "../../engine/view-span.ts";
 import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
-import { buildBanditFire } from "../bandit-fire";
+import { loadModel } from "../../engine/models";
+import { meshy19Url } from "../../engine/meshy19";
+import { banditSack, buildBanditFire } from "../bandit-fire";
+import { BELL, buildTollBell } from "../bandit-bell";
+import { buildTollCart, wheelTrack } from "../bandit-cart";
+import { banditCrate } from "../bandit-crate";
+import { banditGatePole, tendGate } from "../bandit-gate";
+import { buildBanditRest } from "../bandit-rest";
+import { buildCustomsYard, inYard, YARD } from "../customs-yard";
+import { buildCampSearch, type Hiding } from "../bandit-search";
+import { buildBanditSpit } from "../bandit-spit";
+import { BOARD, banditCoffer, buildTollTable, TOLL } from "../bandit-toll";
+import { banditTent, bed } from "../bandit-tent";
 import { bunArch, burgerSign } from "../burger-kit";
 import { BURGER_GATE, BURGER_PROTECTION, BURGER_TRACK, WAYFARERS_REST, burgerPlaceAt } from "../burgerPlaces";
 import {
   Frame, barrel, bench, cabbages, cart, cottage, crate, fence, hay, lamp, put, sack, signpost, smithy, stall, trough, well, woodpile, workbench, type Ctx,
 } from "../props";
+import { TOLL_SPOT, buildTollLight } from "../toll-light";
 import type { ZoneBuild, ZoneEnv } from "../zone";
 import { KINGDOM_NPCS } from "./kingdom_npcs";
 
@@ -1051,44 +1065,73 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
       if (i % 2 === 0) col.circle(W(x), z, 0.4);
     }
   };
-  let campFire: ReturnType<typeof buildBanditFire>;
+  let campFire: ReturnType<typeof buildBanditFire>, campSpit: ReturnType<typeof buildBanditSpit>, campRest: ReturnType<typeof buildBanditRest>, campToll: ReturnType<typeof buildTollTable>, campBell: ReturnType<typeof buildTollBell>, campCart: ReturnType<typeof buildTollCart>, campGate: ReturnType<typeof tendGate>, campSearch: ReturnType<typeof buildCampSearch>;
   {
-    tent(105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52);
-    tent(88.4, -70.6, 0.4, 2.4, 0x6a5a48);
-    tent(106.8, -91.6, -0.8, 2.6, 0x8a7a5a);
-    tent(82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a);
-    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6));
+    for (const [x, z, rot, w, color] of [
+      [105.5, -77, -Math.PI / 2 + 0.3, 2.6, 0x7a6a52], [88.4, -70.6, 0.4, 2.4, 0x6a5a48],
+      [106.8, -91.6, -0.8, 2.6, 0x8a7a5a], [82.4, -86.2, Math.PI / 2 - 0.2, 2.2, 0x6e5e4a],
+    ] as const) {
+      banditTent(put, ctx, F(x, z, rot), w, color, { x: W(91.6), z: -79.4 });
+      col.box(W(x), z, w, 2.6, rot);
+    }
+    const turner = MOB_SPAWNS.find((m) => m[0] === "kb2")!; // of the five, the one whose place is beside it
+    campSpit = buildBanditSpit(put, ctx, F(91.6, -82.1), M.flat, new THREE.Vector3(W(turner[2]), 0, turner[3]), () => loadModel(meshy19Url("over_prop_roast_a.glb")).then((m) => m.scene));
+    // a log across the fire from the road, for whoever has cleared the camp
+    campRest = buildBanditRest(put, ctx, F(93.55, -78.75, Math.atan2(-1.95, -0.65)), new THREE.Vector3(W(91.6), 0, -79.4), env, (at, near) => campFire.foe(at, near));
+    campFire = buildBanditFire(put, ctx, F(91.6, -79.4, r() * 6), campSpit.seat, campRest.places, MOB_SPAWNS.filter((m) => m[1] === "bandit" && m[4] === "kingdom" && Math.hypot(m[2] - 91.6, m[3] + 79.4) < 20).length);
+    col.box(W(91.6), -82.1, 0.5, 2.3, 0);
     col.circle(W(91.6), -79.4, 0.8);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 200, 250, 5);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 285, 335, 6);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 20, 70, 7);
     stakes(CAMP.x - 1, CAMP.z + 1, 17, 100, 150, 8);
+    // the way in, where the road from the west passes between the stakes
+    campGate = tendGate(([[-76, 1], [-84.6, -1]] as const).map(([z, side]) => {
+      col.circle(W(77.2), z, 0.3);
+      return banditGatePole(put, ctx, F(77.2, z), side);
+    }), new THREE.Vector3(W(91.6), 0, -79.4), env, campFire.foe, campFire.seen);
+    // and before that, just out of the turner's sight, the bell a traveller rings to pay
+    const bell = { x: 65.5, z: -75.2, over: -84 };
+    campBell = buildTollBell(put, ctx, F(bell.x, bell.z, 0), F(bell.x, bell.over, 0), env, { ...campFire, done: () => campToll.done && !campFire.foe(new THREE.Vector3(W(91.6), 0, -79.4), TOLL.camp) });
+    col.box(W(bell.x), bell.z + BELL.wide / 2, 0.3, BELL.wide + 0.2, 0);
+    col.circle(W(bell.x), bell.over, 0.2);
+    // the table where the road's tolls are counted, facing the fire and the way in
+    const count = Math.atan2(-6.4, -2);
+    campToll = buildTollTable(put, ctx, F(98, -77.4, count), env, campFire.foe, campFire.seen, () => campCart.seen, () => campSearch.ready);
+    col.box(W(98), -77.4, 1.5, 0.72, count);
+    const tally = F(98, -77.4, count).at(BOARD.x, 0, BOARD.z);
+    col.box(tally.x, tally.z, BOARD.wide, 0.16, count);
     // the strongbox: iron-bound oak, padlocked
     const sb = CACHE_DEFS.find((c) => c.id === "bandit_strongbox");
     if (sb) {
       const bx = sb.x + 0.3;
       const bz = sb.z + 0.9;
       const f = F(bx, bz, 0.25);
-      put(ctx, "planksDark", boxUV(1.1, 0.7, 0.7, 1, 1), f, 0, 0.35, 0, 0, 0, 0, 0x8a7060);
-      put(ctx, "planksDark", boxUV(1.14, 0.14, 0.74, 1, 1), f, 0, 0.76, 0, 0, 0, 0, 0x8a7060);
-      for (const s of [-0.42, 0, 0.42]) put(ctx, "metal", new THREE.BoxGeometry(0.1, 0.86, 0.78), f, s, 0.42, 0, 0, 0, 0, T.iron, false);
-      put(ctx, "metal", new THREE.BoxGeometry(1.18, 0.08, 0.78), f, 0, 0.08, 0, 0, 0, 0, T.iron, false);
-      put(ctx, "metal", new THREE.TorusGeometry(0.1, 0.025, 5, 10), f, 0, 0.5, 0.42, 0, 0, 0, 0x6a6a6a, false);
-      put(ctx, "metal", new THREE.BoxGeometry(0.18, 0.16, 0.08), f, 0, 0.36, 0.42, 0, 0, 0, 0x6a6a6a, false);
+      banditCoffer(put, ctx, f);
       col.box(W(bx), bz, 1.2, 0.8, 0.25);
       anchors.strongbox = new THREE.Vector3(W(sb.x), hL(sb.x, sb.z), sb.z);
     }
-    for (const [x, z] of [[100.4, -80.2], [101.2, -79.6], [89.4, -86.6]] as const) crate(ctx, W(x), z, 0.7, x);
+    const hiding = { beds: [] as Hiding[] } as { beds: Hiding[]; sack: Hiding; crate: Hiding };
+    for (const [x, z, how] of [[100.4, -80.2, "open"], [101.2, -79.6, "roped"], [89.4, -86.6, "ajar"]] as const) {
+      const f = F(x, z, x), parts = banditCrate(put, ctx, f, how);
+      if (how === "ajar") hiding.crate = { f, parts };
+      col.circle(W(x), z, 0.42);
+    }
     for (const [x, z] of [[99.2, -86.4], [84.6, -74.2]] as const) barrel(ctx, W(x), z);
-    for (const [x, z] of [[93.8, -74.2], [90.2, -76.4]] as const) sack(ctx, W(x), z);
+    for (const [x, z, lean] of [[93.8, -74.2, 0.1], [90.2, -76.4, -0.24]] as const) { const f = F(x, z, x * 3); hiding.sack = { f, parts: banditSack(put, ctx, f, lean) }; } // the second is the one worth a look
     // a stolen cart of quarry stone, and the stone they took as toll
-    cart(ctx, W(80.2), -79.0, Math.PI / 2 - 0.2);
+    cart(ctx, W(79.8), -74.4, Math.PI / 2 + 0.35); // clear of the road, so the fire is seen from it
+    campCart = buildTollCart(put, ctx, F(79.8, -74.4, Math.PI / 2 + 0.35), env, campFire.foe, campFire.seen);
+    wheelTrack(put, ctx, new Frame(0, 0, 0, 0), ([[96.9, -76.7], [95.2, -76.2], [93.6, -75.75], [90.2, -75.2], [86.5, -75.6], [83.6, -75.75], [82, -75.2], [79.9, -74.43]] as const).map(([x, z]) => [W(x), z]));
     for (let k = 0; k < 5; k++) put(ctx, "stoneGrey", boxUV(0.9, 0.5, 0.6, 1, 1), F(103.6 + (k % 3) * 0.95, -84.6 + Math.floor(k / 3) * 0.7), 0, 0.25 + Math.floor(k / 3) * 0.5, 0, 0, k * 0.2, 0, 0xc0c0c0);
     col.box(W(104.6), -84.3, 3.0, 1.4, 0);
     // bedrolls
-    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) box("flat", 0.8, 0.12, 1.9, F(x, z, a), 0, 0.06, 0, 0, 0, 0, 0x6a5a48, false);
+    for (const [x, z, a] of [[95.2, -74.2, 0.3], [99.8, -76.4, 1.1]] as const) { const f = F(x, z, a); hiding.beds.push({ f, parts: bed(put, ctx, f, 0, 0, 0, 0x6a5a48) }); }
+    campSearch = buildCampSearch(put, ctx, new THREE.Vector3(W(91.6), 0, -79.4), hiding, F(98, -77.4, count), BOARD, env, campFire.foe, campFire.seen);
     anchors.banditCamp = new THREE.Vector3(W(CAMP.x), hL(CAMP.x, CAMP.z), CAMP.z);
   }
+  // where the other cart went: the bricked-up customs yard
+  const yard = buildCustomsYard(put, ctx, F(YARD.x, YARD.z, YARD.rot), new Frame(0, 0, 0, 0), X, env, campFire.foe, campFire.seen);
   // the roadside ambush on the Kingsroad: a broken cart, a lean-to
   {
     cart(ctx, W(-90.4), 11.2, 1.9);
@@ -1352,6 +1395,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     col.circle(W(x), z, 0.35);
   }
   for (const [x, z, a] of [[-49.5, -4.6, Math.PI / 2], [-49.5, 4.6, Math.PI / 2], [4.6, 49.5, Math.PI], [-4.6, -49.5, 0]] as const) lamp(ctx, W(x), z, a);
+  const tollLight = buildTollLight(put, ctx, F(TOLL_SPOT.x, TOLL_SPOT.z, TOLL_SPOT.rot), root);
   // scarecrows in the wheat
   for (const [x, z] of [[-74, -36], [44, -70], [-122, -20]] as const) {
     const f = F(x, z, r() * 3);
@@ -1528,6 +1572,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
             const x = px0 + gx + (r() - 0.5) * gs * 0.8;
             const z = pz0 + gz + (r() - 0.5) * gs * 0.8;
             if (!farm(x, z) || plotEdge(x, z) || rdAt(x, z) < 3.6 || !clearOf(x, z, -2.2)) continue;
+            if (inYard(x, z)) { r(); r(); r(); continue; } // the stalk is left out, and the rest stand where they stood
             wheatSet.add(W(x), hL(x, z) - 0.05, z, r() * 6, 0.9 + r() * 0.35, 0.85 + r() * 0.4);
           }
       }
@@ -1575,7 +1620,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ finish the static meshes
   for (const s of [forest, clutter, wheatSet]) s.build(root);
   for (const s of grassSets) s.build(root);
-  batch.build(root);
+  viewSpans([terrain.mesh, ...batch.build(root)]);
 
   // banners: one mesh, one material, waved per vertex
   const bannerMat = surface({ map: bannerTex(), side: THREE.DoubleSide });
@@ -1611,7 +1656,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   }
 
   // only some chimneys smoke (it is a town, not a kiln); the bandits' fire always does
-  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || s === campFire.smoke);
+  const smoke = ctx.smoke.filter((s, i) => i % 2 === 0 || campFire.smoke.includes(s));
 
   // ------------------------------------------------------------ places
   const regions: Record<string, [string, string]> = {
@@ -1674,7 +1719,16 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ per frame
   const update = (dt: number, t: number) => {
     sails.rotation.z -= dt * 0.55;
-    campFire.tend(root);
+    campSpit.turn(root, t);
+    campFire.tend(root, dt, t);
+    campRest.tend(dt);
+    campToll.tend(root, dt);
+    campBell.tend(root, dt);
+    campCart.tend(root, dt);
+    campGate.tend(root, dt);
+    campSearch.tend(root, dt);
+    yard.tend(root, dt);
+    tollLight.update(t);
     if (bannerGeo && bannerBase && bannerTop) {
       const pos = bannerGeo.getAttribute("position") as THREE.BufferAttribute;
       const arr = pos.array as Float32Array;
@@ -1725,6 +1779,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     grass: grassSets,
     anchors,
     npcs: KINGDOM_NPCS,
+    interacts: [campRest.interact, campToll.interact, campBell.interact, campCart.interact, ...campGate.interacts, ...campSearch.interacts, ...yard.interacts],
     update,
   };
 }

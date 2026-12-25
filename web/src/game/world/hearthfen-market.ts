@@ -8,7 +8,8 @@ import { lowTier } from "../engine/lowTier.ts";
 import { tag } from "../engine/tag.ts";
 import { Closing, ROLL, SUPPER, blocks, buildClosing } from "./hearthfen-closing.ts";
 import { Flock, buildDoves, doves } from "./hearthfen-doves.ts";
-import { buildTags, corrinStock } from "./hearthfen-stock.ts";
+import { RECIPES } from "../data/items.ts";
+import { BOARD_FACES, buildBoard, BOARD, buildTags, corrinStock, groundBoards, postBoards, recipeBoards, wanted } from "./hearthfen-stock.ts";
 import { SWAY_REACH, Sway, buildSway, type Hung } from "./hearthfen-sway.ts";
 import { trodden } from "./hearthfen-ground.ts";
 import { buildLanterns, byHand } from "./hearthfen-lanterns.ts";
@@ -70,13 +71,42 @@ const READS: Record<Exclude<Mark, "notice">, (open: boolean) => string> = {
   trade: () => "Market: Corrin trades here. News is pinned to the noticeboard.",
 };
 
+const titled = (words: string) => words.toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase());
+/** The step after trading: the pick's makings while his is still on the counter, what it is for once it has gone. */
+const nextStep = () => (corrinStock.left.wpn_stone_pick ? "Stone Pick: 3 flint, 2 wood, 1 fibre." : "Copper needs a Stone Pick or better.");
+/** What the market post says once you have sold Corrin something: what he has of it, and the pick that comes next. */
+function receipt() {
+  const over = corrinStock.over(), item = over ?? corrinStock.latest();
+  const next = nextStep();
+  // today's want is told while it is the newest thing sold, or the only one
+  if (corrinStock.wantMet() && (corrinStock.wantNewest() || !item)) {
+    const name = titled(WANT_WORDS[wanted(corrinStock.day)].join(" ")), then = titled(WANT_WORDS[wanted(corrinStock.day + 1)].join(" "));
+    return { tag: `${name} sold`, text: `${name} sold. Next want: ${then}. ${next}` };
+  }
+  if (!item) return;
+  const name = titled(CHALK_WORDS[item].join(" "));
+  if (over) return { tag: `${name} sold`, text: `${name} sold, counter full. ${next}` };
+  return { tag: `${name} back`, text: `${corrinStock.yours(item)} ${name} back, ${corrinStock.left[item]} on sale. ${next}` };
+}
+
+/** What the market post says with nothing sold to tell of: the windfall while there is one, and today's want. */
+function market(given: boolean) {
+  const want = corrinStock.wantOpen() ? titled(WANT_WORDS[wanted(corrinStock.day)].join(" ")) : undefined;
+  // a message is up for three seconds: as few words as keep the want, the count and the makings
+  if (!given) return want ? `Want ${want}. Gather 5 apples. ${nextStep()}` : "Corrin's apples are down in the lane. Gather five into his barrow.";
+  return want ? `Corrin trades. Want: ${want}. ${nextStep()}` : READS.trade(false);
+}
+
 /** The signposts as things to press. A reading gives way to any person, station or find in reach. */
 export function signReads(say: (text: string) => void, gateOpen: () => boolean) {
   const signs = SIGNS.map(([x, z, , mark]) => ({
     x, z, r: 1.8, fallback: () => true,
-    label: () => `Read the sign · ${WORDS[mark].toLowerCase().replace(/(^| )./g, (c) => c.toUpperCase())}`,
-    // the market post tells of the windfall while there is one
-    act: () => say(mark === "trade" && !windfall.given ? "Corrin's apples are down in the lane. Gather five into his barrow." : READS[mark as keyof typeof READS](gateOpen())),
+    label: () => {
+      const sold = mark === "trade" && receipt();
+      return sold ? `${titled(WORDS[mark])} · ${sold.tag}` : `Read the sign · ${titled(WORDS[mark])}`; // the desk's button cuts a long one off
+    },
+    // the market post tells of what you last sold him, then of the windfall while there is one
+    act: () => say(mark === "trade" ? receipt()?.text ?? market(windfall.given) : READS[mark as keyof typeof READS](gateOpen())),
   }));
   return [...signs, ...windfall.uses(say)];
 }
@@ -103,7 +133,18 @@ export const PAPERS = [
   { id: "bell", px: [512, 352, 192, 160], x: 0.78, y: 1.3, w: 0.54, h: 0.45, turn: 0.07 },
   { id: "scrap", px: [704, 352, 160, 96], x: -0.74, y: 1.05, w: 0.46, h: 0.28, turn: 0.06 },
 ] as const;
-const SHEET = { w: 1024, h: 512 };
+const SHEET = { w: 1024, h: 768 };
+/** The chalkboard at Corrin's stall: a face for each of BOARD_FACES, side by side along the foot of the sheet. */
+const FACE_W = 146, CHALK = [0, 512, FACE_W * BOARD_FACES.length, 128] as const;
+const CHALK_WORDS: Record<string, readonly string[]> = { mat_leather: ["LEATHER"], cons_bandage: ["BANDAGE"], mat_fibre: ["FIBRE"], wpn_stone_pick: ["STONE", "PICK"], wpn_hunting_bow: ["HUNTING", "BOW"] };
+const WANT_WORDS: Record<ReturnType<typeof wanted>, readonly string[]> = { mat_leather: ["LEATHER"], mat_copper: ["COPPER"] };
+/** The slate with the Stone Pick's makings, under the chalk strip. */
+const SLATE = [0, CHALK[1] + CHALK[3], 148, 128] as const;
+/** What the slate says, from the bench's own recipe. */
+export const slateLines = () => {
+  const pick = RECIPES.find((r) => r.out === "wpn_stone_pick")!;
+  return ["STONE PICK", ...pick.inputs.map((i) => `${i.n} ${i.id.slice(4).toUpperCase()}`)];
+};
 /** a plain patch of the sheet, for what is only painted by its corners */
 const WHITE = [944, 440, 64, 64] as const;
 
@@ -167,6 +208,13 @@ export function lantern(ctx: Ctx, m: Matrix4, x: number, y: number, z: number) {
   byHand(p);
 }
 
+/** Where a pair of the low boards stands, seen from above. */
+const footprint = (pair: Matrix4[]) => {
+  const at = new Vector3(BOARD.x, BOARD.y, BOARD.z).applyMatrix4(pair[0]), along = new Vector3().setFromMatrixColumn(pair[0], 0);
+  return { x: at.x, z: at.z, w: BOARD.w * along.length(), d: 0.26, yaw: Math.atan2(-along.z, along.x) };
+};
+const tradePost = (ctx: Ctx) => { const [x, z, yaw] = SIGNS.find((s) => s[3] === "trade")!; return frame(ctx, { x, z, yaw }); };
+
 /** Builds the stall, the noticeboard, the barrow and the pennants between them. `covers` is true where they stand, so no grass grows through them. */
 export function buildMarket(ctx: Ctx) {
   const low = lowTier();
@@ -206,7 +254,9 @@ export function buildMarket(ctx: Ctx) {
     }
   }
 
-  const feet = spots.map(([key]) => MARKET[key]);
+  const low2 = [postBoards(tradePost(ctx)), groundBoards(stall), recipeBoards(stall)].map(footprint);
+  for (const s of low2) ctx.col.box(s.x, s.z, s.w, s.d, s.yaw);
+  const feet = [...spots.map(([key]) => MARKET[key]), ...low2];
   const covers = (x: number, z: number) => flags.covers(x, z) || feet.some((s) => {
     const dx = x - s.x, dz = z - s.z, c = Math.cos(s.yaw), i = Math.sin(s.yaw);
     return Math.abs(dx * c - dz * i) < s.w / 2 + 0.25 && Math.abs(dx * i + dz * c) < s.d / 2 + 0.25;
@@ -256,7 +306,12 @@ export function buildSigns(ctx: Ctx) {
   windfall.load(); // and the apples likewise
   const dot = [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h] as const;
   const apples = buildWindfall((m) => unpackMarket(m, lowTier()), dot, ctx.h, frame(ctx, MARKET.barrow), frame(ctx, MARKET.stall), windfall, [THANK_YOU[0] / SHEET.w, 1 - (THANK_YOU[1] + THANK_YOU[3]) / SHEET.h, THANK_YOU[2] / SHEET.w, THANK_YOU[3] / SHEET.h]);
-  parts.push(apples.geo);
+  // the chalkboard facing the counter's customers, then the same words under the market post and right of the stall
+  const chalkAt = frame(ctx, MARKET.stall), chalk = [chalkAt, ...postBoards(tradePost(ctx)), ...groundBoards(chalkAt)].map((on, i) =>
+    buildBoard([CHALK[0] / SHEET.w, 1 - (CHALK[1] + CHALK[3]) / SHEET.h, CHALK[2] / SHEET.w, CHALK[3] / SHEET.h], dot, on, corrinStock, i === 0));
+  const slates = recipeBoards(chalkAt).map((on) => buildBoard([SLATE[0] / SHEET.w, 1 - (SLATE[1] + SLATE[3]) / SHEET.h, SLATE[2] / SHEET.w, SLATE[3] / SHEET.h], dot, on, corrinStock, false, true));
+  // the slates go first: the frame below counts what moves from the end
+  parts.push(...slates.map((s) => s.geo), ...chalk.map((c) => c.geo), apples.geo);
   const tags = buildTags([SOLD[0] / SHEET.w, 1 - (SOLD[1] + SOLD[3]) / SHEET.h, SOLD[2] / SHEET.w, SOLD[3] / SHEET.h], frame(ctx, MARKET.stall), closingOf(ctx));
   parts.push(tags.geo); // before what hangs: the frame below counts its pieces from the end
   const sway = new Sway(hung), hanging = buildSway(hung, [(WHITE[0] + WHITE[2] / 2) / SHEET.w, 1 - (WHITE[1] + WHITE[3] / 2) / SHEET.h], sway);
@@ -294,6 +349,8 @@ export function buildSigns(ctx: Ctx) {
     if (corrinStock.redraw() || moved) {
       stalls.pose(at, normal, color, at.count - birds.corners - stalls.corners);
       tags.pose(at, normal, at.count - birds.corners - stalls.corners - hanging.corners - tags.corners);
+      let first = at.count - birds.corners - stalls.corners - hanging.corners - tags.corners - apples.corners - chalk.reduce((n, c) => n + c.corners, 0);
+      for (const c of chalk) { c.pose(at, normal, first); first += c.corners; }
       flock.rest(closing.done("awning") > 0 ? byNight : byDay);
     }
     last = now;
@@ -325,6 +382,23 @@ function paintSheet() {
   g.fillStyle = "#7c3320";
   write(g, "SOLD", sx + sw / 2, sy + 23, 19, FACE, 700, sw - 10);
   write(g, "OUT", sx + sw / 2, sy + 41, 19, FACE, 700, sw - 10);
+  BOARD_FACES.forEach((item, f) => {
+    const x = CHALK[0] + f * FACE_W, y = CHALK[1], mid = x + FACE_W / 2;
+    g.fillStyle = "#6b4a2a"; g.fillRect(x, y, FACE_W, 128);
+    g.fillStyle = "#25231f"; g.fillRect(x + 7, y + 7, FACE_W - 14, 114);
+    g.fillStyle = "#f2cc74";
+    write(g, item === "want" ? "WANTED" : item ? "BACK IN" : "CORRIN'S", mid, y + 41, 38, FACE, 700, FACE_W - 16);
+    g.fillStyle = "#f1ead6";
+    const words = item === "want" ? WANT_WORDS[wanted(corrinStock.day)] : item ? CHALK_WORDS[item] : ["FAIR", "GOODS"], size = words.length > 1 ? 34 : 36;
+    words.forEach((w, i) => write(g, w, mid, y + (words.length > 1 ? 74 + i * 36 : 92), size, FACE, 700, FACE_W - 22));
+  });
+  const [lx, ly, lw, lh] = SLATE;
+  g.fillStyle = "#6b4a2a"; g.fillRect(lx, ly, lw, lh);
+  g.fillStyle = "#25231f"; g.fillRect(lx + 7, ly + 7, lw - 14, lh - 14);
+  slateLines().forEach((line, i) => {
+    g.fillStyle = i ? "#f1ead6" : "#f2cc74";
+    write(g, line, lx + lw / 2, ly + 32 + i * 28, i ? 27 : 24, FACE, 700, lw - 18);
+  });
   const [tx, ty, tw, th] = THANK_YOU;
   g.fillStyle = "#e6d3a3"; g.fillRect(tx, ty, tw, th);
   g.strokeStyle = "#8a6a34"; g.lineWidth = 3; g.strokeRect(tx + 2, ty + 2, tw - 4, th - 4);

@@ -30,6 +30,6 @@ test("it speaks only when the game asks for the sword, and once made it never st
 });
 test("when something comes before the objective line, the words and the marker both say so", () => {
   const c = at("Find Cookie's Castle", {}, { made: "done", next: { title: "Speak to Sera", mark: "sera" } })!;
-  assert.match(c.where, /^Next: Speak to Sera,/);
+  assert.equal(c.where, "Next: Speak to Sera, then north to Cookie");
   assert.equal(c.mark, "sera");
 });

@@ -1,5 +1,9 @@
+import { citadelMass } from "../../look/citadel-mass.ts";
 import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, snagsOf, stand } from "../../look/grove";
+import { Woodland } from "../../look/woodland";
 import { tag } from "../../engine/tag";
 import { CACHE_DEFS } from "../../data/world.ts";
 import { ZONES } from "../../data/zones.ts";
@@ -7,6 +11,7 @@ import { Batch, boxUV, grassGeo, rockGeo, tint, treeGeo } from "../../engine/kit
 import { fbm, noise2, rng, smoothstep } from "../../engine/noise";
 import { glowTex } from "../../engine/textures";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
 import { zoneNodes } from "../nodes";
 import { buildPlacedLandmarks } from "../landmark-kit";
 import { Frame, put, type Ctx, type Glow } from "../props";
@@ -47,7 +52,9 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     h -= chan * 3.4 * (1 - causeway);
     const road = 1 - smoothstep(3, 7, Math.abs(x - roadX(z)));
     h = h * (1 - road * 0.85) + road * 0.15;
-    h += smoothstep(B.maxX - 20, B.maxX + 10, Math.abs(x)) * 14;
+    // the valley's sides are cut by gullies: a plain ramp shows every row of its mesh when the sun is low
+    const side = smoothstep(B.maxX - 20, B.maxX + 10, Math.abs(x));
+    h += side * (9 + 11 * fbm(z * 0.03 + 5, x * 0.02, 2)) + side * (1 - side * 0.5) * (fbm(x * 0.09 + 3, z * 0.15, 3) - 0.5) * 11;
     h += smoothstep(B.minZ + 18, B.minZ - 10, z) * 8 * (1 - road);
     h += smoothstep(GATE.z + 6, GATE.z + 30, z) * 18 * (1 - smoothstep(3, 8, Math.abs(x)) * 0.0);
     return h;
@@ -58,6 +65,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: { minX: B.minX - 30, maxX: B.maxX + 30, minZ: B.minZ - 30, maxZ: B.maxZ + 40 },
     step: 3,
+    ground: { set: GROUND_SETS.waste, ruts: 1, tracks: [{ half: 3.2, line: Array.from({ length: 101 }, (_, i): [number, number] => { const z = B.minZ - 30 + ((B.maxZ - B.minZ + 70) * i) / 100; return [roadX(z), z]; }) }] },
     sample: (x, z) => {
       const h = heightLocal(x, z);
       const path = 1 - smoothstep(2.5, 4.5, Math.abs(x - roadX(z)));
@@ -68,6 +76,8 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       return { h, color: tc.clone(), path };
     },
   });
+  // the hills turned half away from a low sun shadowed themselves in rows, one to each row of the mesh: let the lit faces cast instead
+  (terrain.mesh.material as THREE.Material).shadowSide = THREE.FrontSide;
   root.add(terrain.mesh);
   const groundAt = (x: number, z: number) => terrain.heightAt(x, z);
   const H = (lx: number, lz: number) => groundAt(X + lx, lz);
@@ -92,14 +102,22 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   // nothing stands before a cave's mouth; the dice still roll, so everything else keeps its place
   const nowhere: Ctx = { ...ctx, batch: new Batch() };
   // ------------------------------------------------------------ dead trees and grey rock
-  const trunks = [0, 1, 2, 3, 4, 5].map((i) => tint(treeGeo(i % 2 ? "oak" : "beech", 300 + i).trunk, 0x6a645c));
+  // above Low they stand in one batch with their own bark and stone (look/woodland.ts)
+  const wood = lowTier() ? null : new Woodland(64, 260);
+  const trunks = wood ? [] : [0, 1, 2, 3, 4, 5].map((i) => tint(treeGeo(i % 2 ? "oak" : "beech", 300 + i).trunk, 0x6a645c));
+  const dead = stand([...(wood ? [...snagsOf(20, 12, 0.5), ...snagsOf(21, 9, 0.4), ...snagsOf(22, 14, 0.56)] : [[new THREE.BufferGeometry()]])], [1, 1, 1, 0.8]);
+  const boulder = wood && stand(bouldersOf(false, 0x77736b));
   for (let i = 0; i < 90; i++) {
     const x = (r() - 0.5) * (B.maxX - B.minX - 20);
     const z = B.minZ + 10 + r() * (B.maxZ - B.minZ - 30);
     if (busy(x, z) || Math.abs(z - riverZ(x)) < 9) continue;
     const s = 0.6 + r() * 0.5;
     const mouth = onCaveMouth("waste", x, z, 1);
-    put(mouth ? nowhere : ctx, "bark", trunks[i % trunks.length].clone(), F(x, z, r() * 6, H(x, z) - 0.2), 0, 0, 0, (r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2, 0xffffff);
+    if (wood) {
+      const turn = r() * 6;
+      r(); r(); // the tilt Low gives its trunks: the dice must fall the same on every tier
+      if (!mouth) wood.add("dead", M.foliage, dead, X + x, H(x, z) - 0.2, z, turn, s * 1.15);
+    } else put(mouth ? nowhere : ctx, "bark", trunks[i % trunks.length].clone(), F(x, z, r() * 6, H(x, z) - 0.2), 0, 0, 0, (r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2, 0xffffff);
     if (!mouth) col.circle(X + x, z, 0.5 * s + 0.2);
   }
   for (let i = 0; i < 120; i++) {
@@ -108,9 +126,14 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     if (busy(x, z, -2)) continue;
     const s = 0.5 + r() * 1.8;
     const mouth = onCaveMouth("waste", x, z, 1);
-    put(mouth ? nowhere : ctx, "flat", rockGeo(i * 13 + 5, false, 0x77736b).scale(s, s * 0.7, s), F(x, z, r() * 6, H(x, z) - 0.25 * s), 0, 0, 0, 0, 0, 0, 0xffffff);
+    if (wood) {
+      const turn = r() * 6;
+      if (!mouth) wood.add("dead", M.foliage, boulder!, X + x, H(x, z) - 0.25 * s, z, turn, s, s * 0.75);
+    } else put(mouth ? nowhere : ctx, "flat", rockGeo(i * 13 + 5, false, 0x77736b).scale(s, s * 0.7, s), F(x, z, r() * 6, H(x, z) - 0.25 * s), 0, 0, 0, 0, 0, 0, 0xffffff);
     if (s > 1 && !mouth) col.circle(X + x, z, s * 0.7);
   }
+
+  wood?.build(root);
 
   // ------------------------------------------------------------ the field of the fallen: bones, cairns, broken spears, toppled columns
   const BONE = 0xd9d0b8;
@@ -132,7 +155,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     } else if (k < 0.72) {
       // a spear driven in where its bearer fell, a rag still on it
       const lean = (r() - 0.5) * 0.7;
-      put(ctx, "planksDark", boxUV(0.06, 2.3, 0.06), f, 0, 1.0, 0, lean, 0, lean * 0.6, 0x3e342c);
+      put(ctx, "flat", new THREE.CylinderGeometry(0.026, 0.036, 2.3, 5), f, 0, 1.0, 0, lean, 0, lean * 0.6, 0x7d6549);
       put(ctx, "metal", new THREE.ConeGeometry(0.07, 0.34, 5), f, lean * -0.7, 2.2, lean * 1.1, lean, 0, lean * 0.6, 0x6a6a70, false);
       if (r() < 0.5) put(ctx, "flat", new THREE.PlaneGeometry(0.5, 0.34, 2, 1), f, 0.27, 1.75, lean * 0.8, 0, 0, 0.15, r() < 0.5 ? 0x5a1e22 : 0x3a3a48, false);
     } else if (k < 0.86) {
@@ -183,8 +206,16 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       col.circle(X + rx - 4.4, z, 0.35);
       col.circle(X + rx + 4.4, z, 0.35);
     }
-    const spine = new THREE.CylinderGeometry(0.35, 0.35, 26, 6);
-    put(ctx, "flat", spine, F(roadX(zr), zr, 0, H(roadX(zr), zr) + 4.4), 0, 0, 0, Math.PI / 2, 0, 0, 0xd8d0bc);
+    // the backbone lies along the crowns of the ribs, a knuckle on each; two joints of it have fallen
+    const crown = (k: number) => { const z = zr + k * 2.6, x = roadX(z); return new V3(x, H(x, z) - 0.3 + 4.6 - Math.abs(k) * 0.2, z); };
+    for (let k = -4; k <= 4; k++) {
+      const a = crown(k), f = new Frame(X + a.x, a.y, a.z, 0);
+      put(ctx, "flat", new THREE.SphereGeometry(0.36, 7, 5), f, 0, 0.08, 0, 0, k, 0, 0xcdc4ae);
+      put(ctx, "flat", new THREE.ConeGeometry(0.13, 0.6, 5), f, 0, 0.55, -0.12, -0.5, 0, 0, 0xc4baa2);
+      if (k === 4 || k === -2 || k === 2) continue;
+      const b = crown(k + 1), len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
+      put(ctx, "flat", new THREE.CylinderGeometry(0.2, 0.24, len, 7), new Frame(X + mid.x, mid.y + 0.06, mid.z, Math.atan2(b.x - a.x, b.z - a.z)), 0, 0, 0, Math.PI / 2 - Math.asin((b.y - a.y) / len), 0, 0, 0xcfc6b0);
+    }
   }
 
   // ------------------------------------------------------------ the village of the unburied: roofless walls
@@ -270,7 +301,12 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     for (const side of [-1, 1]) {
       const x = roadX(z) + side * 6.5;
       const f = F(x, z, 0);
-      put(ctx, "planksDark", boxUV(0.14, 4.2, 0.14), f, 0, 2.1, 0, 0, 0, (r() - 0.5) * 0.15, 0x3a3028);
+      // a dead sapling cut for a pole: tapered, bent, the stubs of its boughs left on
+      const tilt = (r() - 0.5) * 0.15, own = Math.sin(z * 1.7 + side * 3.1), bend = own * 0.05;
+      put(ctx, "flat", new THREE.CylinderGeometry(0.085, 0.13, 2.3, 7), f, 0, 1.1, 0, bend, own, tilt, 0x7d6549);
+      put(ctx, "flat", new THREE.CylinderGeometry(0.045, 0.085, 2.1, 6), f, -tilt * 2.1, 3.2, bend * 2.6, bend * 1.8, own, tilt * 0.5, 0x856d50);
+      put(ctx, "flat", new THREE.CylinderGeometry(0.012, 0.045, 0.7, 5), f, side * -0.2, 2.5 + own * 0.5, 0, 0, own * 2, side * 0.75, 0x7d6549);
+      put(ctx, "flat", new THREE.CylinderGeometry(0.03, 0.04, 1.3, 5), f, side * 0.35, 3.9, 0, 0, 0, Math.PI / 2 + own * 0.1, 0x7d6549);
       put(ctx, "flat", new THREE.PlaneGeometry(1.0, 1.8, 1, 3), f, side * 0.55, 3.0, 0, 0, Math.PI / 2, 0, 0x5a1e22, false);
       col.circle(X + x, z, 0.2);
     }
@@ -297,23 +333,12 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     // the Citadel on its mesa, black against the ash sky
     const mesa = CITADEL_MESA_BASE;
     const m = F(mesa.x, mesa.z, 0, H(mesa.x, mesa.groundZ));
-    put(ctx, "stoneDark", boxUV(mesa.width, mesa.height, mesa.depth), m, 0, mesa.height / 2, 0, 0, 0, 0, 0x26242a);
-    put(ctx, "stoneDark", boxUV(14, 50, 14), m, 0, 25, -4, 0, 0, 0, 0x2a2830);
-    for (const side of [-1, 1]) put(ctx, "stoneDark", boxUV(9, 40, 9), m, side * 26, 20, -2, 0, 0, 0, 0x2a2830);
-    // battlements, spires and lit slits, so it reads as a fortress and not a block
-    for (let k = -8; k <= 8; k++) put(ctx, "stoneDark", boxUV(2.4, 3, 2.4), m, k * 4.1, 31.5, 13.6, 0, 0, 0, 0x26242a);
-    put(ctx, "stoneDark", new THREE.ConeGeometry(9.5, 22, 4), m, 0, 61, -4, 0, Math.PI / 4, 0, 0x1e1c22);
-    for (const side of [-1, 1]) {
-      put(ctx, "stoneDark", new THREE.ConeGeometry(6.2, 16, 4), m, side * 26, 48, -2, 0, Math.PI / 4, 0, 0x1e1c22);
-      put(ctx, "stoneDark", boxUV(5, 26, 5), m, side * 13, 13, 14, 0, 0, 0, 0x2a2830);
-      put(ctx, "stoneDark", new THREE.ConeGeometry(3.6, 9, 4), m, side * 13, 30.5, 14, 0, Math.PI / 4, 0, 0x1e1c22);
-      for (let k = 0; k < 3; k++) {
-        const g = m.at(side * 26, 16 + k * 8, 2.8);
-        put(ctx, "flat", new THREE.PlaneGeometry(0.7, 2.6), m, side * 26, 16 + k * 8, 2.56, 0, 0, 0, 0x8affc0, false);
-        glows.push({ x: g.x, y: g.y, z: g.z, size: 3, color: 0x6aff9a });
-      }
+    citadelMass(ctx, m, mesa);
+    for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const g = m.at(side * 26, 16 + k * 8, -7.6);
+      glows.push({ x: g.x, y: g.y, z: g.z, size: 3, color: 0x6aff9a });
     }
-    const w = m.at(0, 44, 3.2);
+    const w = m.at(0, 40, -12);
     glows.push({ x: w.x, y: w.y, z: w.z, size: 10, color: 0x7affb0 });
     anchors.gate = new V3(X + GATE.x, H(GATE.x, GATE.z), GATE.z - 4);
   }
@@ -419,6 +444,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     npcs: WASTE_NPCS,
     update,
     fog: { color: 0x7c6a56, density: 0.0085 },
+    scatters: wood ? [wood] : [],
     sky: { zen: 0x4a4650, hor: 0xa08a78, sun: 0xffc9a0, dim: 0.8, mix: 0.82 },
   };
 }

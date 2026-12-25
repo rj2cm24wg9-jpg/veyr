@@ -59,7 +59,7 @@ export class DriftLayer {
           vec4 mv = viewMatrix * vec4(c + o, 1.0);
           float d = max(0.1, -mv.z);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp(mix(0.055, 0.17 + s * 0.13, leaf) * uPx / d, mix(1.5, 3.0, leaf), 40.0);
+          gl_PointSize = clamp(mix(0.045, 0.08 + s * 0.06, leaf) * uPx / d, mix(1.5, 2.5, leaf), 22.0);
           // fade in at the box's edge and out between the lens and the hero, so nothing pops or covers a fight
           vec3 e = abs(o) / (BOX * 0.5);
           float a = (1.0 - smoothstep(0.75, 1.0, max(e.x, max(e.y, e.z)))) * smoothstep(3.0, 6.0, d);

@@ -39,8 +39,8 @@ export const MATTER: Record<Matter, MatterDef> = {
   granite: earth(6, "Granite", "mat_granite", 3, 4, 0x7d6f6b, 1),
   slate: earth(7, "Slate", "mat_slate", 4, 5, 0x565b66, 1),
   basalt: earth(8, "Basalt", "mat_basalt", 6, 6, 0x3c3a42, 1),
-  // coal is black in the rock; the pale tone of its picture would pass for silver there
-  copper: ore(20, "Copper", "copper"), tin: ore(21, "Tin", "tin"), coal: { ...ore(22, "Coal", "coal"), color: 0x3d3b46 },
+  // in the rock coal is dark, or it would pass for silver, and copper is a greyed verdigris: the bright green of its picture glows in warm light
+  copper: { ...ore(20, "Copper", "copper"), color: 0x7ab396 }, tin: ore(21, "Tin", "tin"), coal: { ...ore(22, "Coal", "coal"), color: 0x474655 },
   amethyst: ore(23, "Amethyst", "amethyst"), iron: ore(24, "Iron", "iron"), silver: ore(25, "Silver", "silver"),
   gold: ore(26, "Gold", "gold"), blackiron: ore(27, "Black Iron", "blackiron"), sapphire: ore(28, "Sapphire", "sapphire"),
   ruby: ore(29, "Ruby", "ruby"), graveiron: ore(30, "Grave Iron", "graveiron"),

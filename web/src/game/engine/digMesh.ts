@@ -135,7 +135,7 @@ const AROUND = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, 
 const ores = new Map<Matter, THREE.Color>();
 const oreOf = (m: Matter) => {
   let c = ores.get(m);
-  if (!c) ores.set(m, c = new THREE.Color(MATTER[m].color).multiplyScalar(m === "coal" ? 0.1 : 1)); // its own grey is that of the rock round it
+  if (!c) ores.set(m, c = new THREE.Color(MATTER[m].color));
   return c;
 };
 const isGem = (m: Matter) => m === "amethyst" || m === "sapphire" || m === "ruby";
@@ -336,6 +336,8 @@ export function sidesOf(f: DigField, cell: Cell) {
   }
   return sides;
 }
+/** How far the turf at the very edge of a hole has gone over to bare earth. */
+const TRODDEN = 0.85;
 /** `fine` gives dripstone its full roundness; without it a phone draws a third as many triangles in a cavern. */
 export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: number) => Lawn, fine = true): Built {
   const i0 = piece[0] * PIECE - 1, j0 = piece[1] * PIECE - 1, l0 = piece[2] * PIECE - 1;
@@ -418,7 +420,11 @@ export function buildPiece(f: DigField, piece: Piece, lawnAt: (x: number, z: num
     const id = n3(a, b, c), known = lawnIds.get(id);
     if (known !== undefined) return known;
     const v = vert(a, b, c), g = out.lawn, s = lawnAt(v.p[0], v.p[2]), n = g.position.length / 3;
-    g.position.push(...v.p); g.normal.push(...(v.lawn ? v.n : lie(f.height, v.p[0], v.p[2]))); g.color.push(...s.color); g.splat.push(...s.splat);
+    // beside ground that somebody has worked, the grass is trodden and scraped down to the soil
+    const bare = v.lawn ? 0 : TRODDEN, soil = tintOf("soil");
+    g.position.push(...v.p); g.normal.push(...(v.lawn ? v.n : lie(f.height, v.p[0], v.p[2])));
+    g.color.push(...[soil.r, soil.g, soil.b].map((c, k) => s.color[k] + (c - s.color[k]) * bare));
+    g.splat.push(...[0, 1, 0].map((w, k) => s.splat[k] + (w - s.splat[k]) * bare));
     lawnIds.set(id, n);
     return n;
   };
@@ -600,7 +606,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
         vec2 tilt = vec2(0.0);
         vec3 earth = vec3(0.0), cliff = vec3(0.0);
         if (rock < 1.0) {
-          earth = mix(mix(vec3(0.68, 0.7, 0.9), vec3(1.2, 1.16, 1.06), smoothstep(0.15, 0.4, tone)), vec3(1.85, 1.86, 1.84), smoothstep(0.62, 0.85, tone));
+          earth = mix(mix(vec3(0.94, 0.95, 1.16), vec3(1.25, 1.2, 1.1), smoothstep(0.15, 0.4, tone)), vec3(1.85, 1.86, 1.84), smoothstep(0.62, 0.85, tone));
           earth *= (0.6 + 0.8 * e.r) * (1.0 - seam * 0.35);
           float grit1 = smoothstep(-fp, fp, bite) * close;
           float stroke = sin(vDigW.y * 74.0 + along * 9.0 + e.a * 16.0 + sin(along * 5.0) * 2.0);
@@ -719,7 +725,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
           vec3 metal = vDigVein.rgb / max(vDigVein.w, 0.001);
           float body = clamp(dot(diffuseColor.rgb, vec3(0.34)) / max(dot(vDigOwn, vec3(0.34)), 0.02), 0.25, 1.7);
           float facet = body * (0.62 + 0.3 * smoothstep(0.35, 0.65, mix(slab, f.a + 0.06, close)) + (crumb.b - 0.5) * 0.7 * close);
-          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.4 * shade), mix(vec3(dot(metal, vec3(0.34))), metal, 0.82) * facet, ore * 0.93);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + mix(0.6, -0.4, smoothstep(0.08, 0.16, dot(metal, vec3(0.34)))) * shade), mix(vec3(dot(metal, vec3(0.34))), metal, 0.82) * facet, ore * 0.93);
           digMetal = (metal * 0.7 + 0.3) * ore * facet;
         }
         if (vDigKind.w < -0.5) {
@@ -748,9 +754,9 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal += (viewMatrix * vec4(digBump, 0.0)).xyz * 0.9;\nnormal = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3(0.0, 0.0, 1.0);")
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
       {
-        float sky = vDig.y;
+        float sky = max(vDig.y, 0.0);
         reflectedLight.directDiffuse *= smoothstep(0.35, 1.0, sky);
-        reflectedLight.indirectDiffuse *= 0.05 + 0.95 * sky * sky;
+        reflectedLight.indirectDiffuse *= (0.05 + 0.95 * pow(sky, 1.4)) * mix(vec3(0.94, 0.96, 1.2), vec3(1.0), sky);
         vec3 toLamp = uDigLamp.xyz - vDigW;
         float far = length(toLamp);
         vec3 nw = vDigN + digBump * 0.9;
@@ -765,7 +771,7 @@ export function digMaterial(lamp: { value: THREE.Vector4 }, day = { value: 1 }) 
       }`)
       .replace("#include <fog_fragment>", "vec3 digClear = gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb = mix(digClear, gl_FragColor.rgb, smoothstep(0.0, 0.5, vDig.y));");
   };
-  mat.customProgramCacheKey = () => "dug-ground-112";
+  mat.customProgramCacheKey = () => "dug-ground-114";
   return mat;
 }
 
@@ -850,16 +856,29 @@ const CRUST = new THREE.Color(0x6a6157), raw = (m: Matter, crust: number, key: n
 const STREWN = 6;
 const LUMPS = 5, MOST_LOOSE = 30, GATHER = 0.34;
 
-/** Pieces of ore are broken rock with the metal running through it in streaks, which far off melt into one dull tone. */
-function lumpMaterial() {
+/**
+ * Pieces of ore are broken rock with the metal running through it in soft streaks, which far off melt into one dull tone.
+ * The rock between is a plain warm brown whatever the ore, so coal is seen by it too; the miner's lamp falls on them as on
+ * the wall they stand in, and a facet turned to the light has a cool sheen, black coal most of all.
+ */
+function lumpMaterial(lamp: { value: THREE.Vector4 }) {
   const mat = new THREE.MeshLambertMaterial();
   mat.name = "dug-ore";
   mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLump;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLump = position * 26.0;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLump;").replace("#include <color_fragment>", `#include <color_fragment>
+    s.uniforms.uDigLamp = lamp;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLump; varying vec3 vLumpW;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvLump = position * 26.0;\nvLumpW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uDigLamp; varying vec3 vLump; varying vec3 vLumpW;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
       float run = sin(vLump.x + 1.9 * sin(vLump.y * 0.8 + 0.6) + 1.4 * sin(vLump.z * 0.9)) + 0.35 * sin(vLump.z * 3.1 + vLump.y * 2.3), wide = fwidth(run);
-      vec3 host = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))), 0.8) * vec3(0.5, 0.44, 0.4);
-      diffuseColor.rgb = mix(host, diffuseColor.rgb, mix(smoothstep(-0.15 - wide, 0.15 + wide, run), 0.5, smoothstep(0.8, 2.5, wide)));`);
+      vec3 host = vec3(1.3, 0.9, 0.66) * clamp(dot(diffuseColor.rgb, vec3(0.17)), 0.06, 0.15);
+      diffuseColor.rgb = mix(host, diffuseColor.rgb, mix(smoothstep(-0.55 - wide, 0.45 + wide, run), 0.5, smoothstep(0.8, 2.5, wide)));`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+      vec3 toLamp = (viewMatrix * vec4(uDigLamp.xyz - vLumpW, 0.0)).xyz;
+      float far = length(toLamp), carried = uDigLamp.w * (0.35 + 0.65 * max(0.0, dot(normal, toLamp / max(far, 0.01)))) * pow(max(0.0, 1.0 - far / 11.0), 2.0);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.5, 1.0, 0.58) * carried;
+      vec3 falls = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.02));
+      reflectedLight.indirectDiffuse += falls * vec3(0.09, 0.1, 0.14) * pow(max(0.0, dot(normal, normalize(normalize(vViewPosition) + vec3(0.3, 0.8, 0.1)))), 10.0);`);
   };
   return mat;
 }
@@ -885,7 +904,7 @@ export class DigView {
   private hidden = new Set<string>();
   private lumps: THREE.InstancedMesh | null = null;
   private lumpsStale = false;
-  private readonly lumpMaterial = lumpMaterial();
+  private readonly lumpMaterial = lumpMaterial(this.lamp);
   private loose: Loose[] = [];
   private looseMesh: THREE.InstancedMesh | null = null;
   private clock = 0;
@@ -1248,7 +1267,7 @@ export class DigView {
     // the largest piece in the middle, the rest strewn round it
     for (const { ore, at: [i, , l] } of this.signs) for (let n = 0; n < STREWN; n++) {
       const h = (k: number) => hash3(i, n * 9 + k, l, 321), a = n * 2.4 + h(0), out = n ? 0.3 + n * 0.17 * (0.7 + 0.6 * h(1)) : 0, u = i + 0.5 + Math.cos(a) * out, v = l + 0.5 + Math.sin(a) * out, size = (n ? 1.15 - n * 0.11 : 1.7) * (0.85 + 0.3 * h(2));
-      all.push({ x: u, y: this.field.height(u, v) - 0.02 * size, z: v, nx: h(3) - 0.5, ny: 1.1, nz: h(4) - 0.5, matter: ore, light: 0.5, key: h(5), size });
+      all.push({ x: u, y: this.field.height(u, v) - 0.02 * size, z: v, nx: h(3) - 0.5, ny: 1.1, nz: h(4) - 0.5, matter: ore, light: 0.8, key: h(5), size });
     }
     if (!all.length) { if (this.lumps) this.lumps.count = 0; return; }
     if (!this.lumps) {
@@ -1268,7 +1287,7 @@ export class DigView {
       o.scale.setScalar(e.size ?? 0.85 + e.key * 0.4);
       o.updateMatrix();
       this.lumps.setMatrixAt(k, o.matrix);
-      this.lumps.setColorAt(k, raw(e.matter, e.size ? 0.4 : 0.15, e.key).multiplyScalar(0.45 + 0.75 * e.light));
+      this.lumps.setColorAt(k, raw(e.matter, 0.4, e.key).multiplyScalar(0.25 + 0.75 * e.light ** 1.4));
     }
     this.lumps.count = count;
     this.lumps.instanceMatrix.needsUpdate = true;

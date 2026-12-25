@@ -1487,6 +1487,13 @@ input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* ground that cannot be dug, and why: words to read, not a gold button to press */
+.vm-prompt.is-barred {
+  background: var(--c-surface);
+  color: var(--bone);
+  box-shadow: inset 0 0 0 1px var(--c-danger);
+  animation: none;
+}
 .vm-prompt kbd {
   padding: 2px 5px;
   border: 1px solid currentColor;

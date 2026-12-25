@@ -330,7 +330,7 @@ export type Hud = {
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
   /** below ground, or about to dig; `hold`: the prompt is worked by holding it */
-  dig: DigHud | null; hold: boolean;
+  dig: DigHud | null; hold: boolean; /** the prompt says why this ground cannot be dug */ barred: boolean;
 };
 
 export type Press =
@@ -2311,7 +2311,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       prologue: !!cold,
       ember: flags.ember, homeChest: flags.chest, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
-      prompt, hold: digPrompt, dig: P.zone === "over" && mode === "play" && !building ? digging?.hud(P, mainWeapon().moveset.includes("pick")) ?? null : null, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
+      prompt, hold: digPrompt, barred: digBarred, dig: P.zone === "over" && mode === "play" && !building ? digging?.hud(P, mainWeapon().moveset.includes("pick")) ?? null : null, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
       place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
       bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
@@ -3827,7 +3827,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   function nearestInteract() {
     prompt = "";
     promptAct = null;
-    digPrompt = false;
+    digPrompt = digBarred = false;
     if (!digSwing) digging?.forget(); // a blow on its way still lands where it was aimed
     const field = W02 && online?.realm.solo && P.zone === "over" && !riding ? world?.terrain.excavation?.field : undefined;
     if (field?.belowSurface(P.x, P.y, P.z) && camPitch <= 0.2) {
@@ -4033,7 +4033,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     }
     if (!offer) return;
     prompt = offer.text;
-    digPrompt = offer.can;
+    digBarred = !(digPrompt = offer.can);
     promptAct = offer.can ? swingPick : () => { if (P.action === "none") audio.deny(); };
   }
   function swingPick() {
@@ -4045,7 +4045,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     miningSwing = true;
     digSwing = true;
   }
-  let digPrompt = false, digSwing = false, working = false;
+  let digPrompt = false, digBarred = false, digSwing = false, working = false;
   function digs() {
     // a foe anywhere about is fought; a deer or a rabbit is only in the way when it is what the pick would hit
     const foe = (m: Mob) => { const x = m.x - P.x, z = m.z - P.z, d = Math.hypot(x, z); return m.alive && m.zone === P.zone && (m.cfg.flees ? d < 2.8 && x * Math.sin(camYaw) + z * Math.cos(camYaw) > d / 2 : d < 9); };

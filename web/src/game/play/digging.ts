@@ -701,7 +701,7 @@ export class Digging {
     this.crack.visible = false;
     if (!a) return;
     this.light(a);
-    this.outline.material.color.setHex(ok ? 0xffc890 : 0xc05030);
+    this.outline.material.color.setHex(ok ? 0xffc890 : 0xe5442c);
     if (!ok || this.wear?.key !== a.cell.join()) return;
     const m = this.field.matter(...a.cell);
     if (!m) return;

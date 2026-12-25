@@ -136,6 +136,19 @@ test("the open sides of a block are told just as they are drawn", () => {
   assert.ok(sides > 60, sides + " sides");
 });
 
+test("the grass is worn to soil at the edge of a hole and nowhere else", () => {
+  const f = new DigField(() => 40, bounds, () => null, 7);
+  f.dig([3, 39, 3]);
+  let worn = 0, green = 0;
+  for (const { lawn: g } of around(f, [3, 39, 3])) for (let n = 0; n < g.position.length / 3; n++) {
+    const [x, , z] = g.position.slice(n * 3, n * 3 + 3), { color, splat } = lawn(), beside = x > 2.4 && x < 4.6 && z > 2.4 && z < 4.6;
+    const own = [...color, ...splat].every((v, k) => Math.abs(v - (k < 3 ? g.color[n * 3 + k] : g.splat[n * 3 + k - 3])) < 1e-6);
+    assert.equal(own, !beside, `turf at ${x.toFixed(2)},${z.toFixed(2)}`);
+    if (beside) { worn++; assert.ok(g.splat[n * 3 + 1] > 0.8, "bare earth, not grass"); } else green++;
+  }
+  assert.ok(worn >= 4 && green > 8, `${worn} worn, ${green} green`);
+});
+
 test("every face of cut ground can tell which side of its block it is", () => {
   // the paint is laid on from that side: were a face to take itself for another, its stones would be drawn out into streaks
   const f = new DigField(bumpy, bounds, () => null, 7), y = Math.floor(bumpy(3.5, 3.5) - 0.5);

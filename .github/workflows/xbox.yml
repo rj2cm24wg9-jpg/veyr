@@ -39,10 +39,10 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
       - name: version
         run: |
-          $v = "0.1.${{ github.run_number }}.0"
-          $m = "xbox/Veyrmarch/Package.appxmanifest"
-          (Get-Content $m -Raw) -replace 'Version="0\.1\.0\.0"', "Version=`"$v`"" | Set-Content $m -NoNewline
-          if (-not (Select-String -Path $m -SimpleMatch "Version=`"$v`"")) { throw "the version was not set" }
+          # major.minor from the manifest, this run's number, and how often it was repeated (xbox/tools/version.mjs)
+          $v = node xbox/tools/version.mjs ${{ github.run_number }} ${{ github.run_attempt }}
+          if ($LASTEXITCODE) { exit 1 }
+          if (-not (Select-String -Path xbox/Veyrmarch/Package.appxmanifest -SimpleMatch "Version=`"$v`"")) { throw "the version was not set" }
           "VERSION=$v" >> $env:GITHUB_ENV
       - name: build
         run: |
@@ -62,19 +62,24 @@ jobs:
           $msix = "$ship\$name.msix"
           Copy-Item $pkg.FullName $msix
           Get-ChildItem $pkg.Directory -Recurse -Include *.appx, *.msix | Where-Object FullName -Match 'Dependencies\\x64' | Copy-Item -Destination $ship
-          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Veyrmarch" -KeyUsage DigitalSignature -FriendlyName Veyrmarch -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(3) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Veyrmarch" -KeyUsage DigitalSignature -FriendlyName Veyrmarch -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(3) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
           Export-Certificate -Cert $cert -FilePath "$ship\$name.cer" | Out-Null
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
           & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix
-          if ($LASTEXITCODE) { exit 1 }
+          $signed = $LASTEXITCODE
+          # the private key has done its work: it leaves the machine's store here, signed or not, and is never written to a file
+          Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
+          if ($signed) { exit 1 }
           Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           & $signtool.FullName verify /pa $msix
           if ($LASTEXITCODE) { exit 1 }
-          # the private key has done its work: it leaves the machine's store here and is never written to a file
-          Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey
           Copy-Item xbox/INSTALL.md "$ship\INSTALL.txt"
           "MSIX=$msix" >> $env:GITHUB_ENV
+          # what to compare a copy with, once this run's download has expired
+          Get-ChildItem $ship | Get-FileHash | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+          Move-Item SHA256SUMS.txt $ship
+          Get-Content "$ship\SHA256SUMS.txt"
           Get-ChildItem $ship | Format-Table Name, Length
       - name: what is inside
         run: |
@@ -112,44 +117,36 @@ jobs:
             $latin.GetString([IO.File]::ReadAllBytes($_.FullName)).Replace("$([char]0)", '') -cmatch 'service_role|sb_secret_|eyJ[A-Za-z0-9_-]{20,}\.eyJ'
           })
           if ($bad) { $bad | ForEach-Object FullName; throw "a key is in the package" }
+      - name: it installs, starts and opens the game on Windows
+        # the app package commands do not load in PowerShell 7
+        shell: powershell
+        run: .\xbox\tools\prove.ps1 -Step start
+      - name: an update under another certificate keeps its files and starts
+        shell: powershell
+        run: .\xbox\tools\prove.ps1 -Step update
+      # Only a package that passed everything gets the name INSTALL.md tells people to look for. A pull request's is not
+      # offered at all: anyone can open one. 90 days is GitHub's longest for a public repository; xbox/RELEASE.md says what is kept after.
       - uses: actions/upload-artifact@v4
+        if: success() && github.event_name != 'pull_request'
         with:
           name: Veyrmarch-Xbox-${{ env.VERSION }}
           path: ship
           if-no-files-found: error
-          retention-days: 30
-      - name: it installs and starts on Windows
-        # the app package commands do not load in PowerShell 7
-        shell: powershell
-        run: |
-          $deps = @(Get-ChildItem ship -Include *.appx, *.msix -Recurse | Where-Object Name -NotLike 'Veyrmarch_*' | ForEach-Object FullName)
-          Add-AppxPackage -Path $env:MSIX -DependencyPath $deps
-          $app = Get-AppxPackage Veyrmarch.Shell
-          if (-not $app) { throw "not installed" }
-          Start-Process "shell:AppsFolder\$($app.PackageFamilyName)!App"
-          # the shell keeps what the page reported: proof that the game's page opened and both scripts ran. No GPU here, so SOFTWARE is right
-          $kept = "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)\LocalState\renderer.json"
-          for ($i = 0; $i -lt 60 -and -not (Test-Path $kept); $i++) { Start-Sleep 2 }
-          Start-Sleep 10
-          $p = Get-Process Veyrmarch -ErrorAction SilentlyContinue
-          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id, WorkingSet64
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          try {
-            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $i = New-Object Drawing.Bitmap $b.Width, $b.Height
-            [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
-            $i.Save("$pwd\screen.png")
-          } catch { "no screen to photograph: $_" }
-          if (-not $p) { Get-WinEvent -LogName Application -MaxEvents 15 | Format-List TimeCreated, ProviderName, Message; throw "it did not stay open" }
-          "running, $([int]($p.WorkingSet64 / 1MB)) MB"
-          if (-not (Test-Path $kept)) { throw "no renderer report: the page did not open, or did not answer" }
-          $said = Get-Content $kept -Raw
-          $said
-          $r = ($said | ConvertFrom-Json).report
-          if ($r.shell -ne $env:VERSION -or $r.page -notlike '*platform=xbox*' -or -not $r.verdict) { throw "the report is not from this build" }
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: failure() && github.event_name != 'pull_request'
+        with:
+          name: failed-do-not-install-${{ env.VERSION }}
+          path: ship
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: xbox-start-screen
-          path: screen.png
+          name: xbox-start-proof-${{ github.run_attempt }}
+          path: |
+            screen.png
+            screen-update.png
+            proof.json
           if-no-files-found: ignore
+          retention-days: 90

@@ -6,12 +6,14 @@ home network: never forward a port or open Device Portal to the internet.
 ## 1. Download (iPhone, Safari)
 
 1. Sign in to github.com in Safari. GitHub gives build files only to signed-in people.
-2. Open <https://github.com/rj2cm24wg9-jpg/veyr/actions/workflows/xbox.yml> and tap the newest run with a green tick.
+2. Open <https://github.com/rj2cm24wg9-jpg/veyr/actions/workflows/xbox.yml?query=event%3Apush+is%3Asuccess> and tap the
+   newest run. Take packages from this list only: a run marked *pull request* can be anyone's.
    If the page looks cut off, tap **aA** in the address bar, then **Request Desktop Website**.
-3. Under **Artifacts**, tap **Veyrmarch-Xbox-0.1.N.0**.
+3. Under **Artifacts**, tap **Veyrmarch-Xbox-0.1.N.0**. Leave anything named *failed-do-not-install* alone.
 4. In the **Files** app, open Downloads and tap the `.zip`. It becomes a folder holding:
    - `Veyrmarch_0.1.N.0_x64.msix`: the game
    - several files starting `Microsoft.`: what it depends on
+   - `SHA256SUMS.txt`: fingerprints of the files, for checking a copy
    - a `.cer` file: only for a Windows PC, the Xbox should not ask for it
 
 ## 2. Turn on Device Portal (Xbox)
@@ -68,6 +70,7 @@ Xbox button and back · quit, start again, and your save is there.
 | --- | --- |
 | Device Portal will not open | Same Wi-Fi? `https://` typed? Address still the one in Dev Home? A VPN or iCloud Private Relay can also get in the way |
 | Install fails, "dependency" | A `Microsoft.` file was missed: add them all |
+| Install fails, `0x80073CFB` or `0x80073D06` | That version or a newer one is already on. Use a newer build; do **not** uninstall |
 | Install fails, other | Someone must be signed in on the Xbox. Send a photo of the message |
 | "Could not be reached" | The Xbox's internet connection, then press A |
 | Closes by itself | Step 4 |

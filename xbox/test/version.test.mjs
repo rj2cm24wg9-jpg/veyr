@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { newer, next } from "../tools/version.mjs";
+
+const real = readFileSync(new URL("../Veyrmarch/Package.appxmanifest", import.meta.url), "utf8");
+const record = JSON.parse(readFileSync(new URL("../released.json", import.meta.url), "utf8"));
+const released = ["0.1.6.0"];
+const at = (v) => real.replace(/(<Identity\b[^>]*\bVersion=")[^"]+/, `$1${v}`);
+const manifest = at("0.1.0.0");
+
+test("the next run is above every version handed out, and only the Identity's version changes", () => {
+  const out = next(manifest, 7, 1, released);
+  assert.equal(out.version, "0.1.7.0");
+  assert.equal(out.manifest, manifest.replace('Version="0.1.0.0"', 'Version="0.1.7.0"'));
+  assert.match(out.manifest, /MinVersion="10\.0\.17763\.0"/);
+});
+test("repeating a run makes a new version, below the next run's", () => {
+  const again = next(manifest, 7, 2, released).version;
+  assert.equal(again, "0.1.7.1");
+  assert.ok(newer(again, "0.1.7.0") && newer("0.1.8.0", again));
+});
+test("a run count that started again is refused, until the minor number is raised", () => {
+  assert.throws(() => next(manifest, 1, 1, released), /0\.1\.6\.0.*raise the minor/);
+  assert.throws(() => next(manifest, 6, 1, released), /not above/);
+  assert.equal(next(at("0.2.0.0"), 1, 1, released).version, "0.2.1.0");
+});
+test("numbers are compared as numbers", () => { assert.ok(newer("0.1.10.0", "0.1.9.0")); assert.ok(!newer("0.1.9.0", "0.1.9.0")); });
+test("a manifest or count that cannot make a version is refused", () => {
+  for (const f of [() => next("<Package/>", 7, 1, []), () => next(at("0.1.5.0"), 7, 1, []), () => next(manifest, 70000, 1, []), () => next(manifest, NaN, 1, [])]) assert.throws(f);
+});
+test("the name and publisher that installed consoles match updates and saves on are unchanged", () => {
+  assert.match(real, /<Identity Name="Veyrmarch\.Shell" Publisher="CN=Veyrmarch" /);
+});
+test("the record of versions handed out is whole, in order, and one the next build can be checked against", () => {
+  record.forEach((r, i) => {
+    assert.match(r.version, /^\d+\.\d+\.\d+\.\d+$/);
+    assert.match(r.zipSha256, /^[0-9a-f]{64}$/);
+    assert.ok(r.commit && r.run && r.date && r.console, r.version);
+    if (i) assert.ok(newer(r.version, record[i - 1].version), r.version);
+  });
+  assert.ok(next(real, 65535, 1, record.map((r) => r.version)).version);
+});

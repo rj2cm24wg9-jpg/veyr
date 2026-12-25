@@ -1,0 +1,67 @@
+# Releasing the Xbox shell
+
+Only a change to the shell needs a release. The game updates itself from the live site.
+
+## Steps
+
+1. Push to `claude/xbox-**`, `claude/eager-ritchie-ur8szf` or `main`. A push touching `xbox/` or the workflow builds; `[skip ci]`
+   in the last commit's message stops it, and the next push without it builds. (**Run workflow** appears once `xbox.yml` is on `main`.)
+2. Wait for a green run. Only a package that passed every step is called `Veyrmarch-Xbox-<version>`. One that failed is
+   `failed-do-not-install-<version>`, kept 7 days for finding out why.
+3. Copy the unzipped folder to where players get it, then add a line to [released.json](released.json): version, date, commit,
+   run, the zip's SHA-256, and what a console said. Commit it with the next change.
+
+## Version
+
+`major.minor.run.repeat`: the first two from `Package.appxmanifest`, then the workflow's run number, then how often that run was
+repeated. `tools/version.mjs` refuses a version not above the last one in `released.json`. If it does (the workflow was renamed,
+which starts its count again), raise the minor number in the manifest. Leave the manifest's last two numbers 0.
+
+## Certificate
+
+- Each build makes its own, cannot export its private key, and deletes it straight after signing. Nothing is stored, so there
+  is nothing to rotate, leak or lose. Do not add a `.pfx` to the repository, its secrets or Drive.
+- Updates match on the name `Veyrmarch.Shell` and publisher `CN=Veyrmarch`. **Never change either:** the console would install a
+  second app without the first one's saves. A test holds them.
+- A certificate lasts three years and is not timestamped, so an old package may stop installing after that. Build a new one.
+- CI installs an update signed by a second certificate over the first, and checks that there is still one app with its files.
+  That is Windows. The console's own answer comes the first time an update goes over 0.1.6.0.
+
+## What a green run proves
+
+On Windows, with no graphics chip: the package installs with only the files beside it, starts, opens the live game, draws it and
+reports back from the right version; and an update keeps the app's files and starts. The update step is new and first runs with
+the next build. It does **not** prove graphics speed, a controller, sound, suspend, a real game save kept through an update, or
+Xbox mode: the shell turns that on only when it finds itself on a console.
+
+## What is kept
+
+| What | How long |
+| --- | --- |
+| The package | 90 days on GitHub, the longest it allows here (0.1.6.0 was made with 30: to 24 January 2027). The Drive copy has no end date |
+| Start and update screenshots, renderer report | 90 days |
+| `released.json` | In the repository. `SHA256SUMS.txt`, inside each download after 0.1.6.0, checks a copy file by file |
+
+Keep the last package that worked on the console. A console refuses an older version over a newer one, and uninstalling first
+loses saves, so **go back by building the old code as a new version**, not by installing the old package.
+
+## What the console's answer decides
+
+The frame rates are this project's working limits, not Microsoft's. Read them from the second photo, after a minute's walk.
+
+| The console shows | It means | Next |
+| --- | --- | --- |
+| **GPU**, 55 or more a second, slowest 1% at 30 or more | The shell works | Record it in `released.json`. Go on to controller, sound, suspend and saves |
+| **GPU**, below that | Right chip, too much work for it | Keep the shell. Performance work, starting from the size drawn and worst frame in the photo |
+| **GPU** and **NOT RUNNING AS A GAME** | The numbers do not count | Set the app type to Game, start again, new photos |
+| A model other than **Xbox Series X** in the box | The shell took it for another console and chose lower graphics | Set the console in the game's Settings for now; fix the shell's console check |
+| **SOFTWARE** | The processor is drawing | Check it is a Game and the console is up to date, then start again. Still SOFTWARE: play the same place in the console's Edge. Edge smooth: use Edge for now and try WebView2 graphics settings in a new shell. Edge slow too: this design is in doubt; take it to Charlie before more shell work |
+| **UNKNOWN** | The name is hidden | Judge by the frame rate: 30 or more is very unlikely to be the processor |
+| **NO WEBGL2** | The game cannot draw | As SOFTWARE |
+| No box, game runs | The report did not start | Hold both sticks in for 1.5 s. Still none: fix the shell; get `LocalState/renderer.json` if there is one |
+| Install refused: dependency, `0x80073CF3` | A `Microsoft.` file is missing or wrong | Add all five in one go. No new build |
+| Install refused: `0x80073CFB`, `0x80073D06` | Same or newer version already there | New build. Do not uninstall |
+| Install refused: `0x800B0109`, `0x800B0100` | The console does not accept the signature | Check the copy's fingerprints. If they match, per-build certificates do not suit the console: change signing before any other release |
+| Install refused: `0x80073CFD` | The console's system is too old | Update the console |
+| Installs, then closes at once | Memory, a dependency, or a shell fault | Confirm Game and all five files. Then a shell fix, from the console's crash report in Device Portal |
+| "Could not be reached" | Network | No new build |

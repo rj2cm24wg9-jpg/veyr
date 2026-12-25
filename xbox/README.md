@@ -12,13 +12,14 @@ settings and multiplayer are the web game's own. Xbox mode in the console's Edge
 | `Veyrmarch/MainPage.xaml.cs` | WebView2, the "no connection, press A" and "not running as a game" screens; only the game's own address may open |
 | `Veyrmarch/PadBridge.cs` | Reads controllers with `Windows.Gaming.Input`; vibration |
 | `Veyrmarch/Bridge/diag.js` | Renderer and frame rate report |
+| `tools/version.mjs`, `tools/prove.ps1`, `released.json` | The next version number, the install and update test, the versions handed out |
 | `Veyrmarch/Bridge/bridge.js` | Makes them a standard web gamepad, so `web/src/input` (mapping, remapping, sensitivity, dead zones, invert, vibration) works unchanged |
 
 ## Get a package
 
 The `xbox` workflow builds one on each push to a `claude/xbox-**` branch that touches this folder. Open the run,
 download **Veyrmarch-Xbox-0.1.N.0** and unzip it: the `.msix`, its certificate and the packages it depends on.
-Versions rise with each run, and installing a newer one keeps the app's saves. **Uninstalling deletes them.** The player
+Versions rise with each run ([RELEASE.md](RELEASE.md)), and installing a newer one keeps the app's saves. **Uninstalling deletes them.** The player
 key (Settings) brings back online characters only; Single Player worlds stay on the console, and the game's "Save to file" is
 untested in the shell. The app and Edge keep separate saves on one console.
 
@@ -48,10 +49,12 @@ with a player key and never leaves its own address. The parameter marks the visi
 ## Signing
 
 CI makes a certificate for each build and deletes its private key straight after signing. Only the public `.cer` is in the
-download. Updates match on the package's name and publisher (`CN=Veyrmarch`), so a new certificate still updates the app.
+download. Updates match on the package's name and publisher (`CN=Veyrmarch`), so a new certificate should still update the app;
+CI's update test checks that on Windows, and no console has tried it yet.
 
 ## Tested so far
 
 `node --test xbox/test/*.mjs` (the bridge against the game's own controller code, and the renderer report). CI builds, signs
-and checks the package, then installs and starts it on Windows and reads its renderer report back. Memory, frame rate,
+and checks the package, then installs and starts it on Windows and reads its renderer report back. The update test
+(`tools/prove.ps1 -Step update`) has been written but has not run yet: the next build is its first. Memory, frame rate,
 sound, controller focus and suspend on a real console are unmeasured.

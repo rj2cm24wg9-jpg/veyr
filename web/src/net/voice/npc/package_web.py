@@ -69,10 +69,66 @@ def host(info):
             + ", function(fetch){\n" + js + "\nreturn VeyrNPC;});\n").encode()
 
 
-def package(game, output, approved):
+def update(base, output, release, version, info, overlay):
+    """Advance an existing WebView2 release, leaving the WASM, PCK and game code intact."""
+    with ZipFile(base) as z:
+        meta = json.loads(z.read("content-manifest.json"))
+        old = meta["release"]
+        prefix, target = f"r{old}/", f"r{release}/"
+        if (meta["schema"] != 1 or meta["game"] != "hearthfen" or meta["version"] != version
+                or meta["threads"] is not False or meta["requiresCrossOriginIsolation"] is not False
+                or meta["entry"] != prefix + "index.html" or not old < release <= 2**53 - 1):
+            raise ValueError("Require compatible game and strictly newer release")
+        if sorted(z.namelist()) != sorted([*meta["files"], "content-manifest.json"]):
+            raise ValueError("Unexpected release contents")
+        files = {}
+        for path, expected in meta["files"].items():
+            if path != "index.html" and not re.fullmatch(prefix + r"(?:index[.a-z0-9-]+|npc\.js|content\.js|npc-voice/(?:manifest\.json|[a-f0-9]{20}\.mp3))", path):
+                raise ValueError("Unexpected path " + path)
+            data = z.read(path)
+            if digest(data) != expected:
+                raise ValueError("Base checksum mismatch " + path)
+            if path.startswith(prefix + "npc-voice/") or path == prefix + "npc.js":
+                continue
+            if path == "index.html":
+                if meta["entry"].encode() not in data:
+                    raise ValueError("Unexpected launcher")
+                data = data.replace(prefix.encode(), target.encode())
+            if path == meta["entry"]:
+                tag = f'data-release="{old}"'.encode()
+                if data.count(tag) != 1 or data.count(b'src="npc.js"') != 1:
+                    raise ValueError("Unexpected content bootstrap")
+                data = data.replace(tag, f'data-release="{release}"'.encode())
+            files[path.replace(prefix, target, 1)] = data
+    if not all(target + name in files for name in ["index.html", "index.js", "index.wasm", "index.pck", "content.js"]):
+        raise ValueError("Incomplete base release")
+    files.update({target + name: data for name, data in overlay.items()})
+    meta.update(release=release, entry=target + "index.html",
+                npc={"manifest": target + "npc-voice/manifest.json", "lines": len(info["lines"]),
+                     "clips": sum(name.endswith(".mp3") for name in overlay)},
+                files={name: digest(data) for name, data in sorted(files.items())})
+    meta["cache"][target + "*"] = meta["cache"].pop(prefix + "*")
+    files["content-manifest.json"] = (json.dumps(meta, indent=2) + "\n").encode()
+    output.mkdir(parents=True, exist_ok=False)
+    archive = output / "Hearthfen-WebView2.zip"
+    with ZipFile(archive, "x") as z:
+        for name, data in sorted(files.items()):
+            z.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED, compresslevel=6)
+    sidecar = output / "content-manifest.json"
+    sidecar.write_bytes(files[sidecar.name])
+    (output / "npc-manifest.json").write_bytes(overlay["npc-voice/manifest.json"])
+    (output / "SHA256SUMS").write_text("".join(
+        f"{sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+        for path in (archive, sidecar, output / "npc-manifest.json")))
+    print(release, meta["npc"], archive.stat().st_size, "compressed bytes")
+
+
+def package(game, output, approved, base=None, next_release=None):
     version = re.search(r'^config/version="([0-9]+\.[0-9]+\.[0-9]+)"$',
                         (game / "project.godot").read_text(), re.M)[1]
     release = int(re.search(r"^RELEASE = ([0-9]+)$", (game / "release_web.py").read_text(), re.M)[1])
+    if base:
+        release = next_release
     lines = json.loads((game / "village_lines.json").read_text())
     rows, jobs = plan()
     _, story, clips = next(batches(rows, jobs))
@@ -81,6 +137,8 @@ def package(game, output, approved):
     info, files = catalogue(lines, story, release, version, approved)
     files["npc-voice/manifest.json"] = (json.dumps(info, sort_keys=True, separators=(",", ":")) + "\n").encode()
     files["npc.js"] = host(info)
+    if base:
+        return update(base, output, release, version, info, files)
     build = game / "build"
     marker = '<script src="index.js">'
     page = (build / "index.html").read_text()
@@ -108,5 +166,9 @@ if __name__ == "__main__":
     parser.add_argument("--godot", required=True, type=Path)
     parser.add_argument("--approved-story", type=Path, help="reviewed paid-batch/story with receipts")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--base-zip", type=Path, help="verified Godot WebView2 ZIP for an immutable update")
+    parser.add_argument("--release", type=int, help="fresh release number for --base-zip")
     args = parser.parse_args()
-    package(args.godot, args.output or args.godot / "build/Hearthfen-Web-Voice.zip", args.approved_story)
+    if bool(args.base_zip) != (args.release is not None) or (args.base_zip and not args.output):
+        parser.error("Update requires --base-zip, --release and a fresh --output directory")
+    package(args.godot, args.output or args.godot / "build/Hearthfen-Web-Voice.zip", args.approved_story, args.base_zip, args.release)

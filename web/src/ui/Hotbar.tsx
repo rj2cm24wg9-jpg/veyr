@@ -7,8 +7,9 @@ import { GuardRead } from "./GuardRead";
 import { hotbarKey } from "./hotbarKey";
 import { hotbarCount } from "./hotbarCount";
 import { hotbarSlotTitle } from "./hotbarSlotTitle";
+import { hotbarPadHint } from "./hotbarPadHint";
 
-/** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; a last consumable shows ×1 and titles it as the last one, consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. */
+/** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; a last consumable shows ×1 and titles it as the last one, consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. On a controller that label names the buttons that switch items and, for a consumable, the button that uses it. */
 export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   const bar = hud.hotbar;
   const selected = bar?.selected ?? -1;
@@ -23,6 +24,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   /** otherwise the bar sits along the top on phones, so its name label hangs over the bar instead of above it */
   const docked = top && !ref && !sideways;
   const touch = useMedia("(pointer: coarse)");
+  const [notice, setNotice] = useState(false);
   useEffect(() => {
     if (!selectedId) {
       setVisible(false);
@@ -32,7 +34,33 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
     const timer = window.setTimeout(() => setVisible(false), 2500);
     return () => window.clearTimeout(timer);
   }, [selectionKey]);
+  useEffect(() => {
+    if (!hud.pad) {
+      setNotice(false);
+      return;
+    }
+    // the same notice button pad play gives the use press, which is not on the hud
+    const look = () => {
+      const next = !!document.querySelector(".vm-nb-cluster .vm-prompt");
+      setNotice((prev) => (prev === next ? prev : next));
+    };
+    look();
+    const timer = window.setInterval(look, 150);
+    return () => window.clearInterval(timer);
+  }, [hud.pad]);
   if (!bar || !bar.slots.some((s) => s.id)) return <GuardRead hud={hud} />;
+  const padLine = hud.pad
+    ? hotbarPadHint({
+        previous: actionLabel("hotPrevious"),
+        next: actionLabel("hotNext"),
+        use: actionLabel("interact"),
+        filled: bar.slots.filter((s) => s.id).length,
+        selected,
+        kind: selectedSlot?.kind ?? "",
+        prompt: !!hud.prompt || notice,
+        menu: !!hud.earth?.open,
+      })
+    : "";
   return (<>
     <GuardRead hud={hud} />
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
@@ -75,14 +103,21 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
           ...(docked ? { top: "50%" } : { bottom: "calc(100% + 6px)" }),
         }}>
           {selectedSlot.name}
-          {selectedSlot.kind === "consumable" && (
-            <>
-              {" · "}
-              <span style={{ color: "#b7cd8e" }}>
-                {hud.pad ? `${actionLabel("interact")} to use` : touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`}
-              </span>
-            </>
-          )}
+          {hud.pad
+            ? padLine && (
+              <>
+                {" · "}
+                <span style={{ color: "#b7cd8e" }}>{padLine}</span>
+              </>
+            )
+            : selectedSlot.kind === "consumable" && (
+              <>
+                {" · "}
+                <span style={{ color: "#b7cd8e" }}>
+                  {touch ? "Tap again to use" : `Press ${hotbarKey(selected)} again to use`}
+                </span>
+              </>
+            )}
         </div>
       )}
     </div>

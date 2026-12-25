@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
 import { dodgeBreath } from "./dodgeBreath";
+import { PadGlyph } from "./PadGlyph";
 import { blockLabel, emberLabel } from "./touchButtonLabel";
 import { codes, keyLabel } from "../game/bindings";
 
@@ -226,7 +227,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           <button type="button" className={`vm-btn vm-prompt${prompt.length > 34 ? " is-long" : ""}`} onClick={() => api.press("interact")}>
             <Glyph name={promptIcon as "hand"} size={22} />
             <span>{prompt}</span>
-            {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
+            {hud.pad ? <PadGlyph action="interact" /> : <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
           </button>
         )}
         <button className={`vm-btn vm-attack${hud.charge > 0 ? " is-charging" : ""}${hud.charge > 0.4 ? " is-drawn" : ""}`} {...btn("attackDown", "attackUp")} aria-label="Attack">

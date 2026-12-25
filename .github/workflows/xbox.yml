@@ -11,6 +11,8 @@ on:
     paths: ["xbox/**", ".github/workflows/xbox.yml", "web/src/input/**"]
   workflow_dispatch:
 
+# Actions are held to a commit: a name such as v4 can be moved to other code. No cache is read or written, so another
+# branch or a pull request cannot leave anything here that ends up in a package. xbox/test/workflow.test.mjs holds these rules.
 permissions:
   contents: read
 
@@ -24,21 +26,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
       - run: node --test xbox/test/*.mjs
 
   package:
     name: signed x64 package
+    needs: bridge
     runs-on: windows-2022
-    timeout-minutes: 45
+    # more than the steps' own limits together: a step that hangs then fails by itself, and what it left is still uploaded
+    timeout-minutes: 55
     defaults:
       run: { shell: pwsh }
     steps:
-      - uses: actions/checkout@v4
-      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2.0.0
       - name: version
+        timeout-minutes: 2
         run: |
           # major.minor from the manifest, this run's number, and how often it was repeated (xbox/tools/version.mjs)
           $v = node xbox/tools/version.mjs ${{ github.run_number }} ${{ github.run_attempt }}
@@ -46,6 +53,7 @@ jobs:
           if (-not (Select-String -Path xbox/Veyrmarch/Package.appxmanifest -SimpleMatch "Version=`"$v`"")) { throw "the version was not set" }
           "VERSION=$v" >> $env:GITHUB_ENV
       - name: build
+        timeout-minutes: 18
         run: |
           msbuild xbox/Veyrmarch/Veyrmarch.csproj /t:Restore /p:Configuration=Release /p:Platform=x64 /v:m
           if ($LASTEXITCODE) { exit 1 }
@@ -55,6 +63,7 @@ jobs:
           if (Select-String -Path build.log -SimpleMatch 'ILT0027') { throw "the native compiler did not read Default.rd.xml" }
       # A certificate made for this build and thrown away: no secret is stored. Updates are matched on the publisher's name.
       - name: sign
+        timeout-minutes: 5
         run: |
           $pkg = Get-ChildItem out -Recurse -Include Veyrmarch*.msix, Veyrmarch*.appx | Where-Object FullName -NotMatch 'Dependencies' | Select-Object -First 1
           if (-not $pkg) { Get-ChildItem out -Recurse | Select-Object FullName; throw "no package was built" }
@@ -83,6 +92,7 @@ jobs:
           Get-Content "$ship\SHA256SUMS.txt"
           Get-ChildItem $ship | Format-Table Name, Length
       - name: what is inside
+        timeout-minutes: 5
         run: |
           Add-Type -A System.IO.Compression.FileSystem
           [IO.Compression.ZipFile]::ExtractToDirectory($env:MSIX, "$pwd\inside")
@@ -120,29 +130,16 @@ jobs:
           if ($bad) { $bad | ForEach-Object FullName; throw "a key is in the package" }
       - name: it installs, starts and opens the game on Windows
         # the app package commands do not load in PowerShell 7
+        timeout-minutes: 7
         shell: powershell
         run: .\xbox\tools\prove.ps1 -Step start
       - name: an update under another certificate keeps its files and starts
+        timeout-minutes: 7
         shell: powershell
         run: .\xbox\tools\prove.ps1 -Step update
-      # Only a package that passed everything gets the name INSTALL.md tells people to look for. A pull request's is not
-      # offered at all: anyone can open one. 90 days is GitHub's longest for a public repository; xbox/RELEASE.md says what is kept after.
-      - uses: actions/upload-artifact@v4
-        if: success() && github.event_name != 'pull_request'
-        with:
-          name: Veyrmarch-Xbox-${{ env.VERSION }}
-          path: ship
-          if-no-files-found: error
-          retention-days: 90
-      - uses: actions/upload-artifact@v4
-        if: failure() && github.event_name != 'pull_request'
-        with:
-          name: failed-do-not-install-${{ env.VERSION }}
-          path: ship
-          if-no-files-found: ignore
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        continue-on-error: true
         with:
           name: xbox-start-proof-${{ github.run_attempt }}
           path: |
@@ -151,3 +148,33 @@ jobs:
             proof.json
           if-no-files-found: ignore
           retention-days: 90
+      - name: what is offered is what was signed
+        timeout-minutes: 2
+        run: |
+          node xbox/tools/check.mjs ship
+          if ($LASTEXITCODE) { exit 1 }
+      # Only a package that passed everything gets the name INSTALL.md tells people to look for. A pull request's is not
+      # offered at all: anyone can open one. 90 days is GitHub's longest for a public repository; xbox/RELEASE.md says what is kept after.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: offered
+        if: success() && github.event_name != 'pull_request'
+        with:
+          name: Veyrmarch-Xbox-${{ env.VERSION }}
+          path: ship
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure() && github.event_name != 'pull_request'
+        with:
+          name: failed-do-not-install-${{ env.VERSION }}
+          path: ship
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: the line for released.json
+        if: success() && github.event_name != 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          $line = node xbox/tools/check.mjs ship --record ${{ github.sha }} ${{ github.run_id }} ${{ steps.offered.outputs.artifact-digest }}
+          if ($LASTEXITCODE) { exit 1 }
+          @('If this package is handed out, add this to `xbox/released.json`:', '', '```json') + $line + '```' >> $env:GITHUB_STEP_SUMMARY

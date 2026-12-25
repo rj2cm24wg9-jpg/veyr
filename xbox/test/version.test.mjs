@@ -37,6 +37,7 @@ test("the record of versions handed out is whole, in order, and one the next bui
     assert.match(r.version, /^\d+\.\d+\.\d+\.\d+$/);
     assert.match(r.zipSha256, /^[0-9a-f]{64}$/);
     assert.ok(r.commit && r.run && r.date && r.console, r.version);
+    assert.ok(r.files[`Veyrmarch_${r.version}_x64.msix`] && Object.values(r.files).every((h) => /^[0-9a-f]{64}$/.test(h)), r.version);
     if (i) assert.ok(newer(r.version, record[i - 1].version), r.version);
   });
   assert.ok(next(real, 65535, 1, record.map((r) => r.version)).version);

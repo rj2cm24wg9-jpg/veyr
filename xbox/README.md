@@ -12,7 +12,7 @@ settings and multiplayer are the web game's own. Xbox mode in the console's Edge
 | `Veyrmarch/MainPage.xaml.cs` | WebView2, the "no connection, press A" and "not running as a game" screens; only the game's own address may open |
 | `Veyrmarch/PadBridge.cs` | Reads controllers with `Windows.Gaming.Input`; vibration |
 | `Veyrmarch/Bridge/diag.js` | Renderer and frame rate report |
-| `tools/version.mjs`, `tools/prove.ps1`, `released.json` | The next version number, the install and update test, the versions handed out |
+| `tools/version.mjs`, `tools/prove.ps1`, `tools/check.mjs`, `released.json` | The next version number, the install and update test, whether a copy is whole, the versions handed out |
 | `Veyrmarch/Bridge/bridge.js` | Makes them a standard web gamepad, so `web/src/input` (mapping, remapping, sensitivity, dead zones, invert, vibration) works unchanged |
 
 ## Get a package

@@ -9,8 +9,9 @@ Only a change to the shell needs a release. The game updates itself from the liv
    appears once `xbox.yml` is on `main`.)
 2. Wait for a green run. Only a package that passed every step is called `Veyrmarch-Xbox-<version>`. One that failed is
    `failed-do-not-install-<version>`, kept 7 days for finding out why.
-3. Copy the unzipped folder to where players get it, then add a line to [released.json](released.json): version, date, commit,
-   run, the zip's SHA-256, and what a console said. This may be pushed at once: it starts no build.
+3. Copy the unzipped folder to where players get it, and check the copy: `node xbox/tools/check.mjs <folder>` names any file that is
+   missing, altered or extra. Then add the entry shown on the run's summary page to [released.json](released.json). This may be
+   pushed at once: it starts no build. When a console has run it, change its `console` line.
 
 ## Merging: mind `[skip ci]`
 
@@ -46,13 +47,31 @@ reports back from the right version; and an update keeps the app's files and sta
 the next build. It does **not** prove graphics speed, a controller, sound, suspend, a real game save kept through an update, or
 Xbox mode: the shell turns that on only when it finds itself on a console.
 
+## When a run goes wrong
+
+| What happens | What people are offered | Do |
+| --- | --- | --- |
+| A test or check fails | Nothing; `failed-do-not-install-…` if a package was made | Fix it and push |
+| Cancelled, by hand or by a newer push to the same branch | Nothing, unless the package had already passed and uploaded | Use the newer run |
+| A step hangs | It is stopped at its own limit and the run fails, as above | Read that step's log |
+| The live game is down during the start test | Nothing: the test needs the real page | **Re-run failed jobs** once it is back; the version goes up by itself |
+| The upload breaks off | Nothing: GitHub keeps a package whole or not at all | Re-run failed jobs |
+| Two branches build | Two packages. The higher number is **not** always the newer code | Hand out from one branch at a time; compare `commit` in `released.json` |
+| `released.json` was not updated | Numbers still rise, but nothing refuses a used one if the count ever starts again | Bring the record up to date before renaming the workflow file |
+
+**Do not re-run runs 1 to 6.** A re-run uses the workflow as it was: run 6 would make another 0.1.6.0 with other contents. Also leave
+`Veyrmarch-Xbox-0.1.4.0` on run 4 alone; it was offered before its tests had run, which can no longer happen.
+
+The workflow uses no cache and no secrets, its actions are held to exact commits, and `test/workflow.test.mjs` keeps it so. Still open:
+the NuGet packages are asked for by exact version but not by fingerprint. A lock file needs one restore on Windows to make.
+
 ## What is kept
 
 | What | How long |
 | --- | --- |
 | The package | 90 days on GitHub, the longest it allows here (0.1.6.0 was made with 30: to 24 January 2027). The Drive copy has no end date |
 | Start and update screenshots, renderer report | 90 days |
-| `released.json` | In the repository. `SHA256SUMS.txt`, inside each download after 0.1.6.0, checks a copy file by file |
+| `released.json` | In the repository, with every file's fingerprint. Packages after 0.1.6.0 also carry their own `SHA256SUMS.txt` |
 
 Keep the last package that worked on the console. A console refuses an older version over a newer one, and uninstalling first
 loses saves, so **go back by building the old code as a new version**, not by installing the old package.

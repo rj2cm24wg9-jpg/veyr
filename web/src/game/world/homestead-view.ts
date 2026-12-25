@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import { surface } from "../engine/surface";
+import { painted } from "../engine/kit";
+import { fabric } from "../look/fabric";
+import { lay } from "../look/lay";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKey, pieceKinds, piecePoint, terrainSamples, WOOD_DECK_BOTTOM, WOOD_DECK_TOP, woodDeckFit, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
@@ -16,6 +19,12 @@ const deckY = WOOD_DECK_TOP;
 const stairSteps = 8;
 const stairRun = 1.6;
 
+/** The same boards and posts as the village: only uv is written (look/lay.ts). */
+const grained = <G extends THREE.BufferGeometry>(g: G, color: number) => {
+  lay("flat", g, color);
+  return g;
+};
+
 function model(draw: (box: (x: number, y: number, z: number, w: number, h: number, d: number, color: number, rot?: number) => void,
   cylinder: (x: number, y: number, z: number, top: number, base: number, h: number, color: number, sides?: number, tip?: number) => void) => void) {
   const parts: THREE.BufferGeometry[] = [];
@@ -27,8 +36,8 @@ function model(draw: (box: (x: number, y: number, z: number, w: number, h: numbe
     g.translate(x, y, z);
     parts.push(g);
   };
-  draw((x, y, z, w, h, d, color, rot = 0) => add(new THREE.BoxGeometry(w, h, d).rotateZ(rot), color, x, y, z),
-    (x, y, z, top, base, h, color, sides = 6, tip = 0) => add(new THREE.CylinderGeometry(top, base, h, sides).rotateZ(tip), color, x, y, z));
+  draw((x, y, z, w, h, d, color, rot = 0) => add(grained(new THREE.BoxGeometry(w, h, d), color).rotateZ(rot), color, x, y, z),
+    (x, y, z, top, base, h, color, sides = 6, tip = 0) => add(grained(new THREE.CylinderGeometry(top, base, h, sides), color).rotateZ(tip), color, x, y, z));
   const merged = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
   return merged;
@@ -92,7 +101,7 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
 export function createHomesteadView(col: Colliders, groundAt: (x: number, z: number) => number) {
   const root = new THREE.Group();
   root.name = "Hearthfen homestead";
-  const solid = tag(surface({ vertexColors: true }), "building");
+  const solid = tag(fabric(painted(surface({ vertexColors: true, roughness: 1 })), { kind: "flat", scan: "timber" }), "building");
   // The ghost keeps the piece's own timber and stone under a tint, with its edges drawn, so its shape and facing read up close.
   const preview = tag(surface({ vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), "building");
   const outline = tag(new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9, depthTest: false }), "building");
@@ -176,6 +185,7 @@ export function createHomesteadView(col: Colliders, groundAt: (x: number, z: num
         if (!batch) {
           const mesh = tag(new THREE.InstancedMesh(geometry(kind), solid, BUILD_LIMIT), "building", "homestead");
           mesh.name = "Homestead " + kind;
+          mesh.castShadow = mesh.receiveShadow = true;
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           batch = { mesh, pieces };
           batches.set(kind, batch);

@@ -1,11 +1,19 @@
 import { onCaveMouth } from "../../data/caves";
 import * as THREE from "three";
+import { lowTier } from "../../engine/lowTier";
+import { bouldersOf, logsOf, snagsOf, stand, stumpsOf } from "../../look/grove";
+import { Woodland } from "../../look/woodland";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
-import { watery, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
+import { WATER as WAVES, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
+import { GROUND_SETS } from "../../look/ground-field.ts";
+import { distantMist } from "../../look/mist.ts";
 import { glowTex, waterNormalTex } from "../../engine/textures";
+import { pool } from "../../look/water.ts";
+import { depthMap, snagWeed } from "../../look/watertex.ts";
+import { fenline } from "../../look/fenline.ts";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
 import { zoneNodes } from "../nodes";
@@ -351,6 +359,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     ox: X,
     bounds: B,
     step: 2.5,
+    ground: { set: GROUND_SETS.mire },
     sample: (x, z) => {
       const h = heightLocal(x, z);
       const cd = causeDist(x, z);
@@ -361,7 +370,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
       if (z < -112) tc.lerp(cc.keep, smoothstep(-112, -124, z));
       tc.lerp(cc.stone, path * 0.85);
       tc.multiplyScalar(0.85 + noise2(x * 0.4, z * 0.4) * 0.3);
-      return { h, color: tc.clone(), path, water: h < WATER ? Math.min(1, 0.5 + (WATER - h) * 0.6) : 0 };
+      return { h, color: tc.clone(), path, water: h < WATER ? Math.min(1, 0.5 + (WATER - h) * 0.6) : 0, paved: path * 0.75 };
     },
   });
   root.add(terrain.mesh);
@@ -390,25 +399,21 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   const F = (lx: number, lz: number, rot = 0, y = H(lx, lz)) => new Frame(X + lx, y, lz, rot);
 
   // ------------------------------------------------------------ the water
-  const waterTex = waterNormalTex().clone();
-  waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping;
-  waterTex.repeat.set(36, 40);
-  waterTex.needsUpdate = true;
+  const depth = depthMap({ x: X + B.minX - 40, z: B.minZ - 40, w: B.maxX - B.minX + 80, d: B.maxZ - B.minZ + 80 }, WATER, terrain.heightAt, 384);
   {
     const w = B.maxX - B.minX + 80;
     const d = B.maxZ - B.minZ + 80;
     const g = new THREE.PlaneGeometry(w, d, 1, 1);
     g.rotateX(-Math.PI / 2);
-    const mat = watery(new THREE.MeshPhongMaterial({
-      color: 0x1c2a20,
+    const mat = pool(new THREE.MeshPhongMaterial({
+      color: 0xffffff,
       specular: 0x000000,
       shininess: 10,
-      normalMap: waterTex,
+      normalMap: waterNormalTex(),
       normalScale: new THREE.Vector2(0.001, 0.001),
       transparent: true,
-      opacity: 0.88,
       depthWrite: false,
-    }), { flow: [0.03, 0.05], scale: 0.8, murk: 0.25 });
+    }), WAVES, { flow: [0.03, 0.05], depth, scum: 1, murk: 1, woods: 1 });
     const water = tag(new THREE.Mesh(g, mat), "water");
     water.position.set(X + (B.minX + B.maxX) / 2, WATER, (B.minZ + B.maxZ) / 2);
     water.renderOrder = 1;
@@ -418,6 +423,22 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ the causeway: kerbs, posts, banners
   const bannerGeos: THREE.BufferGeometry[] = [];
+  /** one worn stone of the edging, no two alike: long and short, sunk and heaved, pale lichen, bare or green with moss */
+  const kerb = (x: number, z: number, y: number, rot: number, a1: number, a2: number, a3: number) => {
+    const h = (n: number) => { const s = Math.sin(x * 12.9898 + z * 78.233 + n * 37.7) * 43758.5453; return s - Math.floor(s); };
+    const long = 0.7 + 0.95 * h(1), g = new THREE.BoxGeometry(0.34 + 0.24 * h(2), 0.3 + 0.24 * h(3), long, 1, 1, 1), p = g.getAttribute("position"), uv = g.getAttribute("uv");
+    // corners knocked off: each pulled in by its own amount, the top more than the foot
+    for (let i = 0; i < p.count; i++) {
+      const c = (p.getX(i) > 0 ? 1 : 0) + (p.getZ(i) > 0 ? 2 : 0), up = p.getY(i) > 0 ? 1 : 0.3;
+      p.setXYZ(i, p.getX(i) * (1 - 0.3 * h(5 + c) * up), p.getY(i) - 0.11 * h(9 + c) * (up > 0.5 ? 1 : 0), p.getZ(i) * (1 - 0.16 * h(13 + c) * up));
+      const along = i < 8 ? long : 0.45, up2 = i > 7 && i < 16 ? long : 0.42; // the same grain on every face: one block of the wall's stone, not a course of bricks
+      uv.setXY(i, h(17) + uv.getX(i) * 0.24 * along, h(18) + uv.getY(i) * 0.24 * up2);
+    }
+    g.computeVertexNormals();
+    const moss = h(19) * h(20), tone = 0.62 + 0.6 * h(21);
+    tint(g, (_x, yy, _z, _nx, ny) => tc.setRGB(0.72, 0.68, 0.57).multiplyScalar(tone * (yy > 0 ? 1 : 0.6)).lerp(cc.moss, moss * (ny > 0.5 ? 0.85 : 0.35)));
+    put(ctx, "stoneGrey", g, F(x, z, rot, y), 0, -0.02 + 0.12 * h(22), 0, a1 * 1.6, a2 + (h(23) - 0.5) * 0.24, a3);
+  };
   {
     const pts = CAUSEWAY;
     let acc = 0;
@@ -446,7 +467,8 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
             const kx = px + nx * e * (CAUSE_HW + 0.1);
             const kz = pz + nz * e * (CAUSE_HW + 0.1);
             const y = terrain.heightAt(X + kx, kz);
-            put(ctx, "stoneGrey", boxUV(0.45, 0.42, 1.5, 1, 1), F(kx, kz, rot, y), 0, 0.05, 0, (r() - 0.5) * 0.12, (r() - 0.5) * 0.08, e * r() * 0.18, 0x5e5a50);
+            const a1 = (r() - 0.5) * 0.12, a2 = (r() - 0.5) * 0.08, a3 = e * r() * 0.18;
+            kerb(kx, kz, y, rot, a1, a2, a3);
           }
         }
         if (at_ >= nextPost && pz < 138 && pz > -128) {
@@ -1092,17 +1114,18 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ dead trees, reeds, logs, lilies
   const scatters: Cullable[] = [];
-  const forest = new ChunkBatch(64, 110);
+  const low = lowTier();
+  const forest = low ? new ChunkBatch(64, 110) : new Woodland(64, 200);
   const clutter = new ChunkBatch(64, 80);
   clutter.cat = "prop";
   scatters.push(forest, clutter);
   const deadTrees = [1, 2, 3].map((v) => {
     const t = treeGeo("oak", v + 300);
-    return { geo: darken(t.trunk, 0.52, 0.55, 0.5), r: t.radius };
+    return { geo: low ? darken(t.trunk, 0.52, 0.55, 0.5) : stand(snagsOf(v, t.height * 0.8, t.radius), [1, 1, 1, 0.62]), r: t.radius };
   });
   const deadSnag = (() => {
     const t = treeGeo("pine", 311);
-    return { geo: darken(t.trunk, 0.45, 0.48, 0.44), r: t.radius };
+    return { geo: low ? darken(t.trunk, 0.45, 0.48, 0.44) : stand(snagsOf(9, t.height * 0.85, t.radius), [1, 1, 1, 0.55]), r: t.radius };
   })();
   const huts = HUTS.map((h) => ({ x: h.x, z: h.z }));
   const clearOf = (x: number, z: number, pad: number) => {
@@ -1145,6 +1168,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
       const mouth = onCaveMouth("mire", x, z, 1);
       (mouth ? NOWHERE : forest).add("dead", M.foliage, tg.geo, X + x, y - 0.3, z, r() * Math.PI * 2, s, s * (0.85 + r() * 0.3), true, { from: 6, scale: 14 });
       if (y > DEEP && !mouth) col.circle(X + x, z, Math.max(0.3, tg.r * s + 0.1));
+      if (y < 0.1) snagWeed(depth, X + x, z, 3.6);
     }
   // a few dead trees on the Keep's island and the witch islands, closer in
   for (const w of WITCHES)
@@ -1166,6 +1190,17 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     for (let k = 0; k < c.count; k++) c.setXYZ(k, c.getX(k) * 0.82 + 0.06, c.getY(k) * 0.72, c.getZ(k) * 0.45);
     return g;
   })();
+  // the stand is broken: blades of every height leaning with the wind, some snapped, straw among the green
+  {
+    const p = reedGeo.getAttribute("position"), c = reedGeo.getAttribute("color"), per = 18;
+    for (let k = 0; k < p.count; k++) {
+      const b = Math.floor(k / per), h1 = noise2(b * 7.13, 3.3), h2 = noise2(b * 3.71, 8.9), up = p.getY(k) / 1.6;
+      p.setXYZ(k, p.getX(k) + up * up * (h1 - 0.35) * 1.1, p.getY(k) * (0.45 + 0.95 * h2), p.getZ(k) + up * up * (h2 - 0.5) * 0.9);
+      const straw = noise2(b * 5.9, 1.7), t = 0.55 + 0.35 * straw;
+      const l = (c.getX(k) + c.getY(k) + c.getZ(k)) / 3 * t;
+      c.setXYZ(k, l * (0.98 + 0.32 * straw), l * 1.12, l * 0.52);
+    }
+  }
   const reeds = new Scatter([{ geo: reedGeo, mat: M.grass }], 48, 65);
   const grassG = (() => {
     const g = grassGeo(92, 12, 0.5);
@@ -1189,6 +1224,10 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   const logG = logGeo(5, 0.36);
   const stumpG = stumpGeo(0.5, 0.6);
   const mushG = mushroomGeo(17);
+  const grown = low ? null : { rock: stand(bouldersOf(true, 0x5a564c)), log: stand(logsOf(5, 0.36), [1, 1, 1, 0.7]), stump: stand(stumpsOf(0.5, 0.6), [1, 1, 1, 0.7]) };
+  /** Low keeps its floor in chunks of its own; above that it stands with the trees (look/woodland.ts) */
+  const lay = (g: THREE.BufferGeometry, better: THREE.BufferGeometry | undefined, x: number, y: number, z: number, ry: number, sc: number, sy = sc) =>
+    better ? forest.add("dead", M.foliage, better, x, y, z, ry, sc, sy) : clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy);
   for (let i = 0; i < 16000; i++) {
     const x = B.minX + 2 + r() * (B.maxX - B.minX - 4);
     const z = B.minZ + 2 + r() * (B.maxZ - B.minZ - 4);
@@ -1202,7 +1241,9 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
       if (roll < 0.36) {
         if (fbm(x * 0.12, z * 0.12, 2) < 0.42) continue;
         if (Math.hypot(x - ARRIVE.x, z - ARRIVE.z) < 5) continue;
-        reeds.add(X + x, h - 0.05, z, r() * 6, 0.8 + r() * 0.6, 0.7 + r() * 0.7);
+        const turn = r() * 6, sc = 0.8 + r() * 0.6, tall = 0.7 + r() * 0.7, own = noise2(x * 0.31 + 4, z * 0.31);
+        reeds.add(X + x, h - 0.05, z, turn, sc, tall * (0.55 + 0.85 * own), (noise2(x * 0.9, z) - 0.5) * 0.5, (own - 0.5) * 0.6);
+        snagWeed(depth, X + x, z, 2.4);
         continue;
       }
     }
@@ -1219,14 +1260,14 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     if (roll > 0.995 && !clearOf(x, z, 1)) {
       const ry = r() * Math.PI;
       const mouth = onCaveMouth("mire", x, z, 1);
-      if (!mouth) clutter.add("flat", M.clutter, logG, X + x, Math.max(h, WATER - 0.2) + 0.1, z, ry, 1);
+      if (!mouth) lay(logG, grown?.log, X + x, Math.max(h, WATER - 0.2) + 0.1, z, ry, 1);
       if (h > DEEP && !mouth) for (const t of [-1, 0, 1]) col.circle(X + x + Math.cos(ry) * 1.6 * t, z - Math.sin(ry) * 1.6 * t, 0.42);
     } else if (roll > 0.99 && !clearOf(x, z, 0)) {
-      clutter.add("flat", M.clutter, stumpG, X + x, h - 0.1, z, r() * 6, 0.7 + r() * 0.6);
+      lay(stumpG, grown?.stump, X + x, h - 0.1, z, r() * 6, 0.7 + r() * 0.6);
     } else if (roll > 0.985 && h > -0.3) {
       const roll3 = 0.4 + r() * 0.8;
       const sc = onCaveMouth("mire", x, z) ? Math.min(0.5, roll3) : roll3;
-      clutter.add("flat", M.clutter, rockGeos[i % 3], X + x, h - 0.15 * sc, z, r() * 6, sc, sc * (0.6 + r() * 0.4));
+      lay(rockGeos[i % 3], grown?.rock, X + x, h - 0.15 * sc, z, r() * 6, sc, sc * (0.6 + r() * 0.4));
       if (sc > 0.85 && !clearOf(x, z, 0)) col.circle(X + x, z, sc * 0.7);
     } else if (roll > 0.98 && h > 0) {
       clutter.add("flat", M.clutter, mushG, X + x, h, z, r() * 6, 1 + r() * 0.8);
@@ -1262,7 +1303,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
-    const mat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x8a9a84, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+    const mat = distantMist(new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x8a9a84, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
     const mist = tag(new THREE.Mesh(g, mat), "fx");
     mist.renderOrder = 2;
     mist.name = "mist";
@@ -1312,6 +1353,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   batch.build(root);
   for (const s of scatters) (s as ChunkBatch | Scatter).build(root);
   sedge.build(root);
+  if (!low) root.add(fenline({ minX: X + B.minX, maxX: X + B.maxX, minZ: B.minZ, maxZ: B.maxZ }, (x, z) => (z > 150 && Math.abs(x - X) < 16) || z < -148));
 
   // ------------------------------------------------------------ anchors, regions, surfaces
   anchors.causeway = new V3(X - 2, CAUSE_H, 38);
@@ -1346,7 +1388,6 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   // ------------------------------------------------------------ per frame: the water moves, the wisps drift, bells answer
   let nextBell = 8 + r() * 10;
   const update = (dt: number, t: number) => {
-    waterTex.offset.set((t * 0.004) % 1, (t * 0.0025) % 1);
     moveWisps(t);
     wispMat.opacity = 0.75 + Math.sin(t * 1.3) * 0.2;
     if (t > nextBell) {

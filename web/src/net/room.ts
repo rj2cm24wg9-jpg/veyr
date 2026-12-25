@@ -1,3 +1,4 @@
+import { roomTap, type RoomVoice } from "../voice/tap.ts";
 import type { Backend, Channel, ChannelStatus, PresenceMeta } from "./backend";
 import { mpA, Seq, Sessions, type PeerSession } from "../game/systems/net/events";
 
@@ -84,6 +85,7 @@ export class Room {
   leaseMode = false;
   private q = 0;
   private evN = 0;
+  private voice: RoomVoice | null = null;
   onBundle: (b: Bundle) => void = () => {};
   onPeers: () => void = () => {};
   onStatus: (s: ChannelStatus) => void = () => {};
@@ -140,8 +142,9 @@ export class Room {
           if (prev === this.cid) this.onRole(false);
         }
       }
-      this.onBundle(b);
+      this.onBundle(this.voice ? this.voice.heard(b) : b);
     });
+    this.voice = roomTap.join?.(this, this.solo) ?? null;
     this.ch.track(this.me);
   }
 
@@ -304,10 +307,12 @@ export class Room {
       b.t = this.lastFlush;
     }
     this.ch.send(b);
+    this.voice?.sent(b);
   }
 
   leave() {
     this.left = true;
+    this.voice?.left();
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.ch.leave();
   }

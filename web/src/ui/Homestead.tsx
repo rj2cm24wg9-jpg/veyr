@@ -1,5 +1,6 @@
 import { Axe, Hammer, RotateCw, X } from "lucide-react";
 import { BUILD_GLYPHS } from "./homesteadGlyphs";
+import { homesteadPieceTitle } from "./homesteadPieceTitle";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
 import { CHEST_FULL_TEXT, chestFull, depositBlocked, depositLabelSuffix } from "./chestFull";
@@ -51,7 +52,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
           {kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             const def = BUILD[kind];
-            return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === selected && !removing}
+            return <button key={kind} aria-label={pieceLabel(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} title={homesteadPieceTitle(def.name, def.cost, (id) => PLAY_ITEMS[id]?.name)} aria-pressed={kind === selected && !removing}
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{def.name}</span></button>;
           })}
         </div>

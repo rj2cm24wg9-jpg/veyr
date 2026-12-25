@@ -73,18 +73,24 @@ func _ready():
 func _input(event):
     if event is InputEventMouseButton and event.pressed and a.link != null:
         a.link.join()
+        b.link.join()
 
 func _process(_delta):
     if a.link == null:
         return
     var state = tick(a,"b").state
-    if state.status == "ready":
+    var other = tick(b,"a").state
+    if state.status == "ready" and other.status == "ready":
+        a.link.approve("b",true,true)
+        b.link.approve("a",true,true)
+        var invitation = tick(b,"a").events[0]
+        var accepted = a.incoming("b",invitation)
         a.link.mode("ptt")
         a.link.hold(true)
         var active = tick(a,"b").state
         a.stop()
         b.stop()
-        print("VOICE_DONE=" + JSON.stringify([state.mode,active.mode,active.transmitting,a.link == null,b.link == null]))
+        print("VOICE_DONE=" + JSON.stringify([state.mode,active.mode,active.transmitting,a.link == null,b.link == null,invitation.op,accepted]))
 `);
   await build({ entryPoints: [fileURLToPath(new URL("bridge.ts", import.meta.url))],
     bundle: true, format: "iife", globalName: "VeyrVoice", target: "es2022", outfile: join(out,"voice.js") });
@@ -120,9 +126,9 @@ func _process(_delta):
   await page.mouse.click(100, 100);
   const result = await done;
   assert.deepEqual(text, ["off", [{ from: "a", text: "Hello from Godot" }]]);
-  assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["mute", "ptt", false, true, true]);
+  assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["mute", "ptt", false, true, true, "hello", true]);
   assert.deepEqual(errors, []);
-  console.log(browser.version(), "Godot WASM text, duplicate suppression, fake mic, PTT and disposal passed");
+  console.log(browser.version(), "Godot WASM text, duplicate suppression, voice invitation, fake mic, PTT and disposal passed");
 } finally {
   server?.close();
   await browser?.close();

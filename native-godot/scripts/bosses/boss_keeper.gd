@@ -1,14 +1,23 @@
 extends Node3D
-## Calls the boss whose turn it is, in the fixed order, and records its fall.
+## Calls the boss whose turn it is, in the fixed order, and records its fall. Cookie waits in his ring from the start.
+## Each later boss stands in its own land once that land is here; until then the ring north of Hearthfen answers for them
+## all, and the interact button there calls the next one.
 
-## The bosses that have a fight here. The rest keep their place in the order.
-const BUILT := {"cookie": "cookie"}
+## The bosses that have a fight here.
+const BUILT := {
+	"cookie": preload("res://scripts/bosses/cookie.gd"),
+}
 
-var boss: Foe
+var boss: Boss
+var _offer: Interact
 
 
 func _ready() -> void:
+	Boss.stock()
 	Events.foe_fell.connect(_on_fell)
+	Events.zone_entered.connect(func(_z: String) -> void: call_next.call_deferred())
+	_offer = Game.offer(Interact.make(Vector3.ZERO, _words, _call_from_ring, 3.5))
+	_offer.owner = self
 	call_next.call_deferred()
 
 
@@ -19,17 +28,72 @@ func next_boss() -> String:
 	return ""
 
 
+## Sets the next boss down if it is waiting somewhere here.
 func call_next() -> void:
+	if boss != null and is_instance_valid(boss):
+		return
+	boss = null
+	_offer.at = ring()
+	if next_boss() == "cookie":
+		start("cookie", ring())
+
+
+## Puts a boss in a ring, now. Anything may use it to begin a fight.
+func start(id: String, at: Vector3, r := 11.0) -> Boss:
+	if boss != null and is_instance_valid(boss):
+		boss.queue_free()
+	var b: Boss = (BUILT[id] as GDScript).new()
+	b.boss_id = id
+	b.target = Game.hero
+	b.ring_r = r
+	b.position = at
+	add_child(b)
+	boss = b
+	return b
+
+
+func ring() -> Vector3:
+	var at: Variant = Game.world.get("ring")
+	return at if at is Vector3 else Vector3.ZERO
+
+
+func _here() -> bool:
+	return Game.world != null and Game.world.get("ring") is Vector3
+
+
+func _words() -> String:
+	if not _here() or (boss != null and is_instance_valid(boss)):
+		return ""
 	var id := next_boss()
-	if BUILT.has(id):
-		boss = Foe.make(BUILT[id], Game.world.ring, Game.hero, id)
-		add_child(boss)
+	return "" if id == "" else "Call %s" % GameData.bosses[id].name
+
+
+func _call_from_ring() -> void:
+	var id := next_boss()
+	if id == "":
+		return
+	if not BUILT.has(id):
+		Game.say("%s is next, but that fight is not made yet. The way on opens when it is." % GameData.bosses[id].name, "bad", 7.0)
+		return
+	start(id, ring())
 
 
 func _on_fell(f: Node3D) -> void:
 	if f != boss:
 		return
-	await Game.ask("boss_down", {"boss": boss.boss_id})
-	Events.boss_ended.emit(boss, true)
-	Game.say("%s has fallen." % GameData.bosses[boss.boss_id].name, "good", 6.0)
-	call_next()
+	var b := boss
+	var r: Dictionary = await Game.ask("boss_down", {"boss": b.boss_id})
+	Events.boss_ended.emit(b, true)
+	if r.has("error"):
+		Game.say(r.error, "bad")
+	else:
+		Game.say("%s has fallen." % GameData.bosses[b.boss_id].name, "good", 6.0)
+	# it lies there a while, then the ring is empty again
+	await get_tree().create_timer(9.0).timeout
+	if is_instance_valid(b):
+		b.queue_free()
+	if boss == b:
+		boss = null
+		var next := next_boss()
+		if next:
+			Game.say("%s waits. Stand in the middle of the ring and press %s." % [GameData.bosses[next].name, Pad.label("interact")], "plain", 7.0)

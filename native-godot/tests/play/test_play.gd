@@ -1,4 +1,4 @@
-extends Suite
+extends Fighter # tests/bosses/fighter.gd: a hero who guards, dodges and binds wounds with the controller
 ## The hero in Hearthfen, played with a controller.
 
 
@@ -82,23 +82,12 @@ func test_cookie_fight() -> void:
 		if p.hp < 100.0:
 			break
 	check(told and p.hp < 100.0, "it warns, then lands (%s)" % p.hp)
-	# now fight it with the trigger, guarding whenever it winds up
+	# now fight it with the controller, answering what it shows
 	p.hp = 100.0
 	p.toggle_lock()
 	check(p.lock_on == m.systems.boss_keeper.boss, "locks on")
 	var cookie: Foe = m.systems.boss_keeper.boss
-	for i in 60 * 120:
-		if not is_instance_valid(cookie) or not cookie.alive() or p.hp <= 0.0:
-			break
-		var winding := cookie.state == Foe.TELL
-		var near := p.global_position.distance_to(cookie.global_position) < 2.4
-		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding else 0.0)
-		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding else 0.0)
-		axis(JOY_AXIS_LEFT_Y, 0.0 if near else -1.0)
-		await get_tree().physics_frame
-	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	axis(JOY_AXIS_LEFT_Y, 0.0)
+	await duel(cookie, 120.0)
 	check(Game.realm.progress.flags.has("cookie"), "Cookie falls (hero left with %d)" % p.hp)
 	for id: String in ["wpn_cookie_blade", "wpn_cookie_pick", "key_cookie_core"]:
 		same(Game.realm.bag.count_of(id), 1, id)

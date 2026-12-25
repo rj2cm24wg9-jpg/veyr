@@ -6,12 +6,10 @@
 #define MARK CUSTOM1
 
 /** What lies over something else is drawn as if it were that much nearer, so the small slips between two layers that bend do
- *  not show: no thread of shirt in a joint of plate, no plate through a skirt. Not for shadows, which would fall on themselves. */
-vec4 nearer(mat4 projection, vec3 view, float steps) {
-	vec4 at = projection * vec4(view, 1.0);
-	vec4 near = projection * vec4(view * (1.0 - 0.0002 * steps / max(-view.z, 0.3)), 1.0);
-	at.z = near.z / near.w * at.w;
-	return at;
+ *  not show: no thread of shirt in a joint of plate, no plate through a skirt. This is what the depth row of the projection
+ *  is multiplied by; POSITION is left alone, for a shader that writes it anywhere casts no shadow. */
+float nearer(float far, float steps) {
+	return 1.0 + 0.0002 * steps / max(far, 0.3);
 }
 
 /** The normal of a picture laid over the surface, without stored tangents: they are read off how place and picture change. */

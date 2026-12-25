@@ -13,8 +13,10 @@ varying vec3 along;
 void vertex() {
 	kind = CUSTOM0;
 	dye = tint[int(MARK.w * 255.0 + 0.5)];
-	if (!IN_SHADOW_PASS) {
-		POSITION = nearer(PROJECTION_MATRIX, (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, MARK.z * 255.0);
+	if (!IN_SHADOW_PASS) { // shadows would fall on themselves
+		float k = nearer(-(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z, MARK.z * 255.0);
+		PROJECTION_MATRIX[2][2] *= k;
+		PROJECTION_MATRIX[3][2] *= k;
 	}
 }
 

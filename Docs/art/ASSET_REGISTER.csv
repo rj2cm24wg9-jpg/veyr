@@ -30,6 +30,7 @@ models/skeleton_minion.glb,https://kaylousberg.itch.io/kaykit-skeletons,CC0-1.0,
 models/skeleton_rogue.glb,https://kaylousberg.itch.io/kaykit-skeletons,CC0-1.0,Kay Lousberg (KayKit),2026-11-22,Converted to GLB with Meshopt compression,n,,creature,yes,,far
 models/skeleton_warrior.glb,https://kaylousberg.itch.io/kaykit-skeletons,CC0-1.0,Kay Lousberg (KayKit),2026-11-22,Converted to GLB with Meshopt compression,n,,creature,yes,,far
 sw.js,this repository,project,Veyrmarch,2026-11-23,n/a,n,written for this project,app_file,yes,,
+rescue.js,this repository,project,Veyrmarch,2026-12-25,n/a,n,written for this project,app_file,yes,,
 textures/shared_atlas_barbarian_1k.ktx2,https://kaylousberg.itch.io/kaykit-adventurers,CC0-1.0,Kay Lousberg (KayKit),2026-11-29,"Colour atlas taken from models/adv_barbarian.glb, 1024 px, encoded to KTX2 (ETC1S) by web/scripts/build-textures.mjs",n,GX-B02; loaded only with veyrmarch.ff.ktx2,texture,yes,,
 textures/shared_atlas_barbarian_512.ktx2,https://kaylousberg.itch.io/kaykit-adventurers,CC0-1.0,Kay Lousberg (KayKit),2026-11-29,"Colour atlas taken from models/adv_barbarian.glb, 512 px, encoded to KTX2 (ETC1S) by web/scripts/build-textures.mjs",n,GX-B02; loaded only with veyrmarch.ff.ktx2,texture,yes,,
 textures/shared_atlas_knight_1k.ktx2,https://kaylousberg.itch.io/kaykit-adventurers,CC0-1.0,Kay Lousberg (KayKit),2026-11-29,"Colour atlas taken from models/adv_knight.glb, 1024 px, encoded to KTX2 (ETC1S) by web/scripts/build-textures.mjs",n,GX-B02; loaded only with veyrmarch.ff.ktx2,texture,yes,,

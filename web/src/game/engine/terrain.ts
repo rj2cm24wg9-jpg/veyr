@@ -4,6 +4,7 @@ import { tag } from "./tag";
 import { clamp, distToPolyline, fbm, lerp, smoothstep } from "./noise";
 import { painted } from "./kit";
 import { groundy, splatOf } from "./ground";
+import { GROUND_SETS, type GroundField, type Track } from "../look/ground-field.ts";
 import {
   BOUNDS, CASTLE_DOOR, CLEARINGS, CREEK, DUN_X, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, RIVER, VILLAGE,
 } from "../world/layout";
@@ -197,7 +198,11 @@ export function buildTerrain(starterExcavation = false, diggable = false): Terra
   geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85));
+  const way = (line: Track["line"], half: number): Track => ({ line, half });
+  const mat = groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85), 1, {
+    set: GROUND_SETS.over, ox: 0, minX: BOUNDS.minX, minZ: BOUNDS.minZ, step: STEP, nx, nz, color: col, splat, water: waters,
+    tracks: [way(PATH_MAIN, 2.1), way(PATH_EAST, 2.1), way(PATH_CAMP, 1.5), way(PATH_SHRINE, 1.5)], ruts: 1,
+  });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = "terrain";
@@ -239,7 +244,7 @@ export function buildTerrain(starterExcavation = false, diggable = false): Terra
         for (const [x, y, z] of corners) {
           p.push(x, y, z);
           colors.push(COL.dirt.r * tone, COL.dirt.g * tone, COL.dirt.b * tone);
-          weights.push(0, top ? 0.7 : 0.25, top ? 0.3 : 0.75);
+          weights.push(0, top ? 0.35 : 0.125, top ? 0.15 : 0.375); // only the ratio counts; half weights mark a dug face (look/ground-shader.ts)
           tex.push(x / 6, z / 6);
         }
         indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
@@ -314,13 +319,13 @@ export function rawHeight(x: number, z: number) {
 }
 
 /** What a zone's terrain is at one local point: height, colour, and how much path or water is there. */
-export type FieldSample = { h: number; color: THREE.Color; path?: number; water?: number };
+export type FieldSample = { h: number; color: THREE.Color; path?: number; water?: number; paved?: number };
 
 /**
  * A heightfield for any outdoor zone, built in local coordinates and placed at the zone's world
  * origin. The zone supplies `sample`; this does the grid, the colours, the normals and lookups.
  */
-export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX: number; minZ: number; maxZ: number }; step?: number; sample: (x: number, z: number) => FieldSample }): Terrain {
+export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX: number; minZ: number; maxZ: number }; step?: number; sample: (x: number, z: number) => FieldSample; ground?: Pick<GroundField, "set" | "tracks" | "ruts"> }): Terrain {
   const step = o.step ?? STEP;
   const B = o.bounds;
   const nx = Math.ceil((B.maxX - B.minX) / step) + 1;
@@ -328,6 +333,7 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
   const heights = new Float32Array(nx * nz);
   const paths = new Float32Array(nx * nz);
   const waters = new Float32Array(nx * nz);
+  const paved = new Float32Array(nx * nz);
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
   const uv = new Float32Array(nx * nz * 2);
@@ -340,6 +346,7 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
       heights[k] = s.h;
       paths[k] = s.path ?? 0;
       waters[k] = s.water ?? 0;
+      paved[k] = s.paved ?? 0;
       pos[k * 3] = o.ox + x;
       pos[k * 3 + 1] = s.h;
       pos[k * 3 + 2] = z;
@@ -374,7 +381,8 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
   geo.setAttribute("splat", new THREE.BufferAttribute(splat, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85)));
+  const field = o.ground ? { ...o.ground, ox: o.ox, minX: B.minX, minZ: B.minZ, step, nx, nz, color: col, splat, water: waters, paved } : null;
+  const mesh = new THREE.Mesh(geo, groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85), 1, field));
   mesh.receiveShadow = true;
   mesh.name = "terrain";
   tag(mesh, "terrain");

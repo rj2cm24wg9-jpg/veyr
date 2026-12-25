@@ -26,11 +26,16 @@ import { ff } from "../ui/flags";
 import { switchTarget } from "./systems/combat/lock";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import { ShadowCache } from "./engine/shadow-cache";
+import { createSunShadows } from "./look/sun-shadows";
+import { daylight, keyShare, lens, MOON_KEY, roomLight, SKY_FILL } from "./look/daylight";
+import { createClouds, skyMood } from "./look/clouds";
 import { snowTracks } from "./engine/snowtracks";
 import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
 import { CLEAR, CLIMATE, fixedWeather, lightningGap, stepToward, freezing, weatherAt, weatherLabel, weatherLine, weatherSeed, type Weather, type WeatherLabel } from "./systems/weather";
 import * as THREE from "three";
 import { retierSurfaces, surface } from "./engine/surface.ts";
+import { groundLoading, setGroundSurfaces } from "./look/ground-textures.ts";
+import { dressScans } from "./look/fabric.ts";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName, RARITY_COLOR } from "./data/items.ts";
 import { WORLD_FLAGS, lootKinds, nodeTool } from "./data/world.ts";
@@ -59,7 +64,7 @@ import { resolveWeapons01Held, weapons01Url } from "./engine/weapons01";
 import { meshy18Url, resolveMeshy18Held } from "./engine/meshy18";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, rockGeo, shared } from "./engine/kit";
-import { encodeAir, installShading, setAir } from "./engine/shading";
+import { encodeAir, installShading, setAir, setShadowTaps, setSkyShade } from "./engine/shading";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
@@ -67,6 +72,10 @@ import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
+import { createFireflies } from "./engine/fireflies.ts";
+import { hearthPuff, smokeTone } from "./engine/home-windows.ts";
+import { gloomLamps, moonlight, moonPhase, skyPhase, waterLight } from "./engine/sky-phase.ts";
+import { MOON_DIR, MOON_GLINT } from "./engine/sky-dusk.ts";
 import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
@@ -91,7 +100,7 @@ import { SecondBell } from "./world/second-bell";
 import { NURSERY_HAND, WIFE, WORDS as BELL_WORDS, answers, storyView, wifeLines, type StoryEntry } from "./data/second-bell";
 import { STARTER_EXIT } from "./world/excavationProtection";
 import { REACH as BOARD_REACH, canRead } from "./world/noticeboard-sight";
-import { toyBy } from "./world/toy-find";
+import { toyBy } from "./world/toy-way";
 import type { DigHud, Digging } from "./play/digging";
 import { buildMeshy20 } from "./world/meshy20";
 import { buildBirchGroves } from "./world/birch_groves";
@@ -147,7 +156,7 @@ import { ENCOUNTERS, type EncounterDef } from "./data/encounters";
 import { encounterLabel, encounterVisible, isNightHour, tollOutcome, travellerOutcome, type EncounterCtx } from "./systems/encounters";
 import { ORES, SEAM_REACH, VEINS, broken, pickFor, seamDamage, seamInFront, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { footprint, planEarth, type Work, type Fill, type Earth, type Intent } from "./systems/earthworks";
-import type { Block, ProtectedVolumeCheck } from "./world/excavation";
+import { BLOCK_WIDTH, type Block, type ProtectedVolumeCheck } from "./world/excavation";
 import { GRAVES, NAME_ALL, NAME_CROWNS, QUEST_STONES, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, nextTip, saveCodex, type Codex } from "./data/codex";
 import { DIALOGUES } from "./data/dialogues";
@@ -183,7 +192,11 @@ export type { Look };
 export { BODY_NAMES, COATS, HAIR_STYLES, HAIRS, SKINS } from "./look.ts";
 import { lookToHuman } from "./look.ts";
 
-export type Quality = "low" | "medium" | "high";
+import { GrassField } from "./look/grass-field.ts";
+import { dressStones } from "./look/crag.ts";
+import { clearLeaves } from "./look/wood-shader.ts";
+import { below, GRASS_METRES, guessQuality, isQuality, ownChanges, Pace, PIXEL_CAP, probeGpu, resolveGfx, storedChanges, storedQuality, storeQuality, tierOf, VIEW_METRES, type Gfx, type Quality, type Tier } from "./engine/gfx.ts";
+export type { Gfx, Quality };
 export type Mode = "loading" | "title" | "select" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
 
 /** Menus that sit over play (a shared world keeps running behind them). */
@@ -280,6 +293,7 @@ export type Hud = {
   hurtAt: number;
   view: View;
   quality: Quality;
+  gfx: Gfx;
   muted: boolean;
   /** AUD: music alone off, and the recorded piece playing now */
   musicMuted: boolean;
@@ -388,6 +402,8 @@ export type GameApi = {
   chest: (type: "deposit" | "withdraw", id: string) => void;
   setView: (change: Partial<View>) => void;
   setQuality: (q: Quality) => void;
+  /** change single graphics settings; the preset stays, with these on top */
+  setGfx: (own: Partial<Gfx>) => void;
   setMotionBlur: (on: boolean) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -466,10 +482,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   let view = readView();
   const isTouch = matchMedia("(pointer: coarse)").matches;
   const compactTouch = matchMedia("(pointer: coarse) and (max-height: 480px), (pointer: coarse) and (orientation: landscape) and (max-width: 760px)");
-  // First run starts on Low: the title screen renders the full Hearthfen
-  // scene, and High by default saturates weak GPUs before the player can
-  // reach Settings (playtest blocker #11 / M2). A stored choice always wins.
-  let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || "low";
+  // A first run starts on Low unless the graphics chip is known to be strong: the title screen renders the full
+  // Hearthfen scene, and High by default saturates weak GPUs before the player can reach Settings (playtest
+  // blocker #11 / M2). A stored choice always wins.
+  let preset: Quality = storedQuality(localStorage) ?? guessQuality({ gpu: isTouch ? "" : probeGpu(), touch: isTouch });
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
@@ -477,7 +493,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   const W02 = QS.get("w02") === "1";
   const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
-  if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
+  if (BENCH && isQuality(QS.get("tier"))) preset = QS.get("tier") as Quality;
+  /** the three-step tier most of the code branches on; Ultra and Cinematic are High with more in `gfx` */
+  let quality: Tier = tierOf(preset);
+  let gfx: Gfx = resolveGfx(preset, BENCH ? {} : storedChanges(localStorage));
+  const pace = new Pace();
   // ?fixed=1 (tests only: needs ?seed= or ?bench=1): every rendered frame advances the simulation by exactly 1/60 s
   // whatever the wall clock did, and gameplay timers read the simulated clock. With &hold=1 as well the simulation
   // stands still in play until a script asks for frames with __veyr.step(n), so that scripted input lands on the same
@@ -520,7 +540,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.enabled = quality !== "low";
+  renderer.shadowMap.enabled = gfx.shadows > 0;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // The main scene requests refreshes: always in bench, every other draw on High, and on change on Medium.
   renderer.shadowMap.autoUpdate = false;
@@ -531,25 +551,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   camera.position.set(0, 6, -30);
   const hemi = new THREE.HemisphereLight(0xc8d0d8, 0x4e4434, 1.0);
   const sun = new THREE.DirectionalLight(0xffd2a0, 2.6);
-  sun.castShadow = quality !== "low";
-  sun.shadow.mapSize.set(quality === "high" ? 2048 : 1024, quality === "high" ? 2048 : 1024);
-  const sc = sun.shadow.camera;
-  // High quality throws shadows across a 110 m square; lower settings keep the tighter 68 m one
-  const shadowSpan = () => {
-    const r = quality === "high" ? 55 : 34;
-    sc.left = -r;
-    sc.right = r;
-    sc.top = r;
-    sc.bottom = -r;
-    sc.updateProjectionMatrix();
-  };
-  shadowSpan();
-  sc.near = 1;
-  sc.far = 220;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.05;
   own(scene, "shared"); // whatever no zone root owns: the player, the sky, effects
   scene.add(hemi, sun, sun.target);
+  const sunShadows = createSunShadows(scene, sun, renderer.shadowMap); // after the sun: some code takes the scene's first directional light
+  const reshadow = () => {
+    sunShadows.set(gfx.shadows, quality === "high" && gfx.ao > 0);
+    setShadowTaps(sunShadows.plan.taps);
+  };
+  reshadow();
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
   const passCounter = createPassCounter(renderer, scene, post.passes);
@@ -577,7 +586,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   // zone, which recompiles every material's shader. Only the nearest few fires keep their lights now (a fire 20 m away
   // adds well under 1 % through the inverse-square fall-off), and unused slots are held by dark stand-in lights so the
   // count three.js compiles for stays the same in every zone. The flames themselves keep the per-tier budget.
-  const fireLightSlots = (q: Quality) => (q === "low" ? 3 : q === "medium" ? 4 : 6);
+  const fireLightSlots = (q: Tier) => (q === "low" ? 3 : q === "medium" ? 4 : 6);
   const fireLightPads: THREE.PointLight[] = [];
   let fireCacheT = -1;
   let fireCacheX = 0;
@@ -632,21 +641,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   const shadowCache = new ShadowCache();
   scene.onBeforeRender = () => {
     if (!renderer.shadowMap.enabled) return;
-    renderer.shadowMap.needsUpdate = BENCH || (quality === "medium"
-      ? shadowCache.needsUpdate(scene, camera, sun, P.zone)
-      : shadowTick++ % 2 === 0);
+    renderer.shadowMap.needsUpdate = quality === "medium" && !sunShadows.plan.wide
+      ? BENCH || shadowCache.needsUpdate(scene, camera, sun, P.zone)
+      : sunShadows.tick(BENCH);
   };
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
-  let shadowTick = 0;
   const grassProjection = new THREE.Matrix4();
   const mobView = new THREE.Frustum(), mobViewM = new THREE.Matrix4(), mobBall = new THREE.Sphere(new THREE.Vector3(), 6);
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
+  const field = new GrassField();
+  scene.add(field.root);
   const draw = (rdt: number) => {
-    if (quality === "medium" && world) {
+    if (world) field.update(P.zone, zones.get(P.zone)?.root, world.col, gfx, quality, camera, canvas.height, decals.all);
+    if (quality === "medium" && world && !field.active) {
       camera.updateMatrixWorld();
       grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
-      cullGrass(40, grassView);
+      cullGrass(GRASS_METRES[gfx.grass], grassView);
     }
     passCounter.begin();
     encodeAir(false);
@@ -669,6 +680,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
   retierSurfaces(); // materials made at import time did not know the tier yet
   post.setLite(quality !== "high");
+  post.setParts(gfx);
   const applyMotionBlur = () => post.setMotionBlur(motionBlurOn && !reducedMotion.matches ? 1 : 0);
   applyMotionBlur();
   reducedMotion.addEventListener("change", applyMotionBlur);
@@ -684,6 +696,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   scene.add(stage);
   const sky = buildSky();
   scene.add(sky.mesh);
+  const clouds = createClouds(renderer);
+  sky.mesh.add(clouds.mesh);
   // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
   // device with an unusual HDR decoder still gets the physical sky and lights.
   // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
@@ -718,10 +732,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (hard > 0) dust.burst(Math.round(4 + hard * 8), x, y + 0.05, z, 0.5 + hard * 0.7, 0xc4d0cc, 0.45, 0.07, { up: 1 + hard * 1.5, grav: 9, a: 0.75, spread: 0.4 });
   };
   const weather = new WeatherScaffold(quality);
+  const fireflies = createFireflies(quality === "low" ? 36 : 90, pxScale);
+  scene.add(fireflies.points);
   scene.add(dust.points, sparks.points);
   const woodcutting = new Woodcutting({
     burst: (...a) => dust.burst(...a), landed: (at) => audio.thud(nodeAt(at)),
     dropped: (at) => audio.thud({ ...nodeAt(at), vol: 0.5 }),
+    rustle: (at, loud) => audio.gather("mat_fibre", { ...nodeAt(at), vol: loud }),
     ground: (x, z) => groundAt(x, z), solid: (x, z, r) => world?.col.resolve(x, z, r) ?? { x, z },
   });
   scene.add(woodcutting.root);
@@ -889,7 +906,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   }
   let digging: Digging | null = null;
   /** Far enough down that nothing on the surface can be reached, or matters. */
-  const below = () => P.zone === "over" && !!digging?.deep(P);
+  const deepDown = () => P.zone === "over" && !!digging?.deep(P);
   function excavatedFloor(x: number, z: number, feet: number) {
     const cut = world?.terrain.excavation?.field;
     if (cut?.near(x, z)) return cut.floor(x, feet, z);
@@ -1557,7 +1574,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   /** names over the people near you, and whatever they are calling out (play/npc-plates.ts) */
   function updateNpcPlates(dt: number) {
     npcLabels.length = 0;
-    if (mode === "play" && world && !below()) {
+    if (mode === "play" && world && !deepDown()) {
       for (const n of npcs) if (n.zone === P.zone && n.rig.group.visible) npcLabels.push({ id: n.def.id, x: n.x, y: n.y + (n.def.look.height ?? 1.75), z: n.z, name: n.def.name, role: n.def.role, say: n.hail });
       crowds.get(P.zone)?.eachSpeech((id, x, y, z, say) => npcLabels.push({ id: "crowd:" + id, x, y, z, name: "", role: "", say }));
     }
@@ -1584,7 +1601,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     const list: { id: number; x: number; y: number; z: number; hp: number; max: number; reel: boolean }[] = [];
     // a foe that has just fallen keeps its bar for a moment, so the killing blow is seen to empty it
     const barred = (m: Mob) => m.hp < m.max && m.zone === P.zone && (m.alive || (m.deadT < 0.45 && bars.has(m.id)));
-    if (mode === "play" && !below()) {
+    if (mode === "play" && !deepDown()) {
       for (const m of mobs) if (barred(m) && m.distTo(P.x, P.z) < 26) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max, reel: m.state === "stagger" });
       for (const m of allAdds()) if (barred(m)) list.push({ id: m.id, x: m.x, y: m.y + m.cfg.height + 0.5, z: m.z, hp: m.hp, max: m.max, reel: m.state === "stagger" });
     }
@@ -2358,7 +2375,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       }) : [],
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, motionBlur: motionBlurOn, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, view, quality: preset, gfx, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, motionBlur: motionBlurOn, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents), focusFree: focusFree(),
       online: online ? onlineHud() : null,
@@ -2444,6 +2461,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     const M = makeMaterials();
     mats = M;
     for (const material of Object.values(M)) own(material, "shared");
+    dressScans(renderer, quality, gfx.surfaces);
     loading = 0.15;
     push();
     await tick();
@@ -2542,6 +2560,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     // NIGHT-01: where the night's creatures come from, readable by day
     buildHaunts("over", M, world.col, world.groundAt, world.root);
     world.root.add((await import("./world/caveMouths")).buildCaveMouths("over", world.groundAt, mats, world.col, world.glows));
+    const { terrain, covers } = world;
+    field.know("over", { path: terrain.pathAt, water: terrain.waterAt, bare: covers, dug: (i, j) => !!terrain.excavation?.field.topRemoved(i, j), pieces: () => homestead.pieces, keepLow: world.nodes });
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors, interacts: signReads(say, () => !!flags.gate) });
     joinNodes(world.root, world.nodes);
     addFarSmall(world.root);
@@ -2570,6 +2590,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     renderer.compile(scene, camera);
     loading = 1;
     mode = "title";
+    void setGroundSurfaces(gfx.surfaces, { renderer, scene, camera });
     titleCam();
     push();
     // P0-13: once the title screen is interactive, ask the service worker to cache all built chunks
@@ -2701,6 +2722,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
         zoneLoadStage.set(z, "build");
         const b = await builder(zoneEnv(z));
+        field.know(z, { keepLow: b.nodes });
         zoneLoadStage.set(z, "dress");
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
@@ -3099,12 +3121,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         wall.add(nug);
         orePieces.push(nug);
       }
-      batchStarterProp(wall, rocks, quality, true);
-      batchStarterProp(wall, orePieces, quality, true);
+      if (quality === "low") {
+        batchStarterProp(wall, rocks, quality, true);
+        batchStarterProp(wall, orePieces, quality, true);
+      } else {
+        for (const o of orePieces) wall.remove(o);
+        dressStones(wall, rocks, { tone: 0x857c70, ore: 0xb8742f, rich: 1.06 });
+      }
       const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), findMat.stone);
       rubble.scale.set(2.4, 0.3, 2.4);
       rubble.position.y = 0.08;
       root.add(wall, rubble);
+      if (quality !== "low") dressStones(root, [rubble], { tone: 0x857c70 });
       glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.y = 2.1;
     } else {
@@ -3115,7 +3143,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       foot.scale.set(1.2, 0.4, 0.9);
       foot.position.y = 0.12;
       root.add(slab, foot);
-      batchStarterProp(root, [slab, foot], quality, true);
+      if (quality === "low") batchStarterProp(root, [slab, foot], quality, true);
+      else dressStones(root, [slab, foot], { tone: 0x8a847a, detail: 0 });
       glow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), new THREE.MeshBasicMaterial({ color: f.kind === "grave" ? 0xd8ffb0 : 0x8fd8ff, transparent: true, opacity: 0.9, depthWrite: false }));
       glow.position.set(0, 1.35, 0.3);
     }
@@ -4066,8 +4095,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
       if (online !== o) return;
       const tierBefore = settlementLedger(homestead).tier;
+      // only what was put up or taken down: forgetting the whole field made the far meadow blink out at every piece
+      const was = new Map(homestead.pieces.map((p) => [pieceKey(p), p])), is = new Map(plot.pieces.map((p) => [pieceKey(p), p]));
+      const moved = [...plot.pieces.filter((p) => !was.has(pieceKey(p))), ...homestead.pieces.filter((p) => !is.has(pieceKey(p)))].map(piecePoint);
       homestead = plot;
       homeView?.refresh(plot, true);
+      for (const { x, z } of moved) field.changed(x - 3, z - 3, x + 3, z + 3);
       setItems(bag);
       audio.craft();
       if (message) say(message);
@@ -4309,6 +4342,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       earth = result.change.earth;
       excavation.field.restore(result.change.removed);
       excavation.rebuild();
+      for (const [i, j] of "cut" in intent ? [intent.cut] : intent.cells) field.changed(i * BLOCK_WIDTH - 1, j * BLOCK_WIDTH - 1, (i + 1) * BLOCK_WIDTH + 1, (j + 1) * BLOCK_WIDTH + 1);
       if (result.change.stoneDelta) setItems(result.items);
       audio.thud();
       if (!("cut" in intent)) say(intent.work + " complete.");
@@ -4407,7 +4441,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
           if (r.got === 0) {
             terrainPickups.refresh();
             floater(`${label} dropped on the ground`, n.x, n.y + 1.4, n.z, "heal");
-          } else floater(`+1 ${label}`, n.x, n.y + 1.4, n.z, "heal");
+          } else floater(`+1 ${label}`, n.x, n.y + (atEye && !n.growTree ? 0 : 1.4), n.z, "heal");
           if (r.node.left <= 0) {
             say(item(r.item).name + " · the node is spent for now");
             audio.spent(n.item, nodeAt(n)); // AUDIO-02
@@ -5154,7 +5188,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
 
   let lockDecal: ReturnType<DecalPool["get"]> | null = null;
   function updateLockRing() {
-    if (!lockDecal) lockDecal = decals.get();
+    if (!lockDecal) (lockDecal = decals.get()).mesh.userData.quiet = true;
     const held = mode === "play" ? lockPos() : null;
     const t = held ?? (mode === "play" && combatT > 0 ? findTarget(4.8) : null);
     if (!t) {
@@ -5530,7 +5564,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (mode !== "play" || P.dead || !flags.ember) return;
     if (P.action !== "none") return;
     // blows cannot reach a miner deep in the rock, so fire cannot leave it either
-    if (below()) return say("No room to cast Ember down here");
+    if (deepDown()) return say("No room to cast Ember down here");
     // MAGE-01: a staff in the main hand makes Ember cheaper and quicker (none: 8 breath, 0.6 s, as before)
     const cast = emberCast(mainWeapon().id);
     if (P.mana < cast.cost) {
@@ -5709,7 +5743,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
     if (P.dead || !exposed) return false;
     // nothing on the grass can reach a miner deep below it
-    if (below()) return false;
+    if (deepDown()) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
     if (P.iframe > 0) {
@@ -6396,6 +6430,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (returning) hands?.lower();
     if (atEye !== first) post.cut();
     atEye = first;
+    clearLeaves(0);
     if (playerRig && (first || returning)) playerRig.group.visible = !first;
     const near = first ? 0.045 : 0.15;
     const goal = first ? view.fov : camera.aspect < 1 ? 70 : 60;
@@ -6558,6 +6593,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       camera.position.set(here.x + (ix - here.x) * e, here.y + (iy - here.y) * e, here.z + (iz - here.z) * e);
       camera.lookAt(x + (bx - x) * e, camTgt.y + (introBoss.y + size * 0.85 - camTgt.y) * e, z + (bz - z) * e);
     } else introCam = 0;
+    clearLeaves(camera.position.distanceTo(camTgt));
     void dt;
   }
 
@@ -6569,12 +6605,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   const fogC = new THREE.Color();
   const sunDir = new THREE.Vector3();
   const sunNdc = new THREE.Vector3();
+  const moonKey = new THREE.Vector3(...MOON_KEY).normalize();
   /** the lighting actually applied, eased toward each frame's computed values (PERF-FLICKER) */
-  const shadowFwd = new THREE.Vector3();
-  const shadowRight = new THREE.Vector3();
-  const shadowUp = new THREE.Vector3();
-  const shadowUpW = new THREE.Vector3(0, 1, 0);
-  const shadowFocus = new THREE.Vector3();
   let sunGap = 0;
   const litEased = { ready: false, zone: "" as string, sunI: 0, hemiI: 0, sky: 1, sunC: new THREE.Color(), hemiC: new THREE.Color(), hemiG: new THREE.Color(), zen: new THREE.Color(), hor: new THREE.Color(), dir: new THREE.Vector3(0, 1, 0) };
   // PERF-01: updateLighting ran a linear child scan, a fresh grade object and a fresh sorted
@@ -6582,6 +6614,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   // reused object, and the light list is re-sorted at most 4x/s (or on zone / day-night change).
   let windowMesh: THREE.Mesh | undefined;
   let windowMeshSearched = false;
+  let hearthLamps = 0; // the lamp level, kept for the homes' chimneys
   const nightGrade = { ...DEFAULT_GRADE };
   const blendGrade = { ...DEFAULT_GRADE };
   let lightCands: { p: THREE.Vector3; fire: boolean }[] = [];
@@ -6599,6 +6632,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   function updateLighting(rdt: number) {
     if (!world) return;
     const h = mode === "title" || mode === "select" || mode === "create" ? 8.2 : hour;
+    const morning = h < 12;
     let i = 0;
     while (i < TIME_KEYS.length - 2 && TIME_KEYS[i + 1].h <= h) i++;
     const a = TIME_KEYS[i];
@@ -6659,6 +6693,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         fogC.lerp(cA.setHex(0x8a9068), 0.18 * dayK);
       } else if (reg === "kingdom" || reg === "gate" || reg === "bridge") density = profile.fog;
     }
+    // Medium and above: the sun's lead over the shade, and the lens to suit it (look/daylight.ts)
+    let envShare = 1, shadeFill = 0;
+    const roofed = !!ZONES[P.zone].indoor && mode !== "title", key = keyShare(el);
+    if (!roofed) sun.intensity *= key.k;
+    if (quality !== "low") {
+      const d = roofed ? roomLight(P.zone) : daylight(h);
+      sun.intensity *= d.sun;
+      hemi.intensity *= d.hemi;
+      hemi.color.lerp(cA.copy(hemi.color).multiply(cB.fromArray(SKY_FILL)), d.blue);
+      envShare = d.env;
+      shadeFill = d.fill;
+      const ev = d.ev + (roofed ? 0 : lens(P.zone) * dayK);
+      exposure *= 2 ** ev;
+      fogC.multiplyScalar(2 ** (ev * -0.35)); // the haze keeps most of its place in the picture
+    }
     // a zone may bring its own air: Blackwood mist, the Mire's green murk, rain over the Keep
     const zf = mode !== "title" && mode !== "select" && mode !== "create" && !openSky ? zones.get(P.zone)?.fog : undefined;
     if (zf) {
@@ -6705,6 +6754,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     /** the authored grey of an open court already is an overcast sky; only the open lands are dimmed */
     const wxLit = wxOpen && !ZONES[P.zone].indoor;
     const cover = wxLit ? wx.cloud : 0;
+    // the moon's shape and light follow the world's day; wxWraps covers midnights the server has not sent yet
+    const moon = moonPhase((online?.day ?? 0) + wxWraps, h);
+    if (wxLit) {
+      const m = moonlight(moon.lit, 1 - dayK);
+      sun.intensity *= m.key;
+      hemi.intensity *= m.fill;
+    }
     if (cover > 0.01) {
       const k = cover * (0.45 + 0.55 * dayK);
       wxGrey.setHex(0x8d959f).lerp(cA.setHex(0x4b5159), wx.storm).multiplyScalar(0.12 + 0.88 * dayK);
@@ -6713,11 +6769,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       hemi.intensity *= 1 - 0.2 * k - 0.1 * wx.storm * dayK;
       zen.lerp(wxGrey, cover * 0.85);
       hor.lerp(wxGrey, cover * 0.8);
-      fogC.lerp(wxGrey, Math.min(1, cover * 0.5));
+      fogC.lerp(wxGrey, Math.min(1, cover * (0.5 + 0.35 * wx.storm))); // a storm's air is as dark as its sky, or the far trees stand out pale against it
       exposure *= 1 - 0.1 * k;
     }
     if (wxOpen && (wx.fog > 0.01 || wx.precip > 0.01)) {
-      fogC.lerp(wxGrey.setHex(0x9aa2a8).multiplyScalar(0.15 + 0.85 * dayK), Math.min(0.6, wx.fog * 0.6));
+      fogC.lerp(wxGrey.setHex(0x9aa2a8).lerp(cA.setHex(0x646b74), wx.storm).multiplyScalar(0.15 + 0.85 * dayK), Math.min(0.6, wx.fog * 0.6));
       // mist thickens the air, but never past what the Mire already is
       density = Math.max(density, Math.min(0.04, density * (1 + wx.fog * 2.4 + wx.precip * 0.7)));
     }
@@ -6781,7 +6837,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (lightCut) post.settleGrade();
     const cutNow = lightCut;
     lightCut = false;
-    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: cover, storm: wx.storm, haze: fog.color, exposure: renderer.toneMappingExposure, morning, moonAngle: moon.angle, bare: clouds.mesh.visible });
+    clouds.update({ level: quality === "low" || roofed || openSky ? 0 : gfx.clouds, time: wallT(), frame: frameN, sunDir, haze: fog.color, dayK, overcast: cover, share: zs ? 1 - zs.mix : 1, exposure: renderer.toneMappingExposure, day: skyMood(((online?.day ?? 0) + wxWraps) * 24 + h) });
+    setSkyShade(roofed ? 0 : 0.4 + 0.22 * dayK); // what trees and eaves take from the sky's light; at night less, so a wood can still be walked
+    // fireflies keep to the green lands, after dark and out of the rain; Low goes without their draw call
+    const flyLand = !menu && quality !== "low" && (P.zone === "over" || P.zone === "kingdom" || P.zone === "hunt" || P.zone === "mire");
+    fireflies.update(wallT(), P.x, P.z, flyLand ? skyPhase(1 - dayK, 0, morning).fireflies * (1 - Math.min(1, wx.precip * 3)) : 0, zones.get(P.zone)?.groundAt ?? (() => P.y));
     // environment light. Medium/High outdoors: the sky overhead (it darkens and colours itself with the hour, the
     // zone sky and the cloud deck). Low and interiors: the sunset HDR, dimmed with the sun so it does not light the night.
     const indoorNow = !!ZONES[P.zone]?.indoor;
@@ -6796,10 +6857,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       scene.environment = liveSky.texture;
       // same overall level as the HDR the lighting was tuned on (and #132's sun-down curve); colour and direction from the
       // sky. The level follows the clock, not the capture, or dusk would dim in steps
-      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain;
+      scene.environmentIntensity = iblIntensity(dayK, false) * skyEnvGain(hdrMean, liveSky.meanLum) * skyEnvLift(dayK) * envGain * envShare;
     } else {
       scene.environment = hdrEnv;
-      scene.environmentIntensity = iblIntensity(dayK, indoorNow);
+      scene.environmentIntensity = iblIntensity(dayK, indoorNow) * envShare;
     }
     if (quality === "low" && skyEnv) { skyEnv.dispose(); skyEnv = null; }
     // LIVING-02: the wild animals read the same sky
@@ -6810,11 +6871,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     const lowSun = 1 - 0.7 * THREE.MathUtils.smoothstep(sunDir.y, 0.1, 0.85);
     airGlow.copy(fog.color).lerp(sun.color, 0.7).multiplyScalar(1.15);
     const spec = THREE.MathUtils.lerp(iblSpecular(true, fog.color), iblSpecular(false, fog.color), litEased.sky);
-    setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec);
+    setAir(sunDir, airGlow, 0.7 * dayK * lowSun * (1 - 0.8 * cover) * litEased.sky, litEased.sky, spec, shadeFill);
     alignEnvironment(scene, sunDir, liveSky ? liveSky.sunAzimuth : HDR_SUN_AZIMUTH);
     WATER.uWTime.value = wallT();
-    WATER.uWSun.value.copy(sunDir);
-    WATER.uWSunCol.value.copy(sun.color);
+    const glint = waterLight(1 - dayK, cover, morning, moon.lit); // after sunset the creek mirrors the moon
+    WATER.uWSun.value.copy(glint.moon ? MOON_DIR : sunDir);
+    WATER.uWSunCol.value.copy(glint.moon ? MOON_GLINT : sun.color).multiplyScalar(glint.moon && ZONES[P.zone]?.indoor ? 0 : glint.strength);
     WATER.uWZenith.value.copy(zen);
     sky.mesh.position.copy(camera.position);
     // light shafts: only under an open sky, and only while the sun is in front of the lens
@@ -6827,10 +6889,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     const baseGrade = mode === "title" || mode === "select" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
     nightGrade.tint = 0x9aadd2;
     nightGrade.sat = baseGrade.sat * 0.82;
-    nightGrade.contrast = Math.max(1.04, baseGrade.contrast);
+    nightGrade.contrast = 1.02; // the dark is in the light now, not in the grade: what the moon reaches stays readable
     nightGrade.vignette = Math.min(0.42, baseGrade.vignette + 0.1);
     nightGrade.bloom = baseGrade.bloom * 0.65;
-    nightGrade.lift = -0.018;
+    nightGrade.lift = 0;
     // Blend into the night grade across twilight instead of switching it at one instant. The old switch
     // (night > 0.35) put the full blue night grade on at about 19:05 and held it until 06:20, while the sun
     // was still 5 degrees up: on Medium and High a lit sunset measured almost as dark as midnight. It now
@@ -6861,28 +6923,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     }
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
-    // PERF-FLICKER: the shadow frustum follows the player in whole shadow-map texels measured in the light's own
-    // plane. Snapping world x and z (as before) does not line up with the texel grid of a slanted sun, so every step
-    // re-sampled the map half a texel off and shadow edges crawled and shimmered while walking.
-    const snap = quality === "high" ? 110 / 2048 : 68 / 1024;
-    shadowFwd.copy(sunDir).negate();
-    shadowRight.crossVectors(shadowFwd, shadowUpW);
-    if (shadowRight.lengthSq() < 1e-6) shadowRight.set(1, 0, 0);
-    shadowRight.normalize();
-    shadowUp.crossVectors(shadowRight, shadowFwd).normalize();
-    shadowFocus.set(fx, 0, fz);
-    const ra = Math.round(shadowFocus.dot(shadowRight) / snap) * snap;
-    const ua = Math.round(shadowFocus.dot(shadowUp) / snap) * snap;
-    const fa = shadowFocus.dot(shadowFwd);
-    shadowFocus.copy(shadowRight).multiplyScalar(ra).addScaledVector(shadowUp, ua).addScaledVector(shadowFwd, fa);
-    sun.target.position.copy(shadowFocus);
-    sun.position.copy(shadowFocus).addScaledVector(sunDir, 100);
-    glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + night * 1.1;
+    // the maps follow the player, the close one leaning the way the camera looks (its back axis is the matrix's third column)
+    const cm = camera.matrixWorld.elements;
+    sunShadows.follow(key.moon && !ZONES[P.zone].indoor ? moonKey : sunDir, fx, fz, -cm[8], -cm[10]);
+    const lamps = Math.max(skyPhase(night, 0, morning).lamps, wxLit ? gloomLamps(wx.precip, wx.storm) : 0); // rain brings the lights on
+    hearthLamps = lamps;
+    glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + lamps * 1.1;
     if (!windowMeshSearched) {
       windowMeshSearched = true;
       windowMesh = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
     }
-    if (windowMesh) (windowMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + night * 1.6;
+    if (windowMesh) (windowMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + lamps * 1.6;
     for (const s of world.shafts) s.visible = P.zone === "over" && dayK > 0.5 && quality !== "low";
     (world.shafts[0]?.material as THREE.MeshBasicMaterial | undefined)?.opacity !== undefined &&
       // fades from zero where the shafts appear (dayK 0.5), so they do not pop in at a fixed hour
@@ -7097,7 +7148,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (P.action !== "dodge") {
       let nx = P.x + (P.vx + P.kx) * dt;
       let nz = P.z + (P.vz + P.kz) * dt;
-      if (blockedAt(nx, nz) && !below()) {
+      if (blockedAt(nx, nz) && !deepDown()) {
         nx = P.x;
         nz = P.z;
       }
@@ -7111,7 +7162,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       const wp = dun.weight.position;
       if (Math.abs(P.z - wp.z) < 1.3 && P.x < wp.x && P.x > wp.x - 1.6 && P.vx > 0.5) weightX = Math.min(9, weightX + P.vx * dt * 0.5);
     }
-    const deep = below();
+    const deep = deepDown();
     const solved = deep ? P : env.col.resolve(P.x, P.z, 0.42, P.y);
     P.x = solved.x;
     P.z = solved.z;
@@ -7426,7 +7477,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       smokeT = 0.18;
       for (const s of P.zone === "over" ? world.smoke : zones.get(P.zone)?.smoke ?? []) {
         if (Math.abs(s.x - P.x) > 90 || Math.abs(s.z - P.z) > 90) continue;
-        dust.emit({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0.3 + Math.random() * 0.2, vy: 1.0 + Math.random() * 0.4, vz: 0.15, life: 4.5, size: 0.9, grow: 3.2, color: 0x9a928a, a: 0.16, drag: 0.2, grav: -0.05 });
+        dust.emit({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0.3 + Math.random() * 0.2, vy: 1.0 + Math.random() * 0.4, vz: 0.15, life: 4.5, size: 0.9, grow: 3.2, color: smokeTone(ZONES[P.zone].indoor ? 0 : hearthLamps), a: 0.16, drag: 0.2, grav: -0.05, ...hearthPuff(s, hearthLamps, performance.now() / 1000) });
       }
     }
     ambT -= dt;
@@ -7510,8 +7561,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
 
   function cull() {
     if (!world) return;
-    const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
-    const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
+    const d = VIEW_METRES[gfx.view];
+    const gd = field.active ? 0 : GRASS_METRES[gfx.grass];
     world.cullStarterScatters(camera.position.x, camera.position.z, d, quality);
     cullGrass(gd);
     const zb = zones.get(P.zone);
@@ -7546,6 +7597,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     // title screen — which renders the full Hearthfen scene — could saturate
     // a weak GPU with no way down (playtest blocker #11 / M2).
     if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
+      // fewer pixels first, for as long as that helps; a whole preset only when it does not (or things are far too slow)
+      if (gfx.adaptive && !FIXED) pace.frame(real);
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -7554,11 +7607,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
           const f = autoFrames / autoTime;
           autoFrames = 0;
           autoTime = 0;
-          if (f < 24 && quality !== "low" && autoDrops < 2) {
+          const next = below(preset);
+          if (f < 24 && next && autoDrops < 4 && (f < 15 || !gfx.adaptive || pace.atFloor)) {
             autoDrops++;
             autoT = 0;
-            perfHud.downgrade(quality, quality === "high" ? "medium" : "low");
-            api.setQuality(quality === "high" ? "medium" : "low");
+            perfHud.downgrade(preset, next);
+            api.setQuality(next);
             say("Graphics lowered to keep things smooth. Change it in the menu.");
           }
         }
@@ -7757,7 +7811,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       digging?.update(P, P.zone === "over", mode === "play" && !P.dead && !chestKey, !riding && !building, wallT(), rdt);
       lootPop.update(dt, P);
       updateCamera(dt, rdt);
-      weather.update(rdt, camera.position, wallT());
+      weather.update(rdt, camera.position, wallT(), { renderer, scene, camera, quality: preset, glow: boltGlow });
       updateBuild();
       nanCheck("camera");
       updateLighting(rdt);
@@ -7837,8 +7891,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
   function resize() {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
-    const cap = quality === "low" ? 1 : quality === "medium" ? 1.5 : 2;
-    const pr = Math.min(window.devicePixelRatio || 1, cap);
+    const cap = PIXEL_CAP[preset] * Math.max(1, gfx.scale);
+    const pr = Math.min(window.devicePixelRatio || 1, cap) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
     if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
       renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);
@@ -8000,7 +8054,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         if (mode !== "play" || P.dead) return;
         if (riding) return dismount();
         // below ground there is nothing to fight and every blow is for the rock. So it is on the grass, with a pick over ground it can dig and no foe about
-        if (below() || digs()) {
+        if (deepDown() || digs()) {
           working = true;
           return press("interact");
         }
@@ -9173,7 +9227,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     tipT = 0.5;
     surveyHere();
     noteZone(P.zone);
-    if (below()) return; // what is on the grass overhead is no news down here
+    if (deepDown()) return; // what is on the grass overhead is no news down here
     let seen = false;
     for (const m of mobs) {
       if (!m.alive || m.zone !== P.zone || m.cfg.flees) continue;
@@ -9594,11 +9648,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     if (excavation?.stats().addedTriangles) {
       excavation.field.restore(undefined);
       excavation.rebuild();
+      field.changed();
     }
     homestead = emptyHomestead();
     homeReady = building = removing = homeBusy = false;
     chestKey = null;
     homeView?.refresh(homestead, false);
+    field.changed();
     const o = online;
     if (!o) return;
     void rpc("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: Math.floor(o.playAcc) })
@@ -9696,6 +9752,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       terrainPickups.dispose();
       digging?.dispose();
       homeView?.dispose();
+      field.dispose();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -9909,24 +9966,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
       push();
     },
     setQuality(q) {
-      quality = q;
+      preset = q;
+      pace.reset();
+      api.setGfx({}); // a preset is picked whole: the player's own changes to the last one go
+    },
+    setGfx(own) {
+      const picked = Object.keys(own).length > 0;
+      quality = tierOf(preset);
+      gfx = resolveGfx(preset, picked ? { ...gfx, ...own } : {});
+      storeQuality(localStorage, preset, ownChanges(preset, gfx));
       shadowCache.invalidate();
-      shadowTick = 0;
-      localStorage.setItem("veyrmarch.quality", q);
-      post.enabled = q !== "low";
-      post.setLite(q !== "high");
+      post.enabled = quality !== "low";
+      post.setLite(quality !== "high");
+      post.setParts(gfx);
       post.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, renderer.getPixelRatio());
       retierSurfaces();
-      renderer.shadowMap.enabled = q !== "low";
-      sun.castShadow = q !== "low";
-      renderer.shadowMap.type = THREE.PCFShadowMap;
-      const size = q === "high" ? 2048 : 1024;
-      shadowSpan();
-      if (sun.shadow.mapSize.x !== size) {
-        sun.shadow.mapSize.set(size, size);
-        sun.shadow.map?.dispose();
-        sun.shadow.map = null;
-      }
+      void setGroundSurfaces(gfx.surfaces, { renderer, scene, camera });
+      dressScans(renderer, quality, gfx.surfaces);
+      renderer.shadowMap.enabled = gfx.shadows > 0;
+      reshadow();
       canvas.width = 0;
       cull();
       push();
@@ -9962,6 +10020,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         earth = savedEarth;
         excavation.field.restore(edits);
         if (excavation.field.snapshot().length) excavation.rebuild();
+        field.changed();
       }
       if (realm.solo && digging) {
         const solo = realm.backend as SoloBackend;
@@ -10164,6 +10223,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         homestead = plot;
         homeReady = true;
         homeView?.refresh(plot, true);
+        field.changed();
         push();
       }).catch(netError);
       room.onBundle = onBundle;
@@ -10192,7 +10252,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     /** WEATHER-01: "live" = the world's own changing sky, "zone" = each zone's fixed air (scripted runs), or hold one sky */
     setWeather: (kind: WeatherLabel | "zone" | "live") => { requestedWeather = kind; },
     /** the sky as drawn now: each part 0..1, its one-word label, and how many drops are on screen */
-    weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind }),
+    weather: () => ({ mode: requestedWeather, label: wxLabel, hour, sky: env.sky, ...wx, drawn: weather.drawn(), wind: shared.wind.value, windK: wx.wind, bolt: boltGlow }),
     combatLog: () => combatLog.slice(),
     /** ARCHERY-02: arrows now in the air or stuck where they struck */
     arrows: () => arrows.filter((a) => a.mesh.visible).map((a) => ({ x: a.mesh.position.x, z: a.mesh.position.z, flying: a.left > 0 })),
@@ -10621,12 +10681,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
     };
     const testMobs: Mob[] = [];
     Object.assign(window.__veyr!, {
+      /** look development: the live scene, for scripts that weigh one light against another */
+      gl: () => ({ renderer, scene, camera, sun, hemi, api }),
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
       /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */
       instancedNames: () => { const n = new Map<string, number>(); scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.visible) n.set((o.name || m.geometry.name || o.parent?.name || "?") + "#" + m.count, (n.get(o.name) ?? 0) + 1); }); return [...n.keys()]; },
       hideInstanced: (minCount: number) => { let k = 0; scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.count >= minCount && o.name !== "crowd") { m.layers.set(5); k++; } }); return k; },
-      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
+      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, preset, gfx, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + groundLoading() + (benchGate > 0 ? 1 : 0) }),
       unloadWhy: () => {
         const now = simNow();
         return Object.fromEntries([...zones.keys()].map((z) => [z, unloadBlocker(z, now)]));
@@ -10711,6 +10773,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
         }
         homestead = await backend.loadHomestead(o.charId);
         homeView?.refresh(homestead, true);
+        field.changed();
         const c = await o.realm.call<CharacterJson>("vm_character", { p_char: o.charId });
         setItems(c.items);
       },

@@ -5,6 +5,10 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { WATER, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, LOD_NEAR_LOW, logGeo, mushroomGeo, onLeafAtlas, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { lowTier, starterScatter } from "../engine/lowTier";
+import { bouldersOf, bushesOf, logsOf, stand, stumpsOf } from "../look/grove";
+import { ridgeMaterial, ridges } from "../look/horizon";
+import { dressNode } from "../look/crag";
+import { Woodland } from "../look/woodland";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
@@ -28,6 +32,7 @@ import {
 } from "./props";
 import { secondBellSet, type SecondBellSet } from "./second-bell";
 import { buildVillageHouse } from "./village-kit";
+import { buttress, corbels } from "../look/walls";
 import { MARKET, buildMarket, buildSigns } from "./hearthfen-market";
 import { buildWell } from "./hearthfen-well";
 import { buildPlacedLandmarks } from "./landmark-kit";
@@ -72,6 +77,8 @@ export type Overworld = {
   secondBell: SecondBellSet;
   yard: YardProps;
   groundAt: (x: number, z: number) => number;
+  /** paved pitches, where nothing grows */
+  covers: (x: number, z: number) => boolean;
 };
 
 export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExcavation?: boolean; diggable?: boolean; dugNear?: (x: number, z: number) => boolean }): Overworld {
@@ -156,7 +163,8 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   // ------------------------------------------------------------ the forest
   const scatters: Cullable[] = [];
   const kinds: TreeKind[] = ["oak", "beech", "pine", "young"];
-  const forest = new ChunkBatch(64, 180);
+  const low = lowTier();
+  const forest = low ? new ChunkBatch(64, 180) : new Woodland(64, 340);
   const clutter = new ChunkBatch(64, 120);
   clutter.cat = "prop";
   scatters.push(forest, clutter);
@@ -167,22 +175,24 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const radiusOf = (k: TreeKind) => (k === "oak" ? 0.7 : k === "pine" ? 0.4 : k === "beech" ? 0.3 : 0.2);
 
   const fernSet = new Scatter([{ geo: fernGeo(), mat: M.fern }], 64, 70);
-  const bushGeos = [0, 1].map((i) => bushGeo(i + 3, 1, true));
+  const bushGeos = low ? [0, 1].map((i) => bushGeo(i + 3, 1, true)) : [stand(bushesOf())];
   const bushFar = [0, 1].map((i) => bushGeo(i + 3, 1, true, 4, 1.45)); // the same bush in fewer, larger cards (Low, far off)
   const rockGeos = [0, 1].map((i) => rockGeo(i + 1));
   const logG = logGeo(5, 0.42);
   const stumpG = stumpGeo(0.5, 0.6);
   const mushG = mushroomGeo(3);
   const flowerG = flowerGeo(11);
-  const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % 2], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 }, bushFar[i % 2]);
+  const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % bushGeos.length], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 }, bushFar[i % 2]);
   // Low: rocks turn coarse with distance, mushrooms and flowers stop where they are a few pixels tall, and all of it is
   // planted with the trees so that a chunk of woodland, floor included, is one draw
-  const low = lowTier();
   const farOf = new Map<THREE.BufferGeometry, THREE.BufferGeometry | null>([[mushG, null], [flowerG, null], ...rockGeos.map((g, i) => [g, rockGeo(i + 1, true, 0x8a847a, 0)] as const)]);
   const floor = new Map([mushG, flowerG, logG, stumpG, ...rockGeos].map((g) => [g, { geo: low ? onLeafAtlas(g) : g, far: low && farOf.get(g) ? onLeafAtlas(farOf.get(g)!) : farOf.get(g) }] as const));
+  const boulder = low ? null : stand(bouldersOf());
+  const grown = new Map<THREE.BufferGeometry, THREE.BufferGeometry>(boulder ? [...rockGeos.map((g) => [g, boulder] as const), [logG, stand(logsOf(5, 0.42))], [stumpG, stand(stumpsOf(0.5, 0.6))]] : []);
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => {
     const f = floor.get(g)!;
     if (low) forest.add("leaf", M.foliage, f.geo, x, y, z, ry, sc, sy, true, { from: 0, scale: Infinity }, f.far, f.far === null ? FLOWERS_LOW : CLUTTER_LOW);
+    else if (grown.has(g)) forest.add("leaf", M.foliage, grown.get(g)!, x, y, z, ry, sc, sy);
     else clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy);
   };
   scatters.push(fernSet);
@@ -404,7 +414,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
   const { waterAt, pathAt } = terrain;
   terrain.waterAt = (x, z) => (ford.on(x, z) ? Math.min(0.25, waterAt(x, z)) : waterAt(x, z));
   terrain.pathAt = (x, z) => (ford.on(x, z) ? 1 : pathAt(x, z));
-  const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight, ford);
+  const stream = new River(root, [creek, river], { x: RIVER_X - 9, z: 0, gap: 6, count: 4 }, waterNormalTex(), WATER, rawHeight, ford, terrain.heightAt);
   // flint and copper lie along the creek, and reeds must not hide them
   const creekAt = (x: number, off: number): [number, number] => {
     let best: [number, number] = [x, 45];
@@ -488,6 +498,10 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
         const wf = new Frame(GATE.x, yb, zm, 0);
         put(ctx, "stone", new THREE.BoxGeometry(3.2, 11, zb - za + 0.2), wf, 0, 3.5, 0);
         for (let k = 0; k < (zb - za) / 2.2; k++) put(ctx, "stone", new THREE.BoxGeometry(3.4, 1.1, 1.1), wf, 0, 9.5, -(zb - za) / 2 + 0.8 + k * 2.2);
+        // the village side of it, a quarter turn round so that a face looks along z
+        const side = new Frame(GATE.x, yb - 2, zm, -Math.PI / 2);
+        for (const u of [-0.25, 0.25]) buttress(ctx, side, u * (zb - za), 1.6, 1, 10, 0.5);
+        corbels(ctx, side, zb - za, 10.95, 1.6, 1);
         col.box(GATE.x, zm, 3.4, zb - za + 0.4, 0);
       }
     }
@@ -618,7 +632,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
       for (let k = 0; k < c.count; k++) if (Math.sin(p.getX(k) * 6 - p.getY(k) * 8) > 0.7) c.setXYZ(k, 0.32, 0.36, 0.42);
       add(rg, 0, 0.8, 0, 0, 1.6);
     }
-    const baked = flatten(g, nodeMats.flint);
+    const baked = (!lowTier() && dressNode(kind, g)) || flatten(g, nodeMats.flint);
     baked.castShadow = true;
     baked.receiveShadow = true;
     const holder = new THREE.Group();
@@ -826,7 +840,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
 
   // ------------------------------------------------------------ the Kingdom beyond
   const wheatSet = new Scatter([{ geo: wheatGeo(), mat: M.wheat }], 64, 140);
-  const hedgeG = bushGeo(91, 1.2, true);
+  const hedgeG = low ? bushGeo(91, 1.2, true) : stand(bushesOf(1.2));
   const kTree = treeGeo("oak", 12);
   scatters.push(wheatSet);
   const plotWheat = (x: number, z: number) => {
@@ -1045,21 +1059,15 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     mountain(40, 1150, 260, 330, true, 1);
     mountain(-220, 1100, 200, 230, true, 2);
     mountain(700, -200, 260, 120, false, 5);
-    // a dark ring of distant forest hills so the horizon is never a cut edge
-    const ring = new THREE.Group();
-    const rrr = rng(99);
-    for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * Math.PI * 2;
-      const d = 360 + rrr() * 160;
-      const x = 60 + Math.cos(a) * d;
-      const z = 70 + Math.sin(a) * d;
-      if (x > 300 && Math.abs(z - 60) < 160) continue;
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), haze(0x2e3a26, 0.5));
-      m.scale.set(70 + rrr() * 60, 26 + rrr() * 30, 70 + rrr() * 60);
-      m.position.set(x, -6, z);
-      ring.add(m);
-    }
-    far.add(ring);
+    // wooded ridges all round, one behind another, open only where Harrenvale stands
+    const woods = tag(new THREE.Mesh(ridges(60, 70, [
+      { far: 480, high: 78, tooth: 6.5, color: new THREE.Color(0x6f8088), seed: 3 },
+      { far: 390, high: 50, tooth: 5.2, color: new THREE.Color(0x4f6256), seed: 2 },
+      { far: 310, high: 28, tooth: 4.2, color: new THREE.Color(0x35492f), seed: 1 },
+    ], (x, z) => x > 300 && Math.abs(z - 60) < 170), ridgeMaterial()), "sky");
+    woods.name = "far-woods";
+    woods.frustumCulled = false;
+    root.add(woods);
     const farMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
     hazeMats.push(farMat);
     const baked = tag(flatten(far, farMat), "sky");
@@ -1096,6 +1104,6 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
     root, terrain, col, cullStarterScatters, grass: grassSets, nodes, anchors,
     glows: ctx.glows, smoke: ctx.smoke, fires: ctx.fires, lamps: ctx.lamps,
     shafts, stream, riverLife, ford, decks, bell, gate: { doorL, doorR, seal, sealMat }, key, sails, banners, toyBlocks, hazeMats,
-    inRiver, groundAt, secondBell, yard,
+    inRiver, groundAt, secondBell, yard, covers: (x, z) => market.covers(x, z) || wellYard.covers(x, z),
   };
 }

@@ -145,6 +145,11 @@ func _process(_delta):
             if not showing:
                 return
         window.chatOnline = chat.online
+        window.hasNotice = room._banner.visible and room._banner.text.contains("New party message")
+        if window.reopen:
+            window.reopen = false
+            room.open()
+        window.lineOffset = panel._ui.message.lines_skipped
         var command = window.fixturePad
         if command != null:
             window.fixturePad = null
@@ -384,6 +389,18 @@ func _process(_delta):
   }
   await tap(1);
   assert.equal((await state())[1],false);
+  const long = "Meet me near the quarry. ".repeat(9);
+  assert.ok(friend.receive(JSON.stringify({ k:"chat2",channel:"party",scope:"team",to:"player",seq:10,text:long })));
+  await page.waitForFunction(()=>window.hasNotice);
+  await capture("notification");
+  await page.evaluate(()=>{window.reopen=true;});
+  await page.waitForFunction(()=>JSON.parse(window.fixtureState)[1]);
+  assert.equal((await state())[2],long);
+  await tap(2);
+  assert.equal(await page.evaluate(()=>window.lineOffset),3);
+  await capture("message-page");
+  await tap(1);
+  assert.equal(await page.evaluate(()=>window.hasNotice),false);
   for (const socket of sockets.clients) socket.close();
   await page.waitForFunction(() => window.chatOnline === false);
   assert.deepEqual(observer,[]);

@@ -8,6 +8,7 @@ import { ItemIcon } from "./icons";
 import { CraftingIcon } from "./CraftingIcon";
 import { CRAFT_CATS, craftCategory, craftableTimes, craftLockNote, type CraftCat } from "./craftCategory.ts";
 import { homesteadHint, levelHint, levelProgress, materialHint, nextStep, ownedNote, stationHint, type Seeker } from "./materialHint.ts";
+import { craftLockProgress } from "./craftLockProgress.ts";
 import { handBackAfterUpgrade, type ToolUpgrade } from "../game/play/tool-upgrade.ts";
 
 type Craft = Hud["crafts"][number];
@@ -51,6 +52,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const home = sel && !sel.up && sel.c.stationNeed && sel.c.stationLock === `Requires ${sel.c.stationNeed}` ? homesteadHint(sel.c.stationNeed, hud.stationUpgrades.map((u) => u.name)) : null;
   const walk = home ?? (goTo && `Craft this at ${goTo}`);
   const lock = sel && !sel.up && sel.c.locked ? levelProgress(sel.c.level, hud, hud.objective) : null;
+  const lockBar = lock && lock.part !== null ? craftLockProgress(lock.part, lock.bar) : null;
   // with every material in hand the level is what stands in the way, so how to earn it leads the panel
   const lockFirst = !!lock && !next && !!sel && !sel.up && sel.c.inputs.every((i) => i.have >= i.n);
   // with every material in hand the walk is the next step, so it leads the panel
@@ -185,7 +187,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
                 {lock && !next && (
                   <div className="vm-craft-level">
                     <p className="vm-craft-where need">{lock.bar}</p>
-                    {lock.part !== null && <div aria-hidden="true" style={{ height: 4, background: "rgba(255,255,255,0.14)" }}><div style={{ width: `${Math.round(lock.part * 100)}%`, height: "100%", background: "var(--gold)" }} /></div>}
+                    {lockBar && <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={lockBar.percent} aria-label={lockBar.label} style={{ height: 4, background: "rgba(255,255,255,0.14)" }}><div style={{ width: `${lockBar.percent}%`, height: "100%", background: "var(--gold)" }} /></div>}
                   </div>
                 )}
                 </div>

@@ -169,7 +169,7 @@ test("a delayed private packet cannot reach a new session reusing a departed CID
   replacement.cid = "fresh";
   const fresh = attach(replacement);
   assert.equal(alice.receive(delayed),false);
-  assert.deepEqual(fresh.inbox,[]);
+  assert.deepEqual([...fresh.inbox],[]);
   assert.ok(alice.receive(chat("fresh",2)));
   assert.equal(fresh.inbox[0].from,"a");
 });

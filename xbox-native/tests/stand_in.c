@@ -2,6 +2,7 @@
 // Built as d3d12.dll and put in the package, it is found before the system's.
 //   - It hands out a pipeline library when asked, and then the graphics card is gone.
 //   - It offers no more than a Series S offers an app.
+//   - It tells when two threads give it work at once.
 //   - LocalState\stand-in.txt: "pipeline 40" takes the card away at the 40th pipeline, "second 20" twenty seconds after the first one.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
@@ -74,6 +75,7 @@ static LONG pipelines, lose_at_pipeline, lose_after_seconds;
 
 static ID3D12CommandQueue *queue; // The last one made.
 static SRWLOCK handing_over = SRWLOCK_INIT; // Work to the queue.
+static BOOL gone; // The graphics card.
 
 static const void *table_of(void *p_object) {
 	const char *mine = *(const char **)p_object;
@@ -110,6 +112,7 @@ static void take_away(ID3D12Device5 *p_device, const char *p_why) {
 		ID3D12Fence_Release(done);
 	}
 	ID3D12Device5_RemoveDevice(device);
+	gone = TRUE;
 	ReleaseSRWLockExclusive(&handing_over);
 	say("%s: the graphics card is taken away, reason 0x%08lX.", p_why, (unsigned long)ID3D12Device5_GetDeviceRemovedReason(device));
 	ID3D12Device5_Release(device);
@@ -179,8 +182,22 @@ static HRESULT STDMETHODCALLTYPE create_queue(ID3D12Device5 *p_this, const D3D12
 }
 
 static void STDMETHODCALLTYPE execute(ID3D12CommandQueue *p_this, UINT p_count, ID3D12CommandList *const *p_lists) {
+	static LONG inside, times;
 	AcquireSRWLockShared(&handing_over);
-	((const ID3D12CommandQueueVtbl *)table_of(p_this))->ExecuteCommandLists(p_this, p_count, p_lists);
+	if (InterlockedIncrement(&inside) > 1 && InterlockedIncrement(&times) == 1) {
+		say("Two threads give work to the queue at once.");
+	}
+	// A card that is gone does nothing more. The software renderer would, with memory that the app gives back once it knows of the loss.
+	if (!gone) {
+		((const ID3D12CommandQueueVtbl *)table_of(p_this))->ExecuteCommandLists(p_this, p_count, p_lists);
+		LARGE_INTEGER start, now, second;
+		QueryPerformanceFrequency(&second);
+		QueryPerformanceCounter(&start);
+		do { // Half a millisecond more, or the second thread is hardly ever caught.
+			QueryPerformanceCounter(&now);
+		} while (2000 * (now.QuadPart - start.QuadPart) < second.QuadPart);
+	}
+	InterlockedDecrement(&inside);
 	ReleaseSRWLockShared(&handing_over);
 }
 

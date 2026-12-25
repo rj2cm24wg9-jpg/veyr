@@ -15,6 +15,12 @@ export interface Authority<H> {
   unicast(recipient: H, senderCid: string, packet: string): void;
 }
 
+export function nearby(a: Principal, b: Principal, now: number) {
+  const p = a.position, q = b.position;
+  return [a,b].every(r => r.positionAt <= now && now - r.positionAt < 1500) &&
+    !!p.zone && p.zone === q.zone && Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z) < 24;
+}
+
 export function deliver<H>(host: Authority<H>, sender: H, raw: string, now = Date.now()) {
   if (typeof raw !== "string" || raw.length > 65536) return false;
   const a = host.resolve(sender);
@@ -26,9 +32,7 @@ export function deliver<H>(host: Authority<H>, sender: H, raw: string, now = Dat
   if (target === undefined) return false;
   const b = host.resolve(target);
   if (!b || b.cid !== e.to || b.world !== a.world || !(b.expires > now)) return false;
-  const p = a.position, q = b.position;
-  const close = [a,b].every(r => r.positionAt <= now && now - r.positionAt < 1500) &&
-    !!p.zone && p.zone === q.zone && Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z) < 24;
+  const close = nearby(a,b,now);
   let packet, key;
   if (valid(e, b.cid)) {
     if (e.party === undefined ? !close : !a.party || a.party !== b.party || e.party !== a.party) return false;

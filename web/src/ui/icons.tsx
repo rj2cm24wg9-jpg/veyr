@@ -1,4 +1,5 @@
 import { PLAY_ITEMS as ITEMS, type Rarity } from "../game/data/items";
+import { DECORATIVE_SVG } from "./decorativeSvg";
 import { ThornMaulArt } from "./ThornMaulIcon";
 import { HeartwoodHatchetArt } from "./HeartwoodHatchetIcon";
 import { CookieBladeArt, CookiePickArt } from "./CookieGiftIcons";
@@ -19,7 +20,7 @@ const GLOW: Record<Exclude<Rarity, "common">, string> = { uncommon: "#7fae5a", r
  */
 export function IconDefs() {
   return (
-    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
+    <svg width="0" height="0" style={{ position: "absolute" }} {...DECORATIVE_SVG}>
       <defs>
         <filter id="vm-paint" x="-20%" y="-20%" width="140%" height="140%" colorInterpolationFilters="sRGB">
           <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="bump" />
@@ -57,7 +58,7 @@ export function IconDefs() {
 export function ItemIcon({ id, size = 44 }: { id: string; size?: number }) {
   const rar = ITEMS[id]?.rarity;
   return (
-    <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden>
+    <svg viewBox="0 0 48 48" width={size} height={size} {...DECORATIVE_SVG}>
       {rar && rar !== "common" && <circle cx="24" cy="24" r="23" fill={`url(#vm-glow-${rar})`} />}
       <g filter="url(#vm-paint)">{art(id)}</g>
     </svg>
@@ -800,7 +801,7 @@ export type GlyphName = (typeof GLYPH_NAMES)[number];
 export function Glyph({ name, size = 26 }: { name: GlyphName; size?: number }) {
   const p = { fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden>
+    <svg viewBox="0 0 32 32" width={size} height={size} {...DECORATIVE_SVG}>
       {name === "sword" && (
         <g {...p}>
           <path d="M8 24 L24 6 L26 6 L26 8 L8 26" />

@@ -34,7 +34,7 @@ test("every other hotbar title is the item name alone", () => {
 test("the hotbar tooltip warns only through the title helper, and the aria-label is unchanged", () => {
   const bar = readFileSync(new URL("./Hotbar.tsx", import.meta.url), "utf8");
   assert.ok(bar.includes('import { hotbarSlotTitle } from "./hotbarSlotTitle";'), "hotbar does not use the title helper");
-  assert.ok(bar.includes("title={s.id ? hotbarSlotTitle(s) : `Slot ${k}`}"), "empty slot title changed, or a filled slot skips the helper");
+  assert.ok(bar.includes("title={s.id ? hotbarSlotTitle(s) : `Empty slot ${k}`}"), "empty slot title changed, or a filled slot skips the helper");
   assert.ok(!bar.includes("title={s.id ? s.name : `Slot ${k}`}"), "title still never warns it is the last one");
   assert.ok(
     bar.includes('aria-label={s.id ? `${s.name}${count.phrase}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}'),

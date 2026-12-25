@@ -40,7 +40,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
         <button key={i} type="button" disabled={!s.id}
           className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
           aria-label={s.id ? `${s.name}${count.phrase}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}
-          aria-pressed={s.selected} title={s.id ? hotbarSlotTitle(s) : `Slot ${k}`}
+          aria-pressed={s.selected} title={s.id ? hotbarSlotTitle(s) : `Empty slot ${k}`}
           onClick={() => api.hotbarSelect(i)}>
           <span className="vm-hot-key">{k}</span>
           {s.id ? (

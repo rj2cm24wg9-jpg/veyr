@@ -472,6 +472,6 @@ test("the Safe Startup gate passes only a small picture and a moving menu under 
   // the budget is Low's own, as the game has it
   assert.match(readFileSync(new URL("../../web/src/input/platform.ts", import.meta.url), "utf8"), /PIXELS[^\n]*low: 1600 \* 900/);
   const page = repo("safe-startup-release.md").replace(/\s+/g, " ");
-  for (const must of [/The fix is not written/, /Roll back if/, /does not\*\* judge speed/, /ask first/, /fixed only when the person at the Xbox says so/])
+  for (const must of [/written but not merged or deployed/, /Roll back if/, /does not\*\* judge speed/, /ask first/, /fixed only when the person at the Xbox says so/])
     assert.match(page, must);
 });

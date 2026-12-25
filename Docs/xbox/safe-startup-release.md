@@ -1,7 +1,7 @@
 # Safe Startup: release gate and rollback
 
-**The fix is not written.** No branch checked on 25 December (14:10 UTC) held it, and the live site fails the gate.
-Nothing here says why the console is slow.
+**A fix is written but not merged or deployed**: `claude/determined-noether-2ud854` (checked at `cd259a4d`,
+25 December). The live site fails the gate. Nothing here says why the console is slow.
 
 ## What the gate showed (headless Chromium, drawing on the processor, not a console)
 
@@ -9,8 +9,11 @@ Nothing here says why the console is slow.
 | --- | --- | --- | --- |
 | As the 0.1.6.0 shell starts it | High | 85 s once, not within 360 s once | 1600x900 in the run that got there, after stepping down to Low |
 | Control: Low stored beforehand | Low | 29 s | 1600x900 |
+| Branch `cd259a4d`, local preview, High stored by the shell | High, then Low | 5.8 s (local files, so not comparable) | 1067x600, **PASS** |
 
-Three runs, so read the times as a sign, not a measurement. The mechanism is in the code: the game guesses Low for a
+Its code aims for 640x360 under software; the canvas read 1067x600. Worth a look by that lane. World entry was not tried.
+
+Three runs on the live site, so read the times as a sign, not a measurement. The mechanism is in the code: the game guesses Low for a
 software renderer only when nothing is stored (`web/src/game/Game.ts`), and the shell stores High for Series X first. The
 automatic step-down needs several seconds of frames before each step.
 

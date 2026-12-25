@@ -25,7 +25,8 @@ async function measure(url, ref) {
   const { chromium } = createRequire(import.meta.url)("playwright");
   const script = (name) => execFileSync("git", ["show", `${ref}:xbox/Veyrmarch/Bridge/${name}`], { encoding: "utf8" })
     .replaceAll("%SHELL%", "0.0.0.0").replaceAll("%MODEL%", "Xbox Series X");
-  const browser = await chromium.launch(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {});
+  const local = /^(localhost|127\.0\.0\.1)$/.test(new URL(url).hostname);
+  const browser = await chromium.launch(process.env.HTTPS_PROXY && !local ? { proxy: { server: process.env.HTTPS_PROXY } } : {});
   try {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     await page.route(/supabase\.(co|in)/, (r) => r.abort());

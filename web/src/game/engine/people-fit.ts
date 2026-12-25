@@ -2,7 +2,8 @@
  * One garment over another. The suits were fitted to bodies, and people keep wool of their own on where a suit has no piece:
  * thicker than the body, so it would show through what is worn over it. Both are measured round the limb they lie on, and
  * either the outer one is let out over the inner (a mail skirt over trousers) or the inner drawn in under the outer (trousers
- * into boots, a sleeve into a gauntlet). Done once for each person and pair, on the points at rest; it works for any suit.
+ * into boots, a sleeve into a gauntlet). Long hair is laid over what is worn on the back. Done once for each person and pair, on
+ * the points at rest; it works for any suit.
  */
 type V3 = readonly [number, number, number];
 /** Triangles in numbered sections; the points are whole numbers, four apart, `unit` metres each. */
@@ -31,25 +32,32 @@ const at = (a: Axes, x: number, y: number, z: number) => {
 };
 const turn = (u: number, v: number) => (Math.atan2(u, v) / (2 * Math.PI) + 1) * COLS;
 
-/** How far out the outermost of these sections reaches, in each step along the limb and round it; 0 where there is none of it. */
-export function reach(c: Cloth, unit: number, sections: readonly number[], limb: Limb) {
-  const a = axes(limb), out = new Float32Array(a.rows * COLS), P = c.position, on = new Set(sections);
+/** Points 12 mm apart all over the triangles of these sections, so that none of the steps they cross is missed. `to` says how a corner is measured; only what its first number puts between `low` and `high` counts. */
+function strew(c: Cloth, unit: number, sections: readonly number[], side: number, to: (x: number, y: number, z: number) => V3, low: number, high: number, f: (a: number, b: number, c: number) => void) {
+  const P = c.position, on = new Set(sections);
   for (let t = 0; t < c.index.length; t += 3) {
     if (!on.has(c.section[c.index[t]])) continue;
     const [i, j, k] = [c.index[t] * 4, c.index[t + 1] * 4, c.index[t + 2] * 4];
-    if ((P[i] + P[j] + P[k]) * limb.side < 0) continue;
-    const A = at(a, P[i] * unit, P[i + 1] * unit, P[i + 2] * unit), B = at(a, P[j] * unit, P[j + 1] * unit, P[j + 2] * unit), C = at(a, P[k] * unit, P[k + 1] * unit, P[k + 2] * unit);
-    const near = Math.min(A[0], B[0], C[0]), far = Math.max(A[0], B[0], C[0]);
-    if (far < -ABOVE || near > a.length + BELOW) continue;
+    if ((P[i] + P[j] + P[k]) * side < 0) continue;
+    const A = to(P[i] * unit, P[i + 1] * unit, P[i + 2] * unit), B = to(P[j] * unit, P[j + 1] * unit, P[j + 2] * unit), C = to(P[k] * unit, P[k + 1] * unit, P[k + 2] * unit);
+    if (Math.max(A[0], B[0], C[0]) < low || Math.min(A[0], B[0], C[0]) > high) continue;
     const long = Math.max(Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]), Math.hypot(B[0] - C[0], B[1] - C[1], B[2] - C[2]), Math.hypot(C[0] - A[0], C[1] - A[1], C[2] - A[2])), n = Math.min(16, Math.ceil(long / 0.012));
-    // points 12 mm apart all over the triangle, so that none of the steps it crosses is missed
     for (let g = 0; g <= n; g++) for (let h = 0; h <= n - g; h++) {
-      const x = g / n, y = h / n, w = 1 - x - y, down = A[0] * w + B[0] * x + C[0] * y, u = A[1] * w + B[1] * x + C[1] * y, v = A[2] * w + B[2] * x + C[2] * y, r = Math.hypot(u, v), row = Math.floor((down + ABOVE) / STEP);
-      if (row < 0 || row >= a.rows || r > FAR) continue;
-      const e = row * COLS + (Math.floor(turn(u, v)) % COLS);
-      if (r > out[e]) out[e] = r;
+      const x = g / n, y = h / n, w = 1 - x - y;
+      f(A[0] * w + B[0] * x + C[0] * y, A[1] * w + B[1] * x + C[1] * y, A[2] * w + B[2] * x + C[2] * y);
     }
   }
+}
+
+/** How far out the outermost of these sections reaches, in each step along the limb and round it; 0 where there is none of it. */
+export function reach(c: Cloth, unit: number, sections: readonly number[], limb: Limb) {
+  const a = axes(limb), out = new Float32Array(a.rows * COLS);
+  strew(c, unit, sections, limb.side, (x, y, z) => at(a, x, y, z), -ABOVE, a.length + BELOW, (down, u, v) => {
+    const r = Math.hypot(u, v), row = Math.floor((down + ABOVE) / STEP);
+    if (row < 0 || row >= a.rows || r > FAR) return;
+    const e = row * COLS + (Math.floor(turn(u, v)) % COLS);
+    if (r > out[e]) out[e] = r;
+  });
   return out;
 }
 
@@ -114,6 +122,45 @@ export function drawIn(inner: Cloth, under: readonly number[], outer: Cloth, ove
     const by = (to - r) * Math.min(1, 1 - (down - a.length) / fade);
     if (by < 0) put(inner, unit, i, a, (u / r) * by, (v / r) * by);
   });
+}
+
+/** Hair is measured from behind, in steps of 2 cm across and up, 64 cm wide. */
+const WIDE = 32;
+/** How far back the hindmost of these sections lies in each step from `top` down, seen from behind; -Infinity where there is none of it. */
+export function behind(c: Cloth, unit: number, sections: readonly number[], top: number, rows: number) {
+  const out = new Float32Array(rows * WIDE).fill(-Infinity);
+  strew(c, unit, sections, 0, (x, y, z) => [top - y, x, -z], 0, rows * STEP, (down, x, back) => {
+    const row = Math.floor(down / STEP), col = Math.floor(x / STEP + WIDE / 2);
+    if (row >= 0 && row < rows && col >= 0 && col < WIDE) out[row * WIDE + col] = Math.max(out[row * WIDE + col], back);
+  });
+  return out;
+}
+/**
+ * Lays hair that falls down the back over what is worn there, `gap` clear of it, from the height `top` down. It moves straight
+ * back, what lies together moves together, and under an edge that stands out it hangs on from there. Changes `hair` in place.
+ */
+export function layOver(hair: Cloth, strands: readonly number[], inner: Cloth, under: readonly number[], unit: number, top: number, gap: number) {
+  let end = top;
+  each(hair, strands, 0, (i) => { end = Math.min(end, hair.position[i * 4 + 1] * unit); });
+  const rows = Math.ceil((top - end) / STEP) + 1;
+  if (rows < 3) return;
+  const worn = behind(inner, unit, under, top, rows);
+  // evening out leaves a little undone where the need is sharpest: the second time finishes that
+  for (let pass = 0; pass < 2; pass++) {
+    const own = behind(hair, unit, strands, top, rows);
+    let need = own.map((z, e) => (z > -Infinity && worn[e] > -Infinity ? Math.min(0.12, Math.max(0, worn[e] + gap - z)) : 0));
+    const cell = (row: number, col: number) => need[Math.min(rows - 1, Math.max(0, row)) * WIDE + Math.min(WIDE - 1, Math.max(0, col))];
+    const over = (f: (row: number, col: number) => number) => { need = need.map((_, e) => f(Math.floor(e / WIDE), e % WIDE)); };
+    over((r, c) => Math.max(cell(r, c), cell(r - 1, c), cell(r + 1, c), cell(r, c - 1), cell(r, c + 1)));
+    for (let e = WIDE; e < need.length; e++) need[e] = Math.max(need[e], need[e - WIDE] - 0.3 * STEP);
+    for (let k = 0; k < 2; k++) over((r, c) => (4 * cell(r, c) + cell(r - 1, c) + cell(r + 1, c) + cell(r, c - 1) + cell(r, c + 1)) / 8);
+    each(hair, strands, 0, (i) => {
+      const y = (top - hair.position[i * 4 + 1] * unit) / STEP - 0.5, x = (hair.position[i * 4] * unit) / STEP + WIDE / 2 - 0.5;
+      if (y < -0.5) return;
+      const r = Math.floor(y), c = Math.floor(x), f = y - r, g = x - c, line = (n: number) => cell(n, c) * (1 - g) + cell(n, c + 1) * g;
+      hair.position[i * 4 + 2] -= Math.round((line(r) * (1 - f) + line(r + 1) * f) / unit);
+    });
+  }
 }
 
 /** Lengthens what ends above a shoe until it stands in it: its lowest `part` metres stretch down to `floor`. Changes `c` in place. */

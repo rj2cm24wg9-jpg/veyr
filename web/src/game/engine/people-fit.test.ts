@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PEOPLE, type PersonId } from "../cast.ts";
 import { BODY, SUITS } from "./people-cut.ts";
-import { drawIn, letOut, reach, standIn, type Cloth, type Limb } from "./people-fit.ts";
+import { behind, drawIn, layOver, letOut, reach, standIn, type Cloth, type Limb } from "./people-fit.ts";
 import { readPeopleFile, type FilePart, type PeopleFile } from "./people-files.ts";
 
 const FITS = ["hallam", "edric", "aldric", "corin", "isolde"], COLS = 24, B = BODY, TROUSERS = [B.thigh, B.knee], LETTERS = Object.keys(SUITS);
@@ -49,6 +49,31 @@ for (const light of [false, true]) test(`every breastplate's skirt clears the we
     }
   }
   assert.ok(before > 10, `left as they are, the worst of them would show ${before.toFixed(0)} %: that is what this is for`);
+});
+
+for (const light of [false, true]) test(`long hair falls over the back of every breastplate${light ? ", in the light versions too" : ""}`, async () => {
+  const tail = light ? "_a_lod1.glb" : "_a.glb", rows = 20;
+  let worst = 0;
+  for (const who of PEOPLE) {
+    const file = await read(`shared_player_${who}${tail}`), own = cloth(file.parts.find((p) => p.name === "hair")!), unit = own.unit, neck = file.at[file.joints.indexOf("Neck")][1];
+    for (const letter of LETTERS) {
+      const suit = cloth((await read(`shared_armour_${SUITS[letter].id}${tail}`)).parts[0], who), out = again(own);
+      layOver(out, [B.hair], suit, [10, 11], unit, neck + 0.12, 0.022);
+      // of the places on the back where hair and breastplate both are, how many the plate swallows
+      const plate = behind(suit, unit, [10, 11], neck + 0.12, rows), under = (c: Cloth) => {
+        const hair = behind(c, unit, [B.hair], neck + 0.12, rows), both = [...hair].map((z, e) => (z > -Infinity && plate[e] > -Infinity ? plate[e] - z : null)).filter((d) => d !== null);
+        return (both.filter((d) => d > 0.003).length / Math.max(1, both.length)) * 100;
+      };
+      worst = Math.max(worst, under(own));
+      assert.ok(under(out) < 3, `${who} in ${SUITS[letter].id}: ${under(out).toFixed(1)} % of the hair on the back is in the plate`);
+      for (let i = 0; i < own.section.length; i++) {
+        const d = moved(own, out, i) * unit;
+        if (own.section[i] !== B.hair || own.position[i * 4 + 1] * unit > neck + 0.14) assert.equal(d, 0, "only what hangs below the head moves");
+        else assert.ok(d < 0.15, `${who} in ${SUITS[letter].id}: a point moved ${(d * 100).toFixed(1)} cm`);
+      }
+    }
+  }
+  assert.ok(worst > 50, `left as it is, ${worst.toFixed(0)} % of the hair would be gone: that is what this is for`);
 });
 
 test("trousers go into tall boots, and sleeves into gauntlets", async () => {

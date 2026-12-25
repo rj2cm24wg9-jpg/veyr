@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import { loadGobkit } from "../play/gobkit.ts";
+import { gobkitTries, loadGobkit } from "../play/gobkit.ts";
 import { COATS, HAIRS, SKINS, type Look } from "../look.ts";
 import { CAST, personOf, type PersonId } from "../cast.ts";
 import type { Rig } from "./rig.ts";
 import { BODY, SLOT_SECTIONS, SUITS, cutFor, type SuitId } from "./people-cut.ts";
-import { drawIn, letOut, standIn, type Cloth, type Limb } from "./people-fit.ts";
+import { drawIn, layOver, letOut, standIn, type Cloth, type Limb } from "./people-fit.ts";
 import { PersonSkin, type Frame } from "./people-skin.ts";
 import { circletGeometry, circletMaterial } from "./people-circlet.ts";
 import { kinds, looseEdges, shaded, type Kind } from "./people-shade.ts";
@@ -68,22 +68,50 @@ function part(m: THREE.Mesh, kind: Kind): Part {
   };
 }
 
+/** How long, in milliseconds, someone may be missing before somebody stands in for them, and after how long the next in a queue is not kept waiting. */
+export const MISSED = 6000, STALLED = 20000;
+const signal = () => { let give = () => {}; return { given: new Promise<void>((ready) => (give = ready)), give: () => give() }; };
+/**
+ * What is known of a file that is not here yet. It is awaited from the first time anyone asks for it, so asking again, for other
+ * armour or another colour, does not start the wait anew: `missed` is given after MISSED, `tried` once the host has answered, well
+ * or badly, or has STALLED. A file it refuses is asked for over and over for two minutes (gobkit.ts); then it is `refused`.
+ */
+type Way = { missed: ReturnType<typeof signal>; tried: ReturnType<typeof signal>; refused: boolean };
+const ways = new Map<string, Way>(), arrived = new Set<string>();
+gobkitTries.onError = (url) => ways.get(url)?.tried.give();
 const bodies = new Map<string, Promise<Body>>(), suits = new Map<string, Promise<Part>>();
 /** Files on their way (the browser checks wait for none). */
 let waiting = 0;
-const arrived = new Set<string>();
 export const peopleLoading = () => waiting;
 function once<T>(map: Map<string, Promise<T>>, url: string, make: (scene: THREE.Object3D) => T) {
   let p = map.get(url);
   if (!p) {
+    const way = ways.get(url) ?? { missed: signal(), tried: signal(), refused: false }, clocks = [setTimeout(way.missed.give, MISSED), setTimeout(way.tried.give, STALLED)];
+    ways.set(url, way);
     waiting++;
-    p = loadGobkit(url).then((t) => { const made = make(t.scene); arrived.add(url); return made; }).finally(() => waiting--);
+    p = loadGobkit(url).then((t) => {
+      const made = make(t.scene);
+      arrived.add(url);
+      ways.delete(url);
+      return made;
+    }).finally(() => {
+      waiting--;
+      clocks.forEach(clearTimeout);
+      way.tried.give();
+    });
     map.set(url, p);
     // a failed download is asked for again next time
-    p.catch(() => map.delete(url));
+    p.catch(() => { map.delete(url); way.refused = true; });
   }
   return p;
 }
+const files = (look: Partial<Look>, code: string, light: boolean) => [file("player", personOf(look), light), ...cutFor(code).suits.map((s) => file("armour", s.id, light))];
+/** Settles when someone has been missing for too long: one of these files is still not here. Never, if they all are. */
+export const missed = (look: Partial<Look>, code: string, light: boolean) => Promise.race(files(look, code, light).flatMap((url) => ways.get(url)?.missed.given ?? []));
+/** Settles when the host has answered for all of these files, well or badly: whoever is next in a queue need not wait longer. */
+export const tried = (look: Partial<Look>, code: string, light: boolean) => Promise.all(files(look, code, light).map((url) => ways.get(url)?.tried.given));
+/** As much of `code` as is here, and their own clothes for the rest; null while they are not here themselves. */
+export const soFar = (look: Partial<Look>, code: string, light: boolean) => (arrived.has(files(look, "-----", light)[0]) ? [...code].map((l) => (SUITS[l] && !arrived.has(file("armour", SUITS[l].id, light)) ? "-" : l)).join("") : null);
 const meshes = (scene: THREE.Object3D) => { const out = new Map<string, THREE.Mesh>(); scene.traverse((o) => (o as THREE.Mesh).isMesh && out.set(o.name, o as THREE.Mesh)); return out; };
 
 const loadBody = (id: PersonId, light: boolean) => once(bodies, file("player", id, light), (scene) => {
@@ -190,7 +218,7 @@ function collar(c: Cloth, p: Part, f: Frame) {
 type Worn = { chest?: Part; hands?: Part; legs?: Part; feet?: Part };
 /**
  * What of the wearer's own clothes meets armour lies under it, and a skirt over what is on the legs: see people-fit.ts.
- * Gives, for the body, the breastplate and the leg piece, what to change and a name for it.
+ * Gives, for the body, the hair, the breastplate and the leg piece, what to change and a name for it.
  */
 function overAndUnder(code: string, who: PersonId, { body, frame: f }: Body, w: Worn, light: boolean) {
   const unit = metres(f), gap = light ? 0.01 : 0.006, B = BODY, [, CHEST, HANDS, LEGS, FEET] = SLOT_SECTIONS, [, chest, hands, legs, feet] = [...code].map((l) => SUITS[l]);
@@ -206,14 +234,20 @@ function overAndUnder(code: string, who: PersonId, { body, frame: f }: Body, w: 
     else shin((l) => { standIn(c, [B.shaft], unit, l.side, 0.02); drawIn(c, [B.shaft], cloth(w.feet!, who), FEET, unit, l, gap); });
   };
   const skirts = (c: Cloth) => thigh((l) => (w.legs ? letOut(c, CHEST.slice(0, 1), cloth(w.legs, who), LEGS.slice(0, 1), unit, l, gap) : letOut(c, CHEST.slice(0, 1), cloth(body, who), [B.thigh, B.knee], unit, l, gap)));
+  // hair falls over a breastplate, not into it, and is drawn as far forward as the plate is, or the plate would swallow it all the same
+  const neck = f.at[f.names.indexOf("Neck")].y;
+  const hair: Fit | undefined = w.chest && { key: `/${chest!.id}`, fit: (c) => {
+    layOver(c, [B.hair], cloth(w.chest!, who), CHEST.slice(0, 2), unit, neck + 0.12, 0.022);
+    for (let i = 0; i < c.section.length; i++) c.position[i * 4 + 3] = OVERLIES * THREE.MathUtils.smoothstep(neck + 0.1 - c.position[i * 4 + 1] * unit, 0, 0.05);
+  } };
   const mine: Fit = { key: `/${[w.chest && !w.hands ? chest?.id : !!w.chest, hands?.id, w.chest ? !!legs : legs?.id, legs?.greaves ? "" : feet?.id].join()}`, fit: own };
   // a suit's own leg piece was made to lie under its own skirt
-  if (w.chest && w.chest === w.legs) return { own: mine };
+  if (w.chest && w.chest === w.legs) return { own: mine, hair };
   const coat: Fit | undefined = w.chest && { key: `/${legs?.id ?? "own"}`, fit: skirts };
   // and round the hips, where nobody sees it, the leg piece goes in
   const { y, z } = f.at[f.names.indexOf("LeftUpLeg")], hips: Limb = { from: [0, y + 0.14, z], to: [0, y, z], side: 0 };
   const under = (c: Cloth) => drawIn(c, LEGS.slice(0, 1), w.chest ? cloth(w.chest, who, coat) : cloth(body, who, mine), w.chest ? CHEST.slice(0, 1) : [B.tunic], unit, hips, 3 * gap, 0.12);
-  return { own: mine, chest: coat, legs: w.legs && { key: `/${chest?.id ?? "own"}`, fit: under } };
+  return { own: mine, hair, chest: coat, legs: w.legs && { key: `/${chest?.id ?? "own"}`, fit: under } };
 }
 type Fit = { key: string; fit: (c: Cloth) => void };
 /** The triangles of the sections that show. */
@@ -267,7 +301,7 @@ function piece(p: Part, sections: number[], who: PersonId, colours?: Record<numb
   const index = cut(p, sections);
   if (!index.count) return null;
   const at = positions(p, who, fit?.key, fit?.fit) as THREE.InterleavedBufferAttribute, g = new THREE.BufferGeometry().setIndex(index).setAttribute("position", at);
-  if (p.name !== "hair") g.setAttribute("lift", new THREE.InterleavedBufferAttribute(at.data, 1, 3, false));
+  g.setAttribute("lift", new THREE.InterleavedBufferAttribute(at.data, 1, 3, false));
   for (const k in p.shared) g.setAttribute(k, p.shared[k] as THREE.BufferAttribute);
   if (colours) g.setAttribute("color", paint(p, colours));
   g.userData.owner = "shared";
@@ -295,7 +329,7 @@ function circlet(b: Body, who: PersonId, light: boolean) {
 /** A person standing on a rig, dressed. */
 export class Dressed extends PersonSkin {
   readonly who: PersonId;
-  readonly light: boolean;
+  light: boolean;
   /** what they have on now (play/wardrobe.ts) */
   code = "";
   private drawn2: THREE.SkinnedMesh[] = [];
@@ -305,11 +339,12 @@ export class Dressed extends PersonSkin {
     this.who = who;
     this.light = light;
   }
-  /** Off with what they have on, on with what `fetchPerson` brought. */
+  /** Off with what they have on, on with what `fetchPerson` brought, light or not: both versions of a person have the same joints. */
   wear(look: Partial<Look>, all: Fetched) {
     this.strip();
+    this.light = all.light;
     const { who, code, plan, body, worn } = all, colours = tints(look), { chest, legs } = wornBy(all), fits = fitsOf(all);
-    const drawn = [piece(body.body, plan.body, who, colours, fits.own), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who, undefined, worn[i] === chest ? fits.chest : worn[i] === legs ? fits.legs : undefined))];
+    const drawn = [piece(body.body, plan.body, who, colours, fits.own), piece(body.hair, plan.hair, who, colours, fits.hair), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who, undefined, worn[i] === chest ? fits.chest : worn[i] === legs ? fits.legs : undefined))];
     this.code = code;
     this.root.userData.person = `${who} ${code}`; // for the checks that ask whom a scene shows
     this.put((this.drawn2 = drawn.filter((m) => !!m)));
@@ -360,33 +395,40 @@ export async function dress(rig: Rig, look: Partial<Look>, code: string, light: 
   return still() ? new Dressed(rig, all.who, light, all.body.frame).wear(look, all) : null;
 }
 
-/** How long, in milliseconds, someone may be missing before the rig's own plain figure stands in for them. A file the host refuses is asked for over and over for two minutes (gobkit.ts). */
-export const MISSED = 6000;
-
 /**
  * The same for someone out in the world, who should not be gone while a file is on its way: they are there as soon as their body
- * is, in what has arrived of `code` and their own clothes for the rest, and put each other piece on as it comes. Rejects only if
- * the body does not arrive.
+ * is, in what has arrived of `code` and their own clothes for the rest, and put each other piece on as it comes. If the body is
+ * long in coming, the rig's own plain figure stands in. Rejects only if the body does not arrive.
  */
 export async function appear(rig: Rig, look: Partial<Look>, code: string, light: boolean, still: () => boolean): Promise<Dressed | null> {
-  const bare = rig.mesh.skeleton.bones[0], coming = cutFor(code).suits.map((s) => loadSuit(s.id, light));
-  const here = () => [...code].map((l) => (SUITS[l] && !arrived.has(file("armour", SUITS[l].id, light)) ? "-" : l)).join("");
-  for (const c of coming) c.catch(() => {});
+  const bare = rig.mesh.skeleton.bones[0], [url] = files(look, code, light), here = () => soFar(look, code, light);
+  const given = ways.get(url)?.refused, body = loadBody(personOf(look), light), coming = cutFor(code).suits.map((s) => loadSuit(s.id, light));
+  for (const c of [body, ...coming]) c.catch(() => {});
+  // the picture quality has changed: they stay as they were until all of the other version is there
+  if (here() !== code && soFar(look, code, !light) === code) {
+    rig.mesh.layers.disable(0);
+    const person = await dress(rig, look, code, !light, still);
+    void Promise.all([body, ...coming]).then(() => fetchPerson(look, code, light)).then((all) => { if (person && still()) person.wear(look, all); }).catch(() => {});
+    return person;
+  }
+  // asked for in vain before: nobody waits for it a second time, but it is asked for all the same
+  if (given) throw new Error(`${url} does not arrive`);
   // the sword and shield would hang in the air with nobody there to hold them
   bare.visible = false;
-  const missed = setTimeout(() => { bare.visible = true; rig.mesh.layers.enable(0); }, MISSED);
+  let gone = true;
+  void missed(look, "-----", light).then(() => { if (gone) { bare.visible = true; rig.mesh.layers.enable(0); } });
   try {
-    await loadBody(personOf(look), light);
+    await body;
     rig.mesh.layers.disable(0);
-    const person = await dress(rig, look, here(), light, still);
+    const person = await dress(rig, look, here()!, light, still);
     if (person && person.code !== code) for (const c of coming) void c.then(async () => {
       if (here() === person.code) return;
-      const all = await fetchPerson(look, here(), light);
+      const all = await fetchPerson(look, here()!, light);
       if (still() && all.code === here() && all.code !== person.code) person.wear(look, all);
     }).catch(() => {});
     return person;
   } finally {
-    clearTimeout(missed);
+    gone = false;
     bare.visible = true;
   }
 }

@@ -10,6 +10,7 @@ import { lookToHuman } from "../../src/game/look";
 import { hitWindow } from "../../src/game/engine/anim/markers";
 import { dress, fetchPerson, type Dressed } from "../../src/game/engine/people";
 import { BODY, SUITS } from "../../src/game/engine/people-cut";
+import { NEARER } from "../../src/game/engine/people-shade";
 import { advanceHumanGait, strideAmp } from "../../src/game/engine/procedural-locomotion";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanPose, type Rig } from "../../src/game/engine/rig";
 import type { Family } from "../../src/game/data/items";
@@ -82,7 +83,7 @@ white.needsUpdate = true;
 /** r: what it is (body sections from 1, suit sections from 101, the inside from 201); g: left, right or neither; b: metres from the eye; a: 1 seen from outside, 2 from behind. */
 const ink = (side: THREE.Side, map: THREE.Texture = white, cut = 0, past: THREE.Texture | null = null) => new THREE.ShaderMaterial({
   side, uniforms: { map: { value: map }, cut: { value: cut }, past: { value: past } }, defines: past ? { PAST: 1 } : {},
-  vertexShader: `attribute vec2 what; flat varying vec2 vWhat; varying float vFar; varying vec2 vAt;
+  vertexShader: `attribute vec2 what; attribute float lift; flat varying vec2 vWhat; varying float vFar; varying vec2 vAt;
     #include <common>
     #include <skinning_pars_vertex>
     void main() {
@@ -90,9 +91,10 @@ const ink = (side: THREE.Side, map: THREE.Texture = white, cut = 0, past: THREE.
       #include <skinbase_vertex>
       #include <begin_vertex>
       #include <skinning_vertex>
-      vec4 at = modelViewMatrix * vec4(transformed, 1.0);
-      vFar = -at.z;
-      gl_Position = projectionMatrix * at;
+      vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+      vFar = -mvPosition.z;
+      gl_Position = projectionMatrix * mvPosition;
+      ${NEARER}
     }`,
   fragmentShader: `flat varying vec2 vWhat; varying float vFar; varying vec2 vAt; uniform sampler2D map; uniform float cut;
     #ifdef PAST
@@ -121,6 +123,7 @@ function measured(drawn: THREE.BufferGeometry, part: Part, base: number, index: 
   copy("uv", 2, new Float32Array(n * 2));
   copy("skinIndex", 4, new Uint16Array(n * 4));
   copy("skinWeight", 4, new Float32Array(n * 4));
+  if (drawn.hasAttribute("lift")) copy("lift", 1, new Float32Array(n));
   const bone = drawn.getAttribute("skinIndex"), weight = drawn.getAttribute("skinWeight");
   for (let t = 0; t < n; t += 3) {
     const v = index[t];

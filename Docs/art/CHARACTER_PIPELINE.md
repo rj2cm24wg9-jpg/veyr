@@ -82,7 +82,7 @@ A box is `[[x0, x1], [y0, y1], [z0, z1]]` in the figure's metres; ±9 means "no 
 | `cuff`, `wrist` | Where the glove's cuff and the hand begin, as a share of the way from elbow to wrist. `wrist` is 0.93 if left out. What lies beyond it is thrown away |
 | `boot` | Where the boot begins, as a share of the way from knee to ankle |
 | `waist`, `hem` | Heights: a shell on the legs that reaches above `waist` is a skirt and belongs to the chest, down to `hem`, where it is cut straight |
-| `skirt` | Boxes that belong to the chest whatever they hang near: loincloths, tabards. Wide enough for the whole cloth: one that is too narrow cuts it into rags. Their outward faces are kept though no skin lies behind them |
+| `skirt` | Boxes that belong to the chest whatever they hang near: loincloths, tabards. Wide enough for the whole cloth: one that is too narrow cuts it into rags. Faces that look outwards to the front or the back are kept though no skin lies behind them; a panel at the side is kept only where it lies close to the leg |
 | `breeches` | `false` leaves the breeches under a skirt with the chest piece. Otherwise what a skirt hides goes with the legs. Set it for plates that merely overlap (`mint-skeleton-knight`), and where the skirt is open at the sides |
 | `legs_below` | Trousers that run into the belt: below this height the trunk belongs to the legs. Switches the `waist` rule off |
 | `collar` | Height at which the helm parts from the collar. Left out, or 9: no helm is taken |
@@ -188,12 +188,13 @@ who goes under whom, once for each person and pair, when they are first dressed;
 - **Let out** (`letOut`): a breastplate's skirt over trousers or over another suit's leg piece; the wearer's tunic over a leg piece.
 - **Drawn in** (`drawIn`): sleeves into gauntlets and under a breastplate's sleeve, trousers into tall boots, a leg piece round the hips under whatever hangs over it.
 - **Stood in** (`standIn`): the shaft of the wearer's own boot goes down into a plate shoe.
+- **Laid over** (`layOver`): hair that falls down the back goes over the breastplate, about two centimetres of it clear, and hangs on from an edge that stands out.
 
 What hangs from the waist also moves by its own rule (`skirt` in `people.ts`): it takes as much of the thigh's turn as trousers do at the same height, and its middle
 follows two extra joints, `SkirtFront` and `SkirtBack`, which `PersonSkin` turns with the leg that is further forward or back, the rear one with a bent shin too.
 The back of a suit's skirt is one sheet that follows `SkirtBack` alone; its front opens with the thighs. None of this needs anything in the files.
 
-Where two layers touch, the outer one is drawn as if it were a little nearer (`lift` in `people-shade.ts`): 1 cm for whatever a suit is made of, 2.5 cm more for what hangs. Only the depth changes, not the place.
+Where two layers touch, the outer one is drawn as if it were a little nearer (`lift` in `people-shade.ts`): 1 cm for whatever a suit is made of, 2.5 cm more for what hangs, and 1 cm for hair below the neck when there is a breastplate under it. Only the depth changes, not the place. The matrix draws by the same rule (`NEARER`).
 
 The gold circlet has no file: `engine/people-circlet.ts` lays a band round each head, over the hair.
 
@@ -201,7 +202,7 @@ The gold circlet has no file: `engine/people-circlet.ts` lays a band round each 
 
 - `PersonSkin.sync()` runs after the pose of the frame is set. Limbs follow the rig's; trunk, neck and head keep the person's own posture. `Spine1`, collarbones, toes and fingers are worked out there, and the feet are put on the ground.
 - Every person is scaled to the rig's height, so reach and hit tests are the same for all.
-- Someone whose file is late or refused is not missing for long: after `MISSED` milliseconds (`people.ts`) the rig's own plain figure stands in, in the world and in the hall, and goes when the person arrives.
+- Someone whose file is late or refused is not missing for long: after `MISSED` milliseconds (`people.ts`) the rig's own plain figure stands in, in the world and in the hall, and goes when the person arrives. The wait belongs to the file, so changing armour or colours meanwhile does not start it anew; in the hall a file the host refuses holds nobody else up. When the picture quality changes, everyone stays in the version they had until all of the other is there.
 - How each of the five stands on the choice screen is `STANCE` in `engine/hall.ts`; `PersonSkin.stance` takes it. In the world everybody stands the same way.
 - **Sockets stay on the rig.** `gripL` and `gripR` are moved into the fist while the person is worn. `holder("foreL")` is where a shield hangs. Things that hung on a rig bone move to an anchor at the visible joint. A hand closes when its socket holds something visible.
 - **Two hands.** `secondHold` in `play/weapons.ts` says for each family how far up the haft from the right fist the left one takes hold (below it for a greatsword, whose grip runs on to the pommel). `PersonSkin` then puts both hands on whatever the right one holds, in blows, on guard and at work, and lets it out only as far as the shorter arm reaches. A shield on the arm keeps the left hand to itself. A new long weapon needs plain haft at that height, no broader than 7.5 cm or than it is in the first hand: a test in `people-hands.test.ts` measures every item in the game. Where Low has a small version of its own (`held-look.ts`), name the painted file in `PAINTED` there and both are measured.

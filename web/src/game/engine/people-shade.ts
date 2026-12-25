@@ -36,9 +36,10 @@ function onePicture(m: THREE.MeshStandardMaterial, main: string) {
  * What lies over something else is drawn as if it were that much nearer (`lift`, in tenths of a millimetre), so the small slips
  * between two layers that bend do not show: no thread of shirt in a joint of plate, no plate through a skirt.
  */
-const LIFT = (s: string) => swap(swap(s, "#include <common>", "#include <common>\nattribute float lift;"), "#include <project_vertex>", /* glsl */ `#include <project_vertex>
+export const NEARER = /* glsl */ `
 	vec4 nearer = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - 0.0001 * lift / max( - mvPosition.z, 0.3 ) ), 1.0 );
-	gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
+	gl_Position.z = nearer.z / nearer.w * gl_Position.w;`;
+const LIFT = (s: string) => swap(swap(s, "#include <common>", "#include <common>\nattribute float lift;"), "#include <project_vertex>", "#include <project_vertex>" + NEARER);
 const KIND_VERTEX = (s: string) => swap(swap(s, "#include <common>", "#include <common>\nattribute vec4 kind;\nvarying vec4 vKind;"), "#include <begin_vertex>", "#include <begin_vertex>\nvKind = kind;");
 
 const SKIN = /* glsl */ `
@@ -102,9 +103,9 @@ function suit(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParameter
   let f = swap(shader.fragmentShader, "#include <metalnessmap_fragment>", /* glsl */ `#include <metalnessmap_fragment>
 	float plate = smoothstep( 0.35, 0.75, metalnessFactor );
 	roughnessFactor = mix( max( roughnessFactor, 0.68 ), clamp( roughnessFactor, 0.3, 0.7 ), plate );
-	// silver short of chalk, blackened steel and bronze a little brighter than the weak sky would show them
+	// silver short of chalk and white wool short of a lamp in the sun; blackened steel and bronze a little brighter than the weak sky would show them
 	float pale = smoothstep( 0.2, 0.7, diffuseColor.g );
-	diffuseColor.rgb *= 1.0 - 0.25 * plate * pale;
+	diffuseColor.rgb *= 1.0 - mix( 0.42, 0.25, plate ) * pale;
 	metalnessFactor = 0.85 * plate;`);
   f = swap(f, "#include <lights_fragment_maps>", "#include <lights_fragment_maps>" + greySky("plate"));
   // a lamp at arm's length or the noon sun shines on plate as a bright spot, not as a second lamp that drowns the chest in its glow
@@ -116,7 +117,7 @@ function suit(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParameter
 }
 
 function hair(shader: THREE.WebGLProgramParametersWithUniforms) {
-  shader.vertexShader = KIND_VERTEX(shader.vertexShader);
+  shader.vertexShader = LIFT(KIND_VERTEX(shader.vertexShader));
   let f = swap(shader.fragmentShader, "#include <lights_physical_pars_fragment>", "#include <lights_physical_pars_fragment>" + HAIR);
   f = swap(f, "#include <alphatest_fragment>", /* glsl */ `
 	float strand = sampledDiffuseColor.g;

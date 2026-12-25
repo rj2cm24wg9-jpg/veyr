@@ -7,7 +7,7 @@ import { weaponModel } from "../play/weapons.ts";
 import { loadModel } from "./models.ts";
 import { meshy18Url, resolveMeshy18Held } from "./meshy18.ts";
 import type { OwnHand, Stance } from "./people-skin.ts";
-import { MISSED, dress, rest, type Dressed } from "./people.ts";
+import { dress, missed, rest, soFar, tried, type Dressed } from "./people.ts";
 import { buildRealisticHuman, poseHuman, Poser, type Rig } from "./rig.ts";
 import { dotTex, flagstoneTex, glowTex, reliefTex, shaftTex, stoneTex } from "./textures.ts";
 import { resolveWeapons01Held, weapons01Url } from "./weapons01.ts";
@@ -43,7 +43,9 @@ const STANCE: Record<PersonId, Stance> = {
 
 type Person = {
   who: PersonId; home: THREE.Vector3; group: THREE.Group;
-  look: Look; key: string; rig: Rig | null; poser: Poser | null; skin: Dressed | null; full: boolean; ask: number;
+  /** what they should look like; what was last asked for and what has come of it, by name; in the full version or the light one */
+  look: Look; want: string; has: string; full: boolean;
+  rig: Rig | null; poser: Poser | null; skin: Dressed | null;
   /** turned by hand, radians; how far forward, 0..1; walking there, 0..1; stride */
   yaw: number; out: number; pace: number; phase: number;
   shown: number; clock: number;
@@ -91,7 +93,7 @@ export class Hall {
     const person = (who: PersonId, x: number, z: number): Person => {
       const group = new THREE.Group();
       scene.add(group);
-      return { who, home: new THREE.Vector3(x, 0, z), group, look: { ...CAST[who] } as Look, key: "", rig: null, poser: null, skin: null, full: false, ask: 0, yaw: 0, out: 0, pace: 0, phase: 0, shown: 0, clock: x * 3.7 + 9, late: 0 };
+      return { who, home: new THREE.Vector3(x, 0, z), group, look: { ...CAST[who] } as Look, want: "", has: "", full: false, rig: null, poser: null, skin: null, yaw: 0, out: 0, pace: 0, phase: 0, shown: 0, clock: x * 3.7 + 9, late: 0 };
     };
     this.people = PEOPLE.map((who, i) => person(who, (i - 2) * GAP, -0.16 * (i - 2) ** 2));
     this.visitor = person("hallam", 0, 0.2);
@@ -259,8 +261,14 @@ export class Hall {
   private async gather(p: Person) {
     const queue = ++this.queue, on = () => queue === this.queue && !this.over;
     await this.bring(p, [], p.full);
-    for (const x of this.people) if (x !== p && on()) await this.put(x, [], false);
-    if (this.tier() !== "low") for (const x of this.people) if (!x.full && on()) await this.put(x, [], true);
+    for (const x of this.people) if (x !== p && on()) await this.ask(x, [], false);
+    if (this.tier() !== "low") for (const x of this.people) if (!x.full && on()) await this.ask(x, [], true);
+  }
+
+  /** Send for someone, and wait only until the host has answered: a file it keeps back holds up nobody else, `put` sees to it. */
+  private ask(p: Person, worn: ItemDef[], full: boolean) {
+    void this.put(p, worn, full);
+    return tried(p.look, suitCode(worn), !full);
   }
 
   /** One saved character, alone and in what they wear. */
@@ -279,50 +287,49 @@ export class Hall {
   /** The one looked at. The light version comes sooner and stands in until the full one is there, unless that is `known` already. */
   private async bring(p: Person, worn: ItemDef[], known: boolean) {
     if (!known) {
-      const ask = p.ask;
-      await this.put(p, worn, false);
-      if (p.ask > ask + 1 || this.over) return;   // something else was asked of them meanwhile
+      const first = this.ask(p, worn, false), want = p.want;
+      await first;
+      if (p.want !== want || this.over) return;   // something else was asked of them meanwhile
     }
-    await this.put(p, worn, true);
+    await this.ask(p, worn, true);
   }
 
   /** Bring a person to what they should look like. Nothing changes on screen until it is all there, unless it takes long (`draw`). */
   private async put(p: Person, worn: ItemDef[], full: boolean) {
-    const code = suitCode(worn), held = worn.filter((w) => w.kind === "weapon" || w.moveset === "shield").map((w) => w.id).join();
-    const key = JSON.stringify([p.look, code, held]);
-    if (p.key === key && p.skin && (p.full || !full)) return;
-    const ask = ++p.ask, still = () => ask === p.ask && !this.over;
-    p.key = key;
-    const rig = buildRealisticHuman(lookToHuman(p.look));
-    const stand = () => {
-      if (p.rig === rig) return;
+    const look = p.look, code = suitCode(worn), held = worn.filter((w) => w.kind === "weapon" || w.moveset === "shield").map((w) => w.id).join(), key = JSON.stringify([look, code, held]);
+    // the light version is of no use once the full one is here
+    const has = () => p.has === key && (p.full || !full), still = () => p.want === key && !has() && !this.over;
+    if (has()) return;
+    p.want = key;
+    const stand = (rig: Rig, skin: Dressed | null) => {
+      const swap = p.skin && p.rig;
       this.drop(p);
       p.rig = rig;
       p.poser = new Poser(rig);
       p.group.add(rig.group);
-    };
-    // where a file is long in coming, or does not come at all, the plain body stands here
-    const missed = setTimeout(() => { if (still() && p.skin?.who !== p.who) stand(); }, MISSED);
-    try {
-      const skin = await dress(rig, p.look, code, !full, still);
-      if (!skin) return void rig.mesh.geometry.dispose();
-      skin.stance = STANCE[p.who];
-      const swap = p.skin && p.rig;
-      stand();
+      if (!swap) p.shown = 0;
+      if (!skin) return;
       p.skin = skin;
       p.full = full;
-      if (!swap) p.shown = 0;
+      if (skin.code === code) p.has = key;
+      skin.stance = STANCE[p.who];
       for (let i = 0; i < 30; i++) this.pose(p, 0.05);
-      if (worn.length) this.arm(p, worn, still);
-    } catch {
-      if (!still()) return void rig.mesh.geometry.dispose();
-      // they are asked for again the next time they are looked at
-      p.key = "";
-      if (p.skin?.who === p.who) return void rig.mesh.geometry.dispose();
-      stand();
-    } finally {
-      clearTimeout(missed);
-    }
+      if (worn.length) this.arm(p, worn, () => p.rig === rig && !this.over);
+    };
+    const human = () => buildRealisticHuman(lookToHuman(look));
+    const wear = async (what: string) => {
+      const rig = human(), skin = await dress(rig, look, what, !full, still);
+      if (skin) stand(rig, skin); else rig.mesh.geometry.dispose();
+    };
+    // where a file is long in coming, or does not come at all, they stand here in what has come, or else the plain body does
+    const makeDo = async () => {
+      if (!still() || p.skin?.who === p.who) return;
+      const some = soFar(look, code, !full);
+      if (some) await wear(some); else stand(human(), null);
+    };
+    void missed(look, code, !full).then(makeDo);
+    // a file that was refused is asked for again the next time they are looked at
+    await wear(code).catch(makeDo);
   }
 
   private arm(p: Person, worn: ItemDef[], still: () => boolean) {
@@ -349,6 +356,7 @@ export class Hall {
     p.rig?.group.removeFromParent();
     p.rig?.mesh.geometry.dispose();
     p.skin = p.rig = p.poser = null;
+    p.has = "";
   }
 
   private pose(p: Person, dt: number) {

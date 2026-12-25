@@ -8,7 +8,7 @@ export const START = {
   version: "The version would not be above one already handed out, or the manifest is not as version.mjs expects. See Version in xbox/RELEASE.md.",
   tools: "GitHub's machine has other build tools than the last release was made with. Each one is named above.",
   restore: "NuGet could not fetch the packages (nuget.org down: re-run), or they are not the ones in xbox/nuget.json: each one is named above.",
-  rehearse: "Packing or signing does not work on this machine as xbox/tools/package.ps1 does it. It was a scrap package: nothing was built.",
+  rehearse: "The version, the install guide or a picture is not right, or packing, checking or signing does not work on this machine as xbox/tools/package.ps1 does it. It was a scrap package: nothing was built.",
   windows: "This machine cannot do the install or update test, or the live game is down. Nothing was built.",
   build: "The first line with 'error' in this step's log is the cause.",
   sign: "The certificate or signtool. No package from this run can be installed.",

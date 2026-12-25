@@ -52,22 +52,38 @@ async function run(fault, make = "package") {
   put("pf/Microsoft Visual Studio/Installer/vswhere.exe", "vswhere");
   put("bin/msbuild", "msbuild");
   for (const t of ["signtool", "makeappx"]) put(`pf/Windows Kits/10/bin/${sdk}/x64/${t}.exe`, t);
+  // the rehearsal takes this one for the game's program: enough of a header to say x64
+  const program = Buffer.alloc(70); program.write("MZ"); program.writeUInt32LE(64, 60); program.write("PE", 64); program.writeUInt16LE(0x8664, 68);
+  writeFileSync(join(dir, `pf/Windows Kits/10/bin/${sdk}/x64/makepri.exe`), program);
   if (fault === "signtool") rmSync(join(dir, `pf/Windows Kits/10/bin/${sdk}/x64/signtool.exe`));
   writeFileSync(join(dir, "xbox/run.json"), JSON.stringify({ make }));
   for (const f of readdirSync(join(dir, "xbox/tools")).filter((f) => f.endsWith(".ps1"))) writeFileSync(join(dir, "xbox/tools", f), linux(readFileSync(join(dir, "xbox/tools", f), "utf8")));
   // what the signing steps are given, made wrong
-  const manifest = join(dir, "xbox/Veyrmarch/Package.appxmanifest"), install = join(dir, "xbox/INSTALL.md");
+  const manifest = join(dir, "xbox/Veyrmarch/Package.appxmanifest");
   const swap = { "manifest name": ['Name="Veyrmarch.Shell"', 'Name="Veyrmarch.Game"'], "manifest publisher": ['Publisher="CN=Veyrmarch"', 'Publisher="CN=Charlie"'], "manifest for arm": ['Version="0.1.0.0"', 'Version="0.1.0.0" ProcessorArchitecture="arm64"'] }[fault];
   if (swap) writeFileSync(manifest, readFileSync(manifest, "utf8").replace(...swap));
-  const icon = join(dir, "xbox/Veyrmarch/Assets/Square150x150Logo.scale-200.png");
-  if (fault === "icon gone" || fault === "icon renamed") { if (fault === "icon renamed") copyFileSync(icon, icon.replace("Square150x150", "Square150")); rmSync(icon); }
-  if (fault === "icon empty") writeFileSync(icon, "");
-  if (fault === "icon pointer") writeFileSync(icon, "version https://git-lfs.github.com/spec/v1\n");
-  if (fault === "guide gone") rmSync(install);
-  if (fault === "guide empty") writeFileSync(install, "\n");
   for (const s of ["CurrentUser/My", "LocalMachine/Root", "LocalMachine/TrustedPeople"]) mkdirSync(join(dir, "cert", s), { recursive: true });
   const env = { ...process.env, FAULT: fault, GITHUB_ACTIONS: "true", GITHUB_ENV: join(dir, "env"), GITHUB_STEP_SUMMARY: join(dir, "summary"), ImageVersion: held.image, "ProgramFiles(x86)": join(dir, "pf"), PATH: join(dir, "bin") + delimiter + process.env.PATH };
   writeFileSync(env.GITHUB_ENV, ""); writeFileSync(env.GITHUB_STEP_SUMMARY, "");
+  // What signing is given, made wrong: "early", so that the rehearsal has to see it, or after the rehearsal, so that sign.ps1 has to.
+  const install = join(dir, "xbox/INSTALL.md");
+  const spoil = (fault) => {
+    const icon = join(dir, "xbox/Veyrmarch/Assets/Square150x150Logo.scale-200.png");
+    if (fault === "icon gone" || fault === "icon renamed") { if (fault === "icon renamed") copyFileSync(icon, icon.replace("Square150x150", "Square150")); rmSync(icon); }
+    if (fault === "icon empty") writeFileSync(icon, "");
+    if (fault === "icon pointer") writeFileSync(icon, "version https://git-lfs.github.com/spec/v1\n");
+    if (fault === "guide gone") rmSync(install);
+    if (fault === "guide empty") writeFileSync(install, "\n");
+    // the version the later steps read: lost, cut short, or from another build
+    const other = { "version lost": "", "version short": "0.1.7", "version stale": "0.1.6.0", "version of another build": "0.1.8.0" }[fault];
+    if (other !== undefined) writeFileSync(env.GITHUB_ENV, readFileSync(env.GITHUB_ENV, "utf8").replace(/^VERSION=.*/m, `VERSION=${other}`));
+    // the manifest and VERSION agree, on a version that consoles already have or are past
+    const back = { "version backwards": "0.1.5.0", "version shipped": "0.1.6.0" }[fault];
+    if (back) for (const f of [env.GITHUB_ENV, manifest]) writeFileSync(f, readFileSync(f, "utf8").replaceAll("0.1.7.0", back));
+  };
+  // a check before signing that no longer sees: the rehearsal has to notice, on Windows as here
+  const blind = { "blind to the version": ["$has -cne $want", "$false"], "blind to the program": ["$program -ne 'machine 0x8664'", "$false"], "blind to pictures": ["$p.Is -ne 'fine'", "$false"], "sees nothing": ["$zip.GetEntry('Veyrmarch.exe')", "$zip.GetEntry('veyrmarch')"] }[fault];
+  if (blind) { const f = join(dir, "xbox/tools/package.ps1"), t = readFileSync(f, "utf8"); assert.ok(t.includes(blind[0]), blind[0]); writeFileSync(f, t.replace(blind[0], () => blind[1])); }
   // the stand-in packages have fingerprints of their own: build once to learn them
   if (make === "package") {
     spawnSync(join(dir, "bin/msbuild"), ["x"], { cwd: dir, env: { ...env, FAULT: "" } });
@@ -87,12 +103,7 @@ async function run(fault, make = "package") {
     writeFileSync(join(dir, "step.ps1"), `$ErrorActionPreference = 'Stop'\n${linux(s.run.replace(/\$\{\{ (.*?) \}\}/g, (_, k) => values[k]))}\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\n`);
     const r = await ps.ask(JSON.stringify(got.ids));
     got.log += `\n== ${s.name}\n${r.out}`;
-    // the version the later steps read: lost, cut short, or left from an earlier build
-    const other = { "version lost": "", "version short": "VERSION=0.1.7\n", "version stale": "VERSION=0.1.6.0\n", "version of another build": "VERSION=0.1.8.0\n" }[fault];
-    if (s.id === "version" && other !== undefined) writeFileSync(env.GITHUB_ENV, readFileSync(env.GITHUB_ENV, "utf8").replace(/^VERSION=.*\r?\n/m, other));
-    // the manifest and VERSION agree, on a version that consoles already have or are past
-    const back = { "version backwards": "0.1.5.0", "version shipped": "0.1.6.0" }[fault];
-    if (s.id === "version" && back) for (const f of [env.GITHUB_ENV, manifest]) writeFileSync(f, readFileSync(f, "utf8").replaceAll("0.1.7.0", back));
+    if (s.id === (fault.startsWith("early ") ? "version" : "windows")) spoil(fault.replace("early ", ""));
     if (s.id) got.ids[s.id] = { outcome: r.code ? "failure" : "success" };
     if (r.code && !bad) got.stopped = s.id ?? s.name;
     if (!r.code) got.ran.push(s.id ?? s.name); else if (bad) got.log += "\nTHE CLEANING UP FAILED TOO";
@@ -137,6 +148,15 @@ const BREAKS = {
   "program for arm": ["sign", /the built program[^]*x64[^]*found: +machine 0xAA64/],
   "program broken": ["sign", /the built program[^]*found: +not a Windows program/],
   "program gone": ["sign", /the built program[^]*found: +missing/],
+  "early version lost": ["rehearse", /the version to sign[^]*found: +''/],
+  "early version backwards": ["rehearse", /a version above the shipped ones[^]*found: +0\.1\.5\.0/],
+  "early guide empty": ["rehearse", /the install guide[^]*empty/],
+  "early icon gone": ["rehearse", /checks before signing, a right package[^]*Assets\/Square150x150Logo\.png: missing/],
+  "early icon pointer": ["rehearse", /checks before signing, a right package[^]*Assets\/Square150x150Logo\.png: not PNG data/],
+  "blind to the version": ["rehearse", /checks before signing, another version[^]*found: +nothing wrong/],
+  "blind to the program": ["rehearse", /checks before signing, a wrong program[^]*found: +nothing wrong/],
+  "blind to pictures": ["rehearse", /checks before signing, a wrong picture[^]*found: +nothing wrong/],
+  "sees nothing": ["rehearse", /checks before signing, a right package[^]*the built program: missing/],
   "version lost": ["sign", /the version to sign[^]*found: +''/],
   "version short": ["sign", /the version to sign[^]*found: +'0\.1\.7'/],
   "version stale": ["sign", /a version above the shipped ones[^]*found: +0\.1\.6\.0/],

@@ -40,7 +40,7 @@ So a push by accident, or a merge to `main`, makes no package until someone chan
 | --- | --- | --- |
 | build tools | The search for Visual Studio and the SDK's files | Nothing made |
 | restore | The comparison with `nuget.json` | Nothing made |
-| rehearse signing (PowerShell 7) | A key that cannot be exported; the held SDK's `signtool` and `makeappx` | Scrap removed, key and trust removed |
+| rehearse signing (PowerShell 7) | The version, install guide and pictures; the checks before signing, on a right package and three wrong ones; a key that cannot be exported; the held SDK's `signtool` and `makeappx` | Scrap removed, key and trust removed |
 | rehearse the update (PowerShell 5.1) | The same there; install commands and service present, live game up | As above |
 | build | Nothing: as in run 6 | No package |
 | sign | `making\` renamed to `ship\` only when signed, verified and listed | No `ship\`, so nothing is uploaded |

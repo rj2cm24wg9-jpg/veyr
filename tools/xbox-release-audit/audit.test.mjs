@@ -229,9 +229,11 @@ test("the failure table covers each case and never tells the reader to remove th
   for (const row of rows) assert.doesNotMatch(row.split("|")[3], /\b(uninstall|reset|delete|install certificate|trusted people)\b/i);
 });
 
-test("drive-upload holds exactly the generated texts and their checklist, in the checklist's order", () => {
+const POST_INSTALL = "post-install-0.1.6.0.md";
+
+test("drive-upload holds exactly the generated texts, their checklist and the post-install list, in the checklist's order", () => {
   const names = readdirSync(new URL("../../Docs/xbox/drive-upload/", import.meta.url)).sort();
-  assert.deepEqual(names, [...UPLOADS.map((u) => u.file), "README.md"].sort());
+  assert.deepEqual(names, [...UPLOADS.map((u) => u.file), "README.md", POST_INSTALL].sort());
   const rows = [...repo("drive-upload/README.md").matchAll(/^\| \d \| `([^`]+)`/gm)].map((m) => m[1]);
   assert.deepEqual(rows, UPLOADS.map((u) => u.file));
 });
@@ -271,4 +273,17 @@ test("a read-back check accepts an export of the same words and catches a change
   assert.match(difference(start, asExported(start.replace("five", "four"))), /prepared: .*five/);
   assert.match(difference(start, start.slice(0, -200)), /word \d+/);
   assert.match(difference(start, `${start}\nExtra line`), /Extra line/);
+});
+
+test("the post-install list names the newest package and exactly the record's hashes", () => {
+  const newest = readdirSync(new URL("../../Docs/xbox/versions/", import.meta.url))
+    .filter((n) => /^\d+(\.\d+){3}\.md$/.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+  const text = repo(`versions/${newest}`), record = parseRecord(text), doc = repo(`drive-upload/${POST_INSTALL}`);
+  assert.equal(POST_INSTALL, `post-install-${record.version}.md`);
+  for (const v of doc.match(/\b0\.1\.\d+\.0\b/g)) assert.equal(v, record.version);
+  const rows = [...doc.matchAll(/^\| ([^|]+?) \| (\d+) \| ([0-9a-f]{64}) \|\s*$/gm)].map((m) => ({ name: m[1], size: Number(m[2]), sha256: m[3] }));
+  assert.deepEqual(rows, record.files);
+  assert.deepEqual(doc.match(/(?:[0-9A-F]{2}:){19}[0-9A-F]{2}/g), [record.thumbprint]);
+  // every other checksum written anywhere in it must be one the record holds
+  for (const sum of doc.match(/\b[0-9a-f]{64}\b/g)) assert.ok(text.includes(sum), sum);
 });

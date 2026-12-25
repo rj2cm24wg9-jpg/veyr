@@ -1,10 +1,12 @@
 # Replacing the stale Drive documents: ordered checklist
 
 **Not done. Start only after the owner says so**, because each old copy has to be removed afterwards: the Drive connector
-cannot edit a document's text. The other files here are generated; edit the guides in `Docs/xbox/` and run
+cannot edit a document's text. The five files in the table are generated; edit the guides in `Docs/xbox/` and run
 `node tools/xbox-release-audit/drive-text.mjs`. Do not edit them by hand.
 
 Folders: Guides `1aVTbJzp1wcDeMgF64qsOwOarJwt4lUXd`, Ready to Install `12tSHCdTxBPmq3p9SVfCkwXhHzWtqJ6p8`.
+
+`post-install-0.1.6.0.md` is written by hand for after the install. It is not part of this replacement.
 
 ## Before the first upload
 

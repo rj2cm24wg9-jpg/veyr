@@ -182,10 +182,10 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     <>
       <div ref={layer} className="vm-touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
       {!hud.home?.chest && <>
-        <button className="vm-icon vm-eye" aria-label="First-person view" aria-pressed={first}
+        <button className="vm-icon vm-eye" aria-label="First-person view" title="First-person view" aria-pressed={first}
           onKeyDown={e => { if (e.code === "Space" || e.code === "Enter") e.stopPropagation(); }}
           onPointerDown={e => { if (e.pointerType === "mouse") e.preventDefault(); }}
-          title={`Switch perspective (${keyLabel(codes("perspective")[0])})`} onClick={() => api.setView({ first: !first })}>
+          onClick={() => api.setView({ first: !first })}>
           <Eye size={22} aria-hidden />
         </button>
         {first && !(hud.home?.building && !hud.pad) && <div aria-hidden className={`vm-reticle${hud.prompt ? " ready" : ""}${hud.locked ? " locked" : ""}`} />}
@@ -208,32 +208,32 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
             {!hud.pad && <kbd aria-hidden="true">{keyLabel(codes("interact")[0])}</kbd>}
           </button>
         )}
-        <button className={`vm-btn vm-attack${hud.charge > 0 ? " is-charging" : ""}${hud.charge > 0.4 ? " is-drawn" : ""}`} {...btn("attackDown", "attackUp")} aria-label="Attack">
+        <button className={`vm-btn vm-attack${hud.charge > 0 ? " is-charging" : ""}${hud.charge > 0.4 ? " is-drawn" : ""}`} {...btn("attackDown", "attackUp")} aria-label="Attack" title="Attack">
           <svg className="vm-charge" viewBox="0 0 100 100">
             <circle cx="50" cy="50" r="46" pathLength={1} strokeDasharray={`${hud.charge} 1`} />
           </svg>
           <Glyph name="sword" size={38} />
         </button>
-        <button className="vm-btn vm-dodge" {...btn("dodge")} aria-label="Dodge">
+        <button className="vm-btn vm-dodge" {...btn("dodge")} aria-label="Dodge" title="Dodge">
           <Glyph name="dodge" size={30} />
         </button>
-        <button className={`vm-btn vm-block ${hud.shield ? "" : "is-dim"}`} {...btn("blockDown", "blockUp")} aria-label={blockLabel(hud.shield)}>
+        <button className={`vm-btn vm-block ${hud.shield ? "" : "is-dim"}`} {...btn("blockDown", "blockUp")} aria-label={blockLabel(hud.shield)} title={blockLabel(hud.shield)}>
           <Glyph name="shield" size={26} />
         </button>
         {hud.ember && (
-          <button className={`vm-btn vm-ember ${hud.emberReady ? "" : "is-dim"}`} {...btn("ember")} aria-label={emberLabel(hud.emberReady)}>
+          <button className={`vm-btn vm-ember ${hud.emberReady ? "" : "is-dim"}`} {...btn("ember")} aria-label={emberLabel(hud.emberReady)} title={emberLabel(hud.emberReady)}>
             <Glyph name="flame" size={28} />
           </button>
         )}
-        <button className={`vm-btn vm-lock ${hud.locked ? "is-on" : ""}`} {...btn("lock")} aria-label="Hold a foe in view" aria-pressed={hud.locked}>
+        <button className={`vm-btn vm-lock ${hud.locked ? "is-on" : ""}`} {...btn("lock")} aria-label="Hold a foe in view" title="Hold a foe in view" aria-pressed={hud.locked}>
           <Glyph name="target" size={22} />
         </button>
         {hud.steed.has && !hud.inDungeon && (
-          <button className={`vm-btn vm-steed ${hud.steed.riding ? "is-on" : ""} ${hud.combat && !hud.steed.riding ? "is-dim" : ""}`} {...btn("steed")} aria-label={hud.steed.riding ? "Get down from your steed" : "Whistle for your steed"} aria-pressed={hud.steed.riding}>
+          <button className={`vm-btn vm-steed ${hud.steed.riding ? "is-on" : ""} ${hud.combat && !hud.steed.riding ? "is-dim" : ""}`} {...btn("steed")} aria-label={hud.steed.riding ? "Get down from your steed" : "Whistle for your steed"} title={hud.steed.riding ? "Get down from your steed" : "Whistle for your steed"} aria-pressed={hud.steed.riding}>
             <Glyph name="steed" size={24} />
           </button>
         )}
-        {bandages > 0 && <button className="vm-btn vm-heal" {...btn("heal")} aria-label={`Heal: ${bandages} of ${HEAL_CAP} healing items`}>
+        {bandages > 0 && <button className="vm-btn vm-heal" {...btn("heal")} aria-label={`Heal: ${bandages} of ${HEAL_CAP} healing items`} title={`Heal: ${bandages} of ${HEAL_CAP} healing items`}>
           <Glyph name="heal" size={22} />
           <b>{bandages}/{HEAL_CAP}</b>
         </button>}

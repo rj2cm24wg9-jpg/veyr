@@ -4,6 +4,10 @@ class_name Places
 ## of a land that is not built to its full size yet; in a full land it changes nothing.
 
 
+## how far inside the edge of the ground a thing from beyond it is put
+const EDGE := 12.0
+
+
 static func table(what: String) -> Array:
 	return GameData.table("world")[what]
 
@@ -18,7 +22,7 @@ static func of(what: String, zone: String, brought_in := false, key := "zone") -
 		if not ground.has_point(at):
 			if not brought_in:
 				continue
-			at = at.clamp(ground.position + Vector2.ONE * 4.0, ground.end - Vector2.ONE * 4.0)
+			at = inside(at)
 		var row := r.duplicate()
 		row.at = Vector3(at.x, Game.world.height_at(at.x, at.y), at.y)
 		out.append(row)
@@ -39,3 +43,9 @@ static func zone_name(zone: String) -> String:
 
 static func table_zones() -> Dictionary:
 	return GameData.table("world").zones
+
+
+## A place on the ground this land has: the same one, or if it lies beyond the edge the nearest a little inside.
+static func inside(at: Vector2) -> Vector2:
+	var ground: Rect2 = Game.world.bounds()
+	return at if ground.has_point(at) else at.clamp(ground.position + Vector2.ONE * EDGE, ground.end - Vector2.ONE * EDGE)

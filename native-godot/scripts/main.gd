@@ -5,7 +5,7 @@ extends Node3D
 
 const SYSTEMS: Array[String] = [
 	"res://scripts/gfx/gfx.gd", "res://scripts/gfx/effects.gd", "res://scripts/gfx/frame_report.gd",
-	"res://scripts/world/daylight.gd", "res://scripts/world/weather.gd", "res://scripts/world/gathering.gd", "res://scripts/world/travel.gd",
+	"res://scripts/world/daylight.gd", "res://scripts/world/weather.gd", "res://scripts/world/gathering.gd", "res://scripts/world/survival.gd", "res://scripts/world/travel.gd",
 	"res://scripts/foes/spawner.gd", "res://scripts/bosses/boss_keeper.gd", "res://scripts/npc/people.gd", "res://scripts/npc/quests.gd",
 	"res://scripts/build/builder.gd", "res://scripts/dig/digging.gd",
 	"res://scripts/hero/ember.gd", "res://scripts/hero/techniques.gd", "res://scripts/hero/steed.gd",

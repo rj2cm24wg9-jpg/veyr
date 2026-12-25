@@ -44,6 +44,7 @@ func _ready() -> void:
 	_shares = t.daylight
 	take_over()
 	_struck = int(Game.hour)
+	add_to_group(&"daylight")
 	Tick.add(self, 10.0)
 
 

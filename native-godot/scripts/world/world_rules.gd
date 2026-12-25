@@ -6,6 +6,8 @@ const BACK := 75.0
 
 ## seconds the realm's clock runs ahead of the machine's. Tests wind it on.
 static var ahead := 0.0
+## the last thing eaten here, {id, healed}, until survival.gd has told the player of it
+static var meal: Dictionary = {}
 
 
 static func now() -> float:
@@ -104,6 +106,7 @@ static func _eat(r: LocalRealm, uid: String) -> Variant:
 	r.bag.take(d.id, 1)
 	r.food = minf(100.0, r.food + float(foods[d.id].nourish))
 	r.hp = minf(r.progress.max_hp(), r.hp + heal)
+	meal = {"id": d.id, "healed": roundi(r.hp - was)}
 	var out := r._items()
 	out.merge({"hp": r.hp, "healed": roundi(r.hp - was), "food": r.food, "ate": d.id})
 	return out

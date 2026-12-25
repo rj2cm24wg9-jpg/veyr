@@ -173,7 +173,7 @@ func _show() -> void:
 			var m: StandardMaterial3D = Kit._mats[key]
 			var full: float = 0.5 if m.metallic > 0.0 else 0.92
 			m.roughness = lerpf(full, 0.42, wet * 0.8)
-			m.albedo_color = (key[0] as Color).darkened(0.26 * wet).lerp(Color("bfc3d2"), snow * 0.42)
+			m.albedo_color = (key[0] as Color).darkened(0.26 * wet).lerp(Color("bfc3d2"), snow * 0.62)
 
 
 func _pour(p: GPUParticles3D, share: float) -> void:
@@ -228,6 +228,10 @@ static func _mist(color: Color) -> StandardMaterial3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = color
+	# nothing right before the eyes: it would be a bar across the picture
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.5
+	m.distance_fade_max_distance = 6.0
 	return m
 
 
@@ -250,8 +254,8 @@ static func _flake() -> QuadMesh:
 
 static func _ring() -> PlaneMesh:
 	var q := PlaneMesh.new()
-	q.size = Vector2(0.26, 0.26)
-	var m := _mist(Color(0.75, 0.8, 0.9, 0.35))
+	q.size = Vector2(0.2, 0.2)
+	var m := _mist(Color(0.75, 0.8, 0.9, 0.22))
 	m.albedo_texture = _dot([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color.WHITE, Color(1, 1, 1, 0)], [0.0, 0.62, 0.8, 1.0])
 	q.material = m
 	return q

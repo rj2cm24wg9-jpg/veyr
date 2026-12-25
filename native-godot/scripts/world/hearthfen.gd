@@ -162,10 +162,10 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 	for what: String in ["nodes", "shrines", "finds", "caches"]:
 		for row: Dictionary in Places.table(what):
 			if row.zone == "over" and row.get("x") != null:
-				clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -86.0, Vector2.ONE * 86.0))
+				clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -78.0, Vector2.ONE * 78.0))
 	for row: Dictionary in Places.table("portals"):
 		if row.from == "over":
-			clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -86.0, Vector2.ONE * 86.0))
+			clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -78.0, Vector2.ONE * 78.0))
 	var trunks: Array[Transform3D] = []
 	var crowns: Array[Transform3D] = []
 	for i in 520:

@@ -38,3 +38,18 @@ func shot_rain() -> void:
 		for i in 70:
 			await get_tree().process_frame
 		await take(p[0])
+
+
+func shot_places() -> void:
+	main.systems.weather.turn("clear")
+	main.systems.daylight.set_clock(18.6)
+	await stand(Vector3(-4.8, 0.1, -17.2), Vector3(-0.5, 0, 1))
+	await take("bedroll")
+	Game.ask("member_flag", {"flag": "sh_forest"})
+	await stand(Vector3(40, 0.1, 81), Vector3(0, 0, 1))
+	await take("shrine")
+	await main.systems.travel._rest(Places.of("shrines", "over", true)[1])
+	await take("shrine_choose")
+	main.systems.travel._panel.close()
+	await stand(Vector3(0, 0.1, 78), Vector3(0, 0, 1))
+	await take("castle_road")

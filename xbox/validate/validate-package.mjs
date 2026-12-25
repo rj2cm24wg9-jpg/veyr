@@ -7,11 +7,12 @@
 // It does not check the signature cryptographically (signtool does that in CI) and it cannot make an app a Game:
 // that is set on the console, and only the report shows whether it took.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import * as zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { X509Certificate } from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { MICROPHONE, scanScripts } from "./scan-web.mjs";
 
 /** zlib.crc32 is what decides it: Node 22.2 and later have it. */
 export const nodeProblem = (version = process.versions.node, crc32 = zlib.crc32) =>
@@ -117,6 +118,7 @@ const SEND = [
   [/running as a Game/, `${REPORT} Also a photo of Veyrmarch's app type in Dev Home (View details).`],
   [/graphics chip/, `${REPORT} Also say whether the same place is smooth in the console's Edge browser.`],
   [/Xbox mode/, `${REPORT} Also a photo of the title screen.`],
+  [/^microphone/, "Do not release this. Send: this whole output, the name of the branch, and whether voice chat is meant to work on Xbox. Nothing on the console needs doing."],
   [/certificate has/, `${BUILD} Also the date shown on the console and on the machine you ran this on.`],
   [/installed app|installed one|thumbprint/, KEEP],
   [/opens$|unpacks|block map|file name|SHA256SUMS|exactly one Veyrmarch|public certificate|certificate can be read|folder can be read/, DOWNLOAD],
@@ -224,6 +226,15 @@ function shipChecks(dir, results, { installed = null, sameCert = false, now = ne
   const pngs = app.entries.filter((e) => /^Assets\/.*\.png$/i.test(e.name));
   check("pictures are real PNGs, not LFS pointers", pngs.length >= 5 && pngs.every((e) => e.data().subarray(1, 4).toString() === "PNG"), `${pngs.length} pictures`);
 
+  const own = app.entries.filter((e) => /\.(js|html)$|^Veyrmarch\.(exe|dll)$/i.test(e.name));
+  const mic = own.filter((e) => {
+    const bytes = e.data();
+    const text = `${bytes.toString("latin1")}\n${bytes.toString("utf16le")}\n${bytes.subarray(1).toString("utf16le")}`;
+    return /\b(getUserMedia|mediaDevices|SpeechRecognition|webkitSpeechRecognition|MediaCapture|AudioGraph)\b/.test(text);
+  }).map((e) => e.name);
+  if (has(app.capabilities, "microphone")) mic.push("AppxManifest.xml");
+  check("microphone: the package does not ask for or use one", !mic.length, mic.length ? `${mic.join(", ")}: the shell refuses the page's permission request, so voice will not work on Xbox` : "");
+
   const onXbox = (f) => /^Windows\.(Universal|Xbox)$/.test(f.Name);
   const min = app.families.find(onXbox)?.MinVersion ?? "";
   const tested = app.families.find(onXbox)?.MaxVersionTested ?? "";
@@ -305,19 +316,25 @@ export const WEB_APIS = {
   getGamepads: "ok", vibrate: "ok", userAgent: "ok", serviceWorker: "ok", share: "ok", webdriver: "ok", language: "ok", onLine: "ok",
   maxTouchPoints: "ok", hardwareConcurrency: "ok", deviceMemory: "ok", platform: "ok", standalone: "ok",
   "clipboard.writeText": "ok", clipboard: "ok", requestFullscreen: "ok", requestPointerLock: "ok",
-  "clipboard.read": "clipboard", "clipboard.readText": "clipboard", mediaDevices: "microphone or camera", getUserMedia: "microphone or camera",
+  "clipboard.read": "clipboard", "clipboard.readText": "clipboard", locks: "ok", gamepadInputEmulation: "ok",
+  mediaDevices: "microphone", getUserMedia: "microphone", webkitGetUserMedia: "microphone", mozGetUserMedia: "microphone",
+  SpeechRecognition: "microphone", webkitSpeechRecognition: "microphone",
   geolocation: "location", Notification: "notifications", requestMIDIAccess: "MIDI", bluetooth: "bluetooth", usb: "USB",
 };
 
-export function webUses(code) {
-  const used = [...code.matchAll(/\bnavigator\??\.([A-Za-z]+)(?:\??\.(read(?:Text)?|writeText)\b)?/g)]
-    .map(([, a, b]) => (a === "clipboard" && b ? `clipboard.${b}` : a));
-  for (const [, x] of code.matchAll(/\b(getUserMedia|requestMIDIAccess|requestFullscreen|requestPointerLock)\b|\bnew (Notification)\b/g)) if (x) used.push(x);
-  if (/\bnew Notification\b|\bNotification\.requestPermission\b/.test(code)) used.push("Notification");
-  return [...new Set(used)].sort();
-}
+/** A device capability is listed as "DeviceCapability microphone". */
+const has = (declared, cap) => declared.some((c) => c === cap || c.endsWith(` ${cap}`));
 
-const read = (all, ext) => all.filter((f) => ext.test(f) && !/[\\/](bin|obj|node_modules)[\\/]|\.test\./.test(f)).map((f) => readFileSync(f, "utf8")).join("\n");
+/** The page's microphone is only real if the shell declares it and grants the page's request for it. */
+const microphoneCheck = (places, declared, shellCode) => {
+  const grants = /CoreWebView2PermissionKind\.Microphone/.test(shellCode) && /CoreWebView2PermissionState\.Allow/.test(shellCode);
+  const ok = !places.length || (has(declared, "microphone") && grants);
+  const lacks = [has(declared, "microphone") ? "" : "declares no microphone capability", grants ? "" : "refuses the page's permission request"].filter(Boolean).join(" and ");
+  return { name: "microphone: nothing needs one the shell cannot give", ok, note: ok ? "" : `needed by ${places.slice(0, 6).join(", ")}; the shell ${lacks}, so voice will not work on Xbox` };
+};
+
+const sources = (all, ext) => all.filter((f) => ext.test(f) && !/[\\/](bin|obj|node_modules)[\\/]|\.test\./.test(f));
+const read = (all, ext) => sources(all, ext).map((f) => readFileSync(f, "utf8")).join("\n");
 
 /** The source tree, not the package: compiled .NET does not keep these names in a readable way. */
 export function checkSource(dir, game) {
@@ -326,7 +343,7 @@ export function checkSource(dir, game) {
   try {
     const all = files(dir);
     const path = all.find((f) => basename(f) === "Package.appxmanifest");
-    const code = read(all, /\.(cs|xaml)$/i);
+    const code = read(all, /\.(cs|xaml)$/i).replace(/\bglobal::/g, "").replace(/(\w)\s*\.\s*(?=[A-Z])/g, "$1.");
     if (!path || !code) throw new Error("no Package.appxmanifest with .cs files there");
     const declared = manifest(readFileSync(path, "utf8")).capabilities;
     results.push({ name: "declared capabilities are internetClient only", ok: declared.join() === EXPECT.capabilities.join(), note: declared.join(", ") || "none" });
@@ -334,24 +351,36 @@ export function checkSource(dir, game) {
     const known = (ref) => Object.hasOwn(SHELL_APIS, ref) ? ref : undefined;
     const needed = new Set(GATED.filter(([re]) => re.test(code)).map(([, cap]) => cap));
     const unknown = new Set();
-    const refs = [...code.matchAll(/\busing\s+(?:static\s+)?(?:\w+\s*=\s*)?((?:System|Windows|Microsoft)[\w.]*)\s*;/g)].map((m) => [m[1], true])
+    const refs = [...code.matchAll(/\busing\s+(?:static\s+)?(?:\w+\s*=\s*)?((?:System|Windows|Microsoft)\b[\w.]*)\s*;/g)].map((m) => [m[1], true])
       .concat([...code.replace(/^\s*using\b.*;$/gm, "").matchAll(/\b(?:Windows|Microsoft|System)(?:\.[A-Z]\w*)+/g)].map((m) => [m[0], false]));
     for (const [ref, whole] of refs) {
       // written in full, the last word or two are a type and its member
       const parts = ref.split(".");
       const hit = whole ? known(ref) : known(ref) ?? known(parts.slice(0, -1).join(".")) ?? Object.keys(SHELL_APIS).find((k) => k.endsWith("AnalyticsInfo") && ref.startsWith(`${k}.`));
-      if (hit === undefined) unknown.add(ref);
+      const gated = whole ? undefined : Object.keys(SHELL_APIS).find((k) => SHELL_APIS[k] && ref.startsWith(`${k}.`));
+      if (gated) needed.add(SHELL_APIS[gated]);
+      else if (hit === undefined) unknown.add(ref);
       else if (SHELL_APIS[hit]) needed.add(SHELL_APIS[hit]);
     }
-    const missing = [...needed].filter((cap) => !declared.includes(cap));
+    const missing = [...needed].filter((cap) => !has(declared, cap));
     results.push({ name: "no call needs a capability that is not declared", ok: !missing.length, note: missing.join(", ") });
     for (const ref of [...unknown].sort()) note(`unknown API: ${ref}`, "not checked: add it to SHELL_APIS with the capability it needs");
 
-    const web = read(all, /\.js$/i) + (game ? `\n${read(files(game), /\.[cm]?[jt]sx?$/i)}` : "");
-    for (const use of webUses(web)) {
-      if (!Object.hasOwn(WEB_APIS, use)) note(`unknown web API: navigator.${use}`, "not checked: add it to WEB_APIS");
-      else if (WEB_APIS[use] !== "ok") note(`will not work on Xbox: ${use}`, `asks for ${WEB_APIS[use]}, and the shell refuses every permission request`);
+    for (const [, way] of code.matchAll(/\b(Type\.GetType|Activator\.CreateInstance|DllImport|dynamic|Assembly\.Load\w*|ApiInformation)\b/g))
+      if (!unknown.has(way)) { unknown.add(way); note(`unknown route: ${way}`, "reaches APIs at run time: not checked"); }
+
+    const scripts = [...sources(all, /\.js$/i), ...(game ? sources(files(game), /\.[cm]?[jt]sx?$/i) : [])];
+    // short names: from inside the folder that was scanned
+    const short = (f) => (game && !relative(game, f).startsWith("..") ? relative(game, f) : relative(dir, f));
+    const { uses, unchecked } = scanScripts(scripts.map((f) => ({ path: short(f), text: readFileSync(f, "utf8") })));
+    for (const [use] of [...uses].sort()) {
+      if (!Object.hasOwn(WEB_APIS, use)) note(`unknown web API: navigator.${use}`, `not checked: add it to WEB_APIS (${uses.get(use)[0]})`);
+      else if (!["ok", "microphone"].includes(WEB_APIS[use])) note(`will not work on Xbox: ${use}`, `asks for ${WEB_APIS[use]}, and the shell refuses every permission request (${uses.get(use)[0]})`);
     }
+    for (const what of unchecked) note(`unknown route: ${what}`, "not checked: read it by eye");
+    const mic = [...new Set([...uses].filter(([use]) => MICROPHONE.test(use)).flatMap(([, where]) => where))].sort();
+    if (needed.has("microphone")) mic.push("the shell's own code");
+    results.push(microphoneCheck(mic, declared, code));
   } catch (e) {
     results.push({ name: "the source folder can be read", ok: false, note: e.message });
   }
@@ -435,7 +464,8 @@ function cli() {
   const results = source ? checkSource(source, game) : report ? checkReportFile(report, version ?? installed.version) : checkShip(dir, { installed, sameCert });
   for (const r of results) console.log(`${r.warn ? "note" : r.ok ? "ok  " : "FAIL"} ${plain(r.name)}${r.note ? "  (" + plain(r.note) + ")" : ""}${r.send ? "\n     " + r.send : ""}`);
   const bad = results.filter((r) => !r.ok).length;
-  console.log(`${results.length - bad}/${results.length} checks passed`);
+  const unread = results.filter((r) => r.warn && /^unknown/.test(r.name)).length;
+  console.log(`${results.length - bad}/${results.length} checks passed${unread ? `, ${unread} thing(s) NOT CHECKED (the notes above)` : ""}`);
   if (bad) console.log("Never send the Device Portal password or your player key.");
   process.exit(bad ? 1 : 0);
 }

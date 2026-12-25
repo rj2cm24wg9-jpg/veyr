@@ -386,12 +386,114 @@ const WEB_CASES = {
   platform: "navigator.platform", standalone: "navigator.standalone", "clipboard.writeText": "navigator.clipboard.writeText(t)",
   clipboard: "navigator.clipboard", requestFullscreen: "el.requestFullscreen()", requestPointerLock: "el.requestPointerLock()",
   "clipboard.read": "navigator.clipboard.read()", "clipboard.readText": "navigator.clipboard?.readText()", mediaDevices: "navigator.mediaDevices",
-  getUserMedia: "getUserMedia({audio:true})", geolocation: "navigator.geolocation", Notification: "new Notification('x')",
+  getUserMedia: "getUserMedia({audio:true})", webkitGetUserMedia: "navigator.webkitGetUserMedia({audio:true}, ok, no)",
+  mozGetUserMedia: "navigator.mozGetUserMedia({audio:true}, ok, no)", SpeechRecognition: "new SpeechRecognition()",
+  webkitSpeechRecognition: "new window.webkitSpeechRecognition()", locks: "(navigator as Navigator & { locks?: L }).locks",
+  gamepadInputEmulation: "(navigator as any).gamepadInputEmulation = 'gamepad'", geolocation: "navigator.geolocation", Notification: "new Notification('x')",
   requestMIDIAccess: "requestMIDIAccess()", bluetooth: "navigator.bluetooth", usb: "navigator.usb",
 };
 test("every web API mapped has its own case here", () => assert.deepEqual(Object.keys(WEB_APIS).sort(), Object.keys(WEB_CASES).sort()));
 for (const [name, verdict] of Object.entries(WEB_APIS)) test(`web API ${name}: ${verdict}`, () => {
   const got = notes(source("using System;", WEB_CASES[name]));
   if (verdict === "ok") assert.deepEqual(got, []);
+  else if (verdict === "microphone") assert.match(faults(source("using System;", WEB_CASES[name])), /^microphone/);
   else assert.ok(got.includes(`will not work on Xbox: ${name}`), got.join());
+});
+
+/** A game folder of TypeScript files, scanned against a shell that is as the real one. */
+function game(files, cs = "c.PermissionRequested += (o, e) => e.State = CoreWebView2PermissionState.Deny;", caps) {
+  const dir = mkdtempSync(join(root, "shell-")), web = mkdtempSync(join(root, "web-"));
+  writeFileSync(join(dir, "Package.appxmanifest"), xml(caps ? { caps } : {}));
+  writeFileSync(join(dir, "Page.cs"), cs);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(web, name), text);
+  return checkSource(dir, web);
+}
+const MIC_ROUTES = {
+  "direct": "navigator.mediaDevices.getUserMedia({ audio: true })",
+  "through window": "window.navigator.mediaDevices",
+  "optional chain": "navigator?.mediaDevices?.getUserMedia?.({ audio: true })",
+  "cast": "(navigator as any).mediaDevices",
+  "alias": "const n = navigator; n.mediaDevices.getUserMedia({ audio: true })",
+  "alias of the object": "const md = navigator.mediaDevices",
+  "destructured": "const { mediaDevices } = navigator",
+  "destructured and renamed": "const { mediaDevices: md } = window.navigator; md.enumerateDevices()",
+  "destructured method": "const { getUserMedia: gum } = devices",
+  "computed with a literal": "navigator['mediaDevices']",
+  "literal held in a variable": "const k = 'mediaDevices'; navigator[k]",
+  "in check": "'mediaDevices' in navigator",
+  "reflect": "Reflect.get(nav, 'getUserMedia')",
+  "speech": "const R = window.SpeechRecognition ?? window.webkitSpeechRecognition",
+};
+for (const [route, code] of Object.entries(MIC_ROUTES)) test(`microphone, ${route}: fails`, () => {
+  const results = game({ "a.ts": code });
+  assert.match(faults(results), /^microphone/);
+  assert.match(results.find((r) => !r.ok).note, /a\.ts:1.*declares no microphone capability and refuses/);
+});
+test("microphone re-exported through another file still fails", () => {
+  assert.match(faults(game({ "dev.ts": "export const { mediaDevices: media } = navigator;", "index.ts": "export * from './dev'; export { media as m } from './dev';", "use.tsx": "import { m } from '.'; m.getUserMedia({ audio: true }); export const A = () => <div />;" })), /^microphone/);
+});
+test("the microphone passes only when the shell both declares and grants it", () => {
+  const caps = '<Capability Name="internetClient" /><DeviceCapability Name="microphone" />';
+  const grant = "if (e.PermissionKind == CoreWebView2PermissionKind.Microphone) e.State = CoreWebView2PermissionState.Allow;";
+  const mic = (results) => results.find((r) => /^microphone/.test(r.name)).ok;
+  const code = { "a.ts": MIC_ROUTES.direct };
+  assert.equal(mic(game(code, grant, caps)), true);
+  assert.equal(mic(game(code, grant)), false, "granted, not declared");
+  assert.equal(mic(game(code, undefined, caps)), false, "declared, refused");
+  assert.equal(mic(game({ "a.ts": "navigator.getGamepads()" })), true);
+});
+test("types, comments and tests are not uses", () => {
+  const results = game({ "a.ts": "// navigator.mediaDevices\ninterface N { mediaDevices: string } type T = typeof navigator.mediaDevices;", "a.test.ts": MIC_ROUTES.direct });
+  assert.equal(faults(results), "");
+  assert.deepEqual(notes(results), []);
+});
+const UNREADABLE = {
+  "computed": "navigator[pick()]",
+  "joined name": "navigator['media' + 'Devices']",
+  "alias": "const n = navigator",
+  "argument": "use(navigator)",
+  "re-export": "export const nav = navigator",
+  "shorthand": "export const o = { navigator }",
+  "spread": "const o = { ...navigator }",
+  "fallback": "const n = window.navigator || {}",
+  "rest": "const { userAgent, ...others } = navigator",
+  "computed destructure": "const { [k]: v } = navigator",
+  "computed in": "name in navigator",
+  "taken from window": "const { navigator: n } = window",
+  "computed on window": "window[name]",
+  "computed on globalThis": "(globalThis as any)[a + b]",
+  "clipboard alias": "const c = navigator.clipboard",
+  "clipboard destructured": "const { clipboard } = navigator",
+  "eval": "eval(src)",
+  "Function": "new Function(src)",
+  "not a script": "const = ;{",
+};
+for (const [route, code] of Object.entries(UNREADABLE)) test(`${route}: reported as not checked`, () => {
+  assert.match(notes(game({ "a.ts": code })).join(), /unknown (route|web API)/, code);
+});
+test("aliases and run-time routes in the shell are caught or reported", () => {
+  for (const cs of ["using C = Windows.Media.Capture;", "using global::Windows.Media.Capture;", "global using Windows.Media.Capture;",
+    "var m = new global::Windows.Media.Capture.MediaCapture();", "var t = Windows . Media . Capture . MediaDevice.Id;", "using C = Windows.Media.Capture.MediaCapture;"])
+    assert.match(faults(source(cs)), /microphone/, cs);
+  for (const cs of ["using W = Windows;", "using M = Windows.Media;", "Type.GetType(n)", "Activator.CreateInstance(t)", "[DllImport(\"x.dll\")]", "dynamic d = o;", "Assembly.Load(n)"])
+    assert.match(notes(source(cs)).join(), /unknown (API|route)/, cs);
+});
+test("a package whose own files use the microphone, or declare it, is refused", () => {
+  for (const extra of [{ "Bridge/diag.js": "navigator.mediaDevices" }, { "Veyrmarch.dll": Buffer.from("MediaCapture", "utf16le") }, { "page.html": "<script>new webkitSpeechRecognition()</script>" }])
+    assert.match(faults(checkShip(ship({ extra }))), /microphone/);
+  assert.match(faults(checkShip(ship({ app: { caps: '<Capability Name="internetClient" /><DeviceCapability Name="microphone" />' } }))), /microphone/);
+});
+
+test("a method bound to navigator, and a property defined on it by name, are read, not lost", () => {
+  const ok = game({ "a.ts": "const g = navigator.getGamepads.bind(navigator); Object.defineProperty(navigator, 'getGamepads', { value: g });" });
+  assert.deepEqual(notes(ok), []);
+  assert.equal(faults(ok), "");
+  assert.match(faults(game({ "a.ts": "Object.defineProperty(navigator, 'mediaDevices', d)" })), /^microphone/);
+  for (const code of ["f.bind(navigator)", "navigator.share.bind(other, navigator)", "Object.defineProperty(navigator, name, d)", "Object.assign(navigator, x)"])
+    assert.match(notes(game({ "a.ts": code })).join(), /unknown route/, code);
+});
+test("every file that needs the microphone is named", () => {
+  const note = game({ "a.ts": "'mediaDevices' in navigator", "z.ts": "navigator.mediaDevices.getUserMedia({ audio: true })" }).find((r) => !r.ok).note;
+  assert.match(note, /a\.ts:1/);
+  assert.match(note, /z\.ts:1/);
 });

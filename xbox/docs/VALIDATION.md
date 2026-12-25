@@ -55,9 +55,14 @@ Tests (need `openssl`): `node --test xbox/validate/validate-package.test.mjs`
 node xbox/validate/validate-package.mjs --source xbox/Veyrmarch --game web/src
 ```
 
-Fails when the shell calls something whose capability is not declared. Prints a `note` for an API that is not mapped yet, and for
-a web API that asks permission (the shell refuses every request, so it will not work on Xbox). It reads names in the source:
-it covers shell namespaces, a few gated types, `navigator.*` and a few calls, not every way of reaching a device.
+Fails when the shell calls something whose capability is not declared, and **fails when anything needs the microphone** unless the
+shell both declares it and grants the page's request. A package is also refused if its own files use or declare it.
+
+The scripts are parsed (with the TypeScript under `web/`, so run `npm ci` there first). Direct use, casts, destructuring,
+literal computed names and `in` checks are read; an alias, a computed name, a hand-over of `navigator` or code built from text is
+printed as `NOT CHECKED` and counted in the last line. So are unmapped APIs and, in the shell, reflection and native calls.
+
+Not covered: npm packages the game imports, files outside the folder given, and the live site's own version.
 
 ## Game classification
 

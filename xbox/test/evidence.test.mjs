@@ -101,3 +101,35 @@ test("the words and names in the mismatches are the shell's own, and it judges t
   assert.match(page, /return "Desktop";/);
   assert.ok(page.includes('{{\\"at\\":\\"{DateTimeOffset.UtcNow:s}Z'));
 });
+
+const answers = decides.split("\n").filter((l) => /^\| (?!---|The console shows)/.test(l)).map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+test("every answer names a capture that is asked for, says what to do about a build, and every capture leads to an answer", () => {
+  const asked = [...evidence.matchAll(/^(?:\| |\*\*)(E\d)\b/gm)].map((m) => m[1]);
+  assert.deepEqual(asked, ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"]);
+  for (const r of answers) {
+    assert.equal(r.length, 4, r[0]);
+    assert.match(r[3], /^E\d(, E\d)*$/, r[0]);
+    for (const e of r[3].split(", ")) assert.ok(asked.includes(e), `${e}: ${r[0]}`);
+    if (!/design is in doubt/.test(r[2])) assert.match(r[2], /new build/i, r[0]);
+    assert.doesNotMatch(r[2].replace(/(do not|never( by)?) uninstall(ing)?/gi, ""), /uninstall/i, r[0]);
+  }
+  // E1 is settled by E4's memory line, and E6 by the table of mismatches
+  for (const e of ["E2", "E3", "E4", "E5", "E7", "E8"]) assert.ok(answers.some((r) => r[3].includes(e)), e);
+  assert.ok(odd.some((r) => r[0] === "E6"));
+});
+test("every row that a capture or a mismatch points to is there", () => {
+  const shown = answers.map((r) => r[0]).join("\n"), all = evidence + odd.map((r) => r[4]).join("\n");
+  const names = { '"below that" row': "**GPU**, below that", '"Install refused" row': "Install refused: any other code", '"Install says done" row': "Install says done", '"No box" row': "No box", '"save is not there" row': "The save is not there", "SOFTWARE row": "**SOFTWARE**", "UNKNOWN row": "**UNKNOWN**" };
+  for (const [name, row] of Object.entries(names)) assert.ok(all.includes(name) && shown.includes(row), name);
+  for (const m of all.matchAll(/"[^"]+" row\b|\b[A-Z]{4,} row\b/g)) assert.ok(names[m[0]], `${m[0]} is pointed to and not known here`);
+  assert.doesNotMatch(doc, /(first|second) photo/);
+});
+test("every message the shell can put on the TV has its answer, in the shell's own words", () => {
+  const says = [...page.matchAll(/Show\("([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(new Set(says).size >= 5);
+  for (const t of says) assert.ok(answers.some((r) => r[0].includes(`"${t}"`)), t);
+});
+test("both ways the install guide gives to make it a Game are accepted as E1", () => {
+  const guide = read("../INSTALL.md"), e1 = /^\| E1 .*$/m.exec(evidence)[0];
+  for (const t of ["Treat UWP apps as games by default", "View details"]) assert.ok(guide.includes(t) && e1.includes(t), t);
+});

@@ -143,15 +143,16 @@ sharper screenshots. **Keep out of every picture:** the Device Portal password a
 
 | | Capture | Pass | Not a pass: next |
 | --- | --- | --- | --- |
-| E1 | Before the first start. Dev Home, Veyrmarch's **View details**: the app type | **Game** | Set it to Game first. No new build |
+| E1 | Before the first start. Dev Home, Veyrmarch's **View details**: the app type. Or Device Portal **Settings**: **Treat UWP apps as games by default** | **Game**, or the box is ticked. The memory line in E4 settles it | Set it to Game first. No new build |
 | E2 | Device Portal's last message when installing, with any `0x` code | It says it is done | The "Install refused" row below for its code; there is one for unknown codes. **Try again once at most**, and never uninstall |
 | E3 | Device Portal, **My games & apps**: Veyrmarch in the list, opened for its details. Also **OS version**, on the **Settings** page | It is listed as `Veyrmarch.Shell` | Not listed: the "Install says done" row below. The OS version is only recorded |
-| E4 | TV, title screen, with the box at the top | All lines in the next table | "When a value does not match", then the row below for the verdict shown |
+| E4 | TV, title screen, with the box at the top | All lines in the next table | "When a value does not match", then the row for the verdict shown. No box: the "No box" row |
 | E5 | The same after a minute's walk in Hearthfen. **This one decides the frame rate** | 55 or more a second, slowest 1% at 30 or more | The "below that" row: performance work, not a new shell |
-| E6 | Straight after E5: Device Portal, **File explorer**, **LocalAppData**, `Veyrmarch.Shell_…`, **LocalState**: download `renderer.json` | Its fields agree with the next table | No file, but E5 is readable: go by E5. It is written only while the box shows, so bring the box back first |
-| E7 | Quit, start again, load: the TV back in the same save | Same place, same character | Hold. Do not uninstall; send E7 and what was lost |
+| E6 | Straight after E5: Device Portal, **File explorer**, **LocalAppData**, `Veyrmarch.Shell_…`, **LocalState**: download `renderer.json` | Its fields agree with the next table | It is written only while the box shows: bring the box back, wait ten seconds, look again. Still no file, but E5 is readable: go by E5. No new build |
+| E7 | Quit, start again, load: the TV back in the same save | Same place, same character | The "save is not there" row |
 
-Only if it goes wrong: the message on the TV, and when it happened (at once, while loading, or after how many minutes).
+**E8, only if something goes wrong:** the whole message on the TV, or the closed app in Dev Home, and when it happened (at once, while loading, or
+after how many minutes). For SOFTWARE: the same place in the console's Edge, and whether it is smooth. Every row of the last table names its capture.
 
 | In the box (E4, E5) | In `renderer.json` (E6) | Pass |
 | --- | --- | --- |
@@ -165,7 +166,8 @@ Only if it goes wrong: the message on the TV, and when it happened (at once, whi
 
 **Judging it.** Take E1 to E7 in order; the first that is not a pass decides the next step. A missing or unreadable picture is **not known**: ask for that
 one again, never count it as a pass or a fail. All seven pass: change `console` in `released.json` to the date, model and frame rates. That proves
-install, graphics and a kept save only; controller, sound and sign-in have the game checklist in `xbox/docs`.
+install, graphics and a kept save only; controller, sound and sign-in have a checklist of their own
+(`xbox/docs`, from the validation branch; not merged here yet).
 **No result starts a run by itself:** the preflight and the package run each need Charlie's own go-ahead ([FIRST-RUN.md](FIRST-RUN.md)).
 
 ## When a value does not match
@@ -199,29 +201,34 @@ For E4 to E6. Go from the top: a row can make the ones under it meaningless. **N
 
 ## What the console's answer decides
 
-The frame rates are this project's working limits, not Microsoft's. Read them from the second photo, after a minute's walk.
+The frame rates are this project's working limits, not Microsoft's. Read them from E5, after a minute's walk.
 
-| The console shows | It means | Next |
-| --- | --- | --- |
-| **GPU**, 55 or more a second, slowest 1% at 30 or more | The shell works | Record it in `released.json`. Go on to controller, sound, suspend and saves |
-| **GPU**, below that | Right chip, too much work for it | Keep the shell. Performance work, starting from the size drawn and worst frame in the photo |
-| **GPU** and **NOT RUNNING AS A GAME** | The numbers do not count | Set the app type to Game, start again, new photos |
-| A model other than **Xbox Series X** in the box | The shell took it for another console and chose lower graphics | Set the console in the game's Settings for now; fix the shell's console check |
-| **SOFTWARE** | The processor is drawing | Check it is a Game and the console is up to date, then start again. Still SOFTWARE: play the same place in the console's Edge. Edge smooth: use Edge for now and try WebView2 graphics settings in a new shell. Edge slow too: this design is in doubt; take it to Charlie before more shell work |
-| **UNKNOWN** | The name is hidden | Judge by the frame rate: 30 or more is very unlikely to be the processor |
-| **NO WEBGL2** | The game cannot draw | As SOFTWARE |
-| No box, game runs | The report did not start | Hold both sticks in for 1.5 s. Still none: fix the shell; get `LocalState/renderer.json` if there is one |
-| Install refused: dependency, `0x80073CF3` | A `Microsoft.` file is missing or wrong | Add all five in one go. No new build |
-| Install refused: `0x80073CFB`, `0x80073D06` | Same or newer version already there | New build. Do not uninstall |
-| Install refused: `0x800B0109`, `0x800B0100` | The console does not accept the signature | Download again and try once more. Refused again: per-build certificates do not suit the console, so a new build only after signing is changed |
-| Install refused: `0x800B0101` | Outside the certificate's dates | Check the console's date and time first. Really expired: new build, see Certificate |
-| Install refused: `0x80073CFD` | The console's system is too old | Update the console. No new build |
-| Install refused: `0x80073CF0`, `0x80073CF2`, `0x8007000B`, `0x80080204`, `0x80080205`, `0x80080206` | The file cannot be read as a package. 0.1.6.0 is whole in Drive and was installed on Windows, so first suspect the copy on the phone or a broken upload | Download all six files again, keep the phone awake, add them once more. No new build unless a fresh copy gives the same code |
-| Install refused: `0x80073CF4` | No room | Free some space, but never by uninstalling Veyrmarch. No new build |
-| Install refused: `0x80073D02` | Veyrmarch or a file it uses is open | Close it fully, or restart the console, and add again. No new build |
-| Install refused: `0x80073CFF`, `0x80073D01` | The console does not allow it | Is it still in Developer Mode, with an account signed in? No new build |
-| Install refused: `0x80073CF6`, `0x80073CF9` | A general failure that hides the cause | Restart the console, check for space, add again once. The same again: send the whole message. No new build until the cause is known |
-| Install refused: any other code, or none | Not known | Look at **My games & apps** (E3): it may be there. If not, restart the console and add again once. The same again: stop, send the whole message and which files were added. No new build until the cause is known |
-| Install says done, but Veyrmarch is not listed | A `Microsoft.` file was probably chosen as the app | Add again with `Veyrmarch_…_x64.msix` first, then the five others. No new build |
-| Installs, then closes at once | Memory, a dependency, or a shell fault | Confirm Game and all five files. Then a shell fix, from the console's crash report in Device Portal |
-| "Could not be reached" | Network | No new build |
+| The console shows | It means | Next | Capture |
+| --- | --- | --- | --- |
+| **GPU**, 55 or more a second, slowest 1% at 30 or more | The shell works | Record it in `released.json`. Go on to controller, sound, suspend and saves. No new build | E5 |
+| **GPU**, below that | Right chip, too much work for it | Keep the shell. Performance work, starting from the size drawn and worst frame in E5. No new build | E5 |
+| **GPU** and **NOT RUNNING AS A GAME** | The numbers do not count | Set the app type to Game, close it fully, start again, new E4 to E6. No new build | E4 |
+| A model other than **Xbox Series X** in the box | The shell took it for another console and chose lower graphics | Set the console in the game's Settings for now and take E5 again. The shell's console check needs a new build | E4 |
+| **SOFTWARE** | The processor is drawing | Check it is a Game and the console is up to date, then start again. Still SOFTWARE: play the same place in the console's Edge. Edge smooth: use Edge for now and try WebView2 graphics settings in a new build. Edge slow too: this design is in doubt; take it to Charlie before more shell work | E4, E8 |
+| **UNKNOWN** | The name is hidden | Judge by the frame rate in E5. 30 or more is very unlikely to be the processor: go on as for GPU. Under 30: go on as for SOFTWARE. No new build for the hidden name itself | E5 |
+| **NO WEBGL2** | The game cannot draw | As SOFTWARE: Game, console up to date, then Edge. No new build before that | E4, E8 |
+| No box, game runs | The report did not start | Hold both sticks in for 1.5 s. Still none: send E6 if there is a file. The shell then needs a new build | E4 |
+| Install refused: dependency, `0x80073CF3` | A `Microsoft.` file is missing or wrong | Add all five in one go. No new build | E2 |
+| Install refused: `0x80073CFB`, `0x80073D06` | Same or newer version already there | Start the one that is there and look at the box (E4). It says 0.1.6.0: nothing to install, go on. Another version: a new build with a higher number. Do not uninstall | E2 |
+| Install refused: `0x800B0109`, `0x800B0100` | The console does not accept the signature | Download again and try once more. Refused again: per-build certificates do not suit the console, so a new build only after signing is changed | E2 |
+| Install refused: `0x800B0101` | Outside the certificate's dates | Check the console's date and time first. Really expired: new build, see Certificate | E2 |
+| Install refused: `0x80073CFD` | The console's system is too old | Update the console. No new build | E2 |
+| Install refused: `0x80073CF0`, `0x80073CF2`, `0x8007000B`, `0x80080204`, `0x80080205`, `0x80080206` | The file cannot be read as a package. 0.1.6.0 is whole in Drive and was installed on Windows, so first suspect the copy on the phone or a broken upload | Download all six files again, keep the phone awake, add them once more. No new build unless a fresh copy gives the same code | E2 |
+| Install refused: `0x80073CF4` | No room | Free some space, but never by uninstalling Veyrmarch. No new build | E2 |
+| Install refused: `0x80073D02` | Veyrmarch or a file it uses is open | Close it fully, or restart the console, and add again. No new build | E2 |
+| Install refused: `0x80073CFF`, `0x80073D01` | The console does not allow it | Is it still in Developer Mode, with an account signed in? No new build | E2 |
+| Install refused: `0x80073CF6`, `0x80073CF9` | A general failure that hides the cause | Restart the console, check for space, add again once. The same again: send the whole message. No new build until the cause is known | E2 |
+| Install refused: any other code, or none | Not known | Look at **My games & apps** (E3): it may be there. If not, restart the console and add again once. The same again: stop, send the whole message and which files were added. No new build until the cause is known | E2 |
+| Install says done, but Veyrmarch is not listed | A `Microsoft.` file was probably chosen as the app | Add again with `Veyrmarch_…_x64.msix` first, then the five others. No new build | E3 |
+| Installs, then closes at once | Memory, a dependency, or a shell fault | Confirm Game and all five files, restart the console, start once more. The same again: send E8, and a crash report if Device Portal lists one. A new build only when that shows a shell fault | E8 |
+| "This console is running Veyrmarch as an app, not as a game." | App type is not Game | Set Game, close it fully, start again. It says so with Game set: send E1 and E8. No new build until the cause is known | E8 |
+| "Waking the march…" for over two minutes | The page is not loading | Does the live game open in the console's Edge? If not, it is the network or the site. If it does: close Veyrmarch fully, start once more, then send E8. No new build until the cause is known | E8 |
+| "Veyrmarch could not be reached." | Network, or the site is down | The console's internet connection, then press A. Send the reason in brackets if it stays. No new build | E8 |
+| "The game's window could not be opened." | WebView2 did not start | Update the console, restart it, press A. The same again: send the whole message, which gives the reason. No new build until that is understood | E8 |
+| "The game stopped." | The page's process ended, often for lack of memory | Press A, or close it and start again; the last save is kept. Twice: send E8 with the minutes, and E5's memory line. No new build until the cause is known | E8 |
+| The save is not there after starting again | It was not written, or another world or character was opened | Look through the game's own list first. Not there: stop playing in that world, do not uninstall, send E7 and what is missing. No new build until the cause is known | E7 |

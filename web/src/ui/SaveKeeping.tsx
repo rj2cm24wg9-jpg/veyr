@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { isXbox } from "../input/platform";
 import { getBackend, type Backend } from "../net/backend";
-import { CODE_LEN, normalizeLinkCode } from "../net/key-link";
+import { CODE_LEN, codeHint, normalizeLinkCode } from "../net/key-link";
 import type { Realm } from "../net/realm";
-import { saveNotes, type SaveState } from "../net/save-health";
+import { saveNotes, sendBlocked, type SaveState } from "../net/save-health";
 import type { SoloBackend } from "../net/solo";
 import { LinkDialog, type Ask, type Parcel } from "./KeyLink";
 import "./key-link.css";
@@ -87,7 +87,7 @@ export function SaveNotice({ realm, characters }: { realm: Realm; characters: nu
  * Single player only: move or back up the whole save. To another device with a code (no files, works with a
  * controller), or as a file where the browser can download and pick files.
  */
-export function SaveKeeping({ realm, setErr }: { realm: Realm; setErr: (s: string) => void }) {
+export function SaveKeeping({ realm, setErr, characters }: { realm: Realm; setErr: (s: string) => void; characters: number }) {
   const [sure, setSure] = useState<File | null>(null);
   const [busy, setBusy] = useState("");
   const [link, setLink] = useState<Backend | null>(null);
@@ -101,6 +101,7 @@ export function SaveKeeping({ realm, setErr }: { realm: Realm; setErr: (s: strin
   const solo = soloOf(realm);
   if (!solo) return null;
   const failed = (e: unknown) => setErr(String((e as Error)?.message ?? e));
+  const blocked = sendBlocked(solo.health(), characters);
   const save = async () => {
     setErr("");
     setBusy("Writing your save…");
@@ -165,8 +166,9 @@ export function SaveKeeping({ realm, setErr }: { realm: Realm; setErr: (s: strin
           {link && (
             <>
               <input value={code} aria-label="Code for sending your save" placeholder="Code from the other device" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck={false} maxLength={CODE_LEN + 1} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+              {(codeHint(code) || (code && blocked)) && <p className="vm-err">{codeHint(code) || blocked}</p>}
               <div className="vm-row">
-                <button className="vm-mbtn small" disabled={normalizeLinkCode(code).length !== CODE_LEN} onClick={() => (setAsk({ mode: "send", code: normalizeLinkCode(code) }), setCode(""))}>
+                <button className="vm-mbtn small" disabled={!!blocked || !!codeHint(code) || normalizeLinkCode(code).length !== CODE_LEN} onClick={() => (setAsk({ mode: "send", code: normalizeLinkCode(code) }))}>
                   Send my save there
                 </button>
                 <button className="vm-mbtn small" onClick={() => setGetting(true)}>
@@ -193,7 +195,7 @@ export function SaveKeeping({ realm, setErr }: { realm: Realm; setErr: (s: strin
           has={async () => ""}
           load={async () => new Uint8Array(await (await solo.backup()).arrayBuffer())}
           take={(data) => solo.restore(new Blob([data])).then(() => true, () => false)}
-          delivered={noteBackup}
+          delivered={() => (noteBackup(), setCode(""))}
           close={() => setAsk(null)}
           after={
             <button className="vm-mbtn primary" autoFocus onClick={() => location.reload()}>

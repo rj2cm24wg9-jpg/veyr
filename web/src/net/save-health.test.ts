@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKUP_DUE_MS, saveNotes, type SaveState } from "./save-health.ts";
+import { BACKUP_DUE_MS, saveNotes, sendBlocked, type SaveState } from "./save-health.ts";
 
 const s = (over: Partial<SaveState>): SaveState => ({ health: "ok", persisted: true, backupAt: 0, now: 10 * BACKUP_DUE_MS, characters: 1, ...over });
 
@@ -22,4 +22,10 @@ test("nothing to lose, nothing asked", () => {
 
 test("a nearly full device is said even after a recent copy", () => {
   assert.match(saveNotes(s({ backupAt: 10 * BACKUP_DUE_MS, usage: 90e6, quota: 100e6 })).reminder, /out of room/);
+});
+
+test("a save that would wipe the other device's is not sent", () => {
+  assert.match(sendBlocked("unreadable", 2), /could not be read/);
+  for (const health of ["ok", "lost"] as const) assert.match(sendBlocked(health, 0), /no characters/);
+  for (const health of ["ok", "recovered", "memory"] as const) assert.equal(sendBlocked(health, 1), "");
 });

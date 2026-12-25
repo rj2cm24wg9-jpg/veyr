@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CODE_LEN, linkTopic, newLinkCode, normalizeLinkCode, receive, send, showLinkCode } from "../net/key-link";
+import { CODE_LEN, codeHint, linkTopic, newLinkCode, normalizeLinkCode, receive, send, showLinkCode } from "../net/key-link";
 import type { Backend } from "../net/backend";
 import type { Realm } from "../net/realm";
 import { usePanelFocus } from "./usePanelFocus";
@@ -48,8 +48,9 @@ export function KeyLink({ realm, has, use }: { realm: Realm; has: () => Promise<
       {realm.deviceKey && (
         <>
           <input value={code} aria-label="Code from the other device" placeholder="Code from the other device" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck={false} maxLength={CODE_LEN + 1} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+          {codeHint(code) && <p className="vm-err">{codeHint(code)}</p>}
           <div className="vm-row start">
-            <button className="vm-mbtn small" disabled={normalizeLinkCode(code).length !== CODE_LEN} onClick={() => (setAsk({ mode: "send", code: normalizeLinkCode(code) }), setCode(""))}>
+            <button className="vm-mbtn small" disabled={!!codeHint(code) || normalizeLinkCode(code).length !== CODE_LEN} onClick={() => (setAsk({ mode: "send", code: normalizeLinkCode(code) }))}>
               Send my characters there
             </button>
           </div>
@@ -63,6 +64,7 @@ export function KeyLink({ realm, has, use }: { realm: Realm; has: () => Promise<
           has={has}
           load={async () => new TextEncoder().encode(realm.deviceKey)}
           take={(data) => use(new TextDecoder().decode(data))}
+          delivered={() => setCode("")}
           close={() => setAsk(null)}
         />
       )}
@@ -111,6 +113,11 @@ export function LinkDialog({ ask, backend, parcel, has, load, take, delivered, c
   const [ok, setOk] = useState(false);
   const [leaving, setLeaving] = useState("");
   const sender = useRef<ReturnType<typeof send> | null>(null);
+  const paired = useRef(false);
+  const shown = (d: string) => {
+    paired.current = !!d;
+    setDigits(d);
+  };
   const takeRef = useRef(take);
   takeRef.current = take;
   const ref = usePanelFocus<HTMLButtonElement>();
@@ -118,12 +125,13 @@ export function LinkDialog({ ask, backend, parcel, has, load, take, delivered, c
   const held = ok && !!after;
   useEffect(() => {
     const ch = backend.channel(linkTopic(code, parcel.what), Math.random().toString(36).slice(2));
-    const expired = () => setEnd("The code ran out. Close this and try again.");
+    const expired = () => setEnd(ask.mode === "send" && !paired.current ? "Nothing answered that code. Close this, check it and try again." : "The code ran out. Close this and try again.");
     if (ask.mode === "send") {
       sender.current = send(ch, {
-        digits: setDigits,
+        digits: shown,
         expired,
         progress: setShare,
+        gone: () => setEnd("The other device closed the code. Open a new one there and enter it here."),
         done: (good) => {
           if (good) delivered?.();
           setEnd(good ? parcel.delivered : parcel.refused);
@@ -133,7 +141,7 @@ export function LinkDialog({ ask, backend, parcel, has, load, take, delivered, c
     }
     void has().then(setLeaving);
     return receive(ch, {
-      digits: setDigits,
+      digits: shown,
       expired,
       progress: setShare,
       take: async (data) => {

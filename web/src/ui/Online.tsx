@@ -544,7 +544,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
               New Character
             </button>
           </div>
-          {solo && realm && <SaveKeeping realm={realm} setErr={setErr} />}
+          {solo && realm && <SaveKeeping realm={realm} setErr={setErr} characters={profile?.characters.length ?? 0} />}
         </div>
       </div>
     );

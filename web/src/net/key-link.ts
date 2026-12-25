@@ -16,6 +16,7 @@ import type { Channel } from "./backend";
  *   part {i, n, iv, data} ──▶     (after the player says they match)
  *                         ◀──     need {i} for any that did not arrive
  *                         ◀──     done
+ *   bye {iv, data}        ◀─▶     one side closed: sealed, so only the paired device can say it
  */
 
 /** No 0/O or 1/I, as in world codes. */
@@ -28,6 +29,8 @@ export function newLinkCode() {
   return Array.from(crypto.getRandomValues(new Uint8Array(CODE_LEN)), (b) => ALPHABET[b & 31]).join("");
 }
 export const normalizeLinkCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LEN);
+/** Why a typed code cannot be right, if it can be seen before trying it. */
+export const codeHint = (raw: string) => (/[01OI]/.test(normalizeLinkCode(raw)) ? "Codes never use 0, O, 1 or I. Check those characters." : "");
 export const showLinkCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
 /** Keys and saves have their own topics, so a sender of one never reaches a receiver of the other. */
 export const linkTopic = (code: string, what: "key" | "save" = "key") => `${what === "key" ? "link" : "save"}:${code}`;
@@ -44,7 +47,8 @@ type Msg =
   | { t: "reveal"; pub: string }
   | { t: "part"; i: number; n: number; iv: string; data: string }
   | { t: "need"; i: number[] }
-  | { t: "done"; ok: boolean };
+  | { t: "done"; ok: boolean }
+  | { t: "bye"; iv: string; data: string };
 
 const b64 = (b: ArrayBuffer | Uint8Array) => {
   const u = new Uint8Array(b as ArrayBuffer);
@@ -69,6 +73,16 @@ async function agree(priv: CryptoKey, otherPub: string) {
   const d = await tagged(2);
   const digits = String(((d[0] << 16) | (d[1] << 8) | d[2]) % 10000).padStart(4, "0");
   return { aes, digits };
+}
+
+/** "I have closed", from one end of a pair. Made ahead of time: closing cannot wait for it. */
+async function farewell(aes: CryptoKey, from: "sender" | "receiver"): Promise<Msg> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { t: "bye", iv: b64(iv), data: b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aes, new TextEncoder().encode(from))) };
+}
+async function saidBye(aes: CryptoKey, m: { iv: string; data: string }, from: "sender" | "receiver") {
+  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(m.iv) }, aes, bytes(m.data));
+  return new TextDecoder().decode(clear) === from;
 }
 
 export type LinkEvents = {
@@ -134,6 +148,7 @@ export function receive(ch: Channel, on: LinkEvents & { take: (data: Uint8Array<
   let have = 0;
   let iv = "";
   let answered: boolean | null = null;
+  let bye: Msg | null = null;
   const w = wire(ch, ms, on.expired, async (m) => {
     const me = await mine;
     if (m.t === "hello") {
@@ -142,7 +157,19 @@ export function receive(ch: Channel, on: LinkEvents & { take: (data: Uint8Array<
     } else if (m.t === "reveal" && commit && !link) {
       if (b64(await sha(bytes(m.pub))) !== commit) return;
       link = await agree(me.priv, m.pub);
+      bye = await farewell(link.aes, "receiver");
       on.digits(link.digits);
+    } else if (m.t === "bye" && link && answered === null) {
+      if (!(await saidBye(link.aes, m, "sender"))) return;
+      // the sender gave up: nothing has been taken, and the same code serves the next try
+      commit = "";
+      link = bye = null;
+      parts = [];
+      have = 0;
+      iv = "";
+      w.touch();
+      on.progress?.(0);
+      on.digits("");
     } else if (m.t === "part" && link) {
       if (answered !== null) return w.say({ t: "done", ok: answered });
       if (!Number.isInteger(m.n) || m.n < 1 || m.n > MAX_PARTS || !Number.isInteger(m.i) || m.i < 0 || m.i >= m.n) return;
@@ -185,14 +212,22 @@ export function receive(ch: Channel, on: LinkEvents & { take: (data: Uint8Array<
       w.say({ t: "done", ok: answered });
     }
   });
-  return { close: w.close };
+  return {
+    close() {
+      // the last word again, in case it was lost
+      if (answered !== null) w.say({ t: "done", ok: answered });
+      else if (bye) w.say(bye);
+      w.close();
+    },
+  };
 }
 
 /** The device holding the data. `send` goes out only when the player has seen the digits match. */
-export function send(ch: Channel, on: LinkEvents & { done: (ok: boolean) => void; progress?: (share: number) => void }, ms = LINK_MS) {
+export function send(ch: Channel, on: LinkEvents & { done: (ok: boolean) => void; gone?: () => void; progress?: (share: number) => void }, ms = LINK_MS) {
   const mine = pair();
   let link: Awaited<ReturnType<typeof agree>> | null = null;
   let sent = false;
+  let bye: Msg | null = null;
   let part: ((i: number) => Msg) | null = null;
   let count = 0;
   const queue: number[] = [];
@@ -223,6 +258,7 @@ export function send(ch: Channel, on: LinkEvents & { done: (ok: boolean) => void
     const me = await mine;
     if (m.t === "tv" && !link) {
       link = await agree(me.priv, m.pub);
+      bye = await farewell(link.aes, "sender");
       w.keep({ t: "reveal", pub: me.pub });
       on.digits(link.digits);
     } else if (m.t === "need" && part && Array.isArray(m.i)) {
@@ -232,6 +268,10 @@ export function send(ch: Channel, on: LinkEvents & { done: (ok: boolean) => void
       stop();
       w.close();
       on.done(m.ok);
+    } else if (m.t === "bye" && link && (await saidBye(link.aes, m, "receiver"))) {
+      stop();
+      w.close();
+      on.gone?.();
     }
   });
   void mine.then(async (me) => w.keep({ t: "hello", commit: b64(await sha(bytes(me.pub))) }));
@@ -248,6 +288,7 @@ export function send(ch: Channel, on: LinkEvents & { done: (ok: boolean) => void
     },
     close() {
       stop();
+      if (bye) w.say(bye);
       w.close();
     },
   };

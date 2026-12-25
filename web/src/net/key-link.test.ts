@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Channel, ChannelStatus } from "./backend.ts";
-import { CODE_LEN, newLinkCode, normalizeLinkCode, PART_BYTES, receive, send, showLinkCode, linkTopic } from "./key-link.ts";
+import { CODE_LEN, codeHint, newLinkCode, normalizeLinkCode, PART_BYTES, receive, send, showLinkCode, linkTopic } from "./key-link.ts";
 
 /** A broadcast topic in memory: everyone but the speaker hears, as Realtime does with self:false. */
 function topic(lose: (p: unknown) => boolean = () => false) {
@@ -117,4 +117,99 @@ test("a whole save crosses in parts, and a part that is lost is asked for again"
 
 test("keys and saves use different topics", () => {
   assert.notEqual(linkTopic("ABCD2345"), linkTopic("ABCD2345", "save"));
+});
+
+const soon = () => new Promise((r) => setTimeout(r, 40));
+/** A receiver that records what it was shown and given. */
+function tvOn(t: ReturnType<typeof topic>, ms?: number) {
+  const seen = { digits: [] as string[], taken: [] as string[], expired: 0 };
+  const paired = () => new Promise<void>((r) => {
+    const wait = setInterval(() => seen.digits.at(-1) && (clearInterval(wait), r()), 5);
+  });
+  const end = receive(t.join(), { digits: (d) => seen.digits.push(d), expired: () => seen.expired++, take: async (d) => (seen.taken.push(dec(d)), true) }, ms);
+  return { seen, paired, close: end.close };
+}
+function phoneOn(t: ReturnType<typeof topic>, ms?: number) {
+  const seen = { digits: "", done: null as boolean | null, gone: 0, expired: 0 };
+  const paired = later<void>();
+  const end = send(t.join(), { digits: (d) => ((seen.digits = d), paired.done()), expired: () => seen.expired++, gone: () => seen.gone++, done: (ok) => (seen.done = ok) }, ms);
+  return { seen, paired: paired.promise, ...end };
+}
+
+test("a sender that gives up takes nothing with it, and the same code serves the next try", async () => {
+  const t = topic();
+  const tv = tvOn(t);
+  const first = phoneOn(t);
+  await Promise.all([first.paired, tv.paired()]);
+  first.close();
+  await soon();
+  assert.equal(tv.seen.digits.at(-1), "");
+  const second = phoneOn(t);
+  await Promise.all([second.paired, tv.paired()]);
+  assert.equal(second.seen.digits, tv.seen.digits.at(-1));
+  await second.send(enc("the save"));
+  await soon();
+  assert.deepEqual(tv.seen.taken, ["the save"]);
+  assert.equal(second.seen.done, true);
+  tv.close();
+  second.close();
+});
+
+test("cancelling half way through sending leaves the receiver with nothing", async () => {
+  const t = topic();
+  const tv = tvOn(t);
+  const phone = phoneOn(t);
+  await Promise.all([phone.paired, tv.paired()]);
+  await phone.send(new Uint8Array(PART_BYTES * 4));
+  phone.close();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(tv.seen.taken, []);
+  assert.equal(tv.seen.digits.at(-1), "");
+  tv.close();
+});
+
+test("the sender hears that the receiver closed", async () => {
+  const t = topic();
+  const tv = tvOn(t);
+  const phone = phoneOn(t);
+  await Promise.all([phone.paired, tv.paired()]);
+  tv.close();
+  await soon();
+  assert.equal(phone.seen.gone, 1);
+  await phone.send(enc("too late"));
+  assert.deepEqual(tv.seen.taken, []);
+  phone.close();
+});
+
+test("a stranger cannot end a pairing", async () => {
+  const t = topic();
+  const tv = tvOn(t);
+  const phone = phoneOn(t);
+  await Promise.all([phone.paired, tv.paired()]);
+  const stranger = t.join();
+  stranger.send({ t: "bye", iv: "AAAAAAAAAAAAAAAA", data: "AAAAAAAAAAAAAAAAAAAAAAAA" });
+  await soon();
+  assert.notEqual(tv.seen.digits.at(-1), "");
+  assert.equal(phone.seen.gone, 0);
+  tv.close();
+  phone.close();
+});
+
+test("a wrong or expired code pairs with nobody and runs out", async () => {
+  const wrong = topic(), shown = topic();
+  const tv = tvOn(shown, 30);
+  const phone = phoneOn(wrong, 60);
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(tv.seen.expired, 1);
+  const late = phoneOn(shown, 30);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual([phone.seen.expired, phone.seen.digits, late.seen.expired, late.seen.digits], [1, "", 1, ""]);
+  assert.deepEqual(tv.seen.taken, []);
+  phone.close();
+  late.close();
+});
+
+test("characters that are never in a code are pointed out", () => {
+  assert.equal(codeHint("abcd-2345"), "");
+  for (const c of "0O1I") assert.match(codeHint("ABCD234" + c), /never use/);
 });

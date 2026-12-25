@@ -24,6 +24,7 @@ var lamps := 0.0
 
 var env: Environment
 var sun: DirectionalLight3D
+var _sky := Node3D.new()
 var _paint: ShaderMaterial
 var _keys: Array = []
 var _shares: Array = []
@@ -41,18 +42,20 @@ func _ready() -> void:
 	var t: Dictionary = GameData.table("world")
 	_keys = _read(t.light)
 	_shares = t.daylight
-	_take_over()
-	Events.zone_entered.connect(func(_z: String) -> void: _take_over())
+	take_over()
 	_struck = int(Game.hour)
 	Tick.add(self, 10.0)
 
 
-## The zone's own sky and sun give way to this one, and its lamps and windows are counted once.
-func _take_over() -> void:
+## A land that has just come in: its own sky and sun give way to this one, which stands in the land so that whoever
+## looks for the land's light finds it, and its lamps and windows are counted once.
+func take_over() -> void:
 	if env == null:
 		_build()
 	if Game.world == null:
 		return
+	if _sky.get_parent():
+		_sky.get_parent().remove_child(_sky)
 	for n: Node in Game.world.find_children("*", "WorldEnvironment", true, false):
 		n.get_parent().remove_child(n)
 		n.queue_free()
@@ -67,6 +70,7 @@ func _take_over() -> void:
 			n.set_meta(&"full", n.light_energy)
 		_lamps.append(n)
 		_lamp_full.append(n.get_meta(&"full"))
+	Game.world.add_child(_sky)
 	_glows.clear()
 	_glow_full.clear()
 	for g: float in [2.6, 5.0]: # window panes and lamp glass, as Kit paints them
@@ -98,14 +102,21 @@ func _build() -> void:
 	var we := WorldEnvironment.new()
 	we.name = "Sky"
 	we.environment = env
-	add_child(we)
+	_sky.name = "Daylight"
+	_sky.add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
+	sun.top_level = true # a land may itself be turned
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.6
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 90.0
-	add_child(sun)
+	_sky.add_child(sun)
+
+
+func _exit_tree() -> void:
+	if not _sky.is_inside_tree():
+		_sky.queue_free()
 
 
 ## Jumps to an hour (a night slept away, a scene that wants its own light). The day moves on when the clock goes round.

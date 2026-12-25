@@ -31,7 +31,7 @@ func test_the_light_follows_the_hour() -> void:
 	check(d.sun.light_energy > 0.05 and d.sun.light_energy < noon * 0.5, "the moon is there and is no sun: %.2f" % d.sun.light_energy)
 	check(d.env.ambient_light_energy > 0.2, "a night can still be walked: %.2f" % d.env.ambient_light_energy)
 	var lit := m.world.find_children("*", "DirectionalLight3D", true, false).size()
-	same(lit, 0, "the land's own sun has given way")
+	same(lit, 1, "there is one sun: the land's own has given way")
 	await stop(m)
 
 

@@ -157,6 +157,15 @@ func _village() -> void:
 func _forest(hill: Vector3, half: Vector2) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
+	# nothing grows on top of what is there to be gathered, read or walked through
+	var clear: Array[Vector2] = []
+	for what: String in ["nodes", "shrines", "finds", "caches"]:
+		for row: Dictionary in Places.table(what):
+			if row.zone == "over" and row.get("x") != null:
+				clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -86.0, Vector2.ONE * 86.0))
+	for row: Dictionary in Places.table("portals"):
+		if row.from == "over":
+			clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -86.0, Vector2.ONE * 86.0))
 	var trunks: Array[Transform3D] = []
 	var crowns: Array[Transform3D] = []
 	for i in 520:
@@ -167,6 +176,8 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 		if absf(p.x - hill.x) < half.x + 3.0 and absf(p.z - hill.z) < half.y + 3.0:
 			continue
 		if p.distance_to(digging) < 5.0 or p.distance_to(lid) < 4.0 or foe_spots.any(func(f: Vector3) -> bool: return f.distance_to(p) < 5.0):
+			continue
+		if clear.any(func(c: Vector2) -> bool: return c.distance_to(web) < 4.0):
 			continue
 		var s := r.randf_range(0.8, 1.5)
 		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s)

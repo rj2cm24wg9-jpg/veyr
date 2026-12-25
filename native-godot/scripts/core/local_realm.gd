@@ -14,6 +14,8 @@ var kills: Dictionary = {}
 var place := ""
 ## what the people rules keep (scripts/npc/people_rules.gd): quests
 var people: Dictionary = {}
+## what the world's rules keep (scripts/world/world_rules.gd): nodes gathered from, finds, the map walked
+var land: Dictionary = {}
 
 
 func new_member(_member: String, who: Dictionary) -> void:
@@ -22,6 +24,9 @@ func new_member(_member: String, who: Dictionary) -> void:
 
 
 func ask(_member: String, rule: String, args: Dictionary = {}) -> Dictionary:
+	var of_world: Variant = WorldRules.ask(self, rule, args)
+	if of_world != null:
+		return of_world
 	match rule:
 		"equip":
 			var i := _find(str(args.get("uid", "")))
@@ -93,11 +98,12 @@ func member_view(_member: String = "me") -> Dictionary:
 		"name": name, "look": look, "hp": hp, "max_hp": progress.max_hp(), "max_stamina": progress.max_stamina(), "food": food,
 		"level": l, "xp": progress.xp, "xp_lo": int(xp[l - 1]), "xp_hi": int(xp[mini(l, xp.size() - 1)]), "crowns": progress.crowns,
 		"items": bag.stacks, "flags": progress.flags, "beats": progress.beats, "member_flags": member_flags, "kill_counts": kills, "quests": people.get("quests", {}),
+		"nodes": land.get("nodes", {}), "finds": land.get("finds", []), "survey": land.get("survey", {}),
 	}
 
 
 func to_data() -> Dictionary:
-	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills, "people": people}
+	return {"kind": "local", "name": name, "look": look, "hp": hp, "food": food, "bag": bag.to_data(), "progress": progress.to_data(), "member_flags": member_flags, "kills": kills, "people": people, "land": land}
 
 
 static func from_data(d: Dictionary) -> LocalRealm:
@@ -111,6 +117,7 @@ static func from_data(d: Dictionary) -> LocalRealm:
 	r.member_flags = d.get("member_flags", {})
 	r.kills = d.get("kills", {})
 	r.people = d.get("people", {})
+	r.land = d.get("land", {})
 	return r
 
 

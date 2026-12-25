@@ -64,7 +64,10 @@ test("the supper card says the step in the kicker and on the status", () => {
   const src = read("./MealCard.tsx");
   const card = src.slice(src.indexOf("<div className={`vm-meal"), src.indexOf(">", src.indexOf("<div className={`vm-meal")) + 1);
   assert.match(card, /role="status"/);
-  assert.match(card, /aria-label=\{mealStepStatus\(meal\.stage, away, meal\.title, meal\.sub\)\}/);
+  assert.match(src, /const status = mealStepStatus\(meal\.stage, away, meal\.title, meal\.sub\);/);
+  assert.equal(src.split("mealStepStatus(").length - 1, 1, "meal status is computed more than once");
+  assert.match(card, /aria-label=\{status\}/);
+  assert.match(card, /title=\{status\}/);
   assert.match(src, /className="vm-meal-kicker">\{mealStepKicker\(meal\.stage, away\)\}/);
   assert.match(src, /const away = mealAwayText\(meal\.away\);/);
   assert.match(src, /const at = mealStepIndex\(meal\.stage\);/);

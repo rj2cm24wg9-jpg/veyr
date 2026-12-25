@@ -10,8 +10,9 @@ export function MealCard({ meal }: { meal: MealHud }) {
   if (meal.stage === "done") return null;
   const at = mealStepIndex(meal.stage);
   const away = mealAwayText(meal.away);
+  const status = mealStepStatus(meal.stage, away, meal.title, meal.sub);
   return (
-    <div className={`vm-meal${open ? "" : " is-folded"}`} role="status" aria-label={mealStepStatus(meal.stage, away, meal.title, meal.sub)}>
+    <div className={`vm-meal${open ? "" : " is-folded"}`} role="status" aria-label={status} title={status}>
       {phone && <button type="button" className="vm-fold" aria-expanded={open} aria-label={`${meal.title}. ${open ? "Hide" : "Show"} the details`} onClick={toggle} />}
       <div className="vm-meal-kicker">{mealStepKicker(meal.stage, away)}</div>
       <div className="vm-meal-title">{meal.title}</div>

@@ -33,7 +33,11 @@ console (microphone support there is also untested) or a native audio bridge in 
 - One On/Off choice in Settings (title screen or pause menu). Off until the player turns it on; the choice is kept.
 - While on, in an online world, the microphone is open and near players hear it: no button to hold. "Mic on" shows
   on the play screen. Turning it off, or leaving the world, stops the microphone itself.
-- Each other player with voice on can be muted from the same place.
+- Each other player with voice on can be muted (you do not hear them) or blocked (no call at all, so neither hears
+  the other) from the same place. The choice is kept by character, on this device.
+- The play screen always says where voice stands while it is on: "Mic on", why the microphone is not working, or
+  "No voice link: name" when two networks cannot connect. A failed call is retried, less often each time (to once a
+  minute). A microphone or headset that goes away is reopened; after a suspend every call is made afresh.
 - Full volume within 6 m, fading to silent at 30 m, same zone only.
 - Nothing is recorded or stored. Sound goes player to player (WebRTC). Call set-up messages use the world's
   existing Realtime channel.

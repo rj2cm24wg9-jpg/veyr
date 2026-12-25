@@ -117,7 +117,12 @@ export function createLink(): Link {
       for (const x of data) sum += ((x - 128) / 128) ** 2;
       return Math.sqrt(sum / data.length);
     },
-    failed: () => pc.connectionState === "failed" || pc.connectionState === "closed",
+    state() {
+      const s = pc.connectionState;
+      return s === "connected" || s === "disconnected" ? s : s === "failed" || s === "closed" ? "failed" : "connecting";
+    },
+    // "host" alone means the address lookup was blocked; "srflx" means it worked and the two networks could not meet
+    paths: () => [...new Set([...(pc.localDescription?.sdp ?? "").matchAll(/ typ (\w+)/g)].map((m) => m[1]))].join("+") || "none",
     close() {
       if (sender) senders.delete(sender);
       gain?.disconnect();

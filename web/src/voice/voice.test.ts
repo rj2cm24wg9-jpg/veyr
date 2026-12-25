@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loudness, transmits, Proximity, DROP, FAR, NEAR, type Link } from "./core.ts";
+import { createChoices, loudness, transmits, Proximity, CONNECT_MS, DROP, FAR, GAP_MS, NEAR, type Choices, type Link, type LinkState } from "./core.ts";
 import type { VoiceRoom } from "./tap.ts";
 import type { Ev } from "../net/room.ts";
 
@@ -22,14 +22,15 @@ test("nothing leaves the device unless voice chat is on and the microphone is op
 const settle = () => new Promise((r) => setImmediate(r));
 
 /** Two players and a room between them that delivers what each queued when asked. */
-function pair() {
+function pair(choices: { a?: Choices; b?: Choices } = {}, net = { state: "connected" as LinkState }) {
   let now = 0;
   const log: string[] = [];
   const at = { a: 0, b: 3 };
   const made = (who: "a" | "b") => {
     const other = who === "a" ? "b" : "a";
     const queue: Ev[] = [];
-    const room: VoiceRoom = { cid: who, peers: new Map([[other, { name: other.toUpperCase() }]]), event: (e) => void queue.push(e) };
+    const peers = new Map([[other, { name: other.toUpperCase(), ch: "char-" + other }]]);
+    const room: VoiceRoom = { cid: who, peers, event: (e) => void queue.push(e) };
     const links: (Link & { volume: number; closed: boolean })[] = [];
     const p = new Proximity(room, () => {
       const link = {
@@ -38,13 +39,13 @@ function pair() {
         answer: async () => (log.push(who + " answers"), "answer-sdp"),
         accept: async () => void log.push(who + " accepts"),
         setVolume(v: number) { this.volume = v; },
-        level: () => 0.5, failed: () => false,
+        level: () => 0.5, state() { return this.closed ? "failed" as const : net.state; }, paths: () => "host",
         close() { this.closed = true; },
       };
       links.push(link);
       return link;
-    }, () => now);
-    return { p, queue, links };
+    }, () => now, choices[who]);
+    return { p, queue, links, peers };
   };
   const a = made("a"), b = made("b");
   const run = async (ms = 1000) => {
@@ -57,7 +58,9 @@ function pair() {
       await settle();
     }
   };
-  return { a, b, at, log, run };
+  /** the clock moves and nothing runs, as when a console puts the game away */
+  const sleep = (ms: number) => void (now += ms);
+  return { a, b, at, log, run, sleep, net };
 }
 
 test("no call until both turn voice on; then one caller, one answer", async () => {
@@ -96,7 +99,7 @@ test("muting a player silences only them, turning voice off ends the call, leavi
   a.p.setOn(true);
   b.p.setOn(true);
   await run(2000);
-  a.p.setMuted("b", true);
+  a.p.choose("b", "mute");
   assert.equal(a.links[0].volume, 0);
   assert.equal(b.links[0].volume, 1);
   b.p.setOn(false);
@@ -114,4 +117,103 @@ test("an offer to someone with voice off, or to someone else, is ignored; voice 
   a.p.setOn(true);
   a.p.heard({ c: "b", ev: [{ k: "vc", t: "offer", to: "someone", n: 1, sdp: "x" }, { k: "vc", t: "offer", to: "a", n: 2, sdp: "x".repeat(30_000) }] });
   assert.equal(a.links.length, 0);
+});
+
+const both = async (p: ReturnType<typeof pair>) => {
+  p.a.p.setOn(true);
+  p.b.p.setOn(true);
+  await p.run(2000);
+};
+
+test("no path between two networks is said, retried ever more slowly, and cleared when it connects", async () => {
+  const p = pair({}, { state: "connecting" as LinkState });
+  const said: string[] = [];
+  p.a.p.onTrouble = (paths) => said.push(paths);
+  await both(p);
+  assert.equal(p.a.p.list()[0].trouble, false);
+  await p.run(CONNECT_MS);
+  assert.equal(p.a.p.list()[0].trouble, true);
+  assert.equal(p.b.p.list()[0].trouble, true);
+  assert.equal(p.a.p.list()[0].connected, false);
+  assert.deepEqual(said, ["host"]);
+  await p.run(120_000);
+  assert.ok(p.a.links.length >= 3 && p.a.links.length <= 6, String(p.a.links.length));
+  assert.ok(p.a.links.slice(0, -1).every((l) => l.closed));
+  p.net.state = "connected";
+  await p.run(80_000);
+  assert.equal(p.a.p.list()[0].trouble, false);
+  assert.equal(p.a.p.list()[0].connected, true);
+});
+
+test("a call that drops out is made again", async () => {
+  const p = pair();
+  await both(p);
+  p.net.state = "disconnected";
+  await p.run(12_000);
+  assert.equal(p.a.links[0].closed, true);
+  p.net.state = "connected";
+  await p.run(20_000);
+  assert.equal(p.a.p.list()[0].connected, true);
+});
+
+test("after a suspend, short or long, both sides set the call up afresh and remember the mute", async () => {
+  for (const away of [GAP_MS + 1000, 120_000]) {
+    const p = pair();
+    await both(p);
+    p.a.p.choose("b", "mute");
+    p.sleep(away);
+    await p.run(10_000);
+    assert.equal(p.a.links[0].closed, true);
+    assert.equal(p.b.links[0].closed, true);
+    assert.equal(p.a.p.list()[0].connected, true);
+    assert.equal(p.b.p.list()[0].connected, true);
+    assert.equal(p.a.p.list()[0].muted, true);
+    assert.equal(p.a.links.at(-1)!.volume, 0);
+  }
+});
+
+test("a player who drops out of the world and comes back is called again", async () => {
+  const p = pair();
+  await both(p);
+  const was = p.a.peers.get("b")!;
+  p.a.peers.delete("b");
+  await p.run();
+  assert.equal(p.a.links[0].closed, true);
+  p.a.peers.set("b", was);
+  await p.run(10_000);
+  assert.equal(p.a.p.list()[0].connected, true);
+});
+
+test("block ends the call for both without calling it a fault, survives a reload by character, and can be taken back", async () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  for (const who of ["a", "b"] as const) {
+    kept.clear();
+    const other = who === "a" ? "b" : "a";
+    const first = pair({ [who]: createChoices(store) });
+    await both(first);
+    first[who].p.choose(other, "block");
+    await first.run(60_000);
+    assert.equal(first.a.links.length, 1);
+    assert.equal(first.a.links[0].closed, true);
+    assert.equal(first[other].p.list()[0].connected, false);
+    assert.equal(first[other].p.list()[0].trouble, false);
+    // the same two characters, a new page
+    const again = pair({ [who]: createChoices(store) });
+    await both(again);
+    await again.run(20_000);
+    assert.equal(again[who].p.list()[0].blocked, true);
+    assert.equal(again[who].p.list()[0].connected, false);
+    again[who].p.choose(other, null);
+    await again.run(30_000);
+    assert.equal(again[who].p.list()[0].connected, true);
+  }
+});
+
+test("spoiled or missing storage does not break mute and block", () => {
+  const c = createChoices({ getItem: () => "{not json", setItem: () => { throw new Error("full"); } });
+  c.set("x", "block");
+  assert.equal(c.get("x"), "block");
+  c.set("x", null);
+  assert.equal(c.get("x"), undefined);
 });

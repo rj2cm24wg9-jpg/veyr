@@ -24,6 +24,9 @@ const client = async (o, allow = true) => {
     for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) { const real = WebGL2RenderingContext.prototype[f]; WebGL2RenderingContext.prototype[f] = function (...a) { if (window.__draw) return real.apply(this, a); }; }
     const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.__asked = [];
+    // two networks that cannot meet: only a relay may be used, and there is none
+    const PC = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends PC { constructor(c) { super(window.__norelay ? { ...c, iceTransportPolicy: "relay" } : c); } };
     navigator.mediaDevices.getUserMedia = async (c) => { if (window.__refuse) throw new DOMException("refused", "NotAllowedError"); const s = await real(c); window.__asked.push(...s.getTracks()); return s; };
   }, o.hasTouch ? "mobile" : "desktop");
   const page = await ctx.newPage();
@@ -95,6 +98,55 @@ try {
   check("refused microphone: says so and keeps listening", await until(async () => { const v = await b.voice(); return v.mic === "denied" && v.on && v.people.some((p) => p.speaking); }, 40000), (await b.voice()).mic);
   await shot(b, "voice-03-phone-refused");
   await close(b);
+
+  const chip = (c) => c.page.evaluate(() => { const e = document.querySelector(".vm-voice-chip"); return e && !e.hidden ? e.textContent : ""; });
+  const note = (c) => c.page.evaluate(() => document.querySelector(".vm-voice-note")?.textContent ?? "");
+  const press = (c, text) => c.page.evaluate((t) => [...document.querySelectorAll(".vm-voice-people button")].find((x) => x.textContent === t)?.click(), text);
+  const hears = (c, ms = 40000) => until(async () => (await calls(c)).some((p) => p.connected && p.speaking), ms);
+
+  check("refused: the play screen says so", /Mic refused: listening only/.test(await chip(b)), await chip(b));
+  await b.page.evaluate(() => { window.__veyrXbox = { shell: "test", model: "Xbox" }; });
+  await open(b);
+  check("refused by the Xbox app: it says the app is why", !!(await until(async () => /Xbox app does not let/.test(await note(b)), 5000)), await note(b));
+  await shot(b, "voice-04-shell-refused");
+  await b.page.evaluate(() => { delete window.__veyrXbox; window.__refuse = false; });
+  await set(b, "off"); await set(b, "on"); await close(b);
+  check("allowed again: microphone back", !!(await until(async () => (await b.voice()).mic === "on", 15000)));
+
+  await a.page.evaluate(() => window.__asked.at(-1).stop());
+  check("a microphone taken away is opened again", !!(await until(() => a.page.evaluate(() => window.__asked.at(-1).readyState === "live" && window.__veyrVoice().mic), 10000)));
+  check("and is heard again", !!(await hears(b)));
+
+  // the page does not run at all for a while, as when a console puts the game away
+  await a.page.evaluate(() => { const until = Date.now() + 14000; while (Date.now() < until); });
+  check("after a freeze the call is made afresh", !!(await hears(b, 60000)) && !!(await hears(a, 60000)));
+  check("and the setting is still on", (await a.voice()).on === true && (await a.voice()).mic === "on");
+
+  for (const c of [a, b]) await c.page.evaluate(() => { window.__norelay = true; });
+  await open(b); await set(b, "off"); await set(b, "on"); await close(b);
+  check("no path between the two: the play screen says so", !!(await until(async () => /No voice link: Wren/.test(await chip(a)), 60000)), await chip(a));
+  await open(a);
+  check("and Settings says why", !!(await until(() => a.page.evaluate(() => /no relay/.test(document.querySelector(".vm-voice-trouble")?.textContent ?? "")), 10000)));
+  await a.page.evaluate(() => document.querySelector(".vm-voice-people").scrollIntoView({ block: "center" }));
+  await shot(a, "voice-05-no-link");
+  await close(a);
+  await shot(b, "voice-06-no-link-play");
+  for (const c of [a, b]) await c.page.evaluate(() => { window.__norelay = false; });
+  check("a path appears: the call connects and the warning goes", !!(await until(async () => (await calls(a)).some((p) => p.connected && !p.trouble) && !/No voice link/.test(await chip(a)), 90000)));
+
+  await open(a); await press(a, "Mute Wren"); await close(a);
+  check("mute takes", !!(await until(async () => (await calls(a)).some((p) => p.muted), 5000)));
+  check("the muted player's page reloads and rejoins", await enter(b, "Wren", code));
+  await b.V("god", true); await b.V("teleport", home.x, home.z + 3, "over");
+  check("still muted after they rejoin, and they can still hear", !!(await until(async () => (await calls(a)).some((p) => p.connected && p.muted), 60000)) && !!(await hears(b, 60000)));
+  await open(a); await press(a, "Block Wren");
+  check("block: the call ends for both, with no network warning", !!(await until(async () => (await calls(a)).some((p) => p.blocked && !p.connected) && (await calls(b)).every((p) => !p.connected && !p.trouble), 20000)));
+  await a.page.waitForTimeout(12000);
+  check("blocked stays blocked", (await calls(b)).every((p) => !p.connected && !p.trouble) && !/No voice link/.test(await chip(b)));
+  await a.page.evaluate(() => document.querySelector(".vm-voice-people").scrollIntoView({ block: "center" }));
+  await shot(a, "voice-07-blocked");
+  await press(a, "Unblock Wren"); await close(a);
+  check("unblocked: they hear each other again", !!(await hears(a, 90000)) && !!(await hears(b, 90000)));
 
   await a.V("press", "title");
   check("leaving the world stops the microphone, and the setting is kept", await until(() => a.page.evaluate(() => window.__asked.every((t) => t.readyState === "ended") && !window.__veyrVoice().room && window.__veyrVoice().on), 15000));

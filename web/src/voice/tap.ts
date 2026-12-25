@@ -4,7 +4,7 @@ import type { Bundle, Ev } from "../net/room";
 
 export type VoiceRoom = {
   readonly cid: string;
-  readonly peers: ReadonlyMap<string, { name: string }>;
+  readonly peers: ReadonlyMap<string, { name: string; ch?: string }>;
   event(ev: Ev, urgent?: boolean): void;
 };
 export type RoomVoice = {

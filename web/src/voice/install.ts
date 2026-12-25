@@ -2,8 +2,9 @@
 // the player turns it on. While on, in an online world, the microphone is open and near players hear it.
 // Plain DOM, added into the settings list, so a controller works it like the rest of Settings (input/padMenu.ts).
 import { createChoices, Proximity, transmits, type Choices } from "./core";
-import { closeMic, createLink, micLive, openMic, soundState, wake, type MicResult } from "./device";
+import { closeMic, createLink, micLive, micSilent, openMic, soundState, wake } from "./device";
 import { roomTap } from "./tap";
+import { micSays, micShort, SHELL_SAYS, type MicState } from "./words";
 
 const ON_KEY = "veyrmarch.voice";
 
@@ -15,7 +16,7 @@ let on = (() => {
     return false;
   }
 })();
-let mic = "off" as MicResult | "off" | "asking";
+let mic = "off" as MicState;
 
 let choices: Choices | null = null;
 const supported = typeof RTCPeerConnection !== "undefined";
@@ -23,27 +24,10 @@ const supported = typeof RTCPeerConnection !== "undefined";
 const state = () => ({ on, mic: micLive() });
 /** the Xbox app decides about the microphone itself: there are no browser settings to send the player to */
 const inShell = () => "__veyrXbox" in window;
-const SAYS: Record<MicResult | "off" | "asking", string> = {
-  off: "",
-  asking: "Waiting for you to allow the microphone…",
-  on: "Your microphone is on: near players hear you.",
-  denied: "The microphone was not allowed. You can still listen. Allow it for this site in the browser's settings, then turn voice chat off and on.",
-  none: "No microphone was found. You can still listen.",
-  unsupported: "This browser or app cannot use a microphone. You can still listen.",
-  failed: "The microphone could not be opened. You can still listen.",
-};
-
-const says = () => (inShell() && (mic === "denied" || mic === "unsupported") ? "The Xbox app does not let the game use the microphone yet. You can still hear other players." : SAYS[mic]);
-/** what the play screen says while voice chat is on: never silent about why you are not heard, or cannot hear */
-const SHORT: Record<MicResult | "off" | "asking", string> = {
-  off: "Voice: listening only",
-  asking: "Voice: waiting for the microphone",
-  on: "Mic on",
-  denied: "Mic refused: listening only",
-  none: "No mic: listening only",
-  unsupported: "No mic here: listening only",
-  failed: "Mic failed: listening only",
-};
+/** how long the Xbox app has to answer: it shows the player no question of its own */
+const SHELL_ASK_MS = 8000;
+/** the Xbox app has refused the microphone once: say so wherever the setting is shown */
+let shellCannot = false;
 
 /** Makes the calls and the microphone match the setting and whether there is an online world. */
 async function apply() {
@@ -59,14 +43,17 @@ async function apply() {
   const asked = room;
   mic = "asking";
   refresh();
-  const result = await openMic();
+  const result = await openMic(inShell() ? SHELL_ASK_MS : undefined);
   // turned off, or the world left, while the question was up
   if (asked !== room || !on) {
     closeMic();
     mic = "off";
     // a new world may have been waiting behind the old question
     if (on && room) void apply();
-  } else mic = result === "on" && !micLive() ? "failed" : result;
+  } else {
+    mic = result === "on" && !micLive() ? "failed" : result;
+    if (inShell()) shellCannot = mic !== "on";
+  }
   refresh();
 }
 
@@ -129,7 +116,7 @@ function settings() {
     b.setAttribute("aria-pressed", String(chosen));
   }
   const about = "In online worlds, speak with players near you. Sound goes straight between your devices and is never recorded or stored. Players you speak with can learn your network address.";
-  const note = !supported ? "This device cannot use voice chat." : on && room ? `${says()}${soundState() === "running" ? "" : " Press the screen or a key once to start the sound."}` : about;
+  const note = !supported ? "This device cannot use voice chat." : on && room ? `${micSays(mic, inShell())}${soundState() === "running" ? "" : " Press the screen or a key once to start the sound."}` : shellCannot ? `${SHELL_SAYS} ${about}` : about;
   const p = f.querySelector(".vm-voice-note")!;
   if (p.textContent !== note) p.textContent = note;
   const people = on && room ? room.list() : [];
@@ -149,7 +136,7 @@ function settings() {
 
 /** The line on the play screen. */
 function chipText() {
-  const lines = [SHORT[mic]];
+  const lines = [mic === "on" && micSilent() ? "Mic is giving no sound" : micShort(mic, inShell())];
   const people = room?.list() ?? [];
   const lost = people.filter((x) => x.trouble).map((x) => x.name);
   if (lost.length) lines.push(`No voice link: ${lost.join(", ")}`);

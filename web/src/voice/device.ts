@@ -21,11 +21,22 @@ export const soundState = () => context?.state ?? "not started";
 
 export type MicResult = "on" | "denied" | "none" | "unsupported" | "failed";
 
-export async function openMic(): Promise<MicResult> {
+/** \`askMs\` is for a host that answers by itself (the Xbox app): no answer by then is a failure, not a wait. */
+export async function openMic(askMs?: number): Promise<MicResult> {
   if (mic?.readyState === "live") return "on";
   if (!navigator.mediaDevices?.getUserMedia) return "unsupported";
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const ask = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stream = await (askMs === undefined
+      ? ask
+      : Promise.race([ask, new Promise<null>((done) => (timer = setTimeout(done, askMs, null)))]).finally(() => clearTimeout(timer)));
+    if (!stream) {
+      // an answer that comes too late must not leave a microphone open
+      void ask.then((late) => late.getTracks().forEach((t) => t.stop()), () => {});
+      console.warn(`[voice] microphone: no answer in ${askMs} ms`);
+      return "failed";
+    }
     mic = stream.getAudioTracks()[0] ?? null;
     if (!mic) return "none";
     for (const s of senders) void s.replaceTrack(mic).catch(() => {});
@@ -44,6 +55,8 @@ export function closeMic() {
   for (const s of senders) void s.replaceTrack(null).catch(() => {});
 }
 export const micLive = () => mic?.readyState === "live";
+/** open, but the system is giving it no sound */
+export const micSilent = () => micLive() && !!mic?.muted;
 
 const gathered = (pc: RTCPeerConnection) =>
   new Promise<void>((done) => {

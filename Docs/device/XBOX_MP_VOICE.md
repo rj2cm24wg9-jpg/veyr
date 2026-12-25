@@ -7,7 +7,8 @@ The WebView2 shell (`xbox/`) blocks voice input in two places:
 - `xbox/Veyrmarch/MainPage.xaml.cs` answers every permission request with `Deny`.
 - `xbox/Veyrmarch/Package.appxmanifest` declares only `internetClient`.
 
-Voice chat still lets a console player listen. For them to speak, the shell needs:
+Package 0.1.6.0 is listen-only: the game says so in Settings and on the play screen ("Xbox app: listening only"),
+whether the request is refused, fails or is never answered. Voice chat still lets a console player listen. For them to speak, the shell needs:
 
 ```xml
 <!-- Package.appxmanifest, inside <Capabilities>, after the other capabilities -->

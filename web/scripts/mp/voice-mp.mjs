@@ -27,7 +27,7 @@ const client = async (o, allow = true) => {
     // two networks that cannot meet: only a relay may be used, and there is none
     const PC = window.RTCPeerConnection;
     window.RTCPeerConnection = class extends PC { constructor(c) { super(window.__norelay ? { ...c, iceTransportPolicy: "relay" } : c); } };
-    navigator.mediaDevices.getUserMedia = async (c) => { if (window.__refuse) throw new DOMException("refused", "NotAllowedError"); const s = await real(c); window.__asked.push(...s.getTracks()); return s; };
+    navigator.mediaDevices.getUserMedia = async (c) => { if (window.__hang) return new Promise(() => {}); if (window.__refuse) throw new DOMException("refused", "NotAllowedError"); const s = await real(c); window.__asked.push(...s.getTracks()); return s; };
   }, o.hasTouch ? "mobile" : "desktop");
   const page = await ctx.newPage();
   page.setDefaultTimeout(120000);
@@ -107,8 +107,17 @@ try {
   check("refused: the play screen says so", /Mic refused: listening only/.test(await chip(b)), await chip(b));
   await b.page.evaluate(() => { window.__veyrXbox = { shell: "test", model: "Xbox" }; });
   await open(b);
-  check("refused by the Xbox app: it says the app is why", !!(await until(async () => /Xbox app does not let/.test(await note(b)), 5000)), await note(b));
+  check("refused by the Xbox app: it says the app is why", !!(await until(async () => /^Listen-only: this Xbox app/.test(await note(b)), 5000)), await note(b));
   await shot(b, "voice-04-shell-refused");
+  // a package that never answers at all
+  await b.page.evaluate(() => { window.__refuse = false; window.__hang = true; });
+  await set(b, "off"); await set(b, "on");
+  check("Xbox app gives no answer: it does not wait for ever", !!(await until(async () => (await b.voice()).mic === "failed", 20000)) && /^Listen-only: this Xbox app/.test(await note(b)), await note(b));
+  await close(b);
+  check("listen-only: the play screen says so and the others are still heard", /Xbox app: listening only/.test(await chip(b)) && !!(await hears(b)), await chip(b));
+  await shot(b, "voice-08-shell-listen-only");
+  await open(b);
+  await b.page.evaluate(() => { window.__hang = false; });
   await b.page.evaluate(() => { delete window.__veyrXbox; window.__refuse = false; });
   await set(b, "off"); await set(b, "on"); await close(b);
   check("allowed again: microphone back", !!(await until(async () => (await b.voice()).mic === "on", 15000)));

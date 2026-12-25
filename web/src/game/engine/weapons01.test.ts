@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { WEAPONS01, WEAPONS02, resolveWeapons01Held, weapons01Ktx2Urls, weapons01Url } from "./weapons01.ts";
+import { WEAPONS01, WEAPONS02, resolveWeapons01Held, weapons01Ktx2Urls, weapons01Steel, weapons01Url } from "./weapons01.ts";
 import { ITEMS } from "../data/items.ts";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
@@ -52,6 +52,12 @@ test("KTX2 routing covers all six files", () => {
   const urls = weapons01Ktx2Urls();
   for (const a of [...WEAPONS01, ...WEAPONS02]) assert.ok(urls.includes(weapons01Url(a.file)), a.file);
   assert.ok(MODELS_TS.includes("...weapons01Ktx2Urls()"), "models.ts does not route the held weapon files to the KTX2 loader");
+});
+
+test("only the two swords painted in one matt picture have their blades drawn as steel", () => {
+  const steel = [...WEAPONS01, ...WEAPONS02].filter((a) => weapons01Steel(weapons01Url(a.file)));
+  assert.deepEqual(steel.flatMap((a) => a.itemIds).sort(), ["wpn_iron_sword", "wpn_steel_sword"]);
+  assert.equal(weapons01Steel("/models/anything_else.glb"), undefined);
 });
 
 test("dressWeapon clones the loaded scene, preserves the held stale guard, and avoids flattening", () => {

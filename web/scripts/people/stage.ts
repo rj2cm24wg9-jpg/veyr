@@ -10,11 +10,12 @@ import { setModelRenderer } from "../../src/game/engine/models";
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type Rig } from "../../src/game/engine/rig";
 import { SteedBody } from "../../src/game/play/steed";
 import { RIDER_HIP } from "../../src/game/data/steed";
-import { GLB_HELD, weaponModel } from "../../src/game/play/weapons";
+import { PLAY_ITEMS } from "../../src/game/data/items";
+import { GLB_HELD, secondHold, styleOf, weaponModel } from "../../src/game/play/weapons";
 
 type Cell = {
   who?: PersonId; look?: Partial<Look>; code?: string; light?: boolean;
-  action?: HumanAction; at?: number; move?: number; phase?: number; block?: boolean; style?: "bow" | "staff"; ride?: boolean;
+  action?: HumanAction; at?: number; move?: number; phase?: number; block?: boolean; style?: "bow" | "staff" | "spear"; ride?: boolean;
   weapon?: string; shield?: string; yaw?: number; pitch?: number; dist?: number; fov?: number; aim?: [number, number, number];
   /** flat colours: what is the wearer's own in red, the suit in green */
   flat?: boolean;
@@ -58,7 +59,7 @@ async function one(c: Cell, light: boolean) {
   const skin = (await dress(rig, look, c.code ?? "-----", c.light ?? light)) as Dressed;
   if (c.shield) { const s = await held(c.shield); s.rotation.set(0, Math.PI / 2, 0); s.position.set(0.06, 0.05, -0.1); (skin.holder("foreL") ?? rig.bones.foreL).add(s); }
   const poser = new Poser(rig);
-  const pose = { t: 1.2, move: c.ride ? 0 : c.move ?? 0, phase: c.phase ?? 0, action: c.action ?? "none", at: c.at ?? 0, block: c.block ?? false, armed: !!c.weapon, style: c.style } as Parameters<typeof poseHuman>[1];
+  const pose = { t: 1.2, move: c.ride ? 0 : c.move ?? 0, phase: c.phase ?? 0, action: c.action ?? "none", at: c.at ?? 0, block: c.block ?? false, armed: !!c.weapon, style: c.style ?? styleOf(PLAY_ITEMS[c.weapon ?? ""]?.family ?? ""), two: c.weapon ? secondHold(PLAY_ITEMS[c.weapon]?.family ?? "", c.action === "gather") : undefined } as Parameters<typeof poseHuman>[1];
   skin.ride = !!c.ride;
   for (let i = 0; i < 40; i++) poseHuman(poser, pose, 0.05);
   skin.sync();

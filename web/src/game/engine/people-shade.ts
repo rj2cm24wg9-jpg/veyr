@@ -99,7 +99,12 @@ function suit(m: THREE.MeshStandardMaterial, shader: THREE.WebGLProgramParameter
 	diffuseColor.rgb *= 1.0 - 0.25 * plate * pale;
 	metalnessFactor = 0.85 * plate;`);
   f = swap(f, "#include <lights_fragment_maps>", "#include <lights_fragment_maps>" + greySky("plate"));
-  shader.fragmentShader = onePicture(m, swap(f, "#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 + 0.5 * plate * ( 1.0 - pale );"));
+  // a lamp at arm's length or the noon sun shines on plate as a bright spot, not as a second lamp that drowns the chest in its glow
+  shader.fragmentShader = onePicture(m, swap(f, "#include <lights_fragment_end>", /* glsl */ `#include <lights_fragment_end>
+	reflectedLight.indirectSpecular *= 1.0 + 0.5 * plate * ( 1.0 - pale );
+	vec3 spot = reflectedLight.directSpecular;
+	float glare = plate * max( max( spot.r, max( spot.g, spot.b ) ) - 1.0, 0.0 );
+	reflectedLight.directSpecular *= ( 1.0 + glare / ( 1.0 + 0.5 * glare ) ) / ( 1.0 + glare );`));
 }
 
 function hair(shader: THREE.WebGLProgramParametersWithUniforms) {

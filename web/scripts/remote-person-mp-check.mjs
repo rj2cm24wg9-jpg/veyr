@@ -48,7 +48,10 @@ browser.newContext = async (o) => {
       const at = (n) => { const e = best.getObjectByName("mixamorig" + n)?.matrixWorld.elements; return e ? [e[12] - p.x, e[13], e[14] - p.z] : null; };
       const meshes = [];
       best.traverse((o) => { if (o.isSkinnedMesh && o.visible) meshes.push(o.geometry.index.count / 3); });
-      return { person: best.userData.person, drawn: meshes.length, tris: meshes.reduce((a, b) => a + b, 0), hand: at("RightHand"), foot: at("LeftFoot"), x: p.x, z: p.z };
+      // what they hold and what is on their arm hangs on the bones beside the skin
+      const held = {};
+      best.parent.traverse((o) => { if (o.name === "peer-held" || o.name === "peer-shield") { let n = 0; o.traverse((m) => { if (m.isMesh) n += (m.geometry.index ?? m.geometry.attributes.position).count / 3; }); held[o.name.slice(5)] = n; } });
+      return { person: best.userData.person, ...held, drawn: meshes.length, tris: meshes.reduce((a, b) => a + b, 0), hand: at("RightHand"), foot: at("LeftFoot"), x: p.x, z: p.z };
     };
     /** Follows them for a while: how far a foot and a hand travel against the body. */
     window.__watch = (name, ms) => new Promise((done) => {
@@ -104,9 +107,12 @@ try {
   await look(a, b); await look(b, a);
   await snap(a, "1-maren-sees-aldric"); await snap(b, "1-tobin-sees-isolde");
 
-  await equip(b, ...STEEL, "wpn_iron_sword");
+  await equip(b, ...STEEL, "wpn_iron_sword", "arm_iron_shield");
   r = await seen(a, "Tobin", /^aldric sssss/);
   check(r.ok, "Tobin puts on steel, and Maren sees it", r.s);
+  // the sword is the model its owner holds, but on Low, where it stays the simple one; the shield is its file on every tier
+  const arms = await until(async () => { r.s = await a.page.evaluate((n) => window.__seen(n), "Tobin"); return r.s?.shield > 500 && (quality === "low" ? r.s.held > 0 && r.s.held < 2000 : r.s.held > 2000); }, { timeout: 60000, every: 250 });
+  check(arms.ok, "with sword and shield in hand", r.s);
   await equip(a, "arm_leather_chest", "arm_leather_legs", "wpn_iron_spear");
   r = await seen(b, "Maren", /^isolde -l-l-/);
   check(r.ok, "Maren wears leather on body and legs alone, and Tobin sees just that", r.s);
@@ -135,7 +141,7 @@ try {
   r = await seen(a, "Tobin", /^aldric sssss/);
   check(r.ok, "Tobin comes back as Aldric, still in steel", r.s);
   const own = await b.V("person");
-  check(/^aldric sssss/.test(own), "and is Aldric in steel in their own game", own);
+  check(quality === "low" ? own === "aldric sssss light" : own === "aldric sssss", "and is Aldric in steel in their own game", own);
   await look(a, b); await look(b, a);
   await snap(a, "3-maren-after-return");
 

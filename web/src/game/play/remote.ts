@@ -3,7 +3,7 @@ import { bearing, cueSays, doing, gotUp, tagSays, plateY, type Box, crafted, CRA
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
-import { shieldSent, weaponModel } from "./weapons";
+import { secondHold, shieldSent, styleOf, weaponModel } from "./weapons";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "../engine/realskin";
 import type { Dressed } from "../engine/people";
 import type { Look } from "../look";
@@ -11,7 +11,9 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { loadGobkit } from "./gobkit";
 import { armourFromCode } from "./gear";
 import { ITEMS } from "../data/items";
-import { type ModelActor, dressAdventurer, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
+import { type ModelActor, dressAdventurer, loadMeshyPlayer, loadModel, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
+import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
+import { lowTier } from "../engine/lowTier";
 
 /** What a client sends about its own player every tick. */
 export type NetPlayer = {
@@ -289,6 +291,8 @@ export class RemotePlayer {
   private off: THREE.Object3D | null = null;
   private armour = "-----";
   private lightly = RemotePlayer.light();
+  /** what they hold is the simple, code-built one: on Low */
+  private plain = false;
   private actor: ModelActor | null = null;
   /** the ring on the ground; it hangs beside the body, which is rebuilt and hidden under it as armour and models change */
   private ring = ring();
@@ -430,8 +434,10 @@ export class RemotePlayer {
 
   private gear(n: NetPlayer) {
     const k = this.actor ? 1 / this.actor.root.scale.x : 1;
-    if (n.w !== this.weapon) {
+    const plain = lowTier();
+    if (n.w !== this.weapon || plain !== this.plain) {
       this.weapon = n.w;
+      this.plain = plain;
       if (this.held) this.held.parent?.remove(this.held);
       this.held = null;
       if (n.w && n.w !== "wpn_fists") {
@@ -441,6 +447,7 @@ export class RemotePlayer {
         // a bow is held in the left hand, as its owner sees it
         const bow = ITEMS[n.w]?.family === "bow";
         (this.actor?.handR ?? this.rig.sockets[bow ? "gripL" : "gripR"]).add(this.held);
+        if (!plain) this.finer(this.held, n.w);
       }
     }
     const sh = n.sh ? n.sh : 0;
@@ -450,6 +457,7 @@ export class RemotePlayer {
       this.off = null;
       if (sh) {
         this.off = weaponModel(shieldSent(sh));
+        this.off.name = "peer-shield";
         this.off.rotation.set(0, Math.PI / 2, 0);
         if (this.actor?.handL) {
           this.off.scale.multiplyScalar(k);
@@ -460,6 +468,20 @@ export class RemotePlayer {
         }
       }
     }
+  }
+
+  /** The model its owner sees in their hand takes the place of the code-built one, once it has loaded. */
+  private finer(held: THREE.Object3D, id: string) {
+    const fine = resolveWeapons01Held({ id });
+    if (!fine) return;
+    loadModel(weapons01Url(fine.file)).then((tpl) => {
+      if (this.held !== held) return;
+      const model = tpl.scene.clone(true), { rot, scale, at } = fine.fit;
+      model.rotation.set(...rot);
+      model.scale.setScalar(scale);
+      model.position.set(...at);
+      held.clear().add(model);
+    }, () => {}); // the code-built one stays
   }
 
   /** True while this player is sending (a locked phone stops sending). */
@@ -710,11 +732,11 @@ export class RemotePlayer {
     if (this.down < 0.01) this.down = 0;
     // both hands are on the one they are helping
     if (this.held) this.held.visible = this.down < 0.3;
-    const family = ITEMS[n.w]?.family;
+    const family = ITEMS[n.w]?.family ?? "";
     const hp = {
       t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: knee ? "none" as const : waving && !own ? "cheer" as const : this.action, at: waving && !own ? this.wave / WAVE : this.at,
       block: !!n.b && this.action === "none" && !knee, armed: !!n.w && n.w !== "wpn_fists",
-      style: family === "bow" || family === "staff" ? family : undefined,
+      style: styleOf(family), two: secondHold(family, this.action === "gather"),
     } as const;
     this.lower();
     this.stand();

@@ -7,12 +7,12 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { CAST, PEOPLE, type PersonId } from "../cast.ts";
 import { PLAY_ITEMS } from "../data/items.ts";
 import { lookToHuman, type Look } from "../look.ts";
-import { heldModels, weaponModel } from "../play/weapons.ts";
+import { heldModels, secondHold, weaponModel } from "../play/weapons.ts";
 import { FirstPerson } from "./firstPerson.ts";
 import { cutFor, SUITS } from "./people-cut.ts";
 import { readPeopleFile, type PeopleFile } from "./people-files.ts";
-import { HandKit } from "./people-hands.ts";
-import { Dressed } from "./people.ts";
+import { HandKit, ROUND, armCut, hafts } from "./people-hands.ts";
+import { Dressed, pointsOf } from "./people.ts";
 import { buildRealisticHuman } from "./rig.ts";
 import { resolveWeapons01Held } from "./weapons01.ts";
 
@@ -162,18 +162,73 @@ test("a kit frees all it made and nothing it borrowed, and wearing another lets 
 
 test("the arms seen from inside are the ones others see, drawn in under gauntlet and sleeve", async () => {
   const at = (m: THREE.Mesh) => { const { data } = m.geometry.attributes.position as THREE.InterleavedBufferAttribute; return Array.from({ length: data.count }, (_, i) => data.array.slice(i * data.stride, i * data.stride + 3).join()); };
+  const line = new THREE.Line3(), near = new THREE.Vector3();
   for (const light of [false, true]) for (const who of PEOPLE) for (const s of Object.keys(SUITS)) for (const code of [s.repeat(5), `-${s}---`, `--${s}--`]) {
-    const all = await person(who, code, light), rig = buildRealisticHuman(lookToHuman(look(who)));
-    const body = new Dressed(rig, who, light, all.body.frame).wear(look(who), all), kit = new HandKit(all, look(who));
+    const all = await person(who, code, light), rig = buildRealisticHuman(lookToHuman(look(who))), { frame, body: own } = all.body;
+    const body = new Dressed(rig, who, light, all.body.frame).wear(look(who), all), kit = new HandKit(all, look(who)), say = `${who} ${code}${light ? " light" : ""}`;
     const seen = new Set<string>();
     body.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) for (const p of at(o as THREE.Mesh)) seen.add(p); });
+    // Only a shirt that a suit's own sleeve covers may lie elsewhere, and only nearer to the arm: these are stretched and bent more than anyone's in the world.
+    const cut = armCut(all.plan), shirt = (section: number) => (section === 11 || section === 12) && cut.suits.some((x) => x.includes(section)), lie = pointsOf(all).body, order = new Set<number>();
+    for (let t = 0; t < own.index.length; t += 3) if (cut.body.includes(own.section[own.index[t]])) for (let c = 0; c < 3; c++) order.add(own.index[t + c]);
+    const unit = Math.cbrt(Math.abs(frame.inverses[0].determinant())), joint = (name: string) => frame.at[frame.names.indexOf(name)];
+    const out = (p: THREE.Vector3) => { const S = p.x < 0 ? "Right" : "Left"; return Math.min(...[["Arm", "ForeArm"], ["ForeArm", "Hand"]].map(([a, b]) => line.set(joint(S + a), joint(S + b)).closestPointToPoint(p, true, near).distanceTo(p))); };
     for (const m of kit.root.children as THREE.Mesh[]) {
-      const other = at(m).filter((p) => !seen.has(p)).length;
-      assert.equal(other, 0, `${who} ${code}${light ? " light" : ""}: ${other} points of ${m.name} lie elsewhere on the body`);
+      const drawn = at(m), from = m.name === "own-hands:body" ? [...order] : [];
+      if (from.length) assert.equal(drawn.length, from.length, say);
+      let other = 0, further = 0;
+      drawn.forEach((p, n) => {
+        if (!from.length || !shirt(own.section[from[n]])) { if (!seen.has(p)) other++; return; }
+        const [here, there] = [p.split(",").map(Number), lie.subarray(from[n] * 4, from[n] * 4 + 3)].map((q) => out(new THREE.Vector3().fromArray(q).multiplyScalar(unit)));
+        if (here > there * 0.8 + 0.0005) further++;
+      });
+      assert.equal(other, 0, `${say}: ${other} points of ${m.name} lie elsewhere on the body`);
+      assert.equal(further, 0, `${say}: ${further} points of the shirt are not drawn in`);
     }
     kit.dispose();
     body.dispose();
   }
+});
+
+test("where others see a second hand take hold, there is haft to hold, on every weapon and tool", async () => {
+  let n = 0;
+  for (const { id, family } of Object.values(PLAY_ITEMS)) {
+    const h = secondHold(family, true);
+    if (h === undefined) continue;
+    const cut = hafts(new THREE.Group().add(await weapon(id)).children[0], [h - 0.03, h, h + 0.03]);
+    assert.ok(cut.every((c) => c && c.r < 0.05), `${id}: ${cut.map((c) => c?.r.toFixed(3))}`);
+    n++;
+  }
+  assert.ok(n > 25, `${n} looked at`);
+});
+
+test("the first shield has a whole back for the one who carries it, and only that one", async () => {
+  const hands = new FirstPerson(lookToHuman(look("hallam"))), kit = new HandKit(await person("hallam", "-----"), look("hallam")), box = new THREE.Box3();
+  hands.wear(kit);
+  const board = (name: string) => {
+    // the size of the shipped file, hung as Game.ts hangs it
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.14).translate(0, 0.4, 0)), model = new THREE.Group().add(face);
+    face.scale.setScalar(0.7);
+    face.position.y = -0.28;
+    model.name = name;
+    return model;
+  };
+  const backs = () => { const found: THREE.Mesh[] = []; inside(hands).scene.traverse((o) => { if (o.name === "shield-back") found.push(o as THREE.Mesh); }); return found; };
+  const take = (off: THREE.Object3D | null) => { hands.equip(null, off, false); move(hands, "sword", "none", 0, { steps: 2 }); return backs(); };
+  assert.equal(take(board("")).length, 0);
+  const first = take(board(ROUND));
+  assert.equal(first.length, 1);
+  assert.equal(take(null).length, 0);
+  const [again] = take(board(ROUND));
+  assert.equal(again.geometry, first[0].geometry, "made once");
+  assert.ok(again.geometry.attributes.position.count / 3 < 300);
+  const { min, max } = box.setFromBufferAttribute(again.geometry.attributes.position as THREE.BufferAttribute);
+  assert.ok(Math.max(-min.x, max.x, -min.y, max.y) < 0.8 * 0.7 / 2, "inside the rim");
+  assert.ok(max.z < 0, "behind the face, where the hand is");
+  // the bar is in the fist
+  const fist = bone(kit, 0, 2 + 6), bar = again.worldToLocal(fist.clone());
+  assert.ok(bar.z < max.z + 0.02 && bar.z > min.z - 0.06 && Math.abs(bar.x) < 0.08 && Math.abs(bar.y) < 0.08, bar.toArray().map((x) => x.toFixed(3)).join());
+  hands.dispose();
 });
 
 test("few draws and few triangles, whoever wears whatever", async () => {

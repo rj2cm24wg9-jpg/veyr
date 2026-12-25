@@ -28,7 +28,11 @@ type Cell = {
   label?: string;
   tune?: object;
 };
-type Job = { cells: Cell[]; w?: number; h?: number; cols?: number; light?: boolean; tune?: object };
+type Job = {
+  cells: Cell[]; w?: number; h?: number; cols?: number; light?: boolean; tune?: object;
+  /** sun, sky, mirrored light and exposure as `__veyr.lights()` gives them in the game: a clear morning is [3.12, 0.35, 1, 1.66] */
+  day?: [number, number, number, number];
+};
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -73,7 +77,9 @@ function shield(id: string) {
     if (!def) { const m = weaponModel(id); await new Promise((r) => setTimeout(r, 900)); return m; }
     const face = (await loadModel(meshy18Url(`${def.key}.glb`))).scene.clone(true);
     face.scale.setScalar(0.7); face.position.y = -0.4 * 0.7;
-    return new THREE.Group().add(face);
+    const model = new THREE.Group().add(face);
+    model.name = def.key;
+    return model;
   })()));
   return p;
 }
@@ -108,6 +114,7 @@ async function show(job: Job) {
   renderer.setSize(w * cols, h * rows);
   renderer.setScissorTest(true);
   renderer.info.autoReset = false;
+  if (job.day) [sun.intensity, hemi.intensity, world.environmentIntensity, renderer.toneMappingExposure] = job.day;
   const out: object[] = [];
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i], hands = await one(c, w / h, light, job.tune), x = (i % cols) * w, y = (rows - 1 - Math.floor(i / cols)) * h;

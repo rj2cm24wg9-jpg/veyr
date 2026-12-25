@@ -16,7 +16,8 @@ import { toolkitKtx2Urls } from "./toolkit.ts";
 import { loadClips } from "./anim/markers.ts";
 import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
-import { weapons01Ktx2Urls } from "./weapons01.ts";
+import { weapons01Ktx2Urls, weapons01Steel } from "./weapons01.ts";
+import { bareSteel } from "./surface.ts";
 import { NIGHT_CREATURE_MODELS } from "./nightCreatures.ts";
 import { BEAST_MODELS } from "./beasts.ts";
 
@@ -74,9 +75,11 @@ export function loadModel(asked: string): Promise<ModelTemplate> {
   const load = KTX2_URLS.has(url) ? ktx2CapableLoader().then((kl) => kl.loadAsync(url)) : l.loadAsync(url);
   const p = load.then((g) => {
     lightByTheWorld(g.scene);
+    const steel = weapons01Steel(url);
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
+      if (steel) bareSteel(m.material as THREE.MeshStandardMaterial, steel);
       m.castShadow = true;
       m.receiveShadow = true;
       // PERF-01: only skinned meshes skip frustum culling. A skinned mesh's

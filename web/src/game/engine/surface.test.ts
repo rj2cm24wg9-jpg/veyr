@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { setLowTierModels } from "./lowTier.ts";
-import { retierSurfaces, surface, withRelief } from "./surface.ts";
+import { bareSteel, retierSurfaces, surface, withRelief } from "./surface.ts";
 import { reliefPixels } from "./textures.ts";
 
 test("matt surfaces use the cheap program on Low only, metals never do, and clones follow", () => {
@@ -54,4 +54,20 @@ test("relief leans away from a raised ridge, the right way up, and wears its top
   assert.ok(at(7, 3) < at(0, 3), "the ridge is smoother than the hollow");
   const dark = reliefPixels(px, w, h, { depth: 4, darkProud: true });
   assert.ok(dark[((h - 1 - 5) * w + 8) * 4 + 1] < 95, "dark beams can stand proud instead");
+});
+
+test("a painted blade is drawn as steel: every change takes hold, in order, in the program three has now", () => {
+  const program = (light: number, cold: number) => {
+    const mat = bareSteel(new THREE.MeshStandardMaterial(), { light, cold }), shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    mat.onBeforeCompile(shader as unknown as Parameters<typeof mat.onBeforeCompile>[0], undefined as never);
+    return { text: shader.fragmentShader, key: mat.customProgramCacheKey() };
+  };
+  const { text, key } = program(0.7, 0.6);
+  let from = 0;
+  for (const bit of ["#include <map_fragment>", "float steel =", "diffuseColor.rgb = mix(", "#include <roughnessmap_fragment>", "roughnessFactor = mix( roughnessFactor, 0.42, steel )", "#include <metalnessmap_fragment>", "metalnessFactor = 0.85 * steel"]) {
+    const at = text.indexOf(bit, from);
+    assert.ok(at >= from && text.indexOf(bit, at + 1) < 0, `${bit}: once, after what it needs`);
+    from = at;
+  }
+  assert.notEqual(program(9, 0.88).key, key, "two blades painted differently do not share a program");
 });

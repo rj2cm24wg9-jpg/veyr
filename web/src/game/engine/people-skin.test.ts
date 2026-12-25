@@ -6,6 +6,8 @@ import { PersonSkin, type Frame } from "./people-skin.ts";
 import { SLOT_SECTIONS, SUITS } from "./people-cut.ts";
 import { readPeopleFile, type PeopleFile } from "./people-files.ts";
 import { FISTS, RIDER_HIP } from "../data/steed.ts";
+import type { Family } from "../data/items.ts";
+import { secondHold, styleOf } from "../play/weapons.ts";
 import { advanceHumanGait, strideAmp } from "./procedural-locomotion.ts";
 import { Poser, astride, buildRealisticHuman, poseHuman, type HumanAction, type HumanPose } from "./rig.ts";
 
@@ -240,6 +242,61 @@ test("the striking part of a blow keeps the hand where the rig strikes", () => {
       const mine = p.skin.holder("chest")!.getWorldQuaternion(q).invert().multiply(anchor.getWorldQuaternion(r)), rigs = p.rig.bones.chest.getWorldQuaternion(s).invert().multiply(p.rig.bones.handR.getWorldQuaternion(r));
       assert.ok(mine.angleTo(rigs) < 0.03, `${action}: the hand is ${mine.angleTo(rigs).toFixed(2)} rad off at ${(i / 30).toFixed(2)}`);
     }
+  }
+});
+
+/** A haft from `foot` below the fist to `head` above it, and how far up it the left fist is, and how far beside it. */
+function hafted(who: Who, foot: number, head: number) {
+  const p = person(who, { blade: true }), haft = p.rig.sockets.gripR.children[0] as THREE.Mesh, long = foot + head;
+  haft.geometry = new THREE.BoxGeometry(0.04, long, 0.04).translate(0, head - long / 2, 0);
+  const at = () => haft.worldToLocal(p.rig.sockets.gripL.getWorldPosition(new THREE.Vector3())), up = () => new THREE.Vector3(0, 1, 0).transformDirection(haft.matrixWorld), end = (y: number) => haft.localToWorld(new THREE.Vector3(0, y, 0));
+  return { ...p, at, up, end };
+}
+
+test("what needs two hands has both on it, in every blow, at work and on guard, and no hand leaps there", () => {
+  const does: [Family, HumanAction[]][] = [["greatsword", ["light1", "light2", "light3", "heavy", "windup"]], ["spear", ["light1", "light2", "light3", "heavy", "thrust", "charge"]], ["staff", ["light1", "heavy", "cast"]], ["pick", ["heavy", "gather"]], ["axe", ["gather"]]];
+  for (const who of WHO) for (const [family, actions] of does) for (const action of [...actions, "guard"] as const) {
+    if (family === "axe" && action === "guard") continue;
+    const { step, at, joint } = hafted(who, 0.3, 1.4), two = secondHold(family, action === "gather")!, style = styleOf(family), say = `${who} ${family} ${action}`;
+    let was = joint("LeftHand"), other = joint("RightHand"), leap = 0, lead = 0, off = 0, least = Infinity, most = -Infinity;
+    const go = (over: Partial<HumanPose>, held: boolean) => {
+      step({ two, style, ...over });
+      const now = joint("LeftHand"), right = joint("RightHand"), p = at();
+      leap = Math.max(leap, now.distanceTo(was));
+      lead = Math.max(lead, right.distanceTo(other));
+      was = now;
+      other = right;
+      if (held) { off = Math.max(off, Math.hypot(p.x, p.z)); least = Math.min(least, p.y); most = Math.max(most, p.y); }
+    };
+    for (let i = 0; i < 40; i++) go({}, false);
+    leap = lead = 0;
+    for (let i = 0; i < 48; i++) go(action === "guard" ? { block: true } : { action, at: i / 48 }, i > 12);
+    for (let i = 0; i < 40; i++) go({}, false);
+    assert.ok(off < 0.01, `${say}: the left fist is ${off.toFixed(3)} beside the haft`);
+    assert.ok(two < 0 ? Math.abs(least - two) < 0.02 && Math.abs(most - two) < 0.02 : least > 0.1 && most < two + 0.02, `${say}: it holds from ${least.toFixed(2)} to ${most.toFixed(2)}, not ${two}`);
+    // it has six frames or so to come over from the hip, on top of what the weapon itself moves
+    assert.ok(leap < lead + 0.14, `${say}: the left hand moves ${leap.toFixed(2)} m in a frame, the right ${lead.toFixed(2)}`);
+  }
+});
+
+test("a shield, or what one hand wields, leaves the left hand its own", () => {
+  for (const [family, shield] of [["sword", false], ["mace", false], ["greatsword", true], ["spear", true]] as [Family, boolean][]) {
+    const { step, joint, rig, skin } = person("edric", { blade: true, shield });
+    for (let i = 0; i < 40; i++) step({ two: secondHold(family, false), style: styleOf(family), action: "light1", at: 0.6 });
+    assert.ok(joint("LeftHand").distanceTo(rig.sockets.gripR.getWorldPosition(new THREE.Vector3())) > 0.2, family);
+    skin.dispose?.();
+  }
+});
+
+test("a staff and a spear stand on the ground beside whoever stands, are carried upright at a walk and level at a run", () => {
+  for (const who of WHO) for (const family of ["staff", "spear"] as const) for (const [foot, head] of [[0.35, 1.6], [0.8, 0.9]]) {
+    const { step, up, end } = hafted(who, foot, head), with_ = { two: secondHold(family, false), style: styleOf(family) }, say = `${who} ${family}`;
+    for (let i = 0; i < 90; i++) step(with_);
+    assert.ok(up().y > 0.98, `${say}: leans ${up().y.toFixed(2)}`);
+    assert.ok(Math.abs(end(-foot).y) < 0.03, `${say}: its foot is ${end(-foot).y.toFixed(3)} from the ground`);
+    let phase = 0;
+    for (let i = 0; i < 90; i++) { step({ ...with_, move: 0.3, phase: (phase += 0.08) }); if (i > 40) assert.ok(up().y > 0.95 && end(-foot).y > 0.02, `${say}: walks with it ${up().y.toFixed(2)}, ${end(-foot).y.toFixed(3)}`); }
+    for (let i = 0; i < 90; i++) { step({ ...with_, move: 1, phase: (phase += 0.16) }); if (i > 40) assert.ok(Math.abs(up().y) < 0.2 && up().z > 0.95 && end(-foot).y > 0.4, `${say}: runs with it ${up().toArray().map((x) => x.toFixed(2))}`); }
   }
 });
 

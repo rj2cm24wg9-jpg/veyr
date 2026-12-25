@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit.ts";
 import { steelNotBlue, vertexPbr } from "../engine/surface.ts";
-import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
+import { PLAY_ITEMS as ITEMS, type Family } from "../data/items.ts";
 import { thornMaul } from "./thorn-maul.ts";
 import { heartwoodHatchet } from "./heartwood-hatchet.ts";
 import { cookieBlade, cookiePick } from "./cookie-gifts.ts";
@@ -44,6 +44,13 @@ function blade(len: number, w: number, color: number, shininess = 70) {
 const SHIELD_SENT = ["shield", "shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield", "arm_home_silver_shield", "arm_oak_shield", "arm_home_buckler", "arm_home_band_shield"];
 export const shieldCode = (id: string | undefined) => Math.max(1, SHIELD_SENT.indexOf(id ?? ""));
 export const shieldSent = (code: number) => SHIELD_SENT[code] ?? "shield";
+
+const SECOND: Partial<Record<Family, number>> = { greatsword: -0.11, spear: 0.42, staff: 0.42, pick: 0.28 };
+/** Where the left hand takes hold of what the right one swings, metres up its haft; undefined for what one hand wields. An axe is for both at work only. */
+export const secondHold = (family: Family, work: boolean) => (work && family === "axe" ? 0.2 : SECOND[family]);
+
+/** What is not swung as a sword is. */
+export const styleOf = (family: Family) => (family === "bow" || family === "staff" || family === "spear" ? family : undefined);
 
 export function weaponModel(id: string): THREE.Group {
   if (id === "wpn_bram_maul") return thornMaul(heldModels.hammer);

@@ -107,3 +107,23 @@ export function steelNotBlue<T extends THREE.Material>(mat: T): T {
   mat.customProgramCacheKey = () => key + "-grey-sky";
   return mat;
 }
+
+/** How a painted blade is told from the rest of its picture: `light` brings it to the grey of worked steel, `cold` is how blue steel is painted at most. */
+export type Steel = { light: number; cold: number };
+/**
+ * For a sword that came as one matt picture: what is painted a cold grey in it is bare steel and shines like it; rust, gold,
+ * strong blue, grip and leather stay as they are painted.
+ */
+export function bareSteel<T extends THREE.MeshStandardMaterial>(mat: T, { light, cold }: Steel): T {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
+	float steelHigh = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), steelCold = ( diffuseColor.b - diffuseColor.r ) / max( steelHigh, 0.001 );
+	float steel = smoothstep( 0.05, 0.2, steelCold ) * ( 1.0 - smoothstep( ${cold.toFixed(2)}, ${(cold + 0.1).toFixed(2)}, steelCold ) ) * smoothstep( 0.004, 0.016, steelHigh );
+	diffuseColor.rgb = mix( diffuseColor.rgb, min( vec3( 0.7 ), dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) * ${light.toFixed(2)} * vec3( 1.03, 1.0, 0.95 ) ), steel );`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n\troughnessFactor = mix( roughnessFactor, 0.42, steel );")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n\tmetalnessFactor = 0.85 * steel;");
+  };
+  mat.customProgramCacheKey = () => `bare-steel-${light}-${cold}`;
+  return steelNotBlue(mat);
+}

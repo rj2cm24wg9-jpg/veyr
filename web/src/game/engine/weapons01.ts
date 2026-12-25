@@ -3,6 +3,8 @@
 // model keeps its own textured material; they never go through weapons.ts wearGlb, which merges a GLB
 // into one vertex-coloured mesh. Nothing here adds item ids, stats, movesets or save data.
 
+import type { Steel } from "./surface.ts";
+
 export const WEAPONS01_MODEL_DIR = "/models/";
 
 /**
@@ -28,13 +30,15 @@ export interface Weapons01Asset {
   readonly licence: "CC-BY-4.0" | "CC0-1.0" | "project";
   /** Which hand holds it when not the right (a bow is held in the left, the string drawn by the right). */
   readonly hand?: "L";
+  /** What is painted a cold grey in its picture is a blade, and is drawn as steel (surface.ts `bareSteel`). */
+  readonly steel?: Steel;
 }
 
 export const WEAPONS01: readonly Weapons01Asset[] = [
   {
     // pommel 0–0.10, grip 0.10–0.25, guard 0.25–0.40, blade to 1.00
     key: "shared_weapon_sword_longsword", file: "shared_weapon_sword_longsword.glb", tris: 2881,
-    itemIds: ["wpn_iron_sword"], fit: { rot: [0, 0, 0], at: [0, -0.14, 0], scale: 1.1 }, licence: "CC-BY-4.0",
+    itemIds: ["wpn_iron_sword"], fit: { rot: [0, 0, 0], at: [0, -0.14, 0], scale: 1.1 }, licence: "CC-BY-4.0", steel: { light: 0.7, cold: 0.6 },
   },
   {
     // the file leans 27° towards -x with its handle foot at x = 0.2: stood upright, the shaft is on x = 0.178
@@ -52,7 +56,7 @@ export const WEAPONS01: readonly Weapons01Asset[] = [
 export const WEAPONS02: readonly Weapons01Asset[] = [
   {
     key: "shared_weapon_sword_oathblade_rusted", file: "shared_weapon_sword_oathblade_rusted.glb", tris: 2898,
-    itemIds: ["wpn_steel_sword"], fit: { rot: [0, 0, 0], at: [0, -0.15, 0], scale: 1 }, licence: "CC-BY-4.0",
+    itemIds: ["wpn_steel_sword"], fit: { rot: [0, 0, 0], at: [0, -0.15, 0], scale: 1 }, licence: "CC-BY-4.0", steel: { light: 9, cold: 0.88 },
   },
   {
     // worn by no item: its paint is near black in the hand, so the Iron Axe is the forged one of play/weapons.ts for everyone
@@ -121,6 +125,9 @@ export function resolveWeapons01Held(item: { id: string }): Weapons01Asset | nul
 export function weapons01Url(file: string): string {
   return WEAPONS01_MODEL_DIR + file;
 }
+
+/** How the blade in this file is told from its hilt, for those drawn as steel. */
+export const weapons01Steel = (url: string): Steel | undefined => HELD.find((a) => weapons01Url(a.file) === url)?.steel;
 
 /** Shipped GLB URLs whose embedded textures are KTX2: models.ts loads these through the KTX2-capable loader. */
 export function weapons01Ktx2Urls(): string[] {

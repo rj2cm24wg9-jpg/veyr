@@ -1159,7 +1159,7 @@ export type HumanAction =
  * `strikeAt` retimes attacks to the combat hit moment, `style` poses the bow (draw to the cheek, loose) and the staff (raise, bring down), `plant` is the foot-planted thigh swing (rad),
  * `lean`/`bank`/`brake` are the start, stop and turn blends from `stepGait`.
  */
-export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; style?: "bow" | "staff"; plant?: number; lean?: number; bank?: number; brake?: number };
+export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; style?: "bow" | "staff" | "spear"; /** where the left hand takes hold of what the right one swings, metres up its haft */ two?: number; plant?: number; lean?: number; bank?: number; brake?: number };
 
 const sinE = (x: number) => Math.sin(x * Math.PI);
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -1355,6 +1355,19 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     foreL = lerp(foreL, -0.7, hold);
     chestX = lerp(chestX, -0.15, hold);
     lean += 0.06 * (action === "charge" ? 0 : k.s);
+  } else if (styled) {
+    // a spear is drawn back along the ribs and goes straight out at the foe, the left foot and the right shoulder with it
+    const k = swingKeys(at, 0.35, pose.strikeAt), hold = action === "charge" ? 1 : k.w, out = action === "charge" ? 0 : k.s;
+    armRx = lerp(lerp(armRx, 0.4, hold), -1.2, out);
+    armRz = lerp(armRz, -0.15, hold);
+    foreR = lerp(lerp(foreR, -1.7, hold), -0.3, out);
+    armLx = lerp(armLx, -1.1, hold);
+    foreL = lerp(foreL, -0.5, hold);
+    chestY = lerp(lerp(chestY, -0.5, hold), 0.4, out);
+    lean += -0.05 * hold + 0.2 * out;
+    thighL = lerp(thighL, 0.4, out);
+    shinL = lerp(shinL, 0.3, out);
+    thighR = lerp(thighR, -0.35, out);
   }
   switch (styled ? "none" : action) {
     case "light1":

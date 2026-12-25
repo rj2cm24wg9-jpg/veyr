@@ -129,7 +129,7 @@ import { WASTE_NPCS } from "./world/zones/waste_npcs";
 import { RemotePlayer, kneels, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
 import { Woodcutting } from "./woodcutting";
-import { weaponModel, shieldCode } from "./play/weapons";
+import { secondHold, styleOf, weaponModel, shieldCode } from "./play/weapons";
 import { TrinketWear } from "./play/worn-trinket";
 import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
@@ -1825,6 +1825,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         face.scale.setScalar(0.7);
         face.position.y = -0.4 * 0.7;
         const model = new THREE.Group().add(face);
+        model.name = shield18.key; // the first-person hands give it a back of its own
         model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
         model.rotation.set(0, Math.PI / 2, 0);
         model.position.copy(held.position);
@@ -7137,7 +7138,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const hp = {
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
-      style: mainWeapon().family === "bow" ? "bow" as const : mainWeapon().family === "staff" ? "staff" as const : undefined,
+      style: styleOf(mainWeapon().family),
+      two: secondHold(mainWeapon().family, P.action === "gather"),
       at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none",
       armed: (armed || isPick || skims) && !onKnees,
       // GX-D02: attacks peak where the combat data resolves the blow; foot planting and start/stop/turn blends while on foot

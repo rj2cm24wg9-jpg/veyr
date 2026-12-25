@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { gaitCadence } from "./procedural-locomotion.ts";
+import { gaitCadence, swingKeys } from "./procedural-locomotion.ts";
 import { HUMAN_BASE_HEIGHT, type HumanPose, type Rig } from "./rig.ts";
 
 /**
@@ -49,7 +49,7 @@ const EASE = [0.38, 0.52, 0.34], CLOSED = [1.02, 1.28, 0.72];
 const TRUNK: [string, string][] = [["hips", "Hips"], ["spine", "Spine"], ["chest", "Spine2"], ["neck", "Neck"], ["head", "Head"]];
 
 const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _s = new THREE.Vector3();
-const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();
+const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _box = new THREE.Box3(), _haft = new THREE.Vector3(), _fist = new THREE.Vector3(), _hold = new THREE.Vector3(), _wrist = new THREE.Vector3(), _kept = Array.from({ length: 6 }, () => new THREE.Quaternion());
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _t = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qd = new THREE.Quaternion(), _euler = new THREE.Euler();
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, TAU = Math.PI * 2;
@@ -63,7 +63,7 @@ type Drive = { i: number; bone: THREE.Bone; turn: THREE.Quaternion; anchor: THRE
 type Leg = { side: number; thigh: Drive; shin: Drive; foot: Drive; a: number; b: number; hip: THREE.Vector3; ball: THREE.Vector3; heel: THREE.Vector3; ankle: number; toe: number; x: number; z: number; up: number; tip: number; yaw: number; rigZ: number };
 type Arm = { side: number; upper: Drive; fore: Drive; hand: Drive; a: number; b: number; at: THREE.Vector3 };
 /** how far each correction is in, 0 to 1 */
-type Fade = { walk: number; act: number; kneel: number; dead: number; shield: number; guard: number; left: number; right: number; feet: number; roll: number; still: number; armed: number };
+type Fade = { walk: number; act: number; kneel: number; dead: number; shield: number; guard: number; left: number; right: number; feet: number; roll: number; still: number; armed: number; two: number };
 type Hand = { side: "L" | "R"; sign: number; hinge: THREE.Vector3; joints: { i: number; j: number; f: number }[]; thumb: { i: number; axis: THREE.Vector3; ease: number; shut: number }[] };
 
 export class PersonSkin {
@@ -98,11 +98,13 @@ export class PersonSkin {
   private body!: { hips: Drive; spine: Drive; chest: Drive; neck: Drive; head: Drive };
   private leg: Leg[] = [];
   private arm: Arm[] = [];
+  /** every bone of the left arm, then of the right */
+  private sleeves: Drive[] = [];
   /** the joints from the hips up to the chest */
   private back: number[] = [];
   /** what this person's legs measure against the ones the distances below were drawn for */
   private size = 1;
-  private fade: Fade = { walk: 0, act: 0, kneel: 0, dead: 0, shield: 0, guard: 0, left: 0, right: 0, feet: 0, roll: 0, still: 0, armed: 0 };
+  private fade: Fade = { walk: 0, act: 0, kneel: 0, dead: 0, shield: 0, guard: 0, left: 0, right: 0, feet: 0, roll: 0, still: 0, armed: 0, two: 0 };
   private pose: HumanPose | null = null;
   private clock = -1;
   private since = 0;
@@ -116,6 +118,12 @@ export class PersonSkin {
   /** how much further out a shield hangs for what is worn on the left arm, metres: carried at the side, and raised */
   private slack: [number, number] = [0, 0];
   private over = 0;
+  /** how far up the haft from the right hand the left takes hold, metres */
+  private hold = 0;
+  /** what the right hand holds, how far that goes on below the fist, and how far it has been let slide through: metres */
+  private tool: THREE.Object3D | null = null;
+  private butt = 0;
+  private slid = 0;
   private rise = 0;
 
   constructor(rig: Rig, frame: Frame) {
@@ -197,6 +205,7 @@ export class PersonSkin {
       });
       this.arm.push({ side, upper: by("arm" + s), fore: by("fore" + s), hand: by("hand" + s), a: off[at(S + "ForeArm")].length(), b: off[at(S + "Hand")].length(), at: off[at(S + "Shoulder")].clone().add(off[at(S + "Arm")]) });
     }
+    this.sleeves = this.arm.flatMap((a) => [a.upper, a.fore, a.hand]);
     // the back and belly are measured from the middle of the body: everyone's spine runs a little differently through it
     this.touch = ([["Hips", 0, 0.015, 0.105], ["Spine", 0, 0.02, 0.115], ["Spine1", 0.03, 0.02, 0.12], ["Spine2", 0.08, 0.02, 0.13], ["Head", 0.1, 0.03, 0.115], ["LeftArm", 0, 0, 0.075], ["RightArm", 0, 0, 0.075], ["LeftForeArm", 0, 0, 0.05], ["RightForeArm", 0, 0, 0.05], ["LeftHand", 0, 0, 0.035], ["RightHand", 0, 0, 0.035], ["LeftHandMiddle3", 0, 0, 0.035], ["RightHandMiddle3", 0, 0, 0.035], ["LeftUpLeg", 0, 0, 0.09], ["RightUpLeg", 0, 0, 0.09], ["LeftLeg", 0, 0, 0.055], ["RightLeg", 0, 0, 0.055]] as const).map(([n, y, z, r]) => ({ i: at(n), r, at: new THREE.Vector3(0, y, n === "Hips" || n.startsWith("Spine") ? z - frame.at[at(n)].z * k : z) }));
     this.size = (this.leg[0].a + this.leg[0].b) / 0.94;
@@ -296,9 +305,10 @@ export class PersonSkin {
     this.trunk();
     if (!this.ride) this.legs();
     this.arms();
+    this.both();
     for (const d of this.drives) aim[d.i]!.copy(d.now).multiply(d.turn);
     for (const h of this.hands) {
-      const shut = this.holds(h.side) || this.ride ? 1 - 0.45 * this.fade.dead : Math.max(this.fade.guard, (this.own(h.side === "L" ? 0 : 1)?.shut ?? 0) * this.fade.still);
+      const shut = this.holds(h.side) || this.ride ? 1 - 0.45 * this.fade.dead : Math.max(this.fade.guard, h.side === "L" ? this.fade.two : 0, (this.own(h.side === "L" ? 0 : 1)?.shut ?? 0) * this.fade.still);
       for (const { i, j, f } of h.joints) local[i]!.setFromAxisAngle(h.hinge, h.sign * lerp(EASE[j] + f * 0.045, CLOSED[j], shut));
       for (const t of h.thumb) local[t.i]!.setFromAxisAngle(t.axis, lerp(t.ease, t.shut, shut));
     }
@@ -377,6 +387,8 @@ export class PersonSkin {
     this.to("still", !this.ride && !down && action === "none" && !block ? 1 - smooth(0.03, 0.3, move) : 0, 6, 4);
     this.to("armed", p.armed && this.holds("R"), 8);
     const shielded = this.full(L.fore.anchor);
+    if (p.two !== undefined) this.hold = p.two;
+    this.to("two", p.two !== undefined && (swings || block || action === "charge" || action === "cast" || (action === "gather" && p.armed)) && !this.holds("L") && !this.ride, 9, 6);
     this.to("shield", block && shielded, 7, 6);
     this.to("guard", block && !shielded && p.style !== "bow", 7, 6);
     // an arm the rig does something particular with is left to it: a blow, a parry, a wave
@@ -599,8 +611,11 @@ export class PersonSkin {
         const fore = lerp(full ? Math.min(-0.75, bend) : bend, lerp(-0.42, -0.65, run) - Math.max(0, ahead) * 0.3, armed);
         _qb.copy(_qa).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), fore));
         // a blade is carried low, its point ahead; an empty hand hangs in line with the arm
-        _qc.copy(_qb).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), p.style === "staff" ? 0 : armed * 0.5 + (full ? 0.2 : 0)));
+        _qc.copy(_qb).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), p.style === "staff" || p.style === "spear" ? 0 : armed * 0.5 + (full ? 0.2 : 0)));
         this.lay(a, free);
+      }
+      if (!left) this.stave(free * armed, walk, run, sw);
+      if (free > 0) {
         const own = this.own(left ? 0 : 1), k = own ? smooth(0, 1, f.still) * free : 0;
         if (own && k > 0) {
           const hips = body.hips.now, see = (v: THREE.Vector3, [x, y, z]: Three) => v.set(x, y, z).applyQuaternion(hips);
@@ -666,6 +681,122 @@ export class PersonSkin {
         else { this.lie(a.upper, h, -0.8, -0.7, -0.16, dead, -Math.PI / 2); this.lie(a.fore, h, -0.45, -0.95, -0.03, dead, -Math.PI / 2); this.lie(a.hand, h, -0.35, -1, -0.02, dead, -Math.PI / 2); }
       }
     }
+  }
+
+  /** Where an arm begins, now that the back is bent and the arm, if raised, has taken its collarbone along. */
+  private shoulder(a: Arm, to: THREE.Vector3) {
+    const chest = this.body.chest.now, collar = this.frame.parent[a.upper.i];
+    this.shrug(collar, a.side, chest);
+    return to.copy(this.off[a.upper.i]).applyQuaternion(this.local[collar]!).add(this.off[collar]).applyQuaternion(chest).add(this.pos[this.back[3]]);
+  }
+
+  /**
+   * The way a hand goes round a haft at `at` that runs along `d`, thumb towards its head: the hand in `_qc`, its wrist in `_t`.
+   * Answers by how much that is further from the shoulder, `_a`, than the arm is long.
+   */
+  private round(n: 0 | 1, at: THREE.Vector3, d: THREE.Vector3) {
+    const a = this.arm[n];
+    this.shoulder(a, _a);
+    // it comes to it as the arm does
+    _w.copy(at).sub(_a).addScaledVector(UP, -0.05);
+    _w.addScaledVector(d, -_w.dot(d)).normalize().negate();
+    _qc.setFromRotationMatrix(_m.makeBasis(_e.crossVectors(_w, d), _w, d));
+    return _t.copy(at).sub(_v.copy(this.grips[n].at).applyQuaternion(_qc)).distanceTo(_a) - (a.a + a.b) * 0.998;
+  }
+
+  /** The arm behind that hand, too: in `_qa` and `_qb`. */
+  private clasp(n: 0 | 1, at: THREE.Vector3, d: THREE.Vector3) {
+    this.round(n, at, d);
+    const a = this.arm[n];
+    this.reach(_a, a.a, a.b, _b.set(a.side * 0.6, -0.8, -0.15).applyQuaternion(this.body.chest.now), -1);
+    // half of what the wrist would twist is taken by the forearm
+    _q.copy(_qb).invert().multiply(_qc);
+    const twist = 2 * Math.atan2(_q.y, _q.w);
+    _qb.multiply(_q.setFromAxisAngle(UP, (twist > Math.PI ? twist - 2 * Math.PI : twist < -Math.PI ? twist + 2 * Math.PI : twist) / 2));
+  }
+
+  /** Where the right fist has what it holds, in `at`, and which way that runs, in `d`. Answers where that is from the wrist. */
+  private haft(held: THREE.Object3D, at: THREE.Vector3, d: THREE.Vector3) {
+    const R = this.arm[1], { socket } = this.grips[1];
+    this.shoulder(R, at).addScaledVector(_v.copy(DOWN).applyQuaternion(R.upper.now), R.a).addScaledVector(_v.copy(DOWN).applyQuaternion(R.fore.now), R.b);
+    d.copy(UP).applyQuaternion(held.quaternion).applyQuaternion(socket.quaternion).applyQuaternion(R.hand.now);
+    _wrist.copy(held.position).applyQuaternion(socket.quaternion).add(this.grips[1].at).applyQuaternion(R.hand.now);
+    at.add(_wrist);
+    return _wrist;
+  }
+
+  /** A staff or a spear goes upright beside its bearer, its foot on the ground while they stand, and level at their side when they run. */
+  private stave(k: number, walk: number, run: number, sw: number) {
+    const long = this.pose!.style === "staff" || this.pose!.style === "spear", grip = this.grips[1], held = grip?.socket.children.find((c) => c.visible) ?? null;
+    if (!held || !long) k = 0;
+    if (k > 0 && this.tool !== held!.children[0]) {
+      const box = new THREE.Box3(), back = new THREE.Matrix4();
+      held!.updateWorldMatrix(true, true);
+      back.copy(held!.matrixWorld).invert();
+      held!.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) { g.boundingBox ?? g.computeBoundingBox(); box.union(_box.copy(g.boundingBox!).applyMatrix4(_m.multiplyMatrices(back, o.matrixWorld))); } });
+      this.tool = held!.children[0];
+      this.butt = -box.min.y;
+    }
+    // a rider rests it on the stirrup
+    const hips = this.pos[this.back[0]], high = this.ride ? hips.y + 0.1 : 1.06 * this.size, down = k * (this.ride ? 0.62 - this.butt : high - this.butt - 0.09 * walk);
+    this.slid += clamp(down - this.slid, -4 * this.since, 4 * this.since);
+    if (grip && this.fade.dead <= 0) grip.socket.position.copy(grip.at).addScaledVector(_v.copy(UP).applyQuaternion(grip.socket.quaternion), -this.slid);
+    if (!k) return;
+    const tip = run * Math.PI * 0.47;
+    _haft.set(lerp(-0.04, 0.05, run), Math.cos(tip), Math.sin(tip) + (0.05 + 0.05 * sw * walk) * (1 - run)).normalize();
+    _fist.set(lerp(-0.33, -0.31, run), 0, lerp(0.17, 0.06, run) + 0.05 * sw * walk).multiplyScalar(this.size).add(hips).setY(lerp(high, hips.y - 0.03, run));
+    this.clasp(1, _fist, _haft);
+    this.lay(this.arm[1], k);
+  }
+
+  /** In a blow, on guard and at work, what needs two hands gets them: the left takes hold of the haft as far along it as it reaches, and the right brings it near enough. */
+  private both() {
+    const { fade: f, pose: p, size } = this, [L, R] = this.arm, held = this.grips[1]?.socket.children.find((c) => c.visible), k = smooth(0, 1, f.two) * (1 - smooth(0, 1, f.dead));
+    if (!held || !k || !p) return;
+    const all = this.sleeves, wrist = this.haft(held, _fist, _haft), thrust = p.style === "spear" && !p.block && p.action !== "gather";
+    for (let i = 0; i < all.length; i++) _kept[i].copy(all[i].now);
+    if (thrust) {
+      // the point goes straight at the foe: drawn back along the ribs, then out
+      const { w, s, r } = swingKeys(p.action === "none" ? 0 : p.at, 0.35, p.strikeAt), drawn = p.action === "charge" || p.action === "windup", heavy = drawn || p.action === "heavy", back = drawn ? 1 : w * (1 - r), out = drawn ? 0 : s * (1 - r);
+      this.shoulder(R, _a);
+      this.shoulder(L, _fist).add(_a).multiplyScalar(0.5);
+      _fist.addScaledVector(_v.set(-0.2, -0.3, 0.12).lerp(_w.set(-0.26, heavy ? -0.08 : -0.27, heavy ? -0.16 : -0.06), back).lerp(_w.set(-0.07, heavy ? -0.1 : -0.17, heavy ? 0.42 : 0.38), out), size);
+      _haft.set(0.1, 0.22, 1).lerp(_w.set(0.17, heavy ? -0.12 : 0.04, 1), back).lerp(_w.set(0, heavy ? -0.1 : -0.02, 1), out).normalize();
+      _v.copy(_fist).sub(_a);
+      if (_v.length() > R.a + R.b + 0.05) _fist.copy(_a).addScaledVector(_v.normalize(), R.a + R.b + 0.05);
+    }
+    // the shoulders come along with the arms, so each round starts from where the last one left them
+    for (let round = 0; round < 3; round++) {
+      const up = this.holdAt(_fist, _haft);
+      for (let i = 0; i < 3; i++) {
+        const over = this.round(0, _hold.copy(_fist).addScaledVector(_haft, up), _haft);
+        if (over > 0) _fist.addScaledVector(_t.sub(_a).normalize(), -over - 0.002);
+      }
+      if (thrust) this.clasp(1, _fist, _haft);
+      else {
+        // the edge stays as the blow has it, and the elbow on its side
+        this.shoulder(R, _a);
+        _b.copy(DOWN).applyQuaternion(_kept[3]).multiplyScalar(R.a).addScaledVector(_c.copy(_fist).sub(wrist).sub(_a), -0.5);
+        if (_b.lengthSq() < 1e-3) _b.set(-0.6, -0.8, -0.15);
+        this.reach(_a, R.a, R.b, _b, -1, _t.copy(_fist).sub(wrist));
+        _qc.copy(R.hand.now);
+      }
+      this.lay(R, 1);
+      this.clasp(0, _hold.copy(_fist).addScaledVector(_haft, this.holdAt(_fist, _haft)), _haft);
+      this.lay(L, 1);
+    }
+    this.haft(held, _fist, _haft);
+    this.clasp(0, _fist.addScaledVector(_haft, this.holdAt(_fist, _haft)), _haft);
+    this.lay(L, 1);
+    for (let i = 0; i < all.length; i++) all[i].now.slerp(_kept[i], 1 - k);
+  }
+
+  /** How far along a haft the left hand takes hold: where it is meant to, or as near to that as the arm is long. */
+  private holdAt(at: THREE.Vector3, d: THREE.Vector3) {
+    const L = this.arm[0], far = L.a + L.b + 0.05, { hold } = this, least = Math.min(0.13, Math.abs(hold)), way = Math.sign(hold);
+    _w.copy(at).sub(this.shoulder(L, _b));
+    const mid = -_w.dot(d), span = Math.sqrt(Math.max(0, far * far - _w.lengthSq() + mid * mid));
+    return way * clamp(way * clamp(hold, mid - span, mid + span), least, Math.abs(hold));
   }
 
   /** Moves an arm by `k` towards the pose in `_qa`, `_qb` and `_qc`. */

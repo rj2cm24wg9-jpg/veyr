@@ -68,6 +68,8 @@ export class Arm {
   /** from the files to hand space; a pure turn for both hands */
   readonly bind: THREE.Quaternion;
   readonly at: THREE.Vector3[];
+  /** shoulder, elbow and wrist where they rest in the files */
+  private rest: THREE.Vector3[];
   readonly bones = JOINTS.map(() => new THREE.Bone());
   /** the flesh between bone and haft: of the palm, the fingers and the thumb; and how long the last joints are */
   palm = 0.024;
@@ -92,6 +94,14 @@ export class Arm {
     y.addScaledVector(z, -y.dot(z)).normalize();
     this.bind = new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(y.clone().cross(z), y, z)).invert();
     this.at = rest.map((p) => this.local(p.clone()));
+    this.rest = rest.slice(0, 3);
+  }
+
+  /** Draws the point at `i` of `place` (in the files' own steps of `unit` metres) in towards the bone it lies round, to `k` of its distance. */
+  thin(place: Int16Array, i: number, unit: number, k: number) {
+    const [shoulder, elbow, wrist] = this.rest, p = _v.fromArray(place, i).multiplyScalar(unit);
+    const near = [[shoulder, elbow], [elbow, wrist]].map(([a, b]) => new THREE.Line3(a, b).closestPointToPoint(p, true, new THREE.Vector3())).sort((a, b) => a.distanceToSquared(p) - b.distanceToSquared(p))[0];
+    p.sub(near).multiplyScalar(k).add(near).divideScalar(unit).round().toArray(place, i);
   }
 
   /** A point of the files, seen from the hand. */
@@ -372,6 +382,60 @@ export function gripsOf(weapon: THREE.Object3D, family: Family): { first: Haft |
 }
 const _cross = new THREE.Vector3();
 
+/** The first shield (MESHY-18), by the name Game.ts gives it. */
+export const ROUND = "shared_shield_round_wood";
+let planks: THREE.Mesh | null = null;
+/**
+ * The back of the first shield, for the one who carries it: its own is a torn plate, half a metre from the eye. Planks over it,
+ * two battens, and between them the bar the fist is on. Hangs the shield that much further from the hand.
+ */
+function backed(board: THREE.Object3D) {
+  board.position.z -= 0.025;
+  board.updateMatrix();
+  if (!planks) {
+    const at = _v.set(0, 0, 0).applyMatrix4(_m.copy(board.matrix).invert()), [gx, gy, gz] = [at.x, at.y, at.z], R = 0.21, BACK = -0.0525, pos: number[] = [], tint: number[] = [];
+    const face = (hex: number, k: number, ...p: number[][]) => {
+      const c = new THREE.Color(hex).multiplyScalar(k);
+      for (let i = 2; i < p.length; i++) for (const q of [p[0], p[i - 1], p[i]]) { pos.push(q[0], q[1], q[2]); tint.push(c.r, c.g, c.b); }
+    };
+    // a bar along y or a batten along x, seen from behind: its back and its four sides
+    const bar = (hex: number, x0: number, x1: number, y0: number, y1: number, near: number, far: number) => {
+      const a = [x0, y0], b = [x0, y1], c = [x1, y1], d = [x1, y0], n = ([x, y]: number[]) => [x, y, near], f = ([x, y]: number[]) => [x, y, far];
+      face(hex, 1, n(a), n(b), n(c), n(d));
+      for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) face(hex, 0.7, n(q), n(p), f(p), f(q));
+    };
+    const high = (x: number) => Math.sqrt(Math.max(0, R * R - x * x)), odd = (i: number) => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
+    for (let i = 0; i < 36; i++) {
+      // six planks of six grains each, a dark gap after every one
+      const x0 = (i / 18 - 1) * R, x1 = x0 + R / 18, gap = i % 6 === 5 ? x1 - 0.003 : x1, k = 0.8 + 0.25 * odd(Math.floor(i / 6)) + 0.22 * (odd(i + 40) - 0.5);
+      face(0x7d5b39, k, [x0, -high(x0), BACK], [x0, high(x0), BACK], [gap, high(gap), BACK], [gap, -high(gap), BACK]);
+      if (gap < x1) face(0x1d130b, 1, [gap, -high(gap), BACK], [gap, high(gap), BACK], [x1, high(x1), BACK], [x1, -high(x1), BACK]);
+    }
+    for (let i = 0; i < 28; i++) {
+      const [a, b] = [i, i + 1].map((n) => (n / 28) * Math.PI * 2), p = (w: number, z: number) => [Math.cos(w) * R, Math.sin(w) * R, z];
+      face(0x4a3320, 1, p(a, BACK), p(b, BACK), p(b, -0.03), p(a, -0.03));
+    }
+    for (const s of [-1, 1]) {
+      const y = gy + s * 0.088;
+      bar(0x5f4228, -high(0.13) * 0.96, high(0.13) * 0.96, y - 0.017, y + 0.017, BACK - 0.012, BACK);
+      for (const x of [-0.12, 0.12]) bar(0x6d7074, x - 0.006, x + 0.006, y - 0.006, y + 0.006, BACK - 0.0145, BACK);
+      bar(0x4b4e53, gx - 0.009, gx + 0.009, y - 0.012, y + 0.012, gz - 0.01, BACK);
+    }
+    for (let i = 0; i < 8; i++) {
+      const [a, b] = [i, i + 1].map((n) => (n / 8) * Math.PI * 2), p = (w: number, y: number) => [gx + Math.cos(w) * 0.015, gy + y, gz + Math.sin(w) * 0.015];
+      face(0x3a2416, 1, p(a, -0.088), p(a, 0.088), p(b, 0.088), p(b, -0.088));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
+    g.computeVertexNormals();
+    g.userData.owner = "shared";
+    planks = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+    planks.name = "shield-back";
+  }
+  board.add(planks.clone());
+}
+
 type Attr = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 /** Some of the points of an attribute, in memory of their own. */
 function take(a: Attr, points: number[]) {
@@ -389,6 +453,7 @@ export class HandKit {
   readonly arms: [Arm, Arm];
   readonly skeleton: THREE.Skeleton;
   private held: THREE.Object3D | null = null;
+  private board: THREE.Object3D | null = null;
   private first: Haft | null = null;
   private two: ReturnType<typeof gripsOf>["two"] = null;
   /** where the left hand is: its own group, or on the haft beside the right */
@@ -403,6 +468,8 @@ export class HandKit {
     this.skeleton = new THREE.Skeleton(this.arms.flatMap((a) => a.bones), old.map((i) => frame.inverses[i].clone()));
     const show = armCut(plan), colours = tints(look);
     const flesh: { joint: number; p: THREE.Vector3 }[][] = [[], []], unit = Math.cbrt(Math.abs(frame.inverses[0].determinant()));
+    // a shirt inside a suit's sleeve lies closer still than in the world, where no arm is stretched and bent as these are
+    const inside = new Set([BODY.sleeve, BODY.cuffed].filter((n) => show.suits.some((s) => s.includes(n))) as number[]);
     const piece = (p: Points, at: Int16Array, sections: number[], tinted: boolean) => {
       const on = new Set(sections), to = new Map<number, number>(), points: number[] = [], index: number[] = [];
       for (let t = 0; t < p.index.length; t += 3) if (on.has(p.section[p.index[t]])) for (let c = 0; c < 3; c++) {
@@ -412,7 +479,10 @@ export class HandKit {
       }
       if (!index.length) return;
       const g = new THREE.BufferGeometry(), place = new Int16Array(points.length * 4);
-      points.forEach((i, n) => { for (let c = 0; c < 3; c++) place[n * 4 + c] = at[i * 4 + c]; });
+      points.forEach((i, n) => {
+        for (let c = 0; c < 3; c++) place[n * 4 + c] = at[i * 4 + c];
+        if (tinted && inside.has(p.section[i])) this.arms[place[n * 4] < 0 ? 1 : 0].thin(place, n * 4, unit, 0.75);
+      });
       g.setAttribute("position", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(place, 4), 3, 0, false));
       for (const k in p.shared) g.setAttribute(k, take(p.shared[k], points));
       if (tinted) g.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(points.flatMap((i) => colours[p.section[i]]?.toArray() ?? [1, 1, 1])), 3));
@@ -457,7 +527,12 @@ export class HandKit {
       if (this.first) (bow ? l : r).hold(this.first);
       if (this.two) l.hold(this.two);
     }
-    const guarded = shield.visible && shield.children.length > 0, two = guarded ? null : this.two;
+    const board = shield.children[0] ?? null;
+    if (board !== this.board) {
+      this.board = board;
+      if (board?.name === ROUND) backed(board);
+    }
+    const guarded = shield.visible && !!board, two = guarded ? null : this.two;
     const [x, y, z] = TUNE.shoulder, drop = TUNE.drop * camera.position.z / 0.38, off = this.off, { hand } = this;
     this.onHaft += ((two && reach < 0.1 ? 1 : 0) - this.onHaft) * k;
     hand.position.copy(left.position);

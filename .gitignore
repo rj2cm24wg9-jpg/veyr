@@ -11,6 +11,7 @@
 
 *.csproj
 !sim/**/*.csproj
+!xbox/**/*.csproj
 *.unityproj
 *.sln
 !sim/Veyrmarch.sln

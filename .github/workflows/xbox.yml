@@ -1,0 +1,118 @@
+name: xbox
+
+# The Xbox Developer Mode shell (xbox/README.md): bridge tests, then a signed x64 package to install by hand.
+# Standard runners only, which are free for a public repository.
+on:
+  push:
+    branches: ["claude/xbox-**", main]
+    paths: ["xbox/**", ".github/workflows/xbox.yml"]
+  pull_request:
+    paths: ["xbox/**", ".github/workflows/xbox.yml", "web/src/input/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bridge:
+    name: controller bridge tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test xbox/test/*.mjs
+
+  package:
+    name: signed x64 package
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: version
+        run: |
+          $v = "0.1.${{ github.run_number }}.0"
+          $m = "xbox/Veyrmarch/Package.appxmanifest"
+          (Get-Content $m -Raw) -replace 'Version="0\.1\.0\.0"', "Version=`"$v`"" | Set-Content $m -NoNewline
+          if (-not (Select-String -Path $m -SimpleMatch "Version=`"$v`"")) { throw "the version was not set" }
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - name: build
+        run: |
+          msbuild xbox/Veyrmarch/Veyrmarch.csproj /t:Restore /p:Configuration=Release /p:Platform=x64 /v:m
+          if ($LASTEXITCODE) { exit 1 }
+          msbuild xbox/Veyrmarch/Veyrmarch.csproj /p:Configuration=Release /p:Platform=x64 "/p:AppxPackageDir=$pwd\out\" /p:GenerateAppxPackageOnBuild=true /m /v:m
+          exit $LASTEXITCODE
+      # A certificate made for this build and thrown away: no secret is stored. Updates are matched on the publisher's name.
+      - name: sign
+        run: |
+          $pkg = Get-ChildItem out -Recurse -Include Veyrmarch*.msix, Veyrmarch*.appx | Where-Object FullName -NotMatch 'Dependencies' | Select-Object -First 1
+          if (-not $pkg) { Get-ChildItem out -Recurse | Select-Object FullName; throw "no package was built" }
+          $ship = New-Item -ItemType Directory ship -Force
+          $name = "Veyrmarch_${env:VERSION}_x64"
+          $msix = "$ship\$name.msix"
+          Copy-Item $pkg.FullName $msix
+          Get-ChildItem $pkg.Directory -Recurse -Include *.appx, *.msix | Where-Object FullName -Match 'Dependencies\\x64' | Copy-Item -Destination $ship
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=Veyrmarch" -KeyUsage DigitalSignature -FriendlyName Veyrmarch -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddYears(3) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          Export-Certificate -Cert $cert -FilePath "$ship\$name.cer" | Out-Null
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix
+          if ($LASTEXITCODE) { exit 1 }
+          Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Import-Certificate -FilePath "$ship\$name.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          & $signtool.FullName verify /pa $msix
+          if ($LASTEXITCODE) { exit 1 }
+          "MSIX=$msix" >> $env:GITHUB_ENV
+          Get-ChildItem $ship | Format-Table Name, Length
+      - name: what is inside
+        run: |
+          Add-Type -A System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($env:MSIX, "$pwd\inside")
+          $m = [xml](Get-Content inside\AppxManifest.xml)
+          $id = $m.Package.Identity
+          "$($id.Name) $($id.Version) $($id.ProcessorArchitecture) $($id.Publisher)"
+          if ($id.ProcessorArchitecture -ne 'x64' -or $id.Version -ne $env:VERSION) { throw "wrong package" }
+          if (-not (Test-Path inside\Bridge\bridge.js)) { throw "the bridge is missing" }
+          $caps = @($m.Package.Capabilities.ChildNodes | ForEach-Object Name)
+          if ("$caps" -ne 'internetClient') { throw "unexpected capabilities: $caps" }
+          # the package holds no key of any kind: the game it opens has its own public one
+          $bad = Get-ChildItem inside -Recurse -File -Include *.js, *.json, *.xml, *.txt, Veyrmarch.* | Select-String -Pattern 'service_role|sb_secret_|eyJ[A-Za-z0-9_-]{20,}\.' -List
+          if ($bad) { $bad | ForEach-Object Path; throw "a key is in the package" }
+      - name: it installs and starts on Windows
+        run: |
+          $deps = @(Get-ChildItem ship -Include *.appx, *.msix -Recurse | Where-Object Name -NotLike 'Veyrmarch_*' | ForEach-Object FullName)
+          Add-AppxPackage -Path $env:MSIX -DependencyPath $deps
+          $app = Get-AppxPackage Veyrmarch.Shell
+          if (-not $app) { throw "not installed" }
+          Start-Process "shell:AppsFolder\$($app.PackageFamilyName)!App"
+          Start-Sleep 25
+          $p = Get-Process Veyrmarch -ErrorAction SilentlyContinue
+          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id, WorkingSet64
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          try {
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+            [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save("$pwd\screen.png")
+          } catch { "no screen to photograph: $_" }
+          if (-not $p) { Get-WinEvent -LogName Application -MaxEvents 15 | Format-List TimeCreated, ProviderName, Message; throw "it did not stay open" }
+          "running, $([int]($p.WorkingSet64 / 1MB)) MB"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xbox-start-screen
+          path: screen.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Veyrmarch-Xbox-${{ env.VERSION }}
+          path: ship
+          if-no-files-found: error
+          retention-days: 30

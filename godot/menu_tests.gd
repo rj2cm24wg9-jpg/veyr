@@ -32,6 +32,12 @@ func run():
 	check(menu.profile == 2 and Engine.max_fps == 60,"High")
 	tap(menu,JOY_BUTTON_START)
 	check(menu.details,"diagnostics")
+	check(menu.version == ProjectSettings.get_setting("application/config/version") and not menu.version.is_empty(),"content version")
+	check(menu.shell == "Standalone" and not menu.can_update,"no update route outside a Web release")
+	menu.gpu = "ANGLE (AMD Radeon)"
+	check(menu.renderer_hint().begins_with("GPU reported"),"reported GPU")
+	menu.gpu = "Masked"
+	check(menu.renderer_hint() == "Renderer unverified","masked adapter")
 	menu.gpu = "ANGLE (SwiftShader)"
 	check(menu.renderer_hint().begins_with("Software"),"software renderer")
 	tap(menu,JOY_BUTTON_B)

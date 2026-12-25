@@ -10626,9 +10626,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement, fa
             setItems((await o.realm.character(o.charId)).items);
           },
           signs: (x: number, z: number) => digging?.field.signs(x, z, 8) ?? [],
-          /** Opens blocks unpaid and unsaved, and stands the player below: to look at what lies deep without an hour's digging. */
-          delve: (cells: [number, number, number][], stand?: [number, number, number]) => {
-            for (const c of cells) if (digging?.field.dig(c)) digging.redraw(c);
+          /** Opens blocks unpaid and unsaved, and stands the player below: to look at what lies deep without an hour's digging. `fair`: only what a player may dig. */
+          delve: (cells: [number, number, number][], stand?: [number, number, number], fair = false) => {
+            for (const c of cells) if (!(fair && digging?.["refusal"](c)) && digging?.field.dig(c)) digging.redraw(c);
             if (stand) { [P.x, P.y, P.z] = stand; snapCam(); }
           },
           /** the last blows that connected, as `HitEvent`s (CB-00) */

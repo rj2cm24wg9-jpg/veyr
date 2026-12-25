@@ -4,7 +4,9 @@ import { isDeepStrictEqual } from "node:util";
 import * as THREE from "three";
 import { ChunkBatch, fernGeo, flowerGeo, grassGeo, onLeafAtlas, Scatter, treeGeo } from "../engine/kit.ts";
 import { setLowTierModels } from "../engine/lowTier.ts";
+import { bushesOf, stand } from "../look/grove.ts";
 import { CoverWindow, type Land, type Lawn } from "../look/ground-cover.ts";
+import { Woodland } from "../look/woodland.ts";
 import { Digging, type Body, type DigHost } from "./digging.ts";
 import type { GroundChange, GroundResult } from "../../net/dig-save.ts";
 
@@ -219,6 +221,34 @@ test("the new blades keep off a hole as the old tufts do, and are told of every 
   assert.deepEqual(grown(cell), whole, "another world has its grass");
 });
 
+test("a bush of the new woods goes with the ground it stood on, near or far, and comes back when that could not be dug", async () => {
+  const root = new THREE.Group(), woods = new Woodland(64, 340), bush = stand(bushesOf()), mat = new THREE.MeshBasicMaterial();
+  for (let i = 0; i < 6; i++) woods.add("leaf", mat, bush, -59.5 + i * 2, 10.7, 20.5);
+  woods.build(root);
+  woods.cull(-60, 20, 100);
+  const shown = () => Array.from({ length: 6 }, (_, i) => +woods.mesh!.getVisibleAt(i)).join("");
+  let full = false;
+  const { dig } = await miner(() => 10.7, { root, change: async (c) => { if (full) throw new Error("no room"); return { items: [], got: c.give?.n ?? 0, dropped: 0 }; } });
+  const saved = () => (dig as unknown as { saving: Promise<void> }).saving;
+  assert.equal(shown(), "111111");
+  breakIt(dig, [-60, 10, 20]);
+  assert.equal(shown(), "011111", "gone at once, not at the next step");
+  await saved();
+  woods.cull(-40, 20, 100);
+  woods.cull(-60, 20, 100);
+  assert.equal(shown(), "011111", "and it does not come back when somebody walks by");
+  breakIt(dig, [-59, 10, 20]);
+  assert.equal(shown(), "011111", "a bush beside a hole keeps its place");
+  await saved();
+  full = true;
+  breakIt(dig, [-58, 10, 20]);
+  assert.equal(shown(), "001111");
+  await saved();
+  assert.equal(shown(), "011111", "the ground is whole again, and so is what grew on it");
+  dig.close();
+  assert.equal(shown(), "111111", "another world has all of them");
+});
+
 /** Aims at the block straight ahead at the given height, whatever else the eye would see on the way. */
 const at = (dig: Digging, cell: readonly [number, number, number], before: readonly [number, number, number] = [cell[0], cell[1] + 1, cell[2]]) => { (dig as unknown as { aimed: unknown }).aimed = { cell, before }; };
 const breakIt = (dig: Digging, cell: readonly [number, number, number]) => { for (let n = 0; n < 12 && dig.field.solid(...cell); n++) { at(dig, cell); dig.strike({ x: cell[0] + 0.5, y: cell[1] + 1, z: cell[2] + 0.5 }, 9, 1); } assert.equal(dig.field.solid(...cell), false); };
@@ -292,7 +322,7 @@ test("somebody who left the game under the river comes back on its bank, and the
 
 test("on ground that may not be dug, the panel leaves its place to the build button", async () => {
   const { dig, look } = await miner(() => 10.7, { standing: () => true }), p = { x: -59.5, y: 10.7, z: 20.5 };
-  assert.deepEqual(look(p, 0, 1.2), { text: "Something is rooted here.", can: false, barred: true }, "whoever holds a pick is told why");
+  assert.deepEqual(look(p, 0, 1.2), { text: "Something stands on this ground.", can: false, barred: true }, "whoever holds a pick is told why");
   assert.equal(dig.hud(p, true), null);
   assert.equal(dig.look(p, p.y + EYE, [0, -1, 0], 1.5, 0), null, "empty hands have not asked");
   const open = await miner(() => 10.7);

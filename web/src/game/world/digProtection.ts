@@ -2,11 +2,13 @@ import { type CaveDef, CAVES } from "../data/caves.ts";
 import { ENCOUNTERS } from "../data/encounters.ts";
 import { FINDS } from "../data/explore.ts";
 import { VEINS } from "../data/mining.ts";
+import { NIGHT_SLOTS } from "../data/night.ts";
 import { DIGGING } from "../data/second-bell.ts";
 import { CACHE_DEFS } from "../data/world.ts";
 import { STATIONS } from "../data/zones.ts";
 import type { Cell } from "./digField.ts";
 import { cellKey } from "./digField.ts";
+import { wiredLandmarkPlacements } from "./landmark-placement.ts";
 import { GATE, HILL, VILLAGE } from "./layout.ts";
 import { protectedVolumeIds } from "./protectedVolumes.ts";
 
@@ -36,6 +38,20 @@ export const wallGround = (i: number, l: number) => i >= GATE.x - 3 - Number(Mat
 /** Small things people come to find, and nothing solid holds up: each keeps the ground it stands on, a few metres deep. */
 const STAND = 4;
 const here = (s: { zone: string }) => s.zone === "over";
+/**
+ * Trees, stones and beasts of the ready-made sets (meshy20.ts, meshy-env01.ts, `loadWorldProp` in Game.ts) in ground that is free
+ * otherwise: x, z, radius. Some have no collider and most are left out on Low, so nothing else would keep their ground there.
+ */
+const PROPS: readonly (readonly [number, number, number])[] = [
+  [-34, 22, 1.2], [28, -20, 1.2], [-48, 70, 1.2], [-60, 32, 1.2], [-9, 35, 1.2], [-15, 29, 1.2], [15, 30, 1.2], [20, 36, 1.2], [58, 24, 1.4],
+  [92, -11, 1], [99, -18, 1], [90, -19, 1], [89, -13, 1], [97, -21, 1], [88, 8, 1], [84, 14, 1], [94, -13, 1], [92, -16, 1], [95, -11, 1],
+  [98, -16, 1], [93, -20, 1], [96, -14, 1], [99, -13, 1], [44.2, 64.6, 1], [-31, 120.5, 1], [-30, 140, 2.6], [17.7, 56.1, 1.6],
+];
+/** Where the night's creatures come from (haunts.ts dresses the middle of each group's places): webs on posts, graves, a den, a cold camp. */
+const LAIRS = [...new Set(NIGHT_SLOTS.filter(here).map((s) => s.group))].map((g) => {
+  const at = NIGHT_SLOTS.filter((s) => here(s) && s.group === g);
+  return { x: at.reduce((a, s) => a + s.x, 0) / at.length, z: at.reduce((a, s) => a + s.z, 0) / at.length };
+});
 const STANDS: readonly { x: number; z: number; r: number; why: string }[] = [
   ...STATIONS.filter((s) => here(s) && s.kind === "cook").map(({ x, z }) => ({ x, z, r: 2.6, why: "A campfire stands on this ground." })),
   ...FINDS.filter(here).map(({ x, z, kind }) => ({ x, z, r: 1.4, why: kind === "stone" ? "An old stone stands on this ground." : "Somebody hid a box here." })),
@@ -44,6 +60,9 @@ const STANDS: readonly { x: number; z: number; r: number; why: string }[] = [
   ...ENCOUNTERS.filter((e) => here(e) && e.kind === "cart").map(({ x, z }) => ({ x, z, r: 1.9, why: "A cart stands on this ground." })),
   // the boulders round a cave's mouth, and the ground before it where one comes back out
   ...(CAVES as readonly CaveDef[]).filter((c) => c.host === "over").map((c) => ({ x: c.x + Math.sin(c.yaw) * 0.6, z: c.z + Math.cos(c.yaw) * 0.6, r: 7, why: "The cave's mouth rests on this ground." })),
+  ...wiredLandmarkPlacements().filter((p) => p.region === "hearthfen").map(({ x, z, scale }) => ({ x, z, r: 1.6 * scale, why: "An old stone stands on this ground." })),
+  ...PROPS.map(([x, z, r]) => ({ x, z, r, why: "Something stands on this ground." })),
+  ...LAIRS.map((at) => ({ ...at, r: 5.5, why: "Something has its lair here." })),
   { x: DIGGING.x + Math.sin(DIGGING.face), z: DIGGING.z + Math.cos(DIGGING.face), r: 3.6, why: "Somebody dug here before you. Leave it as they left it." },
 ];
 

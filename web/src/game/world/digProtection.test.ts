@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PLOT, pointInPlot } from "../systems/homestead.ts";
 import { BOSSES } from "../data/bosses.ts";
@@ -9,8 +10,10 @@ import { ENCOUNTERS } from "../data/encounters.ts";
 import { FINDS } from "../data/explore.ts";
 import { DIGGING } from "../data/second-bell.ts";
 import { CACHE_DEFS } from "../data/world.ts";
+import { NIGHT_SLOTS } from "../data/night.ts";
 import { DEPTH, DigField } from "./digField.ts";
 import { landRefusal, wallGround } from "./digProtection.ts";
+import { wiredLandmarkPlacements } from "./landmark-placement.ts";
 import { BELL, BOUNDS, CASTLE_DOOR, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, SPAWN, VILLAGE } from "./layout.ts";
 
 let open = true;
@@ -56,7 +59,7 @@ test("the Green Gate cannot be passed from below while it is shut, and its wall 
     for (let z = BOUNDS.minZ; z < BOUNDS.maxZ; z += 1) for (const [i, l] of between(z)) for (let j = -1; j >= -DEPTH; j--) {
       assert.match(f.digIssue([i, j, l])!, /Green Gate/, `${i}, ${j}, ${l}`);
     }
-    assert.equal(at(GATE.x - 8, 60), null, "the ground before it is free");
+    assert.equal(at(GATE.x - 8, 80), null, "the ground before it is free");
   } finally { open = true; }
   for (const j of [-1, -8]) assert.match(at(GATE.x, 60, j)!, /Walls stand/);
   assert.equal(at(GATE.x, 60, -14), null, "once it is open, a deep tunnel may pass beneath");
@@ -71,6 +74,19 @@ test("what people come to find keeps the ground it stands on, a few metres of it
   }
   assert.equal(at(-58, 34, -7), null, "deep below the trapper's box is anybody's");
   assert.equal(at(-58 + 4, 34), null, "and so is the ground beside it");
+});
+
+test("stones, beasts, lairs and trees of the ready-made sets keep their ground on every preset, though Low draws few of them", () => {
+  const spots: { x: number; z: number }[] = [...wiredLandmarkPlacements().filter((p) => p.region === "hearthfen"), { x: -21, z: 118.5 }, { x: 100, z: 60 }];
+  for (const f of ["meshy20.ts", "meshy-env01.ts"]) {
+    const placed = readFileSync(new URL(f, import.meta.url), "utf8").match(/\{ x: -?[\d.]+, z: -?[\d.]+/g)!;
+    assert.ok(placed.length >= 6, f);
+    for (const p of placed) spots.push({ x: +p.split(/x: |,/)[1], z: +p.split("z: ")[1] });
+  }
+  assert.ok(spots.length > 50 && NIGHT_SLOTS.some((s) => s.group === "ov_web"));
+  for (const { x, z } of spots) for (const j of [-1, -3]) assert.ok(at(x, z, j), `${x}, ${z} would hang over a hole: give it a place in PROPS (digProtection.ts)`);
+  assert.equal(at(-34, 22, -6), null, "deep below its roots is anybody's");
+  assert.equal(at(-34, 24.5), null, "and so is the ground beside it");
 });
 
 test("a cave's mouth keeps the ground under its boulders and before it, and the ground round about is free", () => {

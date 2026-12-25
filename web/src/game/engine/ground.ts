@@ -284,8 +284,8 @@ float grRings(vec2 p) { return grDrop(p * ${rings > 1 ? "1.7" : "1.15"}, 0.0)${r
 
 const SKY_COLOR = `
 if (uGrWet > 0.001) {
-  // water stands where the ground is low and bare, and only on the flat
-  float n = grNoise(gu * 0.34) * 0.64 + grNoise(gu * 1.05 + 19.0) * 0.36 + grDip;
+  // water stands where the ground is low and bare, and only on the flat; off the worn edge of a hole it runs in (weights over one: engine/digMesh.ts)
+  float n = grNoise(gu * 0.34) * 0.64 + grNoise(gu * 1.05 + 19.0) * 0.36 + grDip - clamp(dot(vGrSplat, vec3(1.0)) - 1.0, 0.0, 1.0);
   float flat_ = smoothstep(0.93, 0.99, vGrUp);
   float level = mix(0.9, 0.7, uGrWet) - gw.y * 0.09 + gw.z * 0.12;
   grPud = smoothstep(level, level + 0.1, n) * flat_ * smoothstep(0.15, 0.6, uGrWet);

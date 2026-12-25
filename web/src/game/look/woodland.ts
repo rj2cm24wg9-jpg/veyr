@@ -10,7 +10,7 @@ import { leafTint, treeHeight } from "../engine/wind.ts";
  * seeded placement does not know the difference. Low keeps ChunkBatch.
  */
 export type Kin = readonly (readonly THREE.BufferGeometry[])[];
-type Plant = { x: number; z: number; at: number; lods: readonly THREE.BufferGeometry[]; reach: number; matrix: THREE.Matrix4; tone: THREE.Vector4; ids: number[]; lod: number };
+type Plant = { x: number; z: number; at: number; lods: readonly THREE.BufferGeometry[]; reach: number; matrix: THREE.Matrix4; tone: THREE.Vector4; ids: number[]; lod: number; /** the ground it stood on was dug up */ out?: boolean };
 
 /** metres to the middle and the far detail, for a view of `dist` metres */
 export const detailSteps = (dist: number): [number, number] => [Math.max(16, dist * 0.15), Math.max(46, dist * 0.38)];
@@ -96,7 +96,22 @@ export class Woodland {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false; // each plant is culled by itself
     mesh.matrixAutoUpdate = false;
+    mesh.userData.plants = this;
     parent.add(tag(mesh, this.cat));
+  }
+
+  /** Takes away what stands where `gone` says so, and returns how to put it back: see `Plants` in engine/kit.ts. */
+  pluck(gone: (x: number, z: number) => boolean) {
+    const taken = this.plants.filter((w) => !w.out && gone(w.x, w.z));
+    const set = (out: boolean) => {
+      for (const w of taken) w.out = out;
+      const { px, pz, lim } = this;
+      this.px = Infinity;
+      if (px < Infinity) this.cull(px, pz, lim);
+    };
+    if (!taken.length) return null;
+    set(true);
+    return () => set(false);
   }
 
   cull(px: number, pz: number, dist = this.maxDist) {
@@ -105,7 +120,7 @@ export class Woodland {
     this.px = px; this.pz = pz; this.lim = dist; this.step = step;
     const steps = detailSteps(dist);
     for (const w of this.plants) {
-      const d = Math.hypot(w.x - px, w.z - pz), lod = d > Math.min(dist, w.reach) + (w.lod < 0 ? 0 : HOLD) ? -1 : Math.min(w.ids.length - 1, Math.max(step ? 1 : 0, detailAt(d, w.lod, steps)));
+      const d = Math.hypot(w.x - px, w.z - pz), lod = w.out || d > Math.min(dist, w.reach) + (w.lod < 0 ? 0 : HOLD) ? -1 : Math.min(w.ids.length - 1, Math.max(step ? 1 : 0, detailAt(d, w.lod, steps)));
       if (lod === w.lod) continue;
       if (lod < 0 || w.lod < 0) mesh.setVisibleAt(w.at, lod >= 0);
       if (lod >= 0) mesh.setGeometryIdAt(w.at, w.ids[lod]);

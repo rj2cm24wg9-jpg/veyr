@@ -392,11 +392,11 @@ export class Digging {
   /** What keeps ground out of an open block: a lamp, whatever is rooted there, or somebody standing in it. */
   private taken(c: Cell, p: Body | null) {
     return this.field.change(...c) === LAMP ? "A lamp hangs there. Take it down first."
-      : this.rooted(c) ? "Something is rooted here."
+      : this.rooted(c) ? "Something stands on this ground."
       : this.host.others().some((o) => within(c, o, 1.6)) ? "Something is in the way."
       : p && within(c, p, this.host.tall()) ? "You are standing there." : null;
   }
-  private refusal(c: Cell) { return this.field.digIssue(c) ?? (this.rooted(c) ? "Something is rooted here." : null); }
+  private refusal(c: Cell) { return this.field.digIssue(c) ?? (this.rooted(c) ? "Something stands on this ground." : null); }
   /** What a swing would do now, or null when it would only be a swing. */
   look(p: Body, eye: number, dir: readonly [number, number, number], pitch: number, power: number): Prompt | null {
     this.aimed = this.gap = this.hook = null;
@@ -785,11 +785,12 @@ export class Digging {
       this.host.root.traverse((o) => {
         const m = o as THREE.InstancedMesh, own = m.userData.plants as Plants | undefined;
         if (!m.isMesh || !(own || (m.isInstancedMesh ? m.boundingBox : /^(leaf|flat)$/.test(m.name))) || m.name.startsWith("dug")) return;
-        if (!m.isInstancedMesh && !m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const batch = (o as THREE.BatchedMesh).isBatchedMesh; // its shapes lie at the origin: no box of theirs says where the plants stand
+        if (!batch && !m.isInstancedMesh && !m.geometry.boundingBox) m.geometry.computeBoundingBox();
         const p = m.geometry.getAttribute("position"), blades = m.isInstancedMesh && m.geometry.userData.grassBlades;
         let reach = 0;
         if (blades) for (let k = 0; k < p.count; k++) reach = Math.max(reach, Math.hypot(p.getX(k), p.getZ(k)));
-        this.plants!.push({ mesh: m, box: (m.isInstancedMesh ? m.boundingBox : m.geometry.boundingBox)?.clone(), own, reach });
+        this.plants!.push({ mesh: m, box: batch ? undefined : (m.isInstancedMesh ? m.boundingBox : m.geometry.boundingBox)?.clone(), own, reach });
       });
     }
     const gone = (x: number, y: number, z: number) => {

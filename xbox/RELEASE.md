@@ -136,6 +136,38 @@ a second round may be needed. After any change to the SDK, compiler or shipped p
 Keep the last package that worked on the console. A console refuses an older version over a newer one, and uninstalling first
 loses saves, so **go back by building the old code as a new version**, not by installing the old package.
 
+## Install evidence: what to capture on the console
+
+For **0.1.6.0** on an Xbox Series X. Whole screen, text readable. The phone's camera will do; Device Portal's **Media capture** page takes
+sharper screenshots. **Keep out of every picture:** the Device Portal password and the player key.
+
+| | Capture | Pass | Not a pass: next |
+| --- | --- | --- | --- |
+| E1 | Before the first start. Dev Home, Veyrmarch's **View details**: the app type | **Game** | Set it to Game first. No new build |
+| E2 | Device Portal's last message when installing, with any `0x` code | It says it is done | The "Install refused" rows below, by code |
+| E3 | Device Portal, **My games & apps**: Veyrmarch in the list, opened for its details. Also **OS version**, on the **Settings** page | It is listed as `Veyrmarch.Shell` | Not listed: treat as E2 failed. The OS version is only recorded |
+| E4 | TV, title screen, with the box at the top | All lines in the next table | The row below for the verdict shown |
+| E5 | The same after a minute's walk in Hearthfen. **This one decides the frame rate** | 55 or more a second, slowest 1% at 30 or more | The "below that" row: performance work, not a new shell |
+| E6 | Straight after E5: Device Portal, **File explorer**, **LocalAppData**, `Veyrmarch.Shell_…`, **LocalState**: download `renderer.json` | Its fields agree with the next table | No file, but E5 is readable: go by E5. It is written only while the box shows, so bring the box back first |
+| E7 | Quit, start again, load: the TV back in the same save | Same place, same character | Hold. Do not uninstall; send E7 and what was lost |
+
+Only if it goes wrong: the message on the TV, and when it happened (at once, while loading, or after how many minutes).
+
+| In the box (E4, E5) | In `renderer.json` (E6) | Pass |
+| --- | --- | --- |
+| `drawn by the graphics chip` | `report.verdict`, `report.renderer` | `GPU` |
+| `frames a second`, `slowest 1%`, `worst frame` | `report.fps`, `report.low`, `report.worst` | As E5. Not judged on the title screen |
+| `game drawn at` | `report.drawn`, `report.screen` | A size, not `nothing yet` |
+| The console's name | `report.model` | `Xbox Series X` |
+| `shell` and a version | `report.shell` | `0.1.6.0`. Another: the wrong package is installed |
+| `shell memory` … `of` … `MB` | `memory.used`, `memory.limit` | Limit 3072 or more, about 5000 expected, and no `NOT RUNNING AS A GAME` |
+| Not shown | `report.page` | Contains `platform=xbox` |
+
+**Judging it.** Take E1 to E7 in order; the first that is not a pass decides the next step. A missing or unreadable picture is **not known**: ask for that
+one again, never count it as a pass or a fail. All seven pass: change `console` in `released.json` to the date, model and frame rates. That proves
+install, graphics and a kept save only; controller, sound and sign-in have the game checklist in `xbox/docs`.
+**No result starts a run by itself:** the preflight and the package run each need Charlie's own go-ahead ([FIRST-RUN.md](FIRST-RUN.md)).
+
 ## What the console's answer decides
 
 The frame rates are this project's working limits, not Microsoft's. Read them from the second photo, after a minute's walk.

@@ -3,6 +3,7 @@ import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
 import { CHEST_FULL_TEXT, chestFull, depositBlocked, depositLabelSuffix } from "./chestFull";
+import { chestPadGuide } from "./chestPadGuide";
 import { salvageEmptyText } from "./salvageEmpty";
 import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
 import { PLAY_ITEMS } from "../game/data/items";
@@ -27,7 +28,7 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 
 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
-  if (home.chest) return <ChestPanel home={home} api={api} />;
+  if (home.chest) return <ChestPanel home={home} api={api} pad={pad} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
   if (!home.building) return <button className="vm-home-entry vm-home-toggle" aria-label="Open homestead building" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? actionLabel("build") : key("build")}</kbd></button>;
   const { removing, valid, busy, status, kind: selected, count, limit, known, cost } = home;
@@ -83,13 +84,14 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   );
 }
 
-function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameApi }) {
+function ChestPanel({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   const closeRef = usePanelFocus<HTMLButtonElement>();
   const chest = home.chest;
   if (!chest) return null;
   const { busy } = home;
   const { stock, bag } = chest;
   const full = chestFull(stock.length, chest.slots);
+  const guide = chestPadGuide(pad);
   return (
     <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label={chest.name}>
       <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
@@ -103,6 +105,7 @@ function ChestPanel({ home, api }: { home: NonNullable<Hud["home"]>; api: GameAp
       }}>
         <header><div><small>VEYRMARCH · HOMESTEAD</small><h2>{chest.name} <Capacity count={stock.length} limit={chest.slots} unit="slots used" /></h2>{full && <p>{CHEST_FULL_TEXT}</p>}</div><button ref={closeRef} aria-label={`Close ${chest.name}`} onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
+        {guide && <p>{guide}</p>}
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{stock.length === 0 && <p>Nothing stored yet.</p>}
             {stock.map(({ id, name, n }) => <button key={id} disabled={busy} onClick={() => api.chest("withdraw", id)} aria-label={`Take ${name}, ${n} stored${busy ? ", busy" : ""}`}>{name} <span>×{n} ↗</span></button>)}

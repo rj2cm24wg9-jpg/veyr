@@ -136,6 +136,18 @@ try {
 
   await open(a); await press(a, "Mute Wren"); await close(a);
   check("mute takes", !!(await until(async () => (await calls(a)).some((p) => p.muted), 5000)));
+  // the Xbox shell's suspend: pagehide, then nothing runs for a while, and no pageshow afterwards
+  const suspend = (c) => c.page.evaluate(() => { window.dispatchEvent(new Event("pagehide")); const until = Date.now() + 14000; while (Date.now() < until); });
+  await suspend(a);
+  check("muted through a suspend: still on, still muted, called again", !!(await until(async () => { const v = await a.voice(); return v.on && v.mic === "on" && v.people.some((p) => p.connected && p.muted); }, 60000)));
+  await open(a); await set(a, "off"); await close(a);
+  const tracks = await a.page.evaluate(() => window.__asked.length);
+  await suspend(a);
+  await a.page.waitForTimeout(8000);
+  const off = await a.voice();
+  check("off through a suspend: stays off, microphone not opened, no call", off.on === false && off.mic === "off" && off.people.every((p) => !p.connected) && (await a.page.evaluate((n) => window.__asked.length === n && window.__asked.every((t) => t.readyState === "ended"), tracks)));
+  await open(a); await set(a, "on"); await close(a);
+  check("back on: the mute is still there", !!(await until(async () => (await calls(a)).some((p) => p.connected && p.muted), 60000)));
   check("the muted player's page reloads and rejoins", await enter(b, "Wren", code));
   await b.V("god", true); await b.V("teleport", home.x, home.z + 3, "over");
   check("still muted after they rejoin, and they can still hear", !!(await until(async () => (await calls(a)).some((p) => p.connected && p.muted), 60000)) && !!(await hears(b, 60000)));

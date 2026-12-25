@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { ProximityVoice } from "./index.ts";
-import { deliver } from "./delivery.ts";
+import { privateSession } from "./bridge.ts";
+import { privateRoom } from "./room-host.ts";
 const rtc = createRequire(import.meta.url)("@roamhq/wrtc");
 const { RTCAudioSource, RTCAudioSink } = rtc.nonstandard;
 const inputs = [new RTCAudioSource(), new RTCAudioSource()];
@@ -37,31 +38,54 @@ Object.defineProperty(navigator,"mediaDevices",{value:{async getUserMedia(){
   return new rtc.MediaStream([inputs[input++].createTrack()]);
 }}});
 const pos = { x:0,y:0,z:0,zone:"over",rightX:1,rightZ:0 };
-const clients = {};
-const host = {
-  resolve: cid => ({cid,position:pos,world:"test",expires:Infinity,positionAt:Date.now()-100}),
-  lookup: (_,cid) => cid, permitted:()=>true,consume:()=>true,
-  unicast: (to,from,json) => queueMicrotask(()=>clients[to].receive(from,JSON.parse(json))),
-};
-const ids = ["a","b"];
-for (const cid of ids) clients[cid] = new ProximityVoice({
-  cid,status:"connected",live:()=>ids.map(cid=>({cid})),
-  event:e=>{ assert.ok(deliver(host,cid,JSON.stringify(e))); },
+const clients = {}, links = {}, channels = {};
+let allowed = true, party = "team", distance = 0;
+const hub = privateRoom("test", {
+  resolve: ({cid}) => ({cid,position:{...pos,x:cid==="a"?0:distance},world:"test",party:cid==="a"?"team":party,
+    expires:Infinity,positionAt:Date.now()-100}),
+  permitted: (_a,_b,kind) => allowed || kind === "chat2",
 });
+const ids = ["a","b"];
+for (const cid of ids) {
+  links[cid] = privateSession(cid, t => clients[cid] = new ProximityVoice(t), () => performance.now());
+  channels[cid] = hub.attach({cid}, raw => links[cid].accept(raw,1,0));
+}
+function flush() {
+  hub.refresh();
+  for (const cid of ids) {
+    const batch = JSON.parse(links[cid].poll());
+    assert.deepEqual(batch.events,[]);
+    for (const packet of batch.direct) assert.ok(channels[cid].receive(JSON.stringify(packet)));
+  }
+}
 const {a,b} = clients;
+hub.refresh();
 await a.join(); await b.join();
 started = true;
-a.allow("b",true); b.allow("a",true);
-const tick = setInterval(()=> {
-  a.update(pos,new Map([["b",pos]]));
-  b.update(pos,new Map([["a",pos]]));
-},50);
-const samples = Int16Array.from({length:480},(_,i)=>Math.round(9000*Math.sin(Math.PI*i/24)));
-const feed = setInterval(()=>inputs[0].onData({samples,sampleRate:48000,channelCount:1,bitsPerSample:16,numberOfFrames:480}),10);
-try {
+function approve() {
+  assert.ok(links.a.approve("b",true,true));
+  assert.ok(links.b.approve("a",true,true));
+}
+approve();
+const tick = setInterval(flush,50);
+async function connected() {
   for (let i=0;i<120 && ![a,b].every(v=>v.snapshot().peers[0]?.state==="connected");i++) await sleep(100);
   assert.equal(a.snapshot().peers[0]?.state,"connected");
   assert.equal(b.snapshot().peers[0]?.state,"connected");
+}
+async function disconnected() {
+  assert.equal(a.snapshot().transmitting,false);
+  assert.equal(b.snapshot().transmitting,false);
+  await sleep(300);
+  energy = frames = 0;
+  await sleep(400);
+  assert.equal(energy,0);
+  for (const v of [a,b]) assert.deepEqual(v.snapshot().peers,[]);
+}
+const samples = Int16Array.from({length:480},(_,i)=>Math.round(9000*Math.sin(Math.PI*i/24)));
+const feed = setInterval(()=>inputs[0].onData({samples,sampleRate:48000,channelCount:1,bitsPerSample:16,numberOfFrames:480}),10);
+try {
+  await connected();
   await sleep(500);
   console.log({frames,energy,sinks:sinks.length});
   assert.ok(frames > 0 && energy < 100);
@@ -75,10 +99,36 @@ try {
   await sleep(500);
   assert.ok(energy < 100 && frames > 0);
   console.log({peak, mutedPeak:energy, mutedFrames:frames});
+
+  // No more signalling is needed once connected. Server revocation still has to stop RTP.
+  links.a.mode("open");
+  await sleep(600);
+  assert.ok(energy > 1000);
+  allowed = false;
+  flush();
+  await disconnected();
+  assert.equal(links.a.approve("b",true,true),false);
+  allowed = true;
+  distance = 100;
+  flush();
+  for (const link of Object.values(links)) assert.ok(link.voiceChannel("party"));
+  approve();
+  await connected();
+  assert.equal(a.snapshot().mode,"mute");
+  links.a.mode("ptt");
+  links.a.hold(true);
+  await sleep(750);
+  assert.ok(energy > 1000);
+  const partyPeak = energy;
+  party = "other";
+  flush();
+  await disconnected();
+  assert.equal(b.snapshot().mode,"mute");
+  console.log({partyPeak,afterPartyExit:energy,permissionRevocation:"passed"});
 } finally {
   clearInterval(feed); clearInterval(tick);
   for (const s of sinks) s.stop();
-  a.leave(); b.leave();
+  links.a.dispose(); links.b.dispose();
   sinks.length = inputs.length = 0;
   await sleep(150);
   globalThis.gc?.();

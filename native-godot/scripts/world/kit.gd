@@ -1,0 +1,114 @@
+class_name Kit
+## Greybox pieces in the Painted Dusk palette. Every piece is a stand-in for a Drive model (see README, "Bringing in Drive models").
+
+const BONE := Color("d8cbb0")
+const SOOT := Color("2a2430")
+const MOSS := Color("5d6138")
+const COPPER := Color("a9643c")
+const GOLD := Color("b08a3e")
+const TIMBER := Color("5a4334")
+const THATCH := Color("9a7a48")
+const STONE := Color("7d7480")
+const AMBER := Color("ffb45e")
+
+static var _mats: Dictionary = {}
+
+
+static func paint(color: Color, glow := 0.0) -> StandardMaterial3D:
+	var key := [color, glow]
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.92
+		if color == GOLD or color == COPPER:
+			m.metallic = 0.55
+			m.roughness = 0.5
+		if glow > 0.0:
+			m.emission_enabled = true
+			m.emission = color
+			m.emission_energy_multiplier = glow
+		_mats[key] = m
+	return _mats[key]
+
+
+static func box(size: Vector3) -> BoxMesh:
+	var m := BoxMesh.new()
+	m.size = size
+	return m
+
+
+static func tube(top: float, bottom: float, height: float, sides := 10) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = top
+	m.bottom_radius = bottom
+	m.height = height
+	m.radial_segments = sides
+	m.rings = 1
+	return m
+
+
+static func ball(radius: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0
+	m.radial_segments = 14
+	m.rings = 7
+	return m
+
+
+static func put(parent: Node3D, mesh: Mesh, at: Vector3, color: Color, turn := Vector3.ZERO, glow := 0.0) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.position = at
+	n.rotation = turn
+	n.material_override = paint(color, glow)
+	parent.add_child(n)
+	return n
+
+
+static func block(parent: Node3D, size: Vector3, at: Vector3, turn := 0.0) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	shape.shape = b
+	body.add_child(shape)
+	body.position = at
+	body.rotation.y = turn
+	parent.add_child(body)
+	return body
+
+
+static func house(parent: Node3D, at: Vector3, size: Vector2, turn: float, thatch: bool) -> Node3D:
+	var h := Node3D.new()
+	h.position = at
+	h.rotation.y = turn
+	parent.add_child(h)
+	var wall := 2.5
+	put(h, box(Vector3(size.x, 0.5, size.y)), Vector3(0, 0.25, 0), STONE)
+	put(h, box(Vector3(size.x - 0.2, wall - 0.5, size.y - 0.2)), Vector3(0, 0.5 + (wall - 0.5) / 2, 0), BONE)
+	for x: float in [-0.5, 0.0, 0.5]:
+		for z: float in [-0.5, 0.5]:
+			put(h, box(Vector3(0.22, wall, 0.22)), Vector3(x * (size.x - 0.1), wall / 2, z * (size.y - 0.1)), TIMBER)
+	var roof := PrismMesh.new()
+	roof.size = Vector3(size.y + 1.2, 2.3, size.x + 0.9)
+	put(h, roof, Vector3(0, wall + 1.1, 0), THATCH if thatch else SOOT, Vector3(0, PI / 2, 0))
+	put(h, box(Vector3(1.0, 1.9, 0.12)), Vector3(0, 0.95, size.y / 2), TIMBER.darkened(0.25))
+	for x: float in [-0.3, 0.3]:
+		put(h, box(Vector3(0.75, 0.7, 0.1)), Vector3(x * size.x, 1.5, size.y / 2 - 0.04), AMBER, Vector3.ZERO, 2.6)
+	put(h, box(Vector3(0.7, 2.6, 0.7)), Vector3(size.x * 0.32, wall + 1.6, -0.5), STONE)
+	block(h, Vector3(size.x, wall + 1.2, size.y), Vector3(0, (wall + 1.2) / 2, 0))
+	return h
+
+
+static func lamp(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0) -> void:
+	put(parent, tube(0.06, 0.08, 2.4, 6), at + Vector3(0, 1.2, 0), TIMBER)
+	put(parent, box(Vector3(0.26, 0.34, 0.26)), at + Vector3(0, 2.45, 0), AMBER, Vector3.ZERO, 5.0)
+	var l := OmniLight3D.new()
+	l.position = at + Vector3(0, 2.5, 0)
+	l.light_color = Color("ff9d4a")
+	l.light_energy = energy
+	l.omni_range = reach
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 40.0
+	parent.add_child(l)

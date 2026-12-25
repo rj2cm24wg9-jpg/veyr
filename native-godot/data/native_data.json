@@ -1,0 +1,29 @@
+{
+ "_note": "Hand-kept: what the native build needs that web/src/game/data does not export. 'source' says where each figure comes from.",
+ "bossOrder": ["cookie", "bram", "shift_below", "keeper_of_tolls", "boe"],
+ "bosses": {
+  "shift_below": {
+   "id": "shift_below", "name": "The Shift Below", "title": "Eighteen on the board. Nineteen came up.",
+   "zone": "mine", "x": -2.5, "z": 61.4, "r": 7.5, "reach": 24, "hp": 660, "scale": 0.6, "xp": 800, "crowns": 170,
+   "rewards": [["mat_silver", 3]], "flag": "shift_below", "music": "boss_boe",
+   "source": "web/src/game/play/bosses/shift-below.ts (marked PROPOSED there, not registered in the shipping game)"
+  },
+  "keeper_of_tolls": {
+   "id": "keeper_of_tolls", "name": "The Keeper of Tolls", "flag": "keeper_of_tolls", "defined": false,
+   "source": "Name and slot 4 from Charlie's boss order. No fight, health or reward exists in the repository yet."
+  }
+ },
+ "foes": {
+  "goblin": {
+   "hp": 30, "run": 4.8, "aggro": 12, "leash": 30, "radius": 0.45, "height": 1.3, "xp": 14,
+   "attack": { "name": "stab", "range": 2.4, "tell": 0.42, "active": 0.2, "recover": 0.6, "half": 0.35, "size": 2.8, "dmg": 9, "cooldown": 1.0 },
+   "source": "web/src/game/play/mobs.ts goblin/stab; xp from progression.ts; half and cooldown are native values"
+  },
+  "cookie": {
+   "run": 3.0, "aggro": 14, "leash": 22, "radius": 0.9, "height": 2.4,
+   "attack": { "name": "peck", "range": 3.2, "active": 0.2, "recover": 0.9, "dmg": 16, "cooldown": 1.2 },
+   "source": "peck tell, reach and half-angle come from cookieFight.ts; run, dmg, recover and cooldown are native values"
+  }
+ },
+ "starterItems": [["wpn_stone_knife", 1], ["wpn_stone_pick", 1], ["arm_stump_shield", 1], ["cons_bandage", 2]]
+}

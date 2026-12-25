@@ -1,7 +1,6 @@
 import type { Music, ThemeId } from "./music";
 import { MenuHold } from "../../audio/menuHold";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
-import { wakeByPad } from "../../audio/padWake";
 import { type Cue, tellCue } from "../../audio/cues";
 import { stopVoice } from "../../audio/voice.ts";
 import type { Scene } from "../../audio/manifest";
@@ -134,7 +133,6 @@ export class Audio {
     // it stays for the page's life: a later piece may also need its play() to come from a gesture
     const wake = () => this.unlock();
     for (const e of ["pointerdown", "keydown", "touchend"]) window.addEventListener(e, wake, true);
-    wakeByPad(() => this.ctx?.state === "running", wake);
   }
 
   unlock() {

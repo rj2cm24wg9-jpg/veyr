@@ -26,6 +26,7 @@ import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { shopSellLabel } from "./ui/shopSellLabel";
 import { finishedQuestMark } from "./ui/finishedQuestMark";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
@@ -1340,6 +1341,10 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
               ? <p className="vm-sub">Nothing they want. Equipped and soulbound things stay with you.</p>
               : sell.map((it) => {
                   const price = countLabel(it.price, "crown");
+                  const sellOne = shopSellLabel({ name: it.name, count: 1 }, price);
+                  const sellAll = it.count > 1
+                    ? shopSellLabel({ name: it.name, count: it.count }, countLabel(it.price * it.count, "crown"))
+                    : "";
                   return (
                   <div key={it.uid} className="vm-craft ok">
                     <ItemIcon id={it.id} size={40} />
@@ -1347,11 +1352,11 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
                       <b>{it.name}{it.count > 1 ? ` ×${it.count}` : ""}</b>
                       <span>{price} each</span>
                     </div>
-                    <button className="vm-mbtn small" aria-label={`Sell one ${it.name} for ${price}`} onClick={() => api.sell(it.uid, 1)}>
+                    <button className="vm-mbtn small" aria-label={sellOne} title={sellOne} onClick={() => api.sell(it.uid, 1)}>
                       Sell
                     </button>
                     {it.count > 1 && (
-                      <button className="vm-mbtn small" aria-label={`Sell all ${it.count} ${it.name} for ${countLabel(it.price * it.count, "crown")}`} onClick={() => api.sell(it.uid, it.count)}>
+                      <button className="vm-mbtn small" aria-label={sellAll} title={sellAll} onClick={() => api.sell(it.uid, it.count)}>
                         All
                       </button>
                     )}

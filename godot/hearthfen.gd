@@ -29,6 +29,7 @@ var cooldown := 0.0
 var chat := preload("res://chat.gd").new()
 var chatting := false
 var paused := false
+var suspend_callback: JavaScriptObject
 var bag := false
 var notice := ""
 var hits := 0
@@ -47,6 +48,10 @@ func box(parent: Node, pos: Vector3, size: Vector3, color: Color) -> MeshInstanc
 	return model
 
 func _ready():
+	# The shell sends a synthetic pagehide even when WebView focus never changes.
+	if OS.has_feature("web"):
+		suspend_callback = JavaScriptBridge.create_callback(_web_suspend)
+		JavaScriptBridge.get_interface("window").addEventListener("pagehide",suspend_callback)
 	Input.joy_connection_changed.connect(_pad_change)
 	controls.configure(0.22, xbox)
 	village.controller_only = xbox
@@ -145,7 +150,14 @@ func persist() -> bool:
 		notice = "Quarry saved"
 	return true
 
+func _web_suspend(_args: Array):
+	# Successful mining already committed. Do not rewrite a save on suspension.
+	interrupt("Suspended")
+
 func _exit_tree():
+	if suspend_callback:
+		JavaScriptBridge.get_interface("window").removeEventListener("pagehide",suspend_callback)
+		suspend_callback = null
 	village.close()
 	if village.bridge:
 		village.bridge.dispose()

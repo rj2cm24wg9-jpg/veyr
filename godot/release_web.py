@@ -7,7 +7,7 @@ import subprocess
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
-RELEASE = 2026122501
+RELEASE = 2026122502
 TARGET = HERE / "release"
 PREFIX = f"r{RELEASE}/"
 NAME = "Hearthfen-WebView2.zip"

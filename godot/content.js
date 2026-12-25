@@ -29,7 +29,7 @@
           !Number.isSafeInteger(info.release) || info.release < release ||
           typeof info.version !== "string" || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(info.version) ||
           info.threads !== false || info.entry !== path + "index.html" ||
-          !["index.html", "index.js", "index.pck", "index.wasm", "content.js"].every(
+          !["index.html", "index.js", "index.pck", "index.wasm", "npc.js", "index.audio.worklet.js", "index.audio.position.worklet.js", "content.js"].every(
             name => valid(info.files?.[path + name]))) throw Error();
       if (info.release === release) {
         if (info.version !== version) throw Error();

@@ -69,6 +69,16 @@ func run():
 	game.paused = false
 	game.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	check(game.paused and not game.chat.online,"focus loss interrupts gameplay")
+	game.paused = false
+	game.village.talk("tanic",game.camera)
+	game.swing = 0.2
+	game.dash = 0.1
+	game._web_suspend([])
+	game._web_suspend([])
+	check(game.paused and game.pause_reason == "Suspended","duplicate shell suspend stays paused")
+	check(game.village.speaker.is_empty() and not game.village.holding,"suspend cancels conversation")
+	check(game.swing == 0 and game.dash == 0,"suspend cancels motion")
+	check(before == game.quarry.holes,"suspension preserves stone")
 	var back := InputEventAction.new()
 	back.action = "view"
 	back.pressed = true

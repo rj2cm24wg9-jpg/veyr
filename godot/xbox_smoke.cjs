@@ -194,6 +194,17 @@ async function main() {
         await tap(4, "First person • Stone 1");
         await shot("xbox-stone");
         if (handoff) {
+          await tap(16, first);
+          await page.evaluate(() => {
+            window.feed({ data: { t: "suspend" } });
+            window.feed({ data: { t: "suspend" } });
+          });
+          await expect("Paused • Suspended");
+          await sample(0);
+          await frames();
+          await tap(4, "Paused • Suspended");
+          await shot("suspended");
+          await tap(1, "First person • Stone 1");
           await tap(1, "Paused");
           await tap(2, "Enter the quarry • Low");
           await expect("Content up to date");

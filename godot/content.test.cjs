@@ -6,7 +6,7 @@ const { runInNewContext } = require("node:vm");
 function manifest(release = 2026122501, version = "0.1.0") {
   const dir = "r" + release + "/";
   const files = {};
-  for (const name of ["index.html", "content.js", "index.js", "index.wasm", "index.pck"]) {
+  for (const name of ["index.html", "content.js", "index.js", "index.wasm", "index.pck", "npc.js", "index.audio.worklet.js", "index.audio.position.worklet.js"]) {
     files[dir + name] = { bytes: 128, sha256: "a".repeat(64) };
   }
   return { schema: 1, game: "hearthfen", version, release, threads: false, entry: dir + "index.html", files };
@@ -77,6 +77,20 @@ test("malformed, mixed, threaded, stale and off-origin releases fail closed", as
     const { api, targets } = launch(bad);
     api.enter();
     await settle();
+    assert.equal(api.status(), "Update check unavailable");
+    api.apply();
+    assert.deepEqual(targets, []);
+  }
+});
+
+test("a partially staged voice or audio runtime cannot be applied", async () => {
+  for (const missing of ["npc.js", "index.audio.worklet.js", "index.audio.position.worklet.js"]) {
+    const data = manifest(2026122502, "0.1.1");
+    delete data.files["r2026122502/" + missing];
+    const { api, targets } = launch(data);
+    api.enter();
+    await settle();
+    assert.equal(api.available(), false);
     assert.equal(api.status(), "Update check unavailable");
     api.apply();
     assert.deepEqual(targets, []);

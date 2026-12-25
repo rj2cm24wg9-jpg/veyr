@@ -1,10 +1,17 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, type CSSProperties } from "react";
 import type { Hud } from "../game/Game";
 import { guardLine, heroGuard, lightFor, noteBounty, noteHealth, noteSpoil, spoilsLine } from "../game/combat/hero-guard";
 import { guardFillMeter } from "./guardFill";
+import { guardTimeLeft } from "./guardTimeLeft";
 import { type Box, keepClear } from "../game/systems/combat/struck";
 import { RIPOSTE_WINDOW } from "../game/systems/combat/riposte";
 import "./guard-read.css";
+
+/** Under the note, the same width as the bar. The note's own line is hidden on a short screen; this one stays. */
+const GUARD_TIME_LEFT: CSSProperties = {
+  gridColumn: "1 / -1",
+  font: "700 var(--fs-small) / 1.2 var(--font-body)",
+};
 
 /** What the fight's own words and numbers may not cross. */
 const KEEP = ".vm-vitals, .vm-topright, .vm-compass, .vm-tracker, .vm-place, .vm-boss, .vm-minimap-button, .vm-toast, .vm-banner > *, .vm-guard-read, .vm-tip, .vm-prompt, .vm-lock, .vm-block, .vm-attack, .vm-dodge, .vm-stick, .vm-eye, .vm-home-toggle, .vm-hot-slot:not(.is-empty)";
@@ -108,6 +115,7 @@ export function GuardRead({ hud }: { hud: Hud }) {
   if (!line) return won ? <>{cue}<div className="vm-guard-read is-count" role="status">{won}</div></> : cue || null;
   // strike and dodge: the bar's width is the time left, which the line does not say
   const meter = guardFillMeter(line.tone, line.fill);
+  const left = guardTimeLeft(line.tone, line.fill);
   return (<>
     {cue}
     <div className={`vm-guard-read is-${line.tone}${(hud.prompt?.length ?? 0) > 13 ? " by-long-prompt" : ""}`} role="status">
@@ -118,6 +126,7 @@ export function GuardRead({ hud }: { hud: Hud }) {
         </i>
       )}
       {won || <span>{line.note}</span>}
+      {left && <small aria-hidden="true" style={GUARD_TIME_LEFT}>{left}</small>}
     </div>
   </>);
 }

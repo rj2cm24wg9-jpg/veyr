@@ -59,12 +59,12 @@ static FARPROC real(const char *p_name) {
 	return found;
 }
 
-// ---- the device: its calls are looked up in a table, and ours is a copy of that table with a few of our own in it
+// ---- the calls of a device or a queue are looked up in a table, and ours is a copy of that table with a few of our own in it
 
 typedef ID3D12Device5Vtbl Calls; // The later interfaces only add to the end.
 enum { COPIED = 128 };
 struct Table {
-	const Calls *theirs;
+	const void *theirs;
 	void *mine[1 + COPIED]; // The first is what C++ keeps in front of such a table.
 };
 static struct Table *tables[8]; // The debug layer has its own.
@@ -72,9 +72,16 @@ static SRWLOCK tables_lock = SRWLOCK_INIT;
 
 static LONG pipelines, lose_at_pipeline, lose_after_seconds;
 
-static const Calls *theirs(void *p_device) {
-	const char *mine = *(const char **)p_device;
+static ID3D12CommandQueue *queue; // The last one made.
+static SRWLOCK handing_over = SRWLOCK_INIT; // Work to the queue.
+
+static const void *table_of(void *p_object) {
+	const char *mine = *(const char **)p_object;
 	return ((const struct Table *)(mine - sizeof(void *) - offsetof(struct Table, mine)))->theirs;
+}
+
+static const Calls *theirs(void *p_device) {
+	return table_of(p_device);
 }
 
 static BOOL is_device(REFIID p_id) {
@@ -94,7 +101,16 @@ static void take_away(ID3D12Device5 *p_device, const char *p_why) {
 		say("%s, but this Windows cannot take the graphics card away.", p_why);
 		return;
 	}
+	// A real card stops there and then. This one is a program: what it had begun would go on, with memory that is given back meanwhile.
+	AcquireSRWLockExclusive(&handing_over);
+	ID3D12Fence *done = NULL;
+	if (queue && SUCCEEDED(ID3D12Device5_CreateFence(device, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence, (void **)&done))) {
+		ID3D12CommandQueue_Signal(queue, done, 1);
+		ID3D12Fence_SetEventOnCompletion(done, 1, NULL);
+		ID3D12Fence_Release(done);
+	}
 	ID3D12Device5_RemoveDevice(device);
+	ReleaseSRWLockExclusive(&handing_over);
 	say("%s: the graphics card is taken away, reason 0x%08lX.", p_why, (unsigned long)ID3D12Device5_GetDeviceRemovedReason(device));
 	ID3D12Device5_Release(device);
 }
@@ -117,12 +133,14 @@ static void count_pipeline(ID3D12Device5 *p_device) {
 	}
 }
 
-static void take_over(void *p_device);
+static void take_over(void *p_object, void (*p_change)(void *r_calls));
+static void change_device(void *r_calls);
+static void change_queue(void *r_calls);
 
 static HRESULT STDMETHODCALLTYPE query_interface(ID3D12Device5 *p_this, REFIID p_id, void **r_object) {
 	const HRESULT result = theirs(p_this)->QueryInterface(p_this, p_id, r_object);
 	if (SUCCEEDED(result) && r_object && *r_object && is_device(p_id)) {
-		take_over(*r_object);
+		take_over(*r_object, change_device);
 	}
 	return result;
 }
@@ -153,7 +171,17 @@ static HRESULT STDMETHODCALLTYPE create_queue(ID3D12Device5 *p_this, const D3D12
 	static const char *types[] = { "drawing", "bundle", "compute", "copy" };
 	const HRESULT result = theirs(p_this)->CreateCommandQueue(p_this, p_desc, p_id, r_queue);
 	say("A %s queue is made, 0x%08lX.", p_desc && (unsigned)p_desc->Type < 4 ? types[p_desc->Type] : "?", (unsigned long)result);
+	if (SUCCEEDED(result) && r_queue && *r_queue && IsEqualIID(p_id, &IID_ID3D12CommandQueue)) {
+		take_over(*r_queue, change_queue);
+		queue = *r_queue;
+	}
 	return result;
+}
+
+static void STDMETHODCALLTYPE execute(ID3D12CommandQueue *p_this, UINT p_count, ID3D12CommandList *const *p_lists) {
+	AcquireSRWLockShared(&handing_over);
+	((const ID3D12CommandQueueVtbl *)table_of(p_this))->ExecuteCommandLists(p_this, p_count, p_lists);
+	ReleaseSRWLockShared(&handing_over);
 }
 
 // What a Series S answered in Developer Mode, app type Game. Only ever less than Windows offers.
@@ -205,8 +233,23 @@ static HRESULT STDMETHODCALLTYPE check_feature(ID3D12Device5 *p_this, D3D12_FEAT
 	return result;
 }
 
-static void take_over(void *p_device) {
-	const Calls **calls = p_device;
+static void change_device(void *r_calls) {
+	Calls *mine = r_calls;
+	mine->QueryInterface = query_interface;
+	mine->CheckFeatureSupport = check_feature;
+	mine->CreateCommandQueue = create_queue;
+	mine->CreateGraphicsPipelineState = create_graphics;
+	mine->CreateComputePipelineState = create_compute;
+	mine->CreatePipelineState = create_state;
+	mine->CreatePipelineLibrary = create_pipeline_library;
+}
+
+static void change_queue(void *r_calls) {
+	((ID3D12CommandQueueVtbl *)r_calls)->ExecuteCommandLists = execute;
+}
+
+static void take_over(void *p_object, void (*p_change)(void *r_calls)) {
+	const void **calls = p_object;
 	AcquireSRWLockExclusive(&tables_lock);
 	int i = 0;
 	while (i < 8 && tables[i] && *calls != tables[i]->theirs && (void *)*calls != tables[i]->mine + 1) {
@@ -220,18 +263,11 @@ static void take_over(void *p_device) {
 		count = count < COPIED ? count : COPIED;
 		memcpy(table->mine, (void **)*calls - 1, (1 + count) * sizeof(void *));
 		table->theirs = *calls;
-		Calls *mine = (Calls *)(table->mine + 1);
-		mine->QueryInterface = query_interface;
-		mine->CheckFeatureSupport = check_feature;
-		mine->CreateCommandQueue = create_queue;
-		mine->CreateGraphicsPipelineState = create_graphics;
-		mine->CreateComputePipelineState = create_compute;
-		mine->CreatePipelineState = create_state;
-		mine->CreatePipelineLibrary = create_pipeline_library;
+		p_change(table->mine + 1);
 		tables[i] = table;
 	}
 	if (i < 8 && *calls == tables[i]->theirs) {
-		*calls = (const Calls *)(tables[i]->mine + 1);
+		*calls = tables[i]->mine + 1;
 	}
 	ReleaseSRWLockExclusive(&tables_lock);
 }
@@ -251,7 +287,7 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 		}
 		lose_at_pipeline = strncmp(order, "pipeline ", 9) ? 0 : atoi(order + 9);
 		lose_after_seconds = strncmp(order, "second ", 7) ? 0 : atoi(order + 7);
-		take_over(*r_device);
+		take_over(*r_device, change_device);
 		say("A device is made. Pipeline to lose it at: %ld; seconds until it is lost: %ld.", lose_at_pipeline, lose_after_seconds);
 		ID3D12InfoQueue *layer = NULL;
 		if (SUCCEEDED(IUnknown_QueryInterface((IUnknown *)*r_device, &IID_ID3D12InfoQueue, (void **)&layer))) {

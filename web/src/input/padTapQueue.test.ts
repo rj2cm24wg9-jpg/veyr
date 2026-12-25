@@ -30,7 +30,7 @@ for (const fps of [5, 10, 15]) test(fps + " fps preserves sub-frame A, B, Menu i
 test("hold, bounce, deliberate double tap and LB at capture", () => {
   const q = new PadTapQueue();
   for (const t of [0, 5, 10, 15, 100, 200, 300]) q.capture(t, menu, t === 5 || t === 15 ? down() : down(4, 0));
-  assert.deepEqual(q.take(301, menu), { at: 0, button: 0, shifted: true });
+  assert.deepEqual(q.take(301, menu), { at: 0, button: 0, shifted: true, releasedAt: 5 });
   assert.equal(q.take(301, menu)?.at, 100);
   assert.equal(q.take(301, menu), undefined);
   assert.equal(q.diagnostics().debounced, 1);
@@ -69,4 +69,30 @@ test("expiry, invalid clock and observer reads cannot replay or consume edges", 
   assert.equal(q.take(511, menu), undefined);
   assert.equal(q.diagnostics().expired, 1);
   assert.equal(q.diagnostics().badTime, 1);
+});
+
+test("two short gameplay taps and a live hold retain distinct release times", () => {
+  const q = new PadTapQueue();
+  const play = { ...menu, route: "play" } as const;
+  for (const t of [7, 18, 60, 76, 135]) q.capture(t, play, t === 18 || t === 76 ? down() : down(0));
+  assert.deepEqual([q.take(200, play), q.take(200, play), q.take(200, play)], [
+    { at: 7, button: 0, shifted: false, releasedAt: 18 },
+    { at: 60, button: 0, shifted: false, releasedAt: 76 },
+    { at: 135, button: 0, shifted: false },
+  ]);
+  q.capture(210, play, down());
+  assert.equal(q.take(220, play), undefined);
+});
+
+test("blocked inputs stay suppressed until release and overload is counted", () => {
+  const q = new PadTapQueue();
+  q.capture(0, { ...menu, route: "blocked" }, down(0));
+  q.capture(1, menu, down(0));
+  assert.equal(q.take(2, menu), undefined);
+  for (let t = 5; t < 400; t += 30) {
+    q.capture(t, menu, down());
+    q.capture(t + 1, menu, down(0, 1, 9));
+  }
+  assert.equal(q.diagnostics().queued, 32);
+  assert.equal(q.diagnostics().overflow, 10);
 });

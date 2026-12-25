@@ -11,7 +11,7 @@ export interface TapContext {
   // Advance on menu root, focused control, modal, visibility or scene change.
   focus: number;
 }
-type Tap = { button: TapButton; at: number; shifted: boolean };
+type Tap = { button: TapButton; at: number; shifted: boolean; releasedAt?: number };
 const keys = [0, 1, 9] as const;
 
 export class PadTapQueue {
@@ -30,6 +30,7 @@ export class PadTapQueue {
       this.counts.badTime++;
       return false;
     }
+    // Drain native event batches in order before calling take() for the frame.
     this.clock = at;
     const old = this.context;
     if (!old || old.device !== ctx.device || old.route !== ctx.route || old.focus !== ctx.focus) {
@@ -54,7 +55,13 @@ export class PadTapQueue {
     this.counts.samples++;
     for (const button of keys) {
       if (!down.has(button)) {
-        this.held.delete(button);
+        // A newer press may already be held by the time the consumer drains
+        // two taps. Pair the release with its original edge, not the latest down.
+        if (this.held.delete(button)) {
+          for (const tap of this.pending) {
+            if (tap.button === button && tap.releasedAt === undefined) tap.releasedAt = at;
+          }
+        }
         continue;
       }
       if (this.held.has(button)) continue;

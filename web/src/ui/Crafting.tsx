@@ -1,5 +1,6 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
+import { craftCategoryLabel } from "./craftCategoryLabel";
 import { craftMissing } from "./craftMissing";
 import { craftQtyLabel } from "./craftQtyLabel";
 import { useEffect, useRef, useState } from "react";
@@ -111,13 +112,17 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   return (
     <div className="vm-bag vm-pack vm-craftbook">
       <div className="vm-bag-cats vm-scroll" role="group" aria-label="Recipe categories">
-        {CRAFT_CATS.map(([c, label, icon]) => (
-          <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} onClick={() => { setCat(c); setSelKey(null); setQty(1); }}>
-            {icon ? <ItemIcon id={icon} size={22} /> : <CraftingIcon name={c === "all" ? "anvil" : "guarded-tower"} size={20} />}
-            <span>{label}</span>
-            <em>{rows.filter((r) => inCat(r, c)).length}</em>
-          </button>
-        ))}
+        {CRAFT_CATS.map(([c, label, icon]) => {
+          const n = rows.filter((r) => inCat(r, c)).length;
+          const name = craftCategoryLabel(label, n, cat === c);
+          return (
+            <button key={c} type="button" className={cat === c ? "on" : ""} aria-pressed={cat === c} title={name} aria-label={name} onClick={() => { setCat(c); setSelKey(null); setQty(1); }}>
+              {icon ? <ItemIcon id={icon} size={22} /> : <CraftingIcon name={c === "all" ? "anvil" : "guarded-tower"} size={20} />}
+              <span>{label}</span>
+              <em>{n}</em>
+            </button>
+          );
+        })}
       </div>
       <div className="vm-crafts vm-scroll" ref={list}>
         {shown.map((r) => {

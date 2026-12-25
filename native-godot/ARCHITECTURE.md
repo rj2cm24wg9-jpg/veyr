@@ -37,7 +37,7 @@ read it, never change it from here.
 - **Frame budget** at 60: 16.6 ms in all, scripts and physics under 5 ms on an Xbox Series S. So: no `load()` in play (preload
   or thread it), no `instantiate()` or `queue_free()` in a fight (use `Pool`), no work for every foe every frame when it can be
   shared over frames (`Tick`), no searching the tree or building strings each frame, meshes built on threads.
-- Repeated things are `MultiMesh`, by 32 m cell. Everything has a visibility range. Nothing small casts a shadow far away.
+- Pieces that never move are joined by `Still.join()`. Repeated things are `MultiMesh`, by 32 m cell. Everything has a visibility range. Nothing small casts a shadow far away.
 - A setting the player can change lives in `Settings`. Text a player reads is short and plain, and names controller buttons
   through `Pad.label()`, never by hand.
 - A save made by any released build must load in every later one: add fields, never rename or remove them.

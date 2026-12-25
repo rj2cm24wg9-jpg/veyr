@@ -106,7 +106,10 @@ func _row(id: String) -> Button:
 			var way := "ui_left" if by < 0 else "ui_right"
 			if e.is_action_pressed(way, true):
 				# a stick tells every small move of its way across: one push is one step, and holding it is MenuRepeat's
-				if not e is InputEventJoypadMotion or _pushed != way:
+				# holding on runs through numbers only: a switch or a list of names would spin past what was wanted
+				if e is InputEventAction and not Settings.ALL[id].has("step"):
+					pass
+				elif not e is InputEventJoypadMotion or _pushed != way:
 					change.call(by)
 				if e is InputEventJoypadMotion:
 					_pushed = way

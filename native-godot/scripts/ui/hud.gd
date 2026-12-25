@@ -49,6 +49,8 @@ var _safe := MarginContainer.new()
 var _frame_safe := MarginContainer.new()
 var _line_room := 760.0
 var _boss_id := ""
+## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
+var _bring := 0
 var _list_room := Vector2(640, 470)
 var _slot_style := _box(0.62, 0.3, 1, 4, 2)
 var _held_style := _box(0.72, 1.0, 2, 4, 2)
@@ -85,6 +87,7 @@ func _ready() -> void:
 	_objective.add_theme_color_override("font_color", BRIGHT)
 	# narrow enough to stay clear of the boss bar in the middle
 	_objective.custom_minimum_size.x = 320
+	_objective.add_theme_constant_override("line_spacing", -2)
 	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_plate(_objective_plate, _objective)
 	_objective_plate.visible = false
@@ -164,11 +167,17 @@ func _process(dt: float) -> void:
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself
-		_notice.text = "The controller is not connected." if Pad.missing else (_line.text if _line_left > 0.0 else "")
+		_notice.text = "The controller is not connected." if Pad.missing else (_line.text.get_slice("\n", 0) if _line_left > 0.0 else "")
 		_fit_list()
 		MenuFocus.keep(_list)
-		_repeat.run(get_viewport(), dt)
+		if _asking():
+			_repeat.rest()
+		else:
+			_repeat.run(get_viewport(), dt)
 		_was_focus = get_viewport().gui_get_focus_owner()
+		if _bring > 0 and _was_focus and _list.is_ancestor_of(_was_focus):
+			_bring -= 1
+			_scroll.ensure_control_visible(_was_focus)
 		# either stick reads on where there is nothing to choose, and the camera stick everywhere
 		var push := Input.get_axis("look_up", "look_down")
 		if _was_focus == null:
@@ -341,6 +350,15 @@ func open(which: String) -> void:
 func _light(row: int) -> void:
 	var rows := MenuFocus.buttons(_list)
 	rows[clampi(row, 0, rows.size() - 1)].grab_focus()
+	_bring = 3
+
+
+## A row in the options is waiting for a button: whatever is held is the answer, not a way through the list.
+func _asking() -> bool:
+	for c in _list.get_children():
+		if c is SettingsPage and (c as SettingsPage)._waiting:
+			return true
+	return false
 
 
 func _draw_legend() -> void:

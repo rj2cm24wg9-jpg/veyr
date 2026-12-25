@@ -16,7 +16,7 @@ godot --path native-godot res://scenes/deep.tscn       # the deep: five layers o
 native-godot/tests/run.sh /path/to/godot               # every test, no screen or GPU needed (about 15 s)
 node native-godot/tools/export_data.mjs                # after a change to items, ores, bosses or bindings in web/src
 node native-godot/tools/export_data.mjs --check        # fails if the shared data is out of date
-godot --path native-godot res://tests/shots.tscn -- /absolute/folder    # pictures; needs a screen or xvfb
+godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
 ```
 
 Without `run.sh`: `godot --headless --path native-godot --import` once, then
@@ -37,13 +37,19 @@ The shipping game's own layout, read from `web/src/game/`.
 | LB held + B | heal | H |
 | L3 / R3 | sprint / first or third person | Shift / V |
 | D-pad up / left | bag / journal | I / L |
-| Menu | pause, save, begin again | Esc |
+| Menu | pause: save, options, controls, begin again | Esc |
 | View, D-pad down / right, LB + X, A, Y, D-pad down | gear, craft, map, ember, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
 
 Options, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
 action that was there takes the old place. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
 A chooses, B goes back and LB / RB turn the page, whatever the layout in play. Prompts show the button or the key, by what
-was touched last. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
+was touched last. Holding the D-pad or a stick in a menu goes on moving. If the controller in use goes away, the game pauses
+and says so. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
+
+## On a television
+
+Text is never under `HudLayout.TEXT` (27 pixels at 1080p), every part of the HUD stays inside the player's safe area, and the
+HUD is put away while a menu is open. `tests/controller/` checks the real nodes at text sizes 80 to 140 % and edges 0 to 10 %.
 
 ## What is here
 

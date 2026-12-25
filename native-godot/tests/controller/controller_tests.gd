@@ -49,6 +49,11 @@ func axis(a: JoyAxis, v: float) -> void:
 	await frames(3)
 
 
+func _screen(size: Vector2i) -> void:
+	get_window().size = size
+	await frames(2)
+
+
 func lit() -> Control:
 	return get_viewport().gui_get_focus_owner()
 
@@ -56,6 +61,9 @@ func lit() -> Control:
 func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
+	# with no screen the window is square, and everything fits a square
+	await _screen(Vector2i(1920, 1080))
+	ok(get_viewport().get_visible_rect().size.is_equal_approx(Vector2(1280, 720)), "the shape of a television", get_viewport().get_visible_rect())
 	Settings.file = "user://test_controller_%d.json" % OS.get_process_id()
 	Settings.read()
 	Settings.changed.emit("buttons")
@@ -441,7 +449,53 @@ func _held_and_pushed() -> void:
 	_hold(JOY_BUTTON_DPAD_UP, false)
 	await frames(2)
 	m.show_screen("")
+	# held on a switch or a list of names, it is still one step
+	m.show_screen("options")
+	var page := m.hud._list.get_child(0) as SettingsPage
+	await frames(3)
+	same(Settings.value("preset"), "auto", "the graphics row to begin with")
+	_hold(JOY_BUTTON_DPAD_RIGHT, true)
+	await frames(90)
+	_hold(JOY_BUTTON_DPAD_RIGHT, false)
+	await frames(2)
+	same(Settings.value("preset"), "performance", "a held D-pad moves the presets once")
+	Settings.reset("Picture")
+	# a held answer to "press a button" moves nothing
+	page.turn(2)
+	await frames(2)
+	var rows := MenuFocus.buttons(page)
+	var at := rows.size() - 4
+	rows[at].grab_focus()
+	await press(JOY_BUTTON_A)
+	await get_tree().create_timer(0.4).timeout
+	_hold(JOY_BUTTON_DPAD_DOWN, true)
+	await frames(60)
+	_hold(JOY_BUTTON_DPAD_DOWN, false)
+	await frames(2)
+	same(lit(), MenuFocus.buttons(page)[at], "the row just given a button is still lit")
+	m.show_screen("")
 	Settings.reset("Controller")
+	# far down a long bag, the thing just used stays in sight
+	for i in 14:
+		m.player.bag.stacks.append({"def": m.player.bag.stacks[1].def, "count": 1, "equipped": false})
+	m.show_screen("bag")
+	await frames(4)
+	MenuFocus.buttons(m.hud._list)[-1].grab_focus() # up from the top row closes the bag
+	await frames(2)
+	await press(JOY_BUTTON_A)
+	await frames(4)
+	same([m.hud.screen, lit()], ["bag", MenuFocus.buttons(m.hud._list)[-1]], "the last row was used")
+	ok(m.hud._scroll.get_global_rect().grow(1.0).encloses(lit().get_global_rect()), "and is in sight", lit().get_global_rect())
+	# news of several lines does not push a menu off the screen
+	for size: int in [100, 140]:
+		Settings.put("hud_scale", size)
+		m.hud.say("\n".join(GameData.story.words.lunch), 10.0)
+		m.show_screen("options")
+		await frames(4)
+		var view := get_viewport().get_visible_rect()
+		ok(view.grow_individual(-view.size.x * 0.05, -view.size.y * 0.05, -view.size.x * 0.05, -view.size.y * 0.05).grow(2.0).encloses(m.hud._panel.get_global_rect()), "a menu with news at %d%%" % size, m.hud._panel.get_global_rect())
+		m.show_screen("")
+	Settings.reset("Screen")
 	m.queue_free()
 	await frames(3)
 
@@ -511,9 +565,11 @@ func _reads_from_a_sofa() -> void:
 			m.player.bag.add(id, 12)
 	Settings.put("show_speed", true)
 	Perf._label.text = "60 fps   16.7 ms\nslowest 1% 100.0 ms\n600 of 600 late\ngraphics 100.0 ms\nscripts 100.0 ms\n1000 draws\npicture 100%"
-	for size: int in [80, 100, 140]:
+	for size: int in [80, 100, 140, 1000 + 100, 1000 + 140]: # past a thousand, on a wide screen
+		if size == 1100:
+			await _screen(Vector2i(2580, 1080))
 		for safe: int in [0, 5, 10]:
-			Settings.put("hud_scale", size)
+			Settings.put("hud_scale", size % 1000)
 			Settings.put("safe_area", safe)
 			m.hud.boss(m.boss)
 			m.hud.say("\n".join(GameData.story.wife), 9.0)
@@ -530,8 +586,10 @@ func _reads_from_a_sofa() -> void:
 				for b: String in parts:
 					if a < b:
 						ok(not box.intersects((parts[b] as Control).get_global_rect()), "%s: %s is clear of %s" % [what, a, b], [box, (parts[b] as Control).get_global_rect()])
-			# the middle of the picture is the game's
+			# the middle of the picture is the game's; somebody who asks for the largest text gives up some of it
 			var middle := Rect2(view.size * Vector2(0.3, 0.3), view.size * Vector2(0.4, 0.3))
+			if size % 1000 > 100:
+				middle = Rect2(view.size * Vector2(0.35, 0.35), view.size * Vector2(0.3, 0.15))
 			for a: String in parts:
 				ok(not middle.intersects((parts[a] as Control).get_global_rect()), "%s: %s leaves the middle free" % [what, a], (parts[a] as Control).get_global_rect())
 			for which: String in ["", "pause", "options", "controls", "again", "bag", "journal"]:
@@ -544,6 +602,7 @@ func _reads_from_a_sofa() -> void:
 				same([m.hud._page.visible, m.hud._shade.visible, Perf.visible], [which == "", which != "", which == ""], "%s, %s: only one of them shows" % [what, which])
 			m.show_screen("")
 			await frames(2)
+	await _screen(Vector2i(1920, 1080))
 	Settings.reset("Screen")
 	Settings.reset("Picture")
 	m.queue_free()

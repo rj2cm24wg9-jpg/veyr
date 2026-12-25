@@ -74,7 +74,9 @@ The six files to choose: the app, then five dependencies.
 ## 5. What this package is, for comparison
 
 Run 51785871867, artifact zip SHA-256 `1ba1f0f6ab1eea4febfe4bb42e09614fd7451c1bf1dd5462eff723ebd8f2763c`.
-Certificate expires **25 Dec 2029 12:40 UTC**. After that date do not try to install or reinstall this package.
+The 0.1.6.0 signing certificate expires on **25 Dec 2029 12:40 UTC**. After that do not try to install it, and do not
+change the console's clock to get round it.
+
 Certificate SHA-1 thumbprint `EE:61:9C:50:BF:14:26:12:CF:1F:88:D6:87:4D:3C:BD:E9:EF:C6:50`.
 
 | File | Bytes | SHA-256 |

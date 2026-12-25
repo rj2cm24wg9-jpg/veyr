@@ -19,6 +19,8 @@ release audit reads the heading, the Run result and thumbprint rows, and the Fil
 | Certificate SHA-1 thumbprint | |
 | Certificate expires | |
 
+Do not try to install a package after its certificate has expired, and do not change the console's clock to get round it.
+
 ## Files
 
 | File | Bytes | SHA-256 |

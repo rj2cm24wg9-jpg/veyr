@@ -36,7 +36,8 @@ whole message first.
 | `0x800B0101` | Signing certificate expired | Stop and report it. A new package is needed. Do not change the console's clock |
 | `0x80080204` | Invalid manifest | A build fault: report it |
 
-0.1.6.0's signing certificate expires on **25 Dec 2029 12:40 UTC**. Do not try to install it after that.
+The 0.1.6.0 signing certificate expires on **25 Dec 2029 12:40 UTC**. After that do not try to install it, and do not
+change the console's clock to get round it.
 
 A public `.cer` is safe to hold, but do not add it anywhere to get past an error. A private key (`.pfx`, `.pvk`) is
 never needed to install.

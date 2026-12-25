@@ -11,8 +11,8 @@ on an iPhone or a console. If a screen differs from what is written here, photog
 - [ ] About 20 MB free on the iPhone.
 - [ ] If you already have an online character: copy its player key somewhere private (**Settings**, **Player key**).
 
-**This package can be installed until **25 Dec 2029 12:40 UTC****, when its signing certificate expires. After that do not try to install
-it: report it, and a new package is needed.
+The 0.1.6.0 signing certificate expires on **25 Dec 2029 12:40 UTC**. After that do not try to install it, and do not
+change the console's clock to get round it. Report it: a new package is needed.
 
 ## 1. Get the files onto the iPhone
 

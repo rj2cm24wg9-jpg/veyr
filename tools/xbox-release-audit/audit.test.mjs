@@ -331,3 +331,18 @@ test("the guides state the record's certificate expiry and warn against installi
   for (const file of guides)
     for (const date of repo(file).match(/\b\d{1,2} [A-Z][a-z]{2} 20[3-9]\d|\b\d{1,2} Dec 2029/g) ?? []) assert.ok(expires.startsWith(date), `${file}: ${date}`);
 });
+
+test("every prepared Drive text that mentions installing carries the same expiry and console-clock warning", () => {
+  const newest = readdirSync(new URL("../../Docs/xbox/versions/", import.meta.url))
+    .filter((n) => /^\d+(\.\d+){3}\.md$/.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+  const { version, expires } = parseRecord(repo(`versions/${newest}`));
+  const dated = `The ${version} signing certificate expires on **${expires}**. After that do not try to install it, and do not change the console's clock to get round it.`;
+  // the blank template serves every version, so it has no date of its own to state
+  const blank = "Do not try to install a package after its certificate has expired, and do not change the console's clock to get round it.";
+  const installing = [...UPLOADS.map((u) => u.file), POST_INSTALL].filter((file) => /install/i.test(repo(`drive-upload/${file}`)));
+  assert.equal(installing.length, UPLOADS.length + 1, "a text stopped mentioning installing: check this is meant");
+  for (const file of installing) {
+    const text = repo(`drive-upload/${file}`).replace(/\s+/g, " ");
+    assert.ok(text.includes(file.startsWith("Version info template") ? blank : dated), `${file} lacks the warning`);
+  }
+});

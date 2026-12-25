@@ -5,6 +5,10 @@ For the first install of 0.1.6.0, follow "0 - Start here". This page is for late
 You need: the Xbox in Developer Mode with someone signed in and Device Portal on (Device Portal guide), and the
 iPhone on the **same Wi-Fi**. These steps have not yet been run on an iPhone or a console.
 
+The 0.1.6.0 signing certificate expires on **25 Dec 2029 12:40 UTC**. After that do not try to install it, and do not
+change the console's clock to get round it.
+For a later package, the same applies to the expiry date in its version info.
+
 ## 1. Get the files onto the iPhone
 
 From Drive, when a package is in **Veyrmarch / Xbox Development / Ready to Install**: save **every** file there,

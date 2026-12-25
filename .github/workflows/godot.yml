@@ -49,3 +49,21 @@ jobs:
       # On a PC: Godot_v4.8-stable_win64.exe --main-pack Veyrmarch.pck
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: Veyrmarch-pck, path: native-godot/builds/Veyrmarch.pck, retention-days: 7, if-no-files-found: error }
+
+  same-game:
+    name: the same game as the web one
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            native-godot
+            web/src
+      - name: the map of what came over is true
+        run: node native-godot/tools/migration.mjs --check
+      - name: the tables are the web game's own
+        run: |
+          npm ci --prefix web --ignore-scripts --no-audit --no-fund
+          node native-godot/tools/export_data.mjs --check

@@ -1,0 +1,4 @@
+{
+"perspective":{"VIEW_RANGES":{"fov":[55,95],"sensitivity":[20,220],"bob":[0,100]},"key":"veyrmarch.view"},
+"defaults":{"first":false,"fov":73,"sensitivity":100,"bob":35}
+}

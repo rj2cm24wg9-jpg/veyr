@@ -1,0 +1,7 @@
+{
+"keen":{"id":"keen","name":"Keen","on":"weapon","dmg":0.1,"text":"+10% damage","cost":[["mat_ember_shard",1],["mat_steel",1]]},
+"heavy":{"id":"heavy","name":"Heavy","on":"weapon","dmg":0.18,"stam":0.12,"text":"+18% damage; swings cost 12% more stamina","cost":[["mat_iron",3],["mat_coal",2]]},
+"balanced":{"id":"balanced","name":"Balanced","on":"weapon","stam":-0.15,"text":"Swings cost 15% less stamina","cost":[["mat_leather",2],["mat_steel",1]]},
+"sturdy":{"id":"sturdy","name":"Sturdy","on":"armour","def":2,"text":"+2 defence","cost":[["mat_iron",2],["mat_leather",1]]},
+"fleet":{"id":"fleet","name":"of the Fleet","suffix":true,"on":"armour","regen":0.1,"text":"Stamina returns 10% faster","cost":[["herb_widowsveil",2],["mat_fibre",3]]}
+}

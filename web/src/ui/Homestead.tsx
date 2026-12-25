@@ -3,6 +3,7 @@ import { BUILD_GLYPHS } from "./homesteadGlyphs";
 import { capacityLabel, costLabel, pieceLabel, settlementLabel, undiscoveredLabel } from "./buildHelp";
 import { capacityAnnounced, capacityState, capacitySuffix } from "./capacityState";
 import { CHEST_FULL_TEXT, chestFull, depositBlocked, depositLabelSuffix } from "./chestFull";
+import { salvageEmptyText } from "./salvageEmpty";
 import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
@@ -33,6 +34,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
   const knownSet = new Set(known);
   const undiscovered = undiscoveredLabel(kinds.length, known.length);
   const piece = BUILD[selected].name;
+  const emptySalvage = salvageEmptyText(removing, cost.length);
   const settlement = home.settlement;
   const next = settlement.next;
   return (
@@ -65,6 +67,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
         <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>
           <strong>{removing ? "Salvage" : piece}</strong>
           {cost.map(({ name, n, have }) => <span key={name} role="img" aria-label={costLabel(name, n, have, removing)} className={!removing && have < n ? "is-invalid" : ""}>{name} {removing ? `+${n}` : `${have}/${n}`}</span>)}
+          {emptySalvage && <span>{emptySalvage}</span>}
         </div>
         <p aria-live="polite" className={`vm-build-status ${valid ? "is-valid" : ""}`}>{status || (removing ? "Ready to salvage" : "Ready to place")}</p>
         </div>

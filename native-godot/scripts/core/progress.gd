@@ -1,0 +1,99 @@
+class_name Progress
+extends RefCounted
+## What the character has lived: experience, boss flags, and The Second Bell's beats. The Second Bell gates nothing
+## (as in the shipping game); the bosses open in Charlie's order.
+
+signal changed
+
+## What must come before each beat. Beats not listed can be met at any time.
+const NEEDS := {"lunch": ["knocks"], "lid": ["lunch"], "home": ["lid"]}
+
+var xp := 0
+var crowns := 0
+var flags: Array[String] = []
+var beats: Array[String] = []
+
+
+func level() -> int:
+	var l := 1
+	while l < GameData.level_xp.size() and xp >= GameData.level_xp[l]:
+		l += 1
+	return l
+
+
+func power() -> float:
+	return 1.0 + 0.03 * (level() - 1)
+
+
+func max_hp() -> int:
+	return 100 + 9 * (level() - 1)
+
+
+func max_stamina() -> int:
+	return 100 + 3 * (level() - 1)
+
+
+func gain(n: int) -> void:
+	xp += n
+	changed.emit()
+
+
+## The first boss in the order still standing, or "" when all five have fallen.
+func next_boss() -> String:
+	for id in GameData.boss_order:
+		if not flags.has(GameData.bosses[id].flag):
+			return id
+	return ""
+
+
+func boss_open(id: String) -> bool:
+	return id == next_boss()
+
+
+## Marks a boss fallen, once, in order. Returns its rewards, or nothing if it was not its turn.
+func defeat(id: String) -> Array:
+	if not boss_open(id):
+		return []
+	var def: Dictionary = GameData.bosses[id]
+	flags.append(def.flag)
+	xp += int(def.get("xp", 0))
+	crowns += int(def.get("crowns", 0))
+	changed.emit()
+	return def.get("rewards", [])
+
+
+func can_live(beat: String) -> bool:
+	if beats.has(beat) or not GameData.story.beats.has(beat):
+		return false
+	if beat == "hand" and not flags.has("cookie"):
+		return false
+	return NEEDS.get(beat, []).all(func(b: String) -> bool: return beats.has(b))
+
+
+func live(beat: String) -> bool:
+	if not can_live(beat):
+		return false
+	beats.append(beat)
+	changed.emit()
+	return true
+
+
+## The Journal, newest first.
+func journal() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for e: Dictionary in GameData.story.entries:
+		if beats.has(e.id):
+			out.push_front(e)
+	return out
+
+
+func to_data() -> Dictionary:
+	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate()}
+
+
+func from_data(d: Dictionary) -> void:
+	xp = maxi(0, int(d.get("xp", 0)))
+	crowns = maxi(0, int(d.get("crowns", 0)))
+	flags.assign(d.get("flags", []))
+	beats.assign(d.get("sb", []))
+	changed.emit()

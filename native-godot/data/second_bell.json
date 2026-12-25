@@ -1,0 +1,18 @@
+{
+"beats":["bell","bowl","edge","knocks","lunch","lid","home","hand"],
+"words":{"toll":"The bell rings. There is no rope on it.","quiet":"The mine goes quiet. She takes the second bowl off the table.","rope":["The rope was cut clean, a hand's length under the bell. The rest of it is still lying in the grass.","Nobody could ring it from here. The sound came up out of the ground."],"knocks":"Three knocks, from under the rock.","bank":"Earth slips on the creek bank, west of the footbridge.","lunch":["An old digging. Somebody sat here out of the wind and laid a place for two.","Two cups. One heel of bread, gone to stone. No tin.","Small wheels have marked the dirt, too narrow for a barrow. Toy wheels. They go north, uphill.","Something bright is caught in the ruts, back toward the footbridge."],"search":"You turn over the spoil in the wheel ruts.","keep":"What you turned over will keep. Step back into the ring.","found":"The lid of a lunch tin, dented, with a star scratched inside. Take it to the miner's wife.","home":"She knows the star. She lays the lid on his stool.","hand":"A child's hand, in chalk, high on the miner's door. The same small hand as the one on the nursery wall.","nursery":"A child's hand, in chalk, low on the nursery wall."},
+"entries":[{"id":"bell","name":"The bell with no rope","text":"Somebody cut the rope of Hearthfen's bell. It rang anyway, once, and the sound came up out of the ground."},{"id":"bowl","name":"The second bowl","text":"The miner's wife lays supper for two. When the mine goes quiet she takes one bowl away. She asked for his tin, if it is ever found."},{"id":"edge","name":"A sharp edge first","text":"Tanic looked at the knife, and spoke of what's knocking under the hill."},{"id":"knocks","name":"Three knocks","text":"The rock gave way, and something underneath knocked three times."},{"id":"lunch","name":"A place laid for two","text":"An old digging by the creek. Two cups, one heel of bread, no tin. Toy wheels had marked the dirt."},{"id":"lid","name":"The lid of his tin","text":"A dented lid lay in the wheel ruts, a crooked star scratched inside it."},{"id":"home","name":"On his stool","text":"She knew the star, and laid the lid on his stool. The tin itself is still below."},{"id":"hand","name":"The same small hand","text":"A child's chalk hand on the nursery wall, and the same hand on the miner's door in Hearthfen."}],
+"wife":["First bell calls them up. Second one means everybody's home.","I lay for two. When it goes quiet down there, I put the one away.","If you find his tin, bring it home. You needn't promise anything else."],
+"digging":{"x":-14,"z":35.8,"face":2.5},
+"lid":{"x":-5.5,"z":38.5},
+"wifeAt":{"id":"miners_wife","x":-15.15,"z":0.11,"face":1.72},
+"firstToll":16,
+"tolls":[7.2,12.5,18.6],
+"quiet":9,
+"hush":150,
+"nursery_hand":{"a":1.26},
+"light":{"copper":"Follow the light to the copper","bank":"Follow the light to the slipped bank","ruts":"Follow the light to the wheel ruts","wife":"Take the lid to the miner's wife, by the light"},
+"heard":{"edge":false,"pick":false},
+"copper":{"x":0,"z":47.3},
+"laid_for":1.4
+}

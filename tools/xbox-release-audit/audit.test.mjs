@@ -463,10 +463,13 @@ test("the update page keeps 0.1.6.0 and never offers uninstalling without a yes"
 });
 
 test("the Safe Startup gate passes only a small picture and a moving menu under software drawing", () => {
-  const good = { menu: true, renderer: "SOFTWARE", canvas: "1200x675", pixels: 1200 * 675, moved: true };
+  const good = { menu: true, renderer: "SOFTWARE", canvas: "1200x675", pixels: 1200 * 675, moved: true, world: true, worldCanvas: "1200x675", worldPixels: 1200 * 675 };
   assert.equal(judge(good).verdict, "PASS");
   assert.equal(judge({ ...good, pixels: LOW_PIXELS }).verdict, "FAIL");
   assert.equal(judge({ ...good, moved: false }).verdict, "FAIL");
+  assert.match(judge({ ...good, world: false, stage: "character list" }).why.join(), /no world within .*character list/);
+  assert.equal(judge({ ...good, world: false }).verdict, "FAIL");
+  assert.match(judge({ ...good, worldPixels: LOW_PIXELS }).why.join(), /in the world it draws/);
   for (const m of [{ menu: false }, { ...good, renderer: "GPU" }, { ...good, renderer: "" }, { ...good, pixels: 0 }, {}])
     assert.equal(judge(m).verdict, "UNKNOWN", JSON.stringify(m));
   // the budget is Low's own, as the game has it

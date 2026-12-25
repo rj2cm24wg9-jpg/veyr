@@ -1,6 +1,7 @@
 import { STATION_NAMES, type Station } from "../game/data/zones";
 import { countLabel } from "./countLabel";
 import { craftQtyLabel } from "./craftQtyLabel";
+import { craftQtyStepLabel } from "./craftQtyStepLabel";
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
 import { DESCRIPTIONS, PLAY_ITEMS, RARITY_COLOR, type Rarity } from "../game/data/items.ts";
@@ -36,6 +37,8 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const max = sel && !sel.up && sel.c.ok ? Math.min(craftableTimes(sel.c.inputs), sel.c.limit ?? Infinity) : 1;
   const n = Math.min(qty, max);
   const qtyLabel = craftQtyLabel(n, max);
+  const fewerStep = craftQtyStepLabel("fewer", n, max, busy);
+  const moreStep = craftQtyStepLabel("more", n, max, busy);
   const selLock = sel && !sel.up ? craftLockNote(sel.c, sel.station) : null;
   const seeker: Seeker = { zone: hud.zone, items: hud.items, crowns: hud.crowns };
   // a tool you already carry: lead with the next rung instead of where to make a second one
@@ -208,9 +211,9 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
               {/* short of something there is nothing to count, and a phone needs the room for where to get it */}
               {/* nor for gear already carried: a second is made one at a time, and the card needs the height */}
               {sel.c.ok && !owned && <div className="vm-qty" role="group" aria-label={qtyLabel.label}>
-                <button type="button" aria-label="One fewer" disabled={n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
+                <button type="button" aria-label={fewerStep.ariaLabel} title={fewerStep.title} disabled={n <= 1 || busy} onClick={() => setQty(n - 1)}><CraftingIcon name="minus" size={20} /></button>
                 <output aria-live="polite">{qtyLabel.text}</output>
-                <button type="button" aria-label="One more" disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
+                <button type="button" aria-label={moreStep.ariaLabel} title={moreStep.title} disabled={n >= max || busy} onClick={() => setQty(n + 1)}><CraftingIcon name="plus" size={20} /></button>
               </div>}
               {spare ? (
                 <button type="button" className="vm-mbtn primary vm-craft-go vm-craft-equip" onClick={() => { setSelKey(sel.key); setWas({ key: sel.key, defence: hud.defence }); api.equip(spare.uid); }}>{PLAY_ITEMS[sel.c.out]?.kind === "armour" ? "Wear it" : "Equip"}</button>

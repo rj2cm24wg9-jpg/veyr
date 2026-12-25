@@ -465,13 +465,13 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <p aria-live="polite">{muted || musicMuted || vol.music === 0 ? "Music is off." : nowPlaying ? `Now playing: ${nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
       <HudTextField />
-      <div className="vm-field">
+      {!pad && <div className="vm-field">
         <label>Controls</label>
-        {!pad && <p>
+        <p>
           Touch: left thumb moves (push to the edge to run), right thumb drags the view. Tap the sword for quick strikes, hold it for a heavy blow. Roll with the arrow. Hold the shield to block; block just as a blow lands to parry. The ring button holds the view on one foe; tap it again to let go.
-        </p>}
+        </p>
         <Bindings />
-      </div>
+      </div>}
       <PadSettingsField connected={hud.pad} />
       <div className="vm-field">
         <label>Developer</label>

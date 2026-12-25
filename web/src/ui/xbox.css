@@ -28,6 +28,10 @@ svg.is-round.vm-pad-b .on { fill: none; stroke: #f0d48f; stroke-width: 1.8; }
   position: relative; z-index: 2;
 }
 
+/* panels scroll their lists and tab rows, which cut off anything drawn outside a control: there the ring is drawn
+   inside it, with a dark line within so it still shows on a gold button */
+#root .vm-panel [data-pad-focus] { outline-offset: -3px; box-shadow: inset 0 0 0 5px rgba(20, 14, 8, .85) !important; }
+
 /* settings rows: the name in one column, its control in the other */
 .vm-vol.vm-plat-set { display: grid; grid-template-columns: minmax(7em, 11.5em) minmax(0, 1fr); font-size: var(--fs-body); }
 .vm-vol.vm-camera-range.vm-plat-set { grid-template-columns: minmax(7em, 11.5em) minmax(56px, 1fr) 3em; }
@@ -143,6 +147,8 @@ html[data-platform="xbox"] {
   & #root .vm-builder { top: calc(196px + var(--sat)); bottom: auto; width: 278px; padding: 10px; }
   & #root .vm-builder :is(.vm-build-actions, .vm-build-help, header button, header small) { display: none; }
   & #root .vm-hot-key { display: none; }
+  /* all the journal's sections on one row */
+  & #root .vm-panel > .vm-tabs button { padding-inline: 6px; }
   /* what is said stands clear of the row that names the buttons */
   & #root .vm-talk-wrap { padding-bottom: calc(34px + var(--sab)); }
   & #root .vm-talk { width: min(760px, 100%); }
@@ -164,5 +170,5 @@ html[data-platform="xbox"] {
   & #root .vm-creator-panel .vm-seg button { min-height: 28px; }
   & #root .vm-creator-panel .vm-swatches button { width: 27px; height: 27px; }
   & #root .vm-creator-panel .vm-creator-actions .vm-mbtn { min-height: 36px; }
-  & #root .vm-panel-screen { padding-bottom: calc(30px + var(--sab)); }
+  & #root .vm-panel-screen { padding-bottom: calc(34px + var(--sab)); }
 }

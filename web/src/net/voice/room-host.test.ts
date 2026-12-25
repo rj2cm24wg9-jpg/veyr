@@ -127,3 +127,33 @@ test("fresh game ticks and repeated server packets cannot keep an expired privil
   assert.deepEqual(JSON.parse(client.poll()).direct,[]);
   client.dispose();
 });
+
+test("panel exposes only permitted contacts and reflects mute, block and revocation", () => {
+  const {a,b,c,host,attach,blocked} = fixture();
+  const alice = attach(a);
+  attach(b);
+  attach(c);
+  c.position.x = 90;
+  const client = createPrivate("a");
+  function update() {
+    host.refresh();
+    client.accept(JSON.stringify(alice.inbox.shift()),0,1);
+    return JSON.parse(client.poll()).state;
+  }
+  const state = update();
+  assert.equal(state.privateSocket,true);
+  assert.deepEqual(state.contacts.map((p:{cid:string})=>p.cid),["b"]);
+  assert.equal(state.contacts[0].text,false);
+  assert.ok(client.voiceChannel("party"));
+  assert.ok(client.approve("c",false,true));
+  client.muteText("c",true);
+  assert.equal(update().contacts[1].muted,true);
+  client.block("c",true);
+  const people = update().contacts;
+  assert.ok(people[1].blocked && !people[1].text && !people[1].audio);
+  blocked.add("acchat2");
+  assert.equal(update().contacts[1].canText,false);
+  blocked.add("acvoice1");
+  assert.equal(update().contacts.length,1);
+  client.dispose();
+});

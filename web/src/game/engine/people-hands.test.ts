@@ -12,6 +12,8 @@ import { FirstPerson } from "./firstPerson.ts";
 import { cutFor, SUITS } from "./people-cut.ts";
 import { readPeopleFile, type PeopleFile } from "./people-files.ts";
 import { HandKit } from "./people-hands.ts";
+import { Dressed } from "./people.ts";
+import { buildRealisticHuman } from "./rig.ts";
 import { resolveWeapons01Held } from "./weapons01.ts";
 
 type Fetched = ConstructorParameters<typeof HandKit>[0];
@@ -30,12 +32,12 @@ async function person(who: PersonId, code: string, light = false): Promise<Fetch
     const p = name ? f.parts.find((x) => x.name === name)! : f.parts[0], four8 = (a: Uint8Array, share = false) => new THREE.BufferAttribute(Uint8Array.from(a), 4, share);
     return {
       name: p.name, material: new THREE.MeshStandardMaterial(), index: p.index, section: p.section, worn: new Map(), cuts: new Map(),
-      position: four(p.position, p.count), fits: p.shifts.map((s) => four(s, p.count)), shared: { skinIndex: four8(p.joints), skinWeight: four8(p.weights, true) },
+      position: four(p.position, p.count), fits: p.shifts.map((s) => four(s, p.count)), shared: { normal: new THREE.BufferAttribute(Int8Array.from(p.normal), p.normal.length / p.count, true), skinIndex: four8(p.joints), skinWeight: four8(p.weights, true) },
     };
   };
   const plan = cutFor(code), f = await read("player", who, light), worn = await Promise.all(plan.suits.map(async (s) => part(await read("armour", s.id, light))));
   const frame = { names: f.joints, parent: f.parent, at: f.at.map((p) => new THREE.Vector3().fromArray(p)), inverses: f.inverse.map((m) => new THREE.Matrix4().fromArray(m)), height: 1.8, heel: 0.1, toe: 0.1 };
-  return { who, plan, worn, body: { frame, body: part(f, "body"), hair: part(f, "hair") } } as Fetched;
+  return { who, code, light, plan, worn, body: { frame, body: part(f, "body"), hair: part(f, "hair") } } as Fetched;
 }
 
 /** What Game.ts puts in the hand. */
@@ -156,6 +158,22 @@ test("a kit frees all it made and nothing it borrowed, and wearing another lets 
   assert.equal(made - freed, made / 3);
   hands.dispose();
   assert.equal(freed, made);
+});
+
+test("the arms seen from inside are the ones others see, drawn in under gauntlet and sleeve", async () => {
+  const at = (m: THREE.Mesh) => { const { data } = m.geometry.attributes.position as THREE.InterleavedBufferAttribute; return Array.from({ length: data.count }, (_, i) => data.array.slice(i * data.stride, i * data.stride + 3).join()); };
+  for (const light of [false, true]) for (const who of PEOPLE) for (const s of Object.keys(SUITS)) for (const code of [s.repeat(5), `-${s}---`, `--${s}--`]) {
+    const all = await person(who, code, light), rig = buildRealisticHuman(lookToHuman(look(who)));
+    const body = new Dressed(rig, who, light, all.body.frame).wear(look(who), all), kit = new HandKit(all, look(who));
+    const seen = new Set<string>();
+    body.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) for (const p of at(o as THREE.Mesh)) seen.add(p); });
+    for (const m of kit.root.children as THREE.Mesh[]) {
+      const other = at(m).filter((p) => !seen.has(p)).length;
+      assert.equal(other, 0, `${who} ${code}${light ? " light" : ""}: ${other} points of ${m.name} lie elsewhere on the body`);
+    }
+    kit.dispose();
+    body.dispose();
+  }
 });
 
 test("few draws and few triangles, whoever wears whatever", async () => {

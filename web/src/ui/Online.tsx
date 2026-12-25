@@ -303,12 +303,14 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
     if (!realm) return;
     try {
       const p = await realm.deleteCharacter(id);
+      // the answer came after they had gone on to make another
+      if (!alive.on) return;
       setProfile(p);
       setConfirmDel("");
       // nobody left to stand in the hall
       if (!p.characters.length) api.toTitle();
     } catch (e) {
-      setErr(errText(e));
+      if (alive.on) setErr(errText(e));
     }
   };
 

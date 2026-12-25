@@ -69,7 +69,7 @@ import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
-import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { Poser, astride, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { createFireflies } from "./engine/fireflies.ts";
@@ -1875,7 +1875,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (realSkinOn()) {
       const rig = playerRig, still = () => rig === playerRig;
       rig.mesh.layers.disable(0);
-      void import("./engine/people").then((m) => m.appear(rig, look, suits, quality === "low" && mode !== "select" && mode !== "create", still)).then((s) => {
+      void import("./engine/people").then((m) => m.appear(rig, look, suits, quality === "low", still)).then((s) => {
         if (s) playerSkin = s;
       }).catch(() => loadGobkit(REAL_SKIN_URL).then((t) => {
         if (!still()) return;
@@ -7146,7 +7146,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
-    if (playerSkin) (playerSkin as Dressed).ride = !!riding && !!steed;
+    const person = (playerSkin as Dressed | null)?.who ? playerSkin as Dressed : null;
+    if (person) person.ride = !!riding && !!steed;
+    else if (riding && steed) astride(playerRig, RIDER_HIP + 0.1);
     playerSkin?.sync();
     trinketWear.update(items, playerRig, playerSkin, dt, hands?.["right"] ?? null);
   }

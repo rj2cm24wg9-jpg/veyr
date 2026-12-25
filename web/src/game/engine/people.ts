@@ -297,11 +297,10 @@ export class Dressed extends PersonSkin {
     this.who = who;
     this.light = light;
   }
-  /** Off with what they have on, on with `code`, which `fetchPerson` brought. */
-  wear(look: Partial<Look>, code: string, { who, plan, body, worn }: Fetched) {
+  /** Off with what they have on, on with what `fetchPerson` brought. */
+  wear(look: Partial<Look>, all: Fetched) {
     this.strip();
-    const colours = tints(look), [, chest, hands, legs, feet] = [0, 1, 2, 3, 4].map((i) => worn[plan.suits.findIndex((s) => s.id === SUITS[code[i]]?.id)] as Part | undefined);
-    const fits = overAndUnder(code, who, body, { chest, hands, legs, feet }, this.light);
+    const { who, code, plan, body, worn } = all, colours = tints(look), { chest, legs } = wornBy(all), fits = fitsOf(all);
     const drawn = [piece(body.body, plan.body, who, colours, fits.own), piece(body.hair, plan.hair, who, colours), ...plan.suits.map((s, i) => piece(worn[i], s.sections, who, undefined, worn[i] === chest ? fits.chest : worn[i] === legs ? fits.legs : undefined))];
     this.code = code;
     this.root.userData.person = `${who} ${code}`; // for the checks that ask whom a scene shows
@@ -329,12 +328,19 @@ export class Dressed extends PersonSkin {
 }
 
 type Fetched = Awaited<ReturnType<typeof fetchPerson>>;
+function wornBy({ code, plan, worn }: Fetched): Worn {
+  const [, chest, hands, legs, feet] = [0, 1, 2, 3, 4].map((i) => worn[plan.suits.findIndex((s) => s.id === SUITS[code[i]]?.id)] as Part | undefined);
+  return { chest, hands, legs, feet };
+}
+const fitsOf = (all: Fetched) => overAndUnder(all.code, all.who, all.body, wornBy(all), all.light);
+/** Where the points of the wearer and of each suit lie on this person, four numbers to a point; the wearer's own as they lie under the rest. */
+export const pointsOf = (all: Fetched) => ({ body: cloth(all.body.body, all.who, fitsOf(all).own).position, worn: all.worn.map((p) => cloth(p, all.who).position) });
 /** Everything it takes to dress someone, fetched but not yet put on. */
 export async function fetchPerson(look: Partial<Look>, code: string, light: boolean) {
   const who = personOf(look), plan = cutFor(code);
   const [body, ...worn] = await Promise.all([loadBody(who, light), ...plan.suits.map((s) => loadSuit(s.id, light))]);
   skirt(body.body, body.frame, true);
-  return { who, plan, body, worn: worn.map((p) => skirt(p, body.frame)) };
+  return { who, code, light, plan, body, worn: worn.map((p) => skirt(p, body.frame)) };
 }
 
 /**
@@ -343,24 +349,28 @@ export async function fetchPerson(look: Partial<Look>, code: string, light: bool
  */
 export async function dress(rig: Rig, look: Partial<Look>, code: string, light: boolean, still: () => boolean = () => true): Promise<Dressed | null> {
   const all = await fetchPerson(look, code, light);
-  return still() ? new Dressed(rig, all.who, light, all.body.frame).wear(look, code, all) : null;
+  return still() ? new Dressed(rig, all.who, light, all.body.frame).wear(look, all) : null;
 }
 
 /**
  * The same for someone out in the world, who should not be gone while a file is on its way: they are there as soon as their body
- * is, in what has arrived of `code` and their own clothes for the rest, and put the rest on when it comes. Rejects only if the
- * body does not arrive.
+ * is, in what has arrived of `code` and their own clothes for the rest, and put each other piece on as it comes. Rejects only if
+ * the body does not arrive.
  */
 export async function appear(rig: Rig, look: Partial<Look>, code: string, light: boolean, still: () => boolean): Promise<Dressed | null> {
-  const all = fetchPerson(look, code, light), bare = rig.mesh.skeleton.bones[0];
-  all.catch(() => {});
+  const bare = rig.mesh.skeleton.bones[0], coming = cutFor(code).suits.map((s) => loadSuit(s.id, light));
+  const here = () => [...code].map((l) => (SUITS[l] && !arrived.has(file("armour", SUITS[l].id, light)) ? "-" : l)).join("");
+  for (const c of coming) c.catch(() => {});
   // the sword and shield would hang in the air with nobody there to hold them
   bare.visible = false;
   try {
     await loadBody(personOf(look), light);
-    const here = [...code].map((l) => (SUITS[l] && !arrived.has(file("armour", SUITS[l].id, light)) ? "-" : l)).join("");
-    const person = await dress(rig, look, here, light, still);
-    if (person && here !== code) all.then((a) => { if (still()) person.wear(look, code, a); }, () => {});
+    const person = await dress(rig, look, here(), light, still);
+    if (person && person.code !== code) for (const c of coming) void c.then(async () => {
+      if (here() === person.code) return;
+      const all = await fetchPerson(look, here(), light);
+      if (still() && all.code === here() && all.code !== person.code) person.wear(look, all);
+    }).catch(() => {});
     return person;
   } finally {
     bare.visible = true;

@@ -76,7 +76,7 @@ const contrast = async ({ shot, lines }) => {
 };
 
 // the notch and the home bar of a phone, as the page would be told of them
-const SIZES = [["1440x900"], ["1024x768"], ["390x844", ":root{--sat:47px;--sab:34px}"], ["844x390", ":root{--sal:47px;--sar:47px;--sab:21px}"]];
+const SIZES = [["1440x900"], ["1024x768"], ["390x844", ":root{--sat:47px;--sab:34px}"], ["844x390", ":root{--sal:47px;--sar:47px;--sab:21px}"], ["375x667", ":root{}"], ["360x740", ":root{}"], ["667x375", ":root{}"]];
 const SCREENS = [["create", "screen=create"], ["list", "screen=list&n=6"]];
 for (const [size, safe] of SIZES) {
   const [width, height] = size.split("x").map(Number);
@@ -122,6 +122,9 @@ if (!only || "controls".includes(only)) {
   await page.getByRole("button", { name: "Create, give your character a name first" }).click({ force: true });
   await is("Create without a name says why", err, "Give your character a name.");
   check((await page.evaluate(where)) === still, "  and no control moved");
+  await page.locator(".vm-creator-actions .primary").hover({ force: true });
+  await page.waitForTimeout(400);
+  await is("and it stays unlit under the pointer", () => getComputedStyle(document.querySelector(".vm-creator-actions .primary")).backgroundImage.startsWith("linear-gradient"), true);
   await page.click(field);
   await page.keyboard.type("Wat");
   await is("the reason goes as the name comes", err, null);

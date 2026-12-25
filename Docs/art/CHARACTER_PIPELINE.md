@@ -159,7 +159,7 @@ Textures become KTX2, everything else is packed with meshopt. The light version 
 
 1. `engine/people-cut.ts`: a new letter in `SUITS`, its name in `SuitId`, and what is true of it: `closed` (helm hides the face), `gorget` (closes round the throat), `greaves` (plate to the ankle), `tall` (boots to the knee). This is the only place that decides what is hidden.
 2. `play/wardrobe.ts`: the letter in `OWN`, under the middle of the item's id (`arm_home_bronze_head` is `home_bronze`).
-3. `play/gear.ts`: the same key in `STYLE_OF`, with the **old** style nearest to it. Older clients read only the old code, so its six letters, `lishbg`, never change.
+3. `play/gear.ts`: the same key in `STYLE_OF`, with the **old** style nearest to it. Older clients read only the old code, so its six letters, `lishbg`, never change. Items with a set bonus are read by their `set` instead, and that name has to be one of the old styles.
 4. `engine/people.ts` needs nothing: it finds the file by the suit's name.
 5. The test that names every set (`play/wardrobe.test.ts`), and `SUITS` in `web/scripts/people/matrix.mjs`.
 6. A register row for each of the two files: add the set to the list in `register.mjs` and run it (`node tools/asset-pipeline/characters/register.mjs`; again after every repack, `--check` only looks). A line in `CREDITS.md` and `THIRD_PARTY_NOTICES.md`, the evidence in `RIGHTS_PEOPLE.md`.
@@ -171,8 +171,8 @@ The game sends both codes to other players: `ar` (old) and `as` (this one). Noth
 1. `people.json`: `macro` (build, age, height), `targets` (`folder/name` of MPFB's shape files, 0 to 1), `skin`, `eyes`, `eyebrows`, `hair` or `null`, `beard` or `null`.
    Optional: `eyelashes`, `moustache`, `stubble`, `moust` (how strong on the lip), `shell_beard` (grown by the script), `scars`, `relief` (skin), `strand` (contrast of the hair), `even` (for a hair picture that is painted darker and darker towards the tips: one brightness from root to tip). `_ref` is the body suits are fitted to: do not touch it.
 2. Everyday clothes are the same for all: `DRESS` in `build_people.py`. **Their licence is an open question** (`RIGHTS_PEOPLE.md`); settle it before building more on them.
-3. The new id goes **last**, in the same place, in all of these. They are the order of the shifts in every suit: `PEOPLE` in `fit_armour.py`, `FITS` in `engine/people.ts`, the list in `engine/people-hands.ts`, `PEOPLE` in `scripts/people/matrix.mjs`, `FITS` in `engine/people.assets.test.ts`.
-4. Run `extract_bodies.py`, then build the person, then **fit and pack every suit again**: each needs one more shift.
+3. The new id goes **last**, in the same place, in all of these. They are the order of the shifts in every suit: `PEOPLE` in `fit_armour.py`, `FITS` in `engine/people.ts`, `PEOPLE` in `scripts/people/matrix.mjs`, `FITS` in `engine/people.assets.test.ts`.
+4. Run `extract_bodies.py`, then build the person, then **fit and pack every suit again**: each needs one more shift. Such files need **new names** (`_a` becomes `_b`, in the packer, in `file()` in `engine/people.ts` and in the register): the service worker answers `/models/` from what a player already has, so new code would meet old files. The same goes for any other change to the order of shifts, sections or joints.
 5. `cast.ts`: `PersonId`, `CAST` and `personOf`. Who someone is is read from `body`, `hair` and `beard` of the saved look. No look that is saved today may change into someone else, and it must still name the same person with `beard` missing.
 6. `ui/people-copy.ts` (name and words), `STANCE` in `engine/hall.ts` and `OUTFIT` in `engine/people.ts` (colours of sleeves, belt, trousers and boots). The type checker asks for all three.
 7. Register rows (`register.mjs`), credits and evidence, as for a suit.

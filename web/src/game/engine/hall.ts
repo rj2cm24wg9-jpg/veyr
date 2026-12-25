@@ -47,6 +47,8 @@ type Person = {
   /** turned by hand, radians; how far forward, 0..1; walking there, 0..1; stride */
   yaw: number; out: number; pace: number; phase: number;
   shown: number; clock: number;
+  /** seconds the last one has stood here for somebody else, whose file is on its way */
+  late: number;
 };
 
 const ease = (now: number, to: number, dt: number, speed: number) => now + (to - now) * (1 - Math.exp(-dt * speed));
@@ -89,7 +91,7 @@ export class Hall {
     const person = (who: PersonId, x: number, z: number): Person => {
       const group = new THREE.Group();
       scene.add(group);
-      return { who, home: new THREE.Vector3(x, 0, z), group, look: { ...CAST[who] } as Look, key: "", rig: null, poser: null, skin: null, full: false, ask: 0, yaw: 0, out: 0, pace: 0, phase: 0, shown: 0, clock: x * 3.7 + 9 };
+      return { who, home: new THREE.Vector3(x, 0, z), group, look: { ...CAST[who] } as Look, key: "", rig: null, poser: null, skin: null, full: false, ask: 0, yaw: 0, out: 0, pace: 0, phase: 0, shown: 0, clock: x * 3.7 + 9, late: 0 };
     };
     this.people = PEOPLE.map((who, i) => person(who, (i - 2) * GAP, -0.16 * (i - 2) ** 2));
     this.visitor = person("hallam", 0, 0.2);
@@ -266,7 +268,7 @@ export class Hall {
     const p = this.visitor, known = p.full && p.who === personOf(look);
     for (const x of this.people) x.group.visible = false;
     p.group.visible = true;
-    p.yaw = 0;
+    p.yaw = p.late = 0;
     p.who = personOf(look);
     p.look = { ...look };
     this.front = p;
@@ -284,7 +286,7 @@ export class Hall {
     await this.put(p, worn, true);
   }
 
-  /** Bring a person to what they should look like. Nothing changes on screen until it is all there. */
+  /** Bring a person to what they should look like. Nothing changes on screen until it is all there, unless it takes long (`draw`). */
   private async put(p: Person, worn: ItemDef[], full: boolean) {
     const code = suitCode(worn), held = worn.filter((w) => w.kind === "weapon" || w.moveset === "shield").map((w) => w.id).join();
     const key = JSON.stringify([p.look, code, held]);
@@ -307,8 +309,14 @@ export class Hall {
       for (let i = 0; i < 30; i++) this.pose(p, 0.05);
       if (worn.length) this.arm(p, worn, still);
     } catch {
-      // the file did not come: they are asked for again the next time they are looked at
-      if (still()) p.key = "";
+      if (!still()) return void rig.mesh.geometry.dispose();
+      // the file did not come: they are asked for again the next time they are looked at, and until then the plain body stands here
+      p.key = "";
+      if (p.skin?.who === p.who) return void rig.mesh.geometry.dispose();
+      this.drop(p);
+      p.rig = rig;
+      p.poser = new Poser(rig);
+      p.group.add(rig.group);
     }
   }
 
@@ -340,11 +348,11 @@ export class Hall {
 
   private pose(p: Person, dt: number) {
     const { rig, poser, skin } = p;
-    if (!rig || !poser || !skin) return;
+    if (!rig || !poser) return;
     p.clock += dt;
     const armed = rig.sockets.gripR.children.length > 0, bow = rig.sockets.gripL.children.length > 0;
     poseHuman(poser, { t: p.clock, move: p.pace * 0.62, phase: p.phase, action: "none", at: 0, block: false, armed, style: bow ? "bow" : undefined }, dt);
-    skin.sync();
+    skin?.sync();
   }
 
   /** The one in front, turned by hand. */
@@ -372,7 +380,8 @@ export class Hall {
   draw(dt: number, width: number, height: number) {
     const { renderer, scene, camera, front } = this, step = Math.min(dt, 0.1);
     this.t += step;
-    const t = this.t, ready = !!front.skin;
+    if (front.skin && front.skin.who !== front.who && (front.late += step) > 0.6) this.drop(front);
+    const t = this.t, ready = !!front.rig;
     this.lit = ease(this.lit, ready || t > 2.5 ? 1 : 0.35, step, 2.6);
 
     // the chosen one walks out to the front of the dais, the last one back into line
@@ -386,9 +395,9 @@ export class Hall {
       p.group.position.copy(p.home).setZ(p.home.z + shift * (STEP - p.home.z));
       const seen = this.eye ? Math.atan2(this.eye.x - p.group.position.x, 6.5) : 0;
       p.group.rotation.y = seen * 0.8 + p.yaw;
-      p.shown = p.skin ? ease(p.shown, 1, step, 6) : 0;
-      if (p.skin && p.group.visible) this.pose(p, step);
-      const k = p.skin && p.group.visible ? p.shown : 0;
+      p.shown = p.rig ? ease(p.shown, 1, step, 6) : 0;
+      if (p.group.visible) this.pose(p, step);
+      const k = p.group.visible ? p.shown : 0;
       this.feet.setMatrixAt(i, _m.compose(_v.copy(p.group.position).setY(0.006), _q.identity(), _w.set(1.02 * k, 1, 0.86 * k)));
     });
     this.feet.instanceMatrix.needsUpdate = true;

@@ -725,6 +725,7 @@ input {
   background: none;
   font: 500 18px var(--display);
   letter-spacing: 0.03em;
+  text-overflow: ellipsis;
 }
 .vm-creator-foot .vm-field input::placeholder {
   font: 16px var(--body);
@@ -756,6 +757,9 @@ input {
   box-shadow: none;
   color: #c3b8a4;
   text-shadow: none;
+}
+.vm-creator .vm-mbtn.primary[aria-disabled="true"]:hover {
+  background: linear-gradient(180deg, #37302a, #231e1a);
 }
 .vm-creator .vm-mbtn.primary:is(:disabled, [aria-disabled="true"])::before,
 .vm-creator .vm-mbtn.primary:is(:disabled, [aria-disabled="true"])::after {
@@ -842,6 +846,7 @@ input {
   font-size: var(--fs-h4);
   font-weight: 500;
   letter-spacing: 0.03em;
+  overflow-wrap: anywhere;
 }
 .vm-select .vm-card.sel .vm-card-main b {
   color: #f3dca0;
@@ -924,6 +929,10 @@ input {
 @media (orientation: portrait), (orientation: landscape) and (max-height: 480px) {
   .vm-creator .vm-panel-head {
     min-height: calc(var(--hit) + var(--sp-2));
+  }
+  /* room for them on the narrowest phones */
+  .vm-select .vm-panel-head h2 {
+    letter-spacing: 0.02em;
   }
   .vm-view {
     padding: 0;

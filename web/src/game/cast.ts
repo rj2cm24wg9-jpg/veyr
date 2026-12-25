@@ -25,6 +25,6 @@ export function personOf(look: Partial<Look> | null | undefined): PersonId {
   if (body === 0) return hair === 2 && beard !== 1 ? "isolde" : "corin";
   if (hair === 2) return "edric";
   if (hair === 3) return "aldric";
-  if (body === 2) return hair === 1 ? "hallam" : "aldric";
+  if (body === 2) return hair === 1 && beard !== 1 ? "hallam" : "aldric";
   return beard === 1 ? "aldric" : "hallam";
 }

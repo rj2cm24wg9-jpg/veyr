@@ -272,8 +272,18 @@ export class TrinketWear {
     const thumb = hand?.userData.ring ?? hand, ring = this.inHand;
     if (ring && thumb && ring.parent !== thumb) {
       thumb.add(ring);
-      if (thumb !== hand) { ring.position.set(0, 0, 0); ring.quaternion.identity(); ring.scale.setScalar(1); }
+      if (thumb === hand) this.sculpted(ring);
+      else { ring.position.set(0, 0, 0); ring.quaternion.identity(); ring.scale.setScalar(1); }
     }
+  }
+
+  /** An archer's thumb ring: round the thumb where it closes over the haft, the stone up towards the eye. */
+  private sculpted(ring: THREE.Mesh) {
+    const thumb = new THREE.Vector3(-0.021, 0.01, -0.017).normalize();
+    const up = new THREE.Vector3(0, 1, 0.35).projectOnPlane(thumb).normalize();
+    ring.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(thumb.clone().cross(up), thumb, up));
+    ring.position.set(-0.0245, 0.036, 0.0305);
+    ring.scale.setScalar(1.45);
   }
 
   private take(id: string, plate: boolean) {
@@ -289,13 +299,7 @@ export class TrinketWear {
       const geo = this.mesh.geometry, from = -favour(id).length / 2; // six numbers a corner there, three here
       this.rest = { at: (geo.getAttribute("position").array as Float32Array).slice(from), face: (geo.getAttribute("normal").array as Float32Array).slice(from) };
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.8); // wherever the favour hangs
-      // an archer's thumb ring: round the thumb where it closes over the haft, the stone up towards the eye
       this.inHand = trinketMesh(id, true)!;
-      const thumb = new THREE.Vector3(-0.021, 0.01, -0.017).normalize();
-      const up = new THREE.Vector3(0, 1, 0.35).projectOnPlane(thumb).normalize();
-      this.inHand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(thumb.clone().cross(up), thumb, up));
-      this.inHand.position.set(-0.0245, 0.036, 0.0305);
-      this.inHand.scale.setScalar(1.45);
     }
   }
 

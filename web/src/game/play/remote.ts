@@ -288,6 +288,7 @@ export class RemotePlayer {
   private held: THREE.Object3D | null = null;
   private off: THREE.Object3D | null = null;
   private armour = "-----";
+  private lightly = RemotePlayer.light();
   private actor: ModelActor | null = null;
   /** the ring on the ground; it hangs beside the body, which is rebuilt and hidden under it as armour and models change */
   private ring = ring();
@@ -370,7 +371,7 @@ export class RemotePlayer {
     const still = () => this.rig === rig && !this.gone;
     if (!this.raw || !realSkinOn()) return this.oldBody(rig);
     rig.mesh.layers.disable(0);
-    void import("../engine/people").then((m) => m.appear(rig, this.raw!, this.armour, RemotePlayer.light(), still)).then((s) => {
+    void import("../engine/people").then((m) => m.appear(rig, this.raw!, this.armour, this.lightly, still)).then((s) => {
       if (s) this.skin = s;
     }).catch(() => {
       if (!still()) return;
@@ -505,10 +506,11 @@ export class RemotePlayer {
       this.job = "Trading";
       this.busy = DOING_LINGER;
     } else if (this.job === "Trading") this.busy = 0;
-    const worn = String(n.as ?? n.ar ?? "-----");
-    if (worn !== this.armour) {
-      // armour is part of the body: rebuild it, then hang the weapon and shield again
+    const worn = String(n.as ?? n.ar ?? "-----"), lightly = RemotePlayer.light();
+    if (worn !== this.armour || lightly !== this.lightly) {
+      // armour is part of the body, and so is how finely it is drawn: rebuild it, then hang the weapon and shield again
       this.armour = worn;
+      this.lightly = lightly;
       const old = this.rig.group;
       this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar), keepArmour: true });
       this.poser = new Poser(this.rig);

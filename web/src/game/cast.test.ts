@@ -11,7 +11,7 @@ const WHO: PersonId[][] = [
   // hair:       tied      short     long      bald      and the same four with a beard
   /* slight */  ["corin",  "corin",  "isolde", "corin",  "corin",  "corin",  "corin", "corin"],
   /* average */ ["hallam", "hallam", "edric",  "aldric", "aldric", "aldric", "edric", "aldric"],
-  /* broad */   ["aldric", "hallam", "edric",  "aldric", "aldric", "hallam", "edric", "aldric"],
+  /* broad */   ["aldric", "hallam", "edric",  "aldric", "aldric", "aldric", "edric", "aldric"],
 ];
 const LOOKS = WHO.flatMap((row, body) => row.map((who, n) => ({ who, look: { body, hair: n % 4, beard: n < 4 ? 0 : 1, skin: 1, hairColor: 1, coat: 0 } as Look })));
 const cast = Object.entries(CAST) as [PersonId, Look][];

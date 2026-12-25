@@ -3,7 +3,7 @@ import type { Look } from "../look.ts";
 import type { Family } from "../data/items.ts";
 import { BODY, type Cut } from "./people-cut.ts";
 import type { Frame } from "./people-skin.ts";
-import { fetchPerson, tints } from "./people.ts";
+import { fetchPerson, pointsOf, tints } from "./people.ts";
 
 /**
  * The chosen person's own hands and sleeves for first person, cut out of the files their body is already drawn from.
@@ -396,13 +396,14 @@ export class HandKit {
   private onHaft = 0;
   private off = new THREE.Vector3();
 
-  constructor({ plan, body: { frame, body }, worn, who }: Fetched, look: Partial<Look>) {
+  constructor(all: Fetched, look: Partial<Look>) {
+    const { plan, body: { frame, body }, worn } = all, lie = pointsOf(all);
     this.arms = SIDES.map((S) => new Arm(frame, S)) as [Arm, Arm];
     const old = SIDES.flatMap((S) => JOINTS.map((n) => frame.names.indexOf(S + n)));
     this.skeleton = new THREE.Skeleton(this.arms.flatMap((a) => a.bones), old.map((i) => frame.inverses[i].clone()));
-    const show = armCut(plan), colours = tints(look), fit = ["hallam", "edric", "aldric", "corin", "isolde"].indexOf(who);
+    const show = armCut(plan), colours = tints(look);
     const flesh: { joint: number; p: THREE.Vector3 }[][] = [[], []], unit = Math.cbrt(Math.abs(frame.inverses[0].determinant()));
-    const piece = (p: Points, sections: number[], tinted: boolean) => {
+    const piece = (p: Points, at: Int16Array, sections: number[], tinted: boolean) => {
       const on = new Set(sections), to = new Map<number, number>(), points: number[] = [], index: number[] = [];
       for (let t = 0; t < p.index.length; t += 3) if (on.has(p.section[p.index[t]])) for (let c = 0; c < 3; c++) {
         const i = p.index[t + c];
@@ -410,8 +411,8 @@ export class HandKit {
         index.push(to.get(i)!);
       }
       if (!index.length) return;
-      const g = new THREE.BufferGeometry(), place = new Int16Array(points.length * 4), shift = p.fits[fit];
-      points.forEach((i, n) => { for (let c = 0; c < 3; c++) place[n * 4 + c] = p.position[i * 4 + c] + (shift ? shift[i * 4 + c] : 0); });
+      const g = new THREE.BufferGeometry(), place = new Int16Array(points.length * 4);
+      points.forEach((i, n) => { for (let c = 0; c < 3; c++) place[n * 4 + c] = at[i * 4 + c]; });
       g.setAttribute("position", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(place, 4), 3, 0, false));
       for (const k in p.shared) g.setAttribute(k, take(p.shared[k], points));
       if (tinted) g.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(points.flatMap((i) => colours[p.section[i]]?.toArray() ?? [1, 1, 1])), 3));
@@ -438,8 +439,8 @@ export class HandKit {
       mesh.bind(this.skeleton, new THREE.Matrix4());
       this.root.add(mesh);
     };
-    piece(body, show.body, true);
-    worn.forEach((s, i) => piece(s, show.suits[i], false));
+    piece(body, lie.body, show.body, true);
+    worn.forEach((s, i) => piece(s, lie.worn[i], show.suits[i], false));
     this.arms.forEach((a, i) => a.measure(flesh[i]));
     this.root.name = "own-hands";
   }

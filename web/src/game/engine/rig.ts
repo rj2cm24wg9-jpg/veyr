@@ -1223,6 +1223,26 @@ function groundedHipsY(p: Poser, hipPitch: number, thighL: number, shinL: number
   return Math.max(sole(thighL, shinL, footL), sole(thighR, shinR, footR)) - (hipY - thighDrop);
 }
 
+const DOWN = new THREE.Vector3(0, -1, 0), way = new THREE.Vector3(), hang = new THREE.Quaternion(), turned = new THREE.Euler();
+/**
+ * Astride, for a body worn over this rig that cannot do it by itself (people do: people-skin.ts). After `poseHuman`, over what
+ * the legs were given, with `hip` the height of the hips over the group: thighs round the barrel, a hand or both at the reins.
+ */
+export function astride({ bones, group }: Rig, hip: number) {
+  const { armed, action } = group.userData.pose as HumanPose;
+  bones.hips.position.y = hip;
+  bones.hips.quaternion.identity();
+  for (const [side, s] of [["L", 1], ["R", -1]] as const) {
+    const thigh = bones[`thigh${side}`].quaternion.setFromUnitVectors(DOWN, way.set(0.62 * s, -0.5, 0.72).normalize());
+    hang.setFromUnitVectors(DOWN, way.set(0.05 * s, -1, -0.16).normalize());
+    bones[`shin${side}`].quaternion.copy(thigh).invert().multiply(hang);
+    bones[`foot${side}`].quaternion.copy(hang).invert();
+    if (s < 0 && (armed || action !== "none")) continue;
+    bones[`arm${side}`].quaternion.setFromEuler(turned.set(-0.5, 0, 0.12 * s));
+    bones[`fore${side}`].quaternion.setFromEuler(turned.set(-0.95, 0, 0));
+  }
+}
+
 export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   const { t, move, phase, action, at } = pose;
   { const u = p.rig.group.userData; u.pose = pose; u.posed = (u.posed ?? 0) + dt; } // for the person worn over this rig (people-skin.ts)

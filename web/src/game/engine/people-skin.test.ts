@@ -7,7 +7,7 @@ import { SLOT_SECTIONS, SUITS } from "./people-cut.ts";
 import { readPeopleFile, type PeopleFile } from "./people-files.ts";
 import { FISTS, RIDER_HIP } from "../data/steed.ts";
 import { advanceHumanGait, strideAmp } from "./procedural-locomotion.ts";
-import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanPose } from "./rig.ts";
+import { Poser, astride, buildRealisticHuman, poseHuman, type HumanAction, type HumanPose } from "./rig.ts";
 
 const DT = 1 / 60, WHO = ["hallam", "edric", "aldric", "corin", "isolde"] as const;
 type Who = (typeof WHO)[number];
@@ -199,6 +199,23 @@ test("a rider holds the reins where they end, astride, and lets go of one for a 
       assert.ok(knee.x * s > 0.2, `${who}'s ${side} knee is ${(knee.x * s).toFixed(2)} m out`);
     }
   }
+});
+
+test("a body that cannot sit by itself is sat on the saddle too, and stands again after", () => {
+  const rig = buildRealisticHuman({ height: 1.8 } as Parameters<typeof buildRealisticHuman>[0]), poser = new Poser(rig), at = (n: string) => rig.bones[n].getWorldPosition(new THREE.Vector3());
+  const go = (rides: boolean) => { for (let i = 0; i < 60; i++) { poseHuman(poser, { t: i / 60, move: 0, phase: 0, action: "none", at: 0, block: false, armed: false }, 1 / 60); if (rides) astride(rig, RIDER_HIP + 0.1); } rig.group.updateMatrixWorld(true); };
+  go(false);
+  const stood = at("hips").y;
+  go(true);
+  assert.ok(Math.abs(at("hips").y - RIDER_HIP - 0.1) < 0.02, `the hips are ${at("hips").y.toFixed(2)} m up`);
+  for (const [side, s] of [["L", 1], ["R", -1]] as const) {
+    const knee = at("shin" + side), foot = at("foot" + side), hand = at("hand" + side);
+    assert.ok(knee.x * s > 0.2 && knee.z > 0.15, `the ${side} knee is round the barrel (${knee.toArray().map((n) => n.toFixed(2))})`);
+    assert.ok(foot.x * s > 0.2 && foot.y < knee.y - 0.3, `the ${side} shin hangs (${foot.toArray().map((n) => n.toFixed(2))})`);
+    assert.ok(hand.z > 0.2, `the ${side} hand is at the reins (${hand.toArray().map((n) => n.toFixed(2))})`);
+  }
+  go(false);
+  assert.ok(Math.abs(at("hips").y - stood) < 0.01);
 });
 
 test("arms swing with the other side's leg", () => {

@@ -666,12 +666,13 @@ input {
 
 /* colours are lozenges, as on a shield; the button round each is a full finger wide */
 .vm-creator .vm-creator-body .vm-field {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0;
 }
 .vm-creator .vm-field label {
   font-family: var(--font-body);
+  white-space: nowrap;
   font-size: var(--fs-body-l);
   letter-spacing: 0;
   text-transform: none;
@@ -940,6 +941,17 @@ input {
   }
   .vm-view .on::before {
     bottom: -4px;
+  }
+  /* name and calling on one line, or the last row of colours is out of sight */
+  .vm-person h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--sp-2);
+    font-size: var(--fs-lead);
+  }
+  .vm-person h3 span {
+    margin: 0;
   }
 }
 

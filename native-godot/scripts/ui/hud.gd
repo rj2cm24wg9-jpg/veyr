@@ -1,10 +1,12 @@
 class_name Hud
 extends CanvasLayer
-## Health, stamina, the hotbar, the objective, what X would do here, and the three screens that exist: bag, journal, pause.
+## Health, stamina, ember breath, the hotbar, the step to do now and the mark over it, what X would do here, the pay when
+## something is finished, and the screens that exist: bag, crafting, noticeboard, journal, pause, options.
 
 signal resumed
 signal saved
 signal restarted
+signal crafted(recipe: Dictionary)
 
 const INK := Color("1c1720")
 const BONE := Color("e8e0d0")
@@ -17,9 +19,16 @@ var _health := ProgressBar.new()
 var _breath := ProgressBar.new()
 var _boss := ProgressBar.new()
 var _boss_name := Label.new()
-var _objective := Label.new()
+var _mana := ProgressBar.new()
+var _worth := Label.new()
+var _card := StepCard.new()
+var _mark := Waymark.new()
+var _banner := PanelContainer.new()
+var _banner_rows := VBoxContainer.new()
+var _banner_left := 0.0
 var _prompt := Label.new()
 var _line := Label.new()
+var _who := Label.new()
 var _dot := Label.new()
 var _slots := HBoxContainer.new()
 var _panel := PanelContainer.new()
@@ -31,6 +40,7 @@ var _legend := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _frame := SafeFrame.new()
 var _slot_width := 92.0
+var _list_high := 420.0
 var _was_focus: Control
 var _safe := MarginContainer.new()
 
@@ -53,27 +63,38 @@ func _ready() -> void:
 	root.add_child(safe)
 	var page := Control.new()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_mark)
+	_mark.from = player
 	safe.add_child(page)
 	safe.add_child(_frame)
 	_frame.visible = false
 	_bar(_health, Color("a8433c"), Vector2(260, 18))
 	_bar(_breath, Color("8f9a4f"), Vector2(220, 10))
+	_bar(_mana, Color("d9803a"), Vector2(180, 8))
 	_bar(_boss, Color("a8433c"), Vector2(440, 14))
 	var left := _stack(page, Control.PRESET_TOP_LEFT)
 	left.add_child(_health)
 	left.add_child(_breath)
-	_objective.add_theme_color_override("font_color", GOLD)
-	# narrow enough to stay clear of the boss bar in the middle
-	_objective.custom_minimum_size.x = 320
-	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left.add_child(_objective)
+	left.add_child(_mana)
+	_worth.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_worth.add_theme_font_size_override("font_size", 15)
+	left.add_child(_worth)
+	left.add_child(_card)
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_boss_name)
 	top.add_child(_boss)
+	_banner.visible = false
+	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	_banner.add_child(_banner_rows)
+	top.add_child(_banner)
 	var low := _stack(page, Control.PRESET_CENTER_BOTTOM)
 	low.alignment = BoxContainer.ALIGNMENT_END
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_who.add_theme_color_override("font_color", GOLD)
+	low.add_child(_who)
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	low.add_child(_line)
 	_prompt_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_prompt_row.add_theme_constant_override("separation", 10)
@@ -110,17 +131,31 @@ func _ready() -> void:
 	_edges()
 	player.bag.changed.connect(_draw_slots)
 	_draw_slots()
+	player.progress.changed.connect(_draw_worth)
+	_draw_worth()
 
 
 func _process(dt: float) -> void:
+	_mana.visible = player.progress.max_mana() > 0
+	_mana.max_value = maxi(1, player.progress.max_mana())
+	_mana.value = player.mana
+	if screen == "":
+		_banner_left -= dt
+	_banner.visible = _banner_left > 0.0 and screen == "" and not _boss.visible
+	_banner.modulate.a = clampf(_banner_left, 0.0, 1.0)
+	_mark.follow(player.camera, screen == "" and player.hp > 0.0)
 	_health.max_value = player.progress.max_hp()
 	_health.value = player.hp
 	_breath.max_value = player.progress.max_stamina()
 	_breath.value = player.stamina
 	_line_left -= dt
 	_line.modulate.a = clampf(_line_left, 0.0, 1.0)
+	_who.modulate.a = _line.modulate.a
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
+	_card.modulate.a = 0.0 if screen else 1.0
 	if screen:
+		# no taller than what it holds; the options keep one height, so turning a page moves nothing
+		_scroll.custom_minimum_size.y = _list_high if screen == "options" else minf(_list_high, _list.get_combined_minimum_size().y)
 		MenuFocus.keep(_list)
 		_was_focus = get_viewport().gui_get_focus_owner()
 		# either stick reads on where there is nothing to choose, and the camera stick everywhere
@@ -145,9 +180,14 @@ func _edges() -> void:
 	var size: Vector2 = fit.edge
 	_health.custom_minimum_size.x = minf(260.0, fit.side)
 	_breath.custom_minimum_size.x = minf(220.0, fit.side)
-	_objective.custom_minimum_size.x = fit.side
+	# narrow enough to stay clear of the boss bar in the middle
+	_card.custom_minimum_size.x = fit.side
 	_boss.custom_minimum_size.x = fit.boss
+	_banner.custom_minimum_size.x = fit.boss
+	_mark.margin = size.x
+	_line.custom_minimum_size.x = minf(860.0, get_viewport().get_visible_rect().size.x - size.x * 2.0)
 	_scroll.custom_minimum_size = fit.list
+	_list_high = fit.list.y
 	_slot_width = fit.slot
 	for c: Control in _slots.get_children():
 		c.custom_minimum_size.x = _slot_width
@@ -162,19 +202,66 @@ func turn(by: int) -> void:
 			(c as SettingsPage).turn(by)
 
 
-func say(text: String, seconds := 4.0) -> void:
+## `who` stands over it in gold when somebody is speaking.
+func say(text: String, seconds := 4.0, who := "") -> void:
 	_line.text = text
+	_who.text = who
+	_who.visible = who != ""
 	_line_left = seconds
 
 
+## What to do now: FirstLoop.card, or just a title and where.
+func step(card: Dictionary) -> void:
+	_card.tell(card)
+
+
+## The place the step is about, or null.
+func mark(at: Variant) -> void:
+	_mark.at = at
+
+
+## Something finished: what it was, what it paid, what is next.
+func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
+	for c in _banner_rows.get_children():
+		_banner_rows.remove_child(c)
+		c.queue_free()
+	for r: Array in [[title, 30, GOLD], [pay, 20, BONE], [next, 17, StepCard.DIM]]:
+		var l := Label.new()
+		l.text = r[0]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_size_override("font_size", r[1])
+		l.add_theme_color_override("font_color", r[2])
+		_banner_rows.add_child(l)
+	_banner_left = seconds
+
+
+## Takes down what is being said, and the pay too if `banner`.
+func hush(banner := false) -> void:
+	_line_left = 0.0
+	if banner:
+		_banner_left = 0.0
+
+
+func quiet() -> bool:
+	return _line_left <= 0.0
+
+
+## What a scene without steps has to say: only where the hero is.
 func objective(text: String) -> void:
-	_objective.text = text
+	step({"title": text})
+
+
+func _draw_worth() -> void:
+	var p := player.progress
+	var next: int = GameData.level_xp[p.level()] if p.level() < GameData.level_xp.size() else 0
+	_worth.text = "Level %d   %s   %d crowns" % [p.level(), "%d / %d XP" % [p.xp, next] if next else "%d XP" % p.xp, p.crowns]
 
 
 func prompt(text: String) -> void:
 	if text != _prompt.text:
 		_prompt.text = text
-		_prompt_row.visible = text != ""
+	_prompt_row.visible = text != "" and screen == ""
 
 
 func boss(foe: SliceFoe) -> void:
@@ -189,6 +276,8 @@ func boss(foe: SliceFoe) -> void:
 func open(which: String) -> void:
 	var from := screen
 	screen = which
+	if which:
+		_prompt_row.visible = false # Main stands still behind a screen, so nobody else would take it down
 	Pad.menu = which != ""
 	_panel.visible = which != ""
 	_frame.visible = false
@@ -205,6 +294,25 @@ func open(which: String) -> void:
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
 					if player.bag.equip(i):
 						open("bag"))
+		"craft":
+			_title.text = "Crafting, by hand"
+			for r: Dictionary in GameData.rows("recipes"):
+				if r.station != "hand":
+					continue
+				var needs := FirstLoop.needs_of(r, player.bag)
+				var ready := needs.all(func(n: Dictionary) -> bool: return n.have >= n.n)
+				_button("%s%s\n%s" % [r.name, "   ready" if ready else "", ",  ".join(needs.map(func(n: Dictionary) -> String: return "%s %d / %d" % [n.name, n.have, n.n]))], crafted.emit.bind(r))
+				if not ready:
+					(_list.get_child(-1) as Button).add_theme_color_override("font_color", StepCard.DIM)
+		"board":
+			_title.text = "Hearthfen noticeboard"
+			var bell: Dictionary = FirstLoop.data().BELL
+			var note: Dictionary = GameData.table("loops").first_ten.ORDER[0]
+			_text("%s%s" % [bell.name, "   (answered)" if player.progress.marks.has("ember") else ""])
+			_text("“%s”\n%s. %s." % [note.plea, note.who, note.where])
+			_text("Make a Stone Knife: two flint from the creek banks, and wood from the fallen limbs by the forest path.")
+			_text("Pays %d XP, %d crowns and the ember." % [bell.rewards.xp, bell.rewards.crowns])
+			_button("Back to the road", resumed.emit)
 		"journal":
 			_title.text = "The Second Bell"
 			for e in player.progress.journal():

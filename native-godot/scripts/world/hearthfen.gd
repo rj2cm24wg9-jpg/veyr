@@ -6,6 +6,9 @@ extends Node3D
 const DIG_AT := Vector2(46, 0)
 const RING_AT := Vector2(5, 62)
 const LOOKOUT_AT := Vector2(12, 150)
+## Beside the road, its face to whoever walks up from the south (web/src/game/world/noticeboard-sight.ts).
+const BOARD_AT := Vector2(-2.1, -15.3)
+const BOARD_TURN := -0.5
 const HALF := WildsShape.INNER
 const FLOOR_DEEP := 12.0
 
@@ -18,6 +21,9 @@ var ring: Vector3
 var digging: Vector3
 var lid: Vector3
 var lookout: Vector3
+var board: Vector3
+var tanic: Vector3
+var nodes: Array[GatherNode] = []
 var foe_spots: Array[Vector3] = []
 
 
@@ -29,6 +35,12 @@ func _init() -> void:
 	ring = GameData.from_web(RING_AT.x, RING_AT.y)
 	digging = GameData.from_web(GameData.story.digging.x, GameData.story.digging.z)
 	lid = GameData.from_web(GameData.story.lid.x, GameData.story.lid.z)
+	board = GameData.from_web(BOARD_AT.x, BOARD_AT.y)
+	var stop: Dictionary = GameData.npc("tanic").stops[0]
+	tanic = GameData.from_web(stop.x, stop.z)
+	for row: Dictionary in GameData.rows("gather_nodes"):
+		if row.zone == "over" and row.item in ["mat_flint", "mat_wood"] and Vector2(row.x, row.z).length() < HALF:
+			nodes.append(GatherNode.make(row))
 	for p: Vector2 in [Vector2(-18, 46), Vector2(-14, 52), Vector2(24, 48)]:
 		foe_spots.append(GameData.from_web(p.x, p.y))
 
@@ -42,6 +54,9 @@ func _ready() -> void:
 	_floor(hill, half - Vector2.ONE * 0.5)
 	add_child(PaintedDusk.new())
 	_village()
+	_board()
+	for n in nodes:
+		add_child(n)
 	_forest(hill, half)
 	_ring()
 	wilds = TerrainStream.new()
@@ -130,6 +145,35 @@ func _village() -> void:
 	Kit.put(self, Kit.tube(0.22, 0.22, 0.04), lid + Vector3(0, 0.08, 0), Kit.GOLD, Vector3(0.3, 0, 0.2), 0.5)
 
 
+## The noticeboard, and Tanic at the mouth of Workshop lane.
+func _board() -> void:
+	var n := Node3D.new()
+	n.position = board
+	n.rotation.y = BOARD_TURN
+	add_child(n)
+	var frame: Array = []
+	for s: float in [-0.95, 0.95]:
+		frame.append([Kit.box(Vector3(0.16, 2.3, 0.16)), Transform3D(Basis(), Vector3(s, 1.15, 0))])
+	for y: float in [0.95, 1.27, 1.59, 1.91]:
+		frame.append([Kit.box(Vector3(1.8, 0.29, 0.07)), Transform3D(Basis(), Vector3(0, y, 0))])
+	Kit.put(n, Kit.merge(frame), Vector3.ZERO, Color("6e5240"))
+	var roof: Array = []
+	for s: float in [-1.0, 1.0]:
+		roof.append([Kit.box(Vector3(2.4, 0.08, 0.5)), Transform3D(Basis(Vector3.RIGHT, s * 0.55), Vector3(0, 2.4, s * 0.2))])
+	Kit.put(n, Kit.merge(roof), Vector3.ZERO, Kit.THATCH)
+	var papers: Array = []
+	for p: Array in [[-0.5, 1.5, 0.42, 0.56, 0.06], [0.08, 1.62, 0.36, 0.44, -0.05], [0.56, 1.42, 0.4, 0.5, 0.09], [0.02, 1.08, 0.5, 0.3, -0.03]]:
+		papers.append([Kit.box(Vector3(p[2], p[3], 0.02)), Transform3D(Basis(Vector3.BACK, p[4]), Vector3(p[0], p[1], 0.05))])
+	Kit.put(n, Kit.merge(papers), Vector3.ZERO, Kit.BONE, Vector3.ZERO, 0.35)
+	Kit.block(n, Vector3(2.1, 2.4, 0.3), Vector3(0, 1.2, 0))
+	Kit.lamp(self, GameData.from_web(BOARD_AT.x - 1.7, BOARD_AT.y + 0.4))
+	var look: Dictionary = GameData.npc("tanic").look
+	var man := figure(self, tanic, Color.hex((int(look.coat) << 8) | 0xff).lightened(0.12), PI + float(GameData.npc("tanic").stops[0].face))
+	man.scale = Vector3.ONE * 1.12
+	Kit.put(man, Kit.tube(0.3, 0.33, 0.1, 9), Vector3(0, 0.88, 0), Kit.COPPER)
+	Kit.block(self, Vector3(0.7, 1.9, 0.7), tanic + Vector3(0, 0.95, 0))
+
+
 func _forest(hill: Vector3, half: Vector2) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
@@ -146,6 +190,9 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 			continue
 		var s := r.randf_range(0.8, 1.5)
 		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s)
+		# after the dice, so the rest of the forest stands where it always has
+		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5):
+			continue
 		trunks.append(Transform3D(turn, p + Vector3(0, 2.2 * s, 0)))
 		for k in 3:
 			crowns.append(Transform3D(turn.scaled(Vector3.ONE * (1.0 - 0.24 * k)), p + Vector3(0, (4.0 + 1.9 * k) * s, 0)))

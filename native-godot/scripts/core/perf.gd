@@ -30,7 +30,12 @@ func _ready() -> void:
 	layer = 100
 	_times.resize(WINDOW)
 	RenderingServer.viewport_set_measure_render_time(get_tree().root.get_viewport_rid(), true)
-	_label.position = Vector2(76, 128)
+	# at the right, clear of the bars, the step and the boss
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_label.anchor_left = 1.0
+	_label.anchor_right = 1.0
+	_label.position = Vector2(-76, 40)
 	_label.add_theme_font_size_override("font_size", 16)
 	_label.add_theme_constant_override("outline_size", 6)
 	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))

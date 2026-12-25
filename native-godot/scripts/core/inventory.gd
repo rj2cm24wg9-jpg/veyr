@@ -24,7 +24,8 @@ func load_used() -> int:
 	return _sum(func(d: Dictionary) -> bool: return d.kind == "mat")
 
 
-func room_for(def: String) -> int:
+## `past_load` counts slots only: for the few things a new character must never be too laden to pick up.
+func room_for(def: String, past_load := false) -> int:
 	var d := GameData.item(def)
 	if d.is_empty():
 		return 0
@@ -35,7 +36,7 @@ func room_for(def: String) -> int:
 	for s in stacks:
 		if s.def == def:
 			room += size - int(s.count)
-	if d.kind == "mat":
+	if d.kind == "mat" and not past_load:
 		room = mini(room, GameData.load_limit - load_used())
 	if _is_heal(d):
 		room = mini(room, GameData.heal_cap - _sum(_is_heal))
@@ -43,8 +44,8 @@ func room_for(def: String) -> int:
 
 
 ## Adds up to n and says how many went in.
-func add(def: String, n: int = 1) -> int:
-	var left := mini(n, room_for(def))
+func add(def: String, n: int = 1, past_load := false) -> int:
+	var left := mini(n, room_for(def, past_load))
 	var added := left
 	if left <= 0:
 		return 0
@@ -60,6 +61,20 @@ func add(def: String, n: int = 1) -> int:
 		left -= take
 	changed.emit()
 	return added
+
+
+## Turns a recipe's inputs into what it makes. "" when it was made, otherwise why not.
+func craft(r: Dictionary) -> String:
+	for i: Dictionary in r.inputs:
+		if count_of(i.id) < int(i.n):
+			return "Not enough %s." % str(GameData.item(i.id).name).to_lower()
+	var before := to_data()
+	for i: Dictionary in r.inputs:
+		take(i.id, int(i.n))
+	if add(r.out, int(r.get("n", 1))) == 0:
+		from_data(before)
+		return "No room for that in your pack."
+	return ""
 
 
 ## Takes n, or nothing at all.

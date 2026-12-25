@@ -16,6 +16,7 @@ const DODGE_TIME := 0.42
 const DODGE_SAFE := 0.3
 const SWING_TIME := 0.42
 const HIT_AT := 0.16
+const EMBER_REACH := 14.0 ## how far off a foe the throw turns to
 const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit is never a trap
 
 @onready var yaw: Node3D = $Yaw
@@ -28,6 +29,7 @@ var progress := Progress.new()
 var site: DigSite
 var hp := 100.0
 var stamina := 100.0
+var mana := 0.0
 var first_person := false
 var controls := true
 var blocking := false
@@ -41,6 +43,7 @@ var _landed := false
 var _dodge := 0.0
 var _dodge_dir := Vector3.ZERO
 var _tired := 0.0
+var _ember_wait := 0.0
 var _held_item: Node3D
 var _hand: Node3D
 
@@ -76,8 +79,11 @@ func _ready() -> void:
 	Pad.action.connect(_on_action)
 
 
-func give_starter() -> void:
+## `without`: what this journey has the hero find or make instead.
+func give_starter(without: Array[String] = []) -> void:
 	for s: Array in GameData.starter_items:
+		if without.has(s[0]):
+			continue
 		bag.add(s[0], int(s[1]))
 	for id: String in ["arm_stump_shield", "wpn_stone_knife"]:
 		for i in bag.stacks.size():
@@ -138,6 +144,7 @@ func _on_action(a: String, down: bool) -> void:
 		"dodge": dodge()
 		"swap": swap()
 		"heal": heal()
+		"ember": cast_ember()
 		"lock": toggle_lock()
 		"perspective": set_first_person(not first_person)
 		"hotNext": step_hotbar(1)
@@ -159,6 +166,8 @@ func _physics_process(dt: float) -> void:
 	if blocking or _swing > 0.0:
 		speed *= 0.45
 	_tired = maxf(0.0, _tired - dt)
+	_ember_wait = maxf(0.0, _ember_wait - dt)
+	mana = minf(progress.max_mana(), mana + 3.0 * dt)
 	if running:
 		_spend(7.0 * dt, 0.3)
 	elif _tired <= 0.0:
@@ -292,6 +301,49 @@ func take_hit(damage: int, from: Vector3) -> String:
 	return how
 
 
+## Throws the ember: at the foe that is held, else at the nearest one ahead, else where the hero looks.
+func cast_ember() -> bool:
+	if not progress.marks.has("ember"):
+		said.emit("You carry no ember. Tanic has one to give.")
+		return false
+	var base: Dictionary = GameData.table("combat").staff.EMBER_BASE
+	if _ember_wait > 0.0 or _dodge > 0.0 or _swing > 0.0:
+		return false
+	if mana < float(base.cost):
+		said.emit("No breath for Ember.")
+		return false
+	mana -= float(base.cost)
+	_ember_wait = base.cd
+	var from := global_position + Vector3.UP * 1.3
+	var way := aim() if first_person else forward()
+	var at := lock_on
+	var best := EMBER_REACH
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes") if at == null and not first_person else []:
+		var far := f.global_position.distance_to(global_position)
+		if f.alive() and far < best and CombatRules.in_arc(global_position, forward(), f.global_position, EMBER_REACH, 0.7):
+			best = far
+			at = f
+	if at != null:
+		way = at.global_position + Vector3.UP * 0.9 - from
+	# at arm's length, unless something stands between: then it bursts on that
+	var out := from + way.normalized() * 0.7
+	if get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, out, 3, [get_rid()])):
+		out = from
+	EmberBolt.loose(get_parent(), out, way, roundi(EmberBolt.HURT * float(base.power)))
+	Sound.play(&"ember")
+	Pad.rumble(0.2, 0.3, 0.1)
+	return true
+
+
+## The hands reach down for something. False while they are busy.
+func reach_down() -> bool:
+	if _swing > 0.0 or _dodge > 0.0 or blocking:
+		return false
+	_swing = SWING_TIME
+	_landed = true # nothing is struck by it
+	return true
+
+
 func swap() -> void:
 	var i := bag.next_main(not holding_pick())
 	if i >= 0:
@@ -348,6 +400,7 @@ func _hold_lock(dt: float) -> void:
 func revive() -> void:
 	hp = progress.max_hp()
 	stamina = progress.max_stamina()
+	mana = progress.max_mana()
 	global_position = home
 	velocity = Vector3.ZERO
 
@@ -398,4 +451,5 @@ func from_data(d: Dictionary) -> void:
 	yaw.rotation.y = float(d.get("yaw", 0.0))
 	hp = clampf(float(d.get("hp", 100.0)), 1.0, progress.max_hp())
 	stamina = progress.max_stamina()
+	mana = progress.max_mana()
 	set_first_person(bool(d.get("first", false)))

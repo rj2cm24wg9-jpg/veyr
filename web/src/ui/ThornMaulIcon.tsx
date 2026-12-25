@@ -1,7 +1,11 @@
+import { thornMaulIconLabel } from "./thornMaulIconLabel";
+
 /** Bram's Thorn Maul for the bag, the hotbar and the reward card: a root club with moss, thorns and a gold collar (icons.tsx draws it). */
 export function ThornMaulArt() {
+  const label = thornMaulIconLabel();
   return (
-    <g fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+    <g role="img" aria-label={label} focusable="false" fill="none" stroke="#17110c" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round">
+      <title>{label}</title>
       <path d="M6 42 L20 28" strokeWidth={6.5} />
       <path d="M6 42 L20 28" stroke="#6b3d2c" strokeWidth={3.8} />
       <path d="M17 20 L8 17 L20 26 Z M22 13 L16 5 L28 11 Z M33 7 L36 0.5 L39 9 Z M41 13 L46 13.5 L40 20 Z M35 26 L43 32 L30 29 Z M28 31 L31 40.5 L23 32 Z" fill="#ead9b4" strokeWidth={1.4} />

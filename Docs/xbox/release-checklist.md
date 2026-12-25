@@ -60,6 +60,64 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 
 Passing gates 1 to 6 means the package is well formed and starts on Windows. It does not mean it works on an Xbox.
 
+## Console result intake
+
+One entry per install attempt. A blank or "didn't check" answer stays **unknown**; it is never a pass.
+
+### What to send
+
+1. **Photo of the report box** once a world has loaded (after about a minute in Hearthfen).
+2. **`renderer.json`**: Device Portal, File explorer, LocalAppData, `Veyrmarch.Shell_…`, LocalState.
+3. Photos of any error, with its code.
+
+Leave the box on screen until the world has loaded. The app writes `renderer.json` only while the box is showing
+(about every 5 seconds), so hiding it early leaves a title-screen reading. Holding both sticks for 1.5 seconds hides or
+shows it. Never send the player key or the Device Portal password.
+
+### Reading the evidence
+
+| Item | Pass | Fail | If it fails |
+| --- | --- | --- | --- |
+| Drawing (`verdict`) | `GPU` | `SOFTWARE` or `NO WEBGL2` | Stop testing: send photo and `renderer.json`. `UNKNOWN`: send `renderer` text and frame rate |
+| Loading | Title screen appears **and** a world can be walked in | Stuck, blank or closed | Record the last percentage or message, and how long you waited |
+| Xbox mode (`platform`) | `xbox` | empty or other | Empty in a reading taken during loading proves nothing: read it again in the world |
+| Game, not app (`memory.limit`) | 3072 MB or more (about 5000 expected) | about 1000 MB | Set App type to Game, restart the app, read again |
+
+Then run the check on the file, with the validator from gate 4:
+
+```bash
+node validate-package.mjs --report renderer.json
+```
+
+### Install, update and saves
+
+- **First install:** succeeded / failed (code).
+- **Update** (only when a newer package is installed over this one, without uninstalling): succeeded / refused (code) /
+  not tried. If refused, do not uninstall. This is the test of the new-certificate-per-build question.
+- **Saves before an update:** note what exists (Single Player world and something gathered in it; online character
+  name) and keep a copy of the player key.
+- **Retention**, each kept / lost / not tried: after quitting the app, after restarting the console, after an update.
+  Answer for Single Player and online separately: they are stored differently.
+
+### Entry to fill in
+
+```
+Package version:            Date:
+Console model and OS:
+Install:                    (error code: )
+Update over previous:       (from version: )
+Drawing (verdict):          renderer:
+Loading: title yes/no, world yes/no, stuck at:
+Xbox mode (platform):
+Memory limit (MB):
+Frames a second / slowest 1%:
+Saves after relaunch:       Single Player:      Online:
+Saves after console restart: Single Player:     Online:
+Saves after update:         Single Player:      Online:
+Evidence: report photo yes/no, renderer.json yes/no, error photos:
+Validator --report: passed / total
+```
+
 ## Build history, 25 December 2026
 
 | Run | Id | Branch, commit | Result | Why |
@@ -68,6 +126,9 @@ Passing gates 1 to 6 means the package is well formed and starts on Windows. It 
 | 4 | 51782499190 | eager-ritchie `77be8939` | cancelled | Signed artifact made; install step hit a PowerShell 7 module error; superseded by run 5 |
 | 5 | 51785429977 | eager-ritchie `d4ffea10` | failure | Contents check: `Properties\Default.rd.xml is missing` from the package; no artifact |
 | 6 | 51785871867 | eager-ritchie `8165b2c2` | success | All gates passed; uploaded to Ready to Install ([version info](versions/0.1.6.0.md)) |
+
+Ready to Install was read back after upload (25 December, about 12:47 UTC): all eight package files downloaded and matched
+the SHA-256 values in the version info, and each was visible to the owner account only.
 
 Run 4's artifact (0.1.4.0) passed the validator 24/24 and matched its digest. **It was not uploaded:** gate 1 failed,
 and the next commit changed a build setting it was made without.

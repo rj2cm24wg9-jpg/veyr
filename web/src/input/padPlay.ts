@@ -117,9 +117,13 @@ export class PadPlay {
 
   private act(action: PadAction, down: boolean, hud: Hud) {
     const { api, ui } = this;
-    if (action === "attack") {
+    if (action === "attack" && down && hud.hold) {
       // over ground that can be dug the game says whether a blow is for the ground or for a foe, and keeps the pick swinging
-      if (down && isWork(hud.prompt) && !hud.hold && !hud.combat) {
+      this.attacking = true;
+      return api.press("attackDown");
+    }
+    if (action === "attack") {
+      if (down && isWork(hud.prompt) && !hud.combat) {
         this.working = true;
         this.workT = 0.25;
         api.press("interact");

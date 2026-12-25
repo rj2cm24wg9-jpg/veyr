@@ -1,6 +1,8 @@
 // The controller: which buttons do what, the player's settings for it, and one reading a frame that play
 // (padPlay.ts) and the menus (padMenu.ts) share. Button numbers are the W3C "standard" gamepad layout.
 
+import { ShellTaps } from "./shellTaps.ts";
+
 /** Held with another button, LB opens a second layer: `SHIFT + n` is LB and button n together. */
 export const LB = 4;
 export const SHIFT = 100;
@@ -169,7 +171,7 @@ export class PadReader {
     return p.buttons.some((b) => b.pressed || b.value > 0.5) || p.axes.slice(0, 4).some((a) => Math.abs(a) > 0.5);
   }
 
-  read(pads: readonly (PadLike | null)[], s: Pick<PadSettings, "deadLeft" | "deadRight">): PadFrame {
+  read(pads: readonly (PadLike | null)[], s: Pick<PadSettings, "deadLeft" | "deadRight">, tapped?: (pad: PadLike) => readonly number[]): PadFrame {
     const live = pads.filter((p): p is PadLike => !!p && p.connected && p.buttons.length >= 10);
     let pad = live.find((p) => p.index === this.index) ?? null;
     // with several controllers, the one being used leads; it is not taken away while its own buttons are down
@@ -180,6 +182,8 @@ export class PadReader {
     pad?.buttons.forEach((b, i) => {
       if (i < PAD_NAMES.length && (b.pressed || b.value > 0.35)) next.add(i);
     });
+    // a press that came and went since the last look counts for this one
+    if (pad && tapped) for (const b of tapped(pad)) next.add(b);
     const pressed = [...next].filter((b) => !this.down.has(b));
     const released = [...this.down].filter((b) => !next.has(b));
     this.down = next;
@@ -258,6 +262,12 @@ export function assistTurn(offset: number, dt: number): number {
 // ------------------------------------------------------------------ the page's own controller
 
 const reader = new PadReader();
+const taps = new ShellTaps();
+// only the Xbox app has this; in a browser nothing is listened for
+(globalThis as { chrome?: { webview?: { addEventListener?: (type: "message", on: (e: { data: unknown }) => void) => void } } })
+  .chrome?.webview?.addEventListener?.("message", (e) => taps.hear(e.data));
+/** Only the app's own controller: the browser's copy of the same one is sampled as it always was. */
+const tapped = (p: PadLike) => ((p as { id?: string }).id?.includes("Veyrmarch shell") ? taps.take(p.index) : []);
 let frame: PadFrame = { on: false, lost: false, lx: 0, ly: 0, rx: 0, ry: 0, down: new Set(), pressed: [], released: [], used: false };
 export function pollPad(): PadFrame {
   let pads: readonly (Gamepad | null)[] = [];
@@ -266,7 +276,7 @@ export function pollPad(): PadFrame {
   } catch {
     /* a page may be refused the gamepad by its host */
   }
-  frame = reader.read(pads, settings);
+  frame = reader.read(pads, settings, tapped);
   return frame;
 }
 export const padFrame = () => frame;

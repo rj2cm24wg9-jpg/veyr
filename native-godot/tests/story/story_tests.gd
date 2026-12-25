@@ -381,3 +381,34 @@ func test_tanic_is_never_talked_over() -> void:
 	await frames(5)
 	same(prompt(m), "Speak to Tanic", "a child at your elbow does not take his place")
 	await stop(m)
+
+
+func test_everybody_has_a_body_with_feet_on_the_ground() -> void:
+	var m := await after_tanic()
+	for id: String in m.story.people:
+		var body: Folk = m.story.people[id].body
+		var low := {}
+		for clip: String in ["Idle", "Look", "Talk", "Walk"]:
+			check(body._clips.has_animation(clip), "%s can %s" % [id, clip])
+			body._clips.play(clip, 0.0)
+			low[clip] = INF
+			for i in 6:
+				body._clips.seek(body._clips.current_animation_length * i / 6.0, true)
+				for side: String in ["l", "r"]:
+					low[clip] = minf(low[clip], body._bones.get_bone_global_pose(body._bones.find_bone("foot." + side)).origin.y)
+		check(absf(low.Look - low.Idle) < 0.03 and absf(low.Talk - low.Idle) < 0.03, "%s does not float: %s" % [id, low])
+	await stop(m)
+
+
+func test_they_look_up_and_talk() -> void:
+	var m := await after_tanic()
+	await before(m, "bramble")
+	var body: Folk = m.story.people.bramble.body
+	same(body.state, "Look", "somebody is here")
+	await tap(JOY_BUTTON_X)
+	await frames(5)
+	same(body.state, "Talk", "speaking")
+	await put(m, Vector2(0, 0))
+	await frames(400)
+	check(body.state in ["Idle", "Walk"], "and back to the day's work: " + body.state)
+	await stop(m)

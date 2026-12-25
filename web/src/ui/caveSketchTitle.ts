@@ -1,7 +1,7 @@
 /**
- * Tooltip for a cave sketch drawing. The drawing is already named with
- * this alt text; the title is those same words so a pointer shows them.
- * A blank alt has nothing to hover, so it is left untitled.
+ * Hover text for a cave sketch drawing. The svg has no title attribute,
+ * so this is the text of its title element, and it matches the alt text
+ * the drawing is already named with. A blank alt is left untitled.
  */
 export function caveSketchTitle(alt: string): string | undefined {
   if (alt.trim() === "") return undefined;

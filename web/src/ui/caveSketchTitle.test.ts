@@ -37,9 +37,10 @@ test("the drawing titles itself from the helper and keeps its accessible name", 
   assert.ok(src.includes("const title = caveSketchTitle(drawing.alt);"), "title is not computed once from the alt");
   assert.equal(src.split("caveSketchTitle(").length - 1, 1, "cave sketch title is computed more than once");
   assert.ok(
-    src.includes('role="img" aria-label={drawing.alt} title={title}>'),
-    "drawing has no hover title, or the accessible name changed",
+    src.includes('role="img" aria-label={drawing.alt}>'),
+    "drawing lost its accessible name",
   );
+  assert.ok(src.includes("{title && <title>{title}</title>}"), "drawing has no hover title");
   assert.ok(src.includes("<figcaption><b>{sketch.title}</b><span>{sketch.note}</span></figcaption>"), "caption changed");
   const alts = [...src.matchAll(/alt: "([^"]*)"/g)].map((m) => m[1]);
   assert.deepEqual(alts, ALTS);

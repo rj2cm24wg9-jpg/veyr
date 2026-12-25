@@ -141,7 +141,8 @@ export function CaveSketch({ sketch }: { sketch: Sketch }) {
   return (
     <figure className="vm-sketch" data-sketch={sketch.id}>
       <svg viewBox="0 0 200 116" fill="none" stroke="#3a2a1c" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round"
-        role="img" aria-label={drawing.alt} title={title}>
+        role="img" aria-label={drawing.alt}>
+        {title && <title>{title}</title>}
         {drawing.lines}
       </svg>
       <figcaption><b>{sketch.title}</b><span>{sketch.note}</span></figcaption>

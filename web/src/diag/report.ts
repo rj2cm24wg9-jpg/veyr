@@ -16,13 +16,15 @@ const clockOf = (run: Run, at: number) => {
 export const MAX_RUN_CHARS = 4000;
 const MAX_FACT = 300;
 
-function runLines(run: Run, label: string, running: boolean, unsaved = false) {
+function runLines(run: Run, label: string, running: boolean, unsaved = false, missing: string[] = []) {
   // at least as long as its latest entry, whatever the clock did when it was written
   const end = Math.max(run.alive, ...run.entries.map((e) => e.at));
-  const length = end - run.started > LONGEST_MS ? "over 24 h (or the clock was changed)" : clockOf(run, end);
-  const how = running ? "running" : run.ended ? "closed normally" : "STOPPED WHILE ON SCREEN";
+  let length = end - run.started > LONGEST_MS ? "over 24 h (or the clock was changed)" : clockOf(run, end);
+  if (missing.includes("length") && end - run.started <= LONGEST_MS) length = end > run.started ? `at least ${length}` : "length not known";
+  const how = running ? "running" : missing.includes("ending") ? "ending not known" : run.ended ? "closed normally" : "STOPPED WHILE ON SCREEN";
   const out = [`${label}: ${length}, ${how}${run.stalls ? `, ${run.stalls} stalls (worst ${run.worstStall} ms)` : ""}`];
   if (unsaved) out.push("  (not saved on this device: lost if the game restarts)");
+  if (missing.length) out.push(`  (stored data damaged, missing: ${missing.join(", ")})`);
   if (run.dropped) out.push(`  (${run.dropped} older entries dropped)`);
   // newest first: what matters most is at the top of the screen and inside the code
   let room = MAX_RUN_CHARS;
@@ -43,9 +45,10 @@ const VERSIONS = new Set(["shell", "browser"]);
 
 export function reportText(store: Store, facts: Facts): string {
   const lines = ["Veyrmarch diagnostics"];
-  for (const [k, v] of Object.entries(facts)) if (v !== undefined && v !== null && v !== "") lines.push(redact(`${k}: ${v}`, { ip: !VERSIONS.has(k) }).slice(0, MAX_FACT));
+  for (const [k, v] of Object.entries(facts)) if (v !== undefined && v !== null && v !== "") lines.push(redact(`${k}: ${v}`, { ip: !VERSIONS.has(k) }).replace(/\s+/g, " ").slice(0, MAX_FACT));
   const runs = runLines(store.now, "This run", true, store.unsaved);
-  if (store.before) runs.push(...runLines(store.before, "Run before", false));
+  if (store.missing === "all") runs.push("Run before: not known (what was stored is damaged)");
+  else if (store.before) runs.push(...runLines(store.before, "Run before", false, false, store.missing));
   return [...lines, ...runs.map((l) => redact(l))].join("\n");
 }
 

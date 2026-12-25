@@ -277,3 +277,57 @@ test("a length no one could trust is not given as a number", () => {
   for (const text of [reportText(log.read(), {}), reportText(createLog(store).read(), {})])
     assert.match(text, /: over 24 h \(or the clock was changed\), [^\n]*\n {2}>24h error: after a jump\n {2}1380:00 warn: a long day/);
 });
+
+const KEY = "veyrmarch.diag";
+/** The report of a new run on a device that has `raw` stored. */
+const after = (raw: string | null, facts = {}) => {
+  const store = memory();
+  if (raw !== null) store.setItem(KEY, raw);
+  return reportText(createLog(store).read(), facts);
+};
+const good = { started: 0, alive: 65_000, ended: false, entries: [{ at: 60_000, kind: "error", msg: "boom", n: 1 }], dropped: 0, stalls: 2, worstStall: 1500 };
+const without = (k: string) => JSON.stringify({ now: { ...good, [k]: undefined }, before: null });
+
+test("a first launch says nothing of a run before, and an undamaged one has no notice", () => {
+  assert.doesNotMatch(after(null), /Run before|damaged/);
+  assert.match(after(JSON.stringify({ now: good, before: null })), /Run before: 1:05, STOPPED WHILE ON SCREEN, 2 stalls \(worst 1500 ms\)\n {2}1:00 error: boom$/);
+});
+
+test("a stored log that cannot be read is said to be damaged, not passed off as a first launch", () => {
+  const whole = JSON.stringify({ now: good, before: null });
+  for (const raw of ["", "{not json", whole.slice(0, whole.length / 2), "null", "7", '"text"', "[]", "{}", '{"now":null}', '{"now":[]}', '{"now":"x"}', without("started")]) {
+    const text = after(raw);
+    assert.match(text, /\nRun before: not known \(what was stored is damaged\)$/, raw);
+    assert.match(text, /This run: 0:00, running/, raw);
+  }
+});
+
+test("a missing field is said to be missing, never filled in with something that reads as fact", () => {
+  assert.match(after(without("ended")), /Run before: 1:05, ending not known, 2 stalls .*\n {2}\(stored data damaged, missing: ending\)\n {2}1:00 error: boom$/);
+  assert.match(after(without("alive")), /Run before: at least 1:00, STOPPED .*\n {2}\(stored data damaged, missing: length\)/);
+  assert.match(after(without("stalls")), /Run before: 1:05, STOPPED WHILE ON SCREEN\n {2}\(stored data damaged, missing: counts\)/);
+  assert.match(after(without("entries")), /Run before: 1:05, STOPPED .*\n {2}\(stored data damaged, missing: entries\)$/);
+  assert.match(after('{"now":{"started":5}}'), /Run before: length not known, ending not known\n {2}\(stored data damaged, missing: length, ending, counts, entries\)$/);
+  // an end before the start is no length at all
+  assert.match(after(JSON.stringify({ now: { ...good, alive: -9e6, entries: [] } })), /Run before: length not known, /);
+});
+
+test("spoiled entries are left out and counted, and the good ones kept", () => {
+  const entries = [null, 7, [], {}, { at: 1, kind: "warn" }, { at: "1", kind: "warn", msg: "x", n: 1 }, good.entries[0]];
+  const text = after(JSON.stringify({ now: { ...good, entries } }));
+  assert.match(text, /\n {2}\(stored data damaged, missing: 6 entries\)\n {2}1:00 error: boom$/);
+});
+
+test("a spoiled setting cannot write lines of its own into the report", () => {
+  const text = after(null, { quality: "low\nRun before: 9:99, STOPPED WHILE ON SCREEN" });
+  assert.equal(text.split("\n").filter((l) => l.startsWith("Run before")).length, 0);
+  assert.match(text, /quality: low Run before/);
+});
+
+test("the damage is not carried into what is stored next", () => {
+  const store = memory();
+  store.setItem(KEY, "{not json");
+  createLog(store);
+  assert.deepEqual(Object.keys(JSON.parse(store.getItem(KEY)!)), ["now", "before"]);
+  assert.doesNotMatch(reportText(createLog(store).read(), {}), /damaged/);
+});

@@ -16,6 +16,8 @@ export type Run = {
 export type Store = {
   now: Run;
   before: Run | null;
+  /** what could not be read of the run before, or "all" of it. Told to the report, never stored. */
+  missing?: string[] | "all";
   /** the last try at writing this run down failed: it is only in memory. Told to the report, never stored. */
   unsaved?: boolean;
 };
@@ -82,18 +84,32 @@ export function describe(x: unknown): string {
 const finite = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
 const count = (v: unknown, or = 0) => Math.max(or, Math.floor(finite(v, or)));
 
-export function parseStore(raw: string | null): Run | null {
+/** The run that was stored, with a name for each part that is missing or spoiled: the report must not make those up. */
+export function parseStore(raw: string | null): { run: Run | null; missing: string[] | "all" } {
+  // nothing stored is a first launch, not damage
+  if (raw === null) return { run: null, missing: [] };
   try {
-    const run = (JSON.parse(raw ?? "null") as Store | null)?.now;
-    if (!run || !Number.isFinite(run.started) || !Array.isArray(run.entries)) return null;
-    // what is stored may be from an older version, or spoiled: held to the same limits as what is written now
-    const entries = run.entries
-      .filter((e) => Number.isFinite(e?.at) && typeof e.kind === "string" && typeof e.msg === "string")
-      .slice(-MAX_ENTRIES)
-      .map((e) => ({ at: e.at, kind: e.kind.slice(0, 20), msg: tidy(e.msg), n: count(e.n, 1) }));
-    return { started: run.started, alive: finite(run.alive, run.started), ended: run.ended === true, entries, dropped: count(run.dropped), stalls: count(run.stalls), worstStall: count(run.worstStall) };
+    const run = (JSON.parse(raw) as Store | null)?.now;
+    if (!run || !Number.isFinite(run.started)) return { run: null, missing: "all" };
+    const missing: string[] = [];
+    if (!(Number.isFinite(run.alive) && run.alive >= run.started)) missing.push("length");
+    if (typeof run.ended !== "boolean") missing.push("ending");
+    if (![run.dropped, run.stalls, run.worstStall].every((n) => Number.isFinite(n) && n >= 0)) missing.push("counts");
+    const stored: unknown[] = Array.isArray(run.entries) ? run.entries : [];
+    const sound = stored.filter((x): x is Entry => {
+      const e = x as Entry | null;
+      return Number.isFinite(e?.at) && typeof e?.kind === "string" && typeof e.msg === "string";
+    });
+    if (!Array.isArray(run.entries)) missing.push("entries");
+    else if (sound.length < stored.length) missing.push(`${stored.length - sound.length} entries`);
+    // held to the same limits as what is written now
+    const entries = sound.slice(-MAX_ENTRIES).map((e) => ({ at: e.at, kind: e.kind.slice(0, 20), msg: tidy(e.msg), n: count(e.n, 1) }));
+    return {
+      run: { started: run.started, alive: Math.max(run.started, finite(run.alive, run.started)), ended: run.ended === true, entries, dropped: count(run.dropped), stalls: count(run.stalls), worstStall: count(run.worstStall) },
+      missing,
+    };
   } catch {
-    return null;
+    return { run: null, missing: "all" };
   }
 }
 
@@ -119,8 +135,9 @@ const steady = () => Math.round(performance.timeOrigin + performance.now());
 /** The run before this one is kept beside it, so a crash that reloaded the page can still be read. */
 export function createLog(store: { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void }, clock: () => number = steady, key = "veyrmarch.diag"): Log {
   let before: Run | null = null;
+  let missing: Store["missing"] = [];
   try {
-    before = parseStore(store.getItem(key));
+    ({ run: before, missing } = parseStore(store.getItem(key)));
   } catch {
     /* storage may be off: this run is still recorded in memory */
   }
@@ -190,6 +207,6 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
       now.ended = yes;
       save();
     },
-    read: () => ({ now, before, unsaved }),
+    read: () => ({ now, before, missing, unsaved }),
   };
 }

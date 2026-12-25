@@ -251,7 +251,7 @@ void DisplayServerUWP::process_events() {
 			} break;
 			case VEYR_EVENT_SUSPEND: {
 				RenderingServer::get_singleton()->sync(); // Nothing of ours is on its way to the graphics card any more.
-				os->suspend(rendering_device);
+				os->suspend();
 			} break;
 			case VEYR_EVENT_CLOSE: {
 				os->want_close();
@@ -311,7 +311,8 @@ bool DisplayServerUWP::has_feature(DisplayServerEnums::Feature p_feature) const 
 
 void DisplayServerUWP::_read_display(bool p_tell) {
 	host->display(&display);
-	const Size2i now(MAX(display.window_width, 1), MAX(display.window_height, 1));
+	// A console takes the graphics card away over a picture larger than this.
+	const Size2i now(CLAMP(display.window_width, 1, 3840), CLAMP(display.window_height, 1, 2160));
 	if (now == size) {
 		return;
 	}

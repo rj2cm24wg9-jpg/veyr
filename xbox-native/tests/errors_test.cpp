@@ -23,6 +23,7 @@ int main() {
 	const std::string first = "ERROR: CreateResource failed with error 0x80004002.";
 	const std::string second = "ERROR: Condition \"texture.rd_texture.is_null()\" is true.";
 	check("oldest first, each once, no warnings or places", errors_in(log, 4), { first, second });
+	check("not the reason, which the report shows by itself", errors_in({ "! ERROR: a", "! Cannot go on: b", "! ERROR: c" }, 4), { "ERROR: a", "ERROR: c" });
 	check("no more than asked for", errors_in(log, 1), { first });
 	check("lines as kept in memory", errors_in({ "! ERROR: a", "Running." }, 4), { "ERROR: a" });
 	check("a good start and odd lines", errors_in({ "", "   ", "12.5", "    1.0  Hello! World", "    1.0  Window 800 x 600" }, 4), {});

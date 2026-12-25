@@ -128,10 +128,8 @@ Choice show_report(const Report &p_report) {
 		about.push_back(line);
 	}
 	pages.push_back(about);
-	pages.push_back(journal::last.crash.empty() && !journal::last.ok ? journal::last.log : journal::tail(200));
-	if (!journal::last.ok && !journal::last.log.empty()) {
-		pages.back() = journal::last.log;
-	}
+	// Before a start the log of the last one, after a failed start its own.
+	pages.push_back(p_report.can_start && !journal::last.log.empty() ? journal::last.log : journal::tail(200));
 	for (const std::string &line : about) {
 		journal::line(line, false);
 	}

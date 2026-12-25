@@ -9,10 +9,12 @@
 #include <wrl/client.h>
 
 #include <atomic>
+#include <iterator>
 
 using Microsoft::WRL::ComPtr;
 
 static std::atomic<bool> lost = false;
+static bool watched = false;
 
 static String hex(uint64_t p_value) {
 	return "0x" + String::num_uint64(p_value, 16).lpad(8, "0");
@@ -28,37 +30,52 @@ void graphics_watch_uwp(void *p_lib_d3d12) {
 	}
 	settings->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
 	settings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+	watched = true;
+	print_line("Direct3D 12: remembering what the graphics card was doing.");
 }
 
-static void log_what_it_was_doing(ID3D12Device *p_device) {
+// D3D12_AUTO_BREADCRUMB_OP, as far as the engine uses it.
+static String step_name(D3D12_AUTO_BREADCRUMB_OP p_op) {
+	static const char *names[] = { "marker", "event", "event end", "draw", "draw indexed", "draw indirect", "dispatch", "copy buffer", "copy texture", "copy resource",
+		"copy tiles", "resolve", "clear colour", "clear storage", "clear depth", "barrier", "bundle", "present", "resolve query", "begin", "end" };
+	return (uint32_t)p_op < std::size(names) ? String(names[p_op]) : itos(p_op);
+}
+
+// Said as errors, so that the report shows them on its first page: a photo of it may be all there is.
+static void say_what_it_was_doing(ID3D12Device *p_device) {
 	ComPtr<ID3D12DeviceRemovedExtendedData> data;
-	if (FAILED(p_device->QueryInterface(IID_PPV_ARGS(data.GetAddressOf())))) {
-		return;
-	}
 	D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs = {};
-	if (SUCCEEDED(data->GetAutoBreadcrumbsOutput(&crumbs))) {
-		int shown = 0;
-		for (const D3D12_AUTO_BREADCRUMB_NODE *node = crumbs.pHeadAutoBreadcrumbNode; node && shown < 4; node = node->pNext) {
-			const uint32_t done = node->pLastBreadcrumbValue ? *node->pLastBreadcrumbValue : 0;
-			if (done == 0 || done >= node->BreadcrumbCount || !node->pCommandHistory) {
-				continue; // Not begun, or finished.
-			}
-			String steps;
-			for (uint32_t i = done > 6 ? done - 6 : 0; i < MIN(done + 4, node->BreadcrumbCount); i++) {
-				steps += (i == done ? " | " : " ") + itos(node->pCommandHistory[i]);
-			}
-			// The numbers are D3D12_AUTO_BREADCRUMB_OP. What is after the line was not finished.
-			print_line(vformat("Graphics card: stopped after step %d of %d:%s.", done, node->BreadcrumbCount, steps));
-			shown++;
-		}
+	HRESULT res = p_device->QueryInterface(IID_PPV_ARGS(data.GetAddressOf()));
+	if (SUCCEEDED(res)) {
+		res = data->GetAutoBreadcrumbsOutput(&crumbs);
 	}
+	int under_way = 0;
+	int at_start = 0; // Waiting for their turn, or stopped in their first step: Direct3D does not tell which.
+	for (const D3D12_AUTO_BREADCRUMB_NODE *node = crumbs.pHeadAutoBreadcrumbNode; node; node = node->pNext) {
+		const uint32_t done = node->pLastBreadcrumbValue ? *node->pLastBreadcrumbValue : 0;
+		if (done >= node->BreadcrumbCount || !node->pCommandHistory) {
+			continue; // Finished.
+		}
+		if (++(done ? under_way : at_start) > 2) {
+			continue; // Enough of these; they are still counted.
+		}
+		String steps;
+		for (uint32_t i = done > 3 ? done - 3 : 0; i < MIN(done + 3, node->BreadcrumbCount); i++) {
+			steps += (i == done ? " >> " : ", ") + step_name(node->pCommandHistory[i]);
+		}
+		// What is after >> was not finished.
+		ERR_PRINT(vformat("Graphics card: %d of %d steps done: %s", done, node->BreadcrumbCount, steps.trim_prefix(", ")));
+	}
+	ERR_PRINT(vformat("Graphics card: %d lists under way, %d without a finished step (%s).", under_way, at_start, hex((uint32_t)res)));
 	D3D12_DRED_PAGE_FAULT_OUTPUT fault = {};
-	if (SUCCEEDED(data->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA) {
-		print_line("Graphics card: used memory that is not there, " + hex(fault.PageFaultVA) + (fault.pHeadRecentFreedAllocationNode ? ", freed a moment before." : "."));
+	if (data && SUCCEEDED(data->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA) {
+		const D3D12_DRED_ALLOCATION_NODE *freed = fault.pHeadRecentFreedAllocationNode;
+		const D3D12_DRED_ALLOCATION_NODE *there = fault.pHeadExistingAllocationNode;
+		ERR_PRINT(vformat("Graphics card: used memory that is not there, %s (freed before: type %d, there now: type %d).", hex(fault.PageFaultVA), freed ? (int)freed->AllocationType : -1, there ? (int)there->AllocationType : -1));
 	}
 }
 
-bool graphics_check_uwp(ID3D12Device *p_device, const char *p_where) {
+bool graphics_check_uwp(ID3D12Device *p_device, const char *p_where, const char *p_name) {
 	if (lost) {
 		return true;
 	}
@@ -69,10 +86,15 @@ bool graphics_check_uwp(ID3D12Device *p_device, const char *p_where) {
 	if (lost.exchange(true)) {
 		return true; // Another thread is telling it.
 	}
-	const String why = vformat("The system took the graphics card away while %s (reason %s).", p_where, hex((uint32_t)reason));
-	ERR_PRINT(why);
-	log_what_it_was_doing(p_device);
-	OS_UWP::get_singleton()->get_host()->fatal(why.utf8().get_data());
+	const VeyrHost *host = OS_UWP::get_singleton()->get_host();
+	VeyrMemory memory = {};
+	host->memory(&memory);
+	const String with = p_name && *p_name ? String(" (") + p_name + ")" : String();
+	// First, so that it is kept whatever happens next.
+	host->fatal(vformat("The system took the graphics card away while %s%s: reason %s, memory %d of %d MiB.", p_where, with, hex((uint32_t)reason), (int64_t)(memory.used >> 20), (int64_t)(memory.limit >> 20)).utf8().get_data());
+	if (watched) {
+		say_what_it_was_doing(p_device);
+	}
 	return true;
 }
 

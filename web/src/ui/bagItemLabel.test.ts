@@ -15,4 +15,5 @@ test("bag item label carries count, equipped and rarity", () => {
 test("bag grid uses the label", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes("aria-label={bagItemLabel(i)}"), "bag item button still name-only");
+  assert.ok(app.includes("title={bagItemLabel(i)}"), "bag item hover title does not share the spoken label");
 });

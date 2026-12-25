@@ -1152,7 +1152,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               <div className="vm-grid vm-scroll" onKeyDown={walkGrid} onScroll={() => tip && setTip(null)}>
                 {shown.length === 0 && <p className="vm-sub vm-grid-note">{items.length === 0 ? "Empty. Gather flint and wood in the forest." : "Nothing of this kind."}</p>}
                 {shown.map((i) => (
-                  <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={bagItemLabel(i)} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}
+                  <button key={i.uid} className={`vm-item ${sel === i.uid ? "on" : ""} ${i.equipped ? "eq" : ""}`} aria-label={bagItemLabel(i)} title={bagItemLabel(i)} aria-pressed={sel === i.uid} style={{ borderColor: i.rarity !== "common" ? RARITY_COLOR[i.rarity as Rarity] : undefined }} onClick={() => setSel(i.uid)}
                     onDoubleClick={() => i.slot !== "none" && !i.equipped && api.equip(i.uid)}
                     onPointerEnter={(e) => e.pointerType === "mouse" && setTip(tipAt(e.currentTarget, i.uid))} onPointerLeave={() => setTip(null)}
                     onFocus={(e) => e.currentTarget.matches(":focus-visible") && setTip(tipAt(e.currentTarget, i.uid))} onBlur={() => setTip(null)}

@@ -34,3 +34,41 @@ export function valid(e: unknown, self: string): e is Signal {
     v.sdp.match(/^m=/gm)?.length === 1 && /^m=audio [1-9]\d* UDP\/TLS\/RTP\/SAVPF /m.test(v.sdp) &&
     /^a=fingerprint:sha-256 /mi.test(v.sdp);
 }
+
+// Structural ports. Neither engine nor browser types cross this boundary.
+export type Status = "off" | "requesting" | "ready" | "unsupported" | "denied" | "unavailable" | "interrupted";
+export interface Transport {
+  readonly cid: string;
+  readonly status: "connecting" | "connected" | "closed";
+  live(): readonly { cid: string }[];
+  event(signal: Signal): void;
+}
+export type VoiceState = {
+  status: Status; mode: Mode; transmitting: boolean; speaking: boolean;
+  peers: { cid: string; state: string; speaking: boolean }[];
+};
+export interface VoicePort {
+  join(): Promise<void>;
+  setMode(mode: Mode): void;
+  hold(down: boolean): void;
+  allow(cid: string, yes: boolean): void;
+  update(listener: Listener, positions: ReadonlyMap<string, Position>): void;
+  receive(cid: string, value: unknown): void;
+  snapshot(): VoiceState;
+  silence(): void;
+  leave(): void;
+}
+
+export function mixPeers(self: string, listener: Listener, positions: ReadonlyMap<string, Position>,
+    allowed: Iterable<string>, live: readonly { cid: string }[]) {
+  const present = new Set(live.map(p => p.cid));
+  const mixes = new Map<string, ReturnType<typeof spatial>>();
+  for (const cid of allowed) {
+    const pos = positions.get(cid);
+    if (!pos || !present.has(cid) || cid === self) continue;
+    const mix = spatial(listener, pos);
+    if (mix.gain > 0) mixes.set(cid, mix);
+    if (mixes.size === 3) break;
+  }
+  return mixes;
+}

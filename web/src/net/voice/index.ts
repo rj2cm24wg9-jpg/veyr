@@ -1,8 +1,6 @@
-import type { Room } from "../room";
+import { mixPeers, type VoicePort, type Transport, type Status } from "./protocol.ts";
 import { audible, spatial, valid, type Listener, type Mode, type Position, type Signal } from "./protocol.ts";
 
-type Transport = Pick<Room, "cid" | "live" | "event" | "status">;
-type Status = "off" | "requesting" | "ready" | "unsupported" | "denied" | "unavailable" | "interrupted";
 type Peer = {
   id: string; started: number; pc?: RTCPeerConnection; answered?: boolean;
   meter?: ReturnType<typeof meter>; gain?: GainNode; pan?: StereoPannerNode;
@@ -47,7 +45,7 @@ function gather(pc: RTCPeerConnection, peer: Peer) {
   });
 }
 
-export class ProximityVoice {
+export class ProximityVoice implements VoicePort {
   private room: Transport;
   private status: Status = "off";
   private mode: Mode = "mute";
@@ -161,14 +159,7 @@ export class ProximityVoice {
     if (this.status !== "ready") return;
     if (this.room.status !== "connected") { this.silence(); return; }
     const now = this.updated = performance.now();
-    const live = new Set(this.room.live().map(p => p.cid));
-    this.nearby.clear();
-    for (const cid of this.allowed) {
-      const pos = positions.get(cid);
-      if (!pos || !live.has(cid) || cid === this.room.cid) continue;
-      const mix = spatial(listener, pos);
-      if (mix.gain > 0 && this.nearby.size < 3) this.nearby.set(cid, mix);
-    }
+    this.nearby = mixPeers(this.room.cid, listener, positions, this.allowed, this.room.live());
     for (const [cid, p] of this.peers) {
       const mix = this.nearby.get(cid);
       if (!mix) { this.drop(cid); continue; }

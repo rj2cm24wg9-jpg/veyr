@@ -26,6 +26,7 @@ import { Crafting } from "./ui/Crafting";
 import { Hotbar } from "./ui/Hotbar";
 import { hotbarKey } from "./ui/hotbarKey";
 import { countLabel } from "./ui/countLabel";
+import { finishedQuestMark } from "./ui/finishedQuestMark";
 import { zoneArtUrl } from "./ui/zoneArt";
 import { xpFill, xpLabel, xpNearLevel } from "./ui/xpLabel";
 import { emberSpent } from "./ui/emberSpent";
@@ -1692,8 +1693,11 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           ))}
           {done.length > 0 && <h3>Done</h3>}
           {done.map((j) => (
-            <div key={j.id} className="vm-quest done">
-              <b>{j.name}</b>
+            <div key={j.id} className={`vm-quest done${j.main ? " main" : ""}`}>
+              <b>
+                {j.name}
+                <em>{finishedQuestMark(j)}</em>
+              </b>
             </div>
           ))}
         </div>}

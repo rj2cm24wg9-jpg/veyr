@@ -26,7 +26,7 @@ function seeded(seed: number) {
 type Layer = { set: string; gain: number; rate: number; spread: number };
 
 /** An engine with no mix after it: what a cue puts on its bus, unchanged. The native buses do the mixing. */
-function dry(seconds: number) {
+function dry(seconds: number, absent: string[] = []) {
 	const ctx = new OfflineAudioContext(1, Math.ceil(SR * seconds), SR);
 	const engine = new Audio();
 	const a = engine as any;
@@ -43,6 +43,7 @@ function dry(seconds: number) {
 	a.out = (g: AudioNode, dest: AudioNode) => g.connect(dest);
 	const recorded: Layer[] = [];
 	a.rec1 = (id: string, vol: number, o: { rate?: number; spread?: number } = {}) => {
+		if (absent.includes(id)) return false; // the web's own answer to a take that is not there: it synthesises
 		recorded.push({ set: id, gain: vol, rate: o.rate ?? 1, spread: o.spread ?? 0.06 });
 		return true;
 	};
@@ -97,11 +98,11 @@ async function finish(ctx: OfflineAudioContext, trim = true) {
 	return pack(channels(await ctx.startRendering()), trim);
 }
 
-/** One take of a cue from CUES: its recorded layers and whatever it synthesises. */
-async function cue(id: string, take: number, seed: number) {
+/** One take of a cue from CUES: its recorded layers and whatever it synthesises, all the more without the `absent` sets. */
+async function cue(id: string, take: number, seed: number, absent: string[] = []) {
 	const c = (CUES as any[]).find((x) => x.id === id);
 	seeded(seed + take * 101);
-	const r = dry(5);
+	const r = dry(5, absent);
 	if (c.call) r.a[c.call[0]](...c.call.slice(1));
 	else if (c.takes) c.takes[take](r.engine);
 	else if (c.run) c.run(r.engine);

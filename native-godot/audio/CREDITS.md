@@ -10,5 +10,7 @@ the web game's; they stay the record:
   pieces by cynicmusic (cynicmusic.com; `AUDIO_ASSET_CREDITS.md`).
 - `synth/`, `themes/` and the noise loops: the game's own synthesised sound, rendered from its source.
 
+The ElevenLabs recordings are held out of every package until the owner confirms their licence (`ASSETS.md`).
+
 Changes made here: re-encoded to Ogg Vorbis; effects placed in the world mixed to mono; the forest bed passed
 through the same filters the web game plays it through.

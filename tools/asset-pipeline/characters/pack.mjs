@@ -1,6 +1,7 @@
 // Game-ready packing for the character pipeline.
-//   node characters/pack.mjs <in.glb> <out stem> --kind person|armour [--level 0|1]
+//   node characters/pack.mjs <in.glb> <out stem> --kind person|armour [--level 0|1|2]
 // Writes <stem>.glb (full detail) and <stem>_lod1.glb (the light version for the Low tier and for people further off).
+// Level 2 writes <stem>_x.glb for the Godot game (native-godot/tools/people): every triangle there is, and no pictures.
 // Positions sit on a fixed 1/12288 m grid (0.08 mm, reaching 2.66 m: a plumed helm on the tallest person needs 2.2), so a
 // garment, its morph for one person and that person's body can be added up as whole numbers without unpacking.
 // One morph target per person, KTX2 textures, meshopt.
@@ -27,9 +28,9 @@ const HAIR_GREY = 0.22;
 const POOL = [50, 51];
 
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
-for (const level of arg("level") ? [Number(arg("level"))] : [0, 1]) await pack(level, level ? `${stem}_lod1.glb` : `${stem}.glb`);
+for (const level of arg("level") ? [Number(arg("level"))] : [0, 1]) await pack(level === 1 ? 1 : 0, stem + ["", "_lod1", "_x"][level] + ".glb", level === 2);
 
-async function pack(level, dst) {
+async function pack(level, dst, whole) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
   const doc = await io.read(src), root = doc.getRoot(), buffer = root.listBuffers()[0];
   let hairUv = null, drawn = 0;
@@ -54,7 +55,7 @@ async function pack(level, dst) {
         for (const v of layers.flat()) kept.push(v);
         continue;
       }
-      const strands = secs[0] >= 50, w = want[level] + (POOL.includes(secs[0]) ? POOL.reduce((a, s) => a + (s === secs[0] ? 0 : spare(s)), 0) : 0);
+      const strands = secs[0] >= 50, w = whole ? Infinity : want[level] + (POOL.includes(secs[0]) ? POOL.reduce((a, s) => a + (s === secs[0] ? 0 : spare(s)), 0) : 0);
       if (ix.length > w * 3) {
         // a suit's texture lies in many small islands: where their seams have to stay, plates give way instead, by up to 3 cm. So edges may close across them, where the picture suffers least
         const free = () => MeshoptSimplifier.simplifyWithAttributes(group(secs), pos, 3, at, 5, [0.5, 0.5, 0.5, 2.4, 2.4], null, w * 3, 1, ["Permissive"])[0];
@@ -90,10 +91,11 @@ async function pack(level, dst) {
   // a skinned mesh ignores its node's scale, so the grid unit goes into the inverse bind matrices
   for (const skin of root.listSkins()) { const a = skin.getInverseBindMatrices(), m = a.getArray().slice(); for (let i = 0; i < m.length; i += 16) for (let c = 0; c < 12; c++) m[i + c] *= UNIT; a.setArray(m); }
 
-  doc.createExtension(KHRTextureBasisu).setRequired(true); doc.createExtension(KHRMeshQuantization).setRequired(true);
+  if (!whole) doc.createExtension(KHRTextureBasisu).setRequired(true);
+  doc.createExtension(KHRMeshQuantization).setRequired(true);
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   for (const t of root.listTextures()) {
-    const what = t.getName().split("_").pop(), size = SIZE[what][level];
+    const what = t.getName().split("_").pop(), size = whole ? 0 : SIZE[what][level];
     if (!size) { t.dispose(); continue; }
     const colour = what === "base" || what === "hair", png = what === "hair" ? await grey(t.getImage(), hairUv) : t.getImage();
     t.setImage(await ktx(png, size, { colour, uastc: what === "normal" })).setMimeType("image/ktx2");

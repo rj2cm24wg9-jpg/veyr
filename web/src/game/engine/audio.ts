@@ -1,5 +1,6 @@
 import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
+import { type Cue, tellCue } from "../../audio/cues";
 import { stopVoice } from "../../audio/voice.ts";
 import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
@@ -477,6 +478,10 @@ export class Audio {
       this.scope = outer;
     }
   }
+  /** say a sound in words where a player may not have heard it (audio/cues.ts) */
+  private tell(cue: Cue) {
+    tellCue(cue, this.scope?.pan);
+  }
   private scopeGain() {
     return this.scope?.gain ?? 1;
   }
@@ -538,6 +543,7 @@ export class Audio {
   }
   block(at?: At) {
     this.at(at, () => {
+      this.tell("block");
       if (this.rec1("block", 0.7)) return;
       this.tone(210, 0.14, "triangle", 0.35, { to: 110 });
       this.hiss(0.07, 2600, 0.4, { q: 0.8 });
@@ -557,6 +563,7 @@ export class Audio {
   }
   parry(at?: At) {
     this.at(at, () => {
+      this.tell("parry");
       if (this.rec1("parry", 0.75, { spread: 0.04 })) return;
       this.hiss(0.05, 6000, 0.4, { type: "highpass" });
       this.ring(1320, 0.9, 0.11);
@@ -625,6 +632,7 @@ export class Audio {
   spent(kind: string, at?: At) {
     this.at(at, () => {
       const { main, thud } = spentVoice(kind);
+      this.tell(main.family === "wood" ? "timber" : main.family === "fibre" ? "stems" : "seam");
       if (!this.rec1(main.id, main.vol, { rate: main.rate, spread: 0.06 })) {
         if (main.family === "fibre") this.hiss(0.4, 2200, 0.2, { to: 900 });
         else this.tone(main.family === "wood" ? 150 : 230, 0.18, "triangle", 0.25, { to: 80 });
@@ -671,6 +679,7 @@ export class Audio {
   }
   growl(at?: At) {
     this.at(at, () => {
+      this.tell("growl");
       if (this.rec1("growl", 0.55, { spread: 0.12 })) return;
       this.tone(85, 0.55, "sawtooth", 0.12, { to: 68, attack: 0.08 });
       this.tone(88, 0.55, "sawtooth", 0.09, { to: 73, attack: 0.08, detune: 35 });
@@ -685,6 +694,7 @@ export class Audio {
   }
   shriek(at?: At) {
     this.at(at, () => {
+      this.tell("shriek");
       this.tone(700, 0.25, "triangle", 0.1, { to: 1100, attack: 0.02 });
       this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
     });
@@ -692,6 +702,7 @@ export class Audio {
   /** NIGHT-01: many small legs and mandibles: a dry, fast ticking */
   chitter(at?: At) {
     this.at(at, () => {
+      this.tell("chitter");
       for (let i = 0; i < 6; i++) {
         const f = 2400 + Math.random() * 900;
         this.tone(f, 0.035, "square", 0.025, { delay: i * 0.045, to: f * 0.7, attack: 0.002 });
@@ -702,6 +713,7 @@ export class Audio {
   /** NIGHT-01: a long rising and falling howl, with a second voice a little behind */
   howl(at?: At) {
     this.at(at, () => {
+      this.tell("howl");
       this.tone(330, 1.6, "sawtooth", 0.05, { to: 520, attack: 0.25 });
       this.tone(332, 1.6, "triangle", 0.09, { to: 523, attack: 0.25, detune: 12 });
       this.tone(520, 0.9, "triangle", 0.07, { to: 360, delay: 1.3, attack: 0.05 });
@@ -711,6 +723,7 @@ export class Audio {
   /** NIGHT-01: a bat's thin, high cry */
   screech(at?: At) {
     this.at(at, () => {
+      this.tell("screech");
       this.tone(2600, 0.16, "triangle", 0.07, { to: 3600, attack: 0.005 });
       this.tone(2640, 0.12, "sawtooth", 0.02, { to: 3300, delay: 0.09, attack: 0.005 });
     });
@@ -718,6 +731,7 @@ export class Audio {
   /** NIGHT-01: an ooze shifting: wet bubbles low in the throat */
   gurgle(at?: At) {
     this.at(at, () => {
+      this.tell("gurgle");
       for (let i = 0; i < 4; i++) {
         const f = 140 + Math.random() * 120;
         this.tone(f, 0.12, "sine", 0.12, { delay: i * 0.09, to: f * 1.8, attack: 0.01 });
@@ -810,12 +824,14 @@ export class Audio {
     });
   }
   reward() {
+    this.tell("reward");
     if (this.rec1("reward", 0.55, { spread: 0 })) return;
     const notes = [62, 66, 69, 74, 78, 81];
     notes.forEach((n, i) => this.tone(midi(n), 0.9, "triangle", 0.14, { delay: i * 0.11 }));
     this.bell(0.2, midi(74));
   }
   gate() {
+    this.tell("gate");
     if (this.rec1("gate", 0.6, { spread: 0.02 })) {
       this.bell(0.16, 196);
       return;
@@ -825,6 +841,7 @@ export class Audio {
     for (let i = 0; i < 6; i++) this.tone(midi(62 + i * 5), 2.5, "sine", 0.05, { delay: 0.4 + i * 0.25, attack: 0.3 });
   }
   quest() {
+    this.tell("quest");
     if (this.rec1("quest", 0.45, { spread: 0 })) return;
     this.tone(midi(69), 0.25, "triangle", 0.12);
     this.tone(midi(74), 0.4, "triangle", 0.12, { delay: 0.12 });

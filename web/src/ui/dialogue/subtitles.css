@@ -1,4 +1,5 @@
 /* Spoken lines. A dark plate behind the words, so they read over snow, fire or sky alike. */
+@import "../../audio/cues.css";
 .vm-bossline {
   position: absolute; z-index: 25; left: 8%; right: 8%; bottom: 22%; display: flex; justify-content: center; pointer-events: none;
   animation: vm-sub-in 200ms ease both, vm-sub-out 400ms ease calc(var(--sub-ms, 4200ms) - 400ms) forwards;

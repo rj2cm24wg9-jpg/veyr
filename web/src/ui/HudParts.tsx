@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { WornMark } from "./WornMark";
+import { trackerToggleLabel } from "./trackerToggleLabel";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
@@ -62,6 +63,7 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
     return () => window.clearTimeout(t);
   }, [title, sub]);
   const shown = open && !rest;
+  const toggleLabel = trackerToggleLabel(title, shown);
   const toggle = () => {
     setRest(false);
     if (open && rest) return;
@@ -74,7 +76,7 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
   };
   return (
     <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}${open && rest ? " is-resting" : ""}`}>
-      <button type="button" className="vm-tracker-head" aria-expanded={shown} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${shown ? "Hide" : "Show"} the quest details`} onClick={toggle}>
+      <button type="button" className="vm-tracker-head" aria-expanded={shown} aria-pressed={toggleLabel.pressed} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={toggleLabel.title} title={toggleLabel.title} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
         <i className="vm-tracker-chev" aria-hidden="true" />

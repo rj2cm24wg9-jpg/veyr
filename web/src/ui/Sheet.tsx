@@ -1,6 +1,7 @@
 // `?ui=sheet`: every interface component on one page, drawn with the real classes and tokens.
 // Used for screen tests and for checking a token change in one place. The game does not start here.
 import { GLYPH_NAMES, Glyph, IconDefs, ItemIcon } from "./icons";
+import { sheetCloseTitle } from "./sheetCloseTitle";
 import { PLAY_ITEMS as ITEM_DEFS } from "../game/data/items";
 
 const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-text", "--c-text-dim", "--c-accent", "--c-danger", "--c-good", "--c-surface", "--c-line", "--c-focus"];
@@ -84,7 +85,7 @@ export function Sheet() {
         <button className="vm-mbtn small">Small</button>
         <button className="vm-mbtn small primary">Small primary</button>
         <button className="vm-mbtn small danger">Small danger</button>
-        <button className="vm-icon" aria-label="Close">
+        <button className="vm-icon" aria-label="Close" title={sheetCloseTitle()}>
           <Glyph name="close" size={22} />
         </button>
         <div className="vm-tabs">
@@ -138,7 +139,7 @@ export function Sheet() {
         <div className="vm-panel" style={{ position: "static", maxWidth: 420 }}>
           <div className="vm-panel-head">
             <h2>Journal</h2>
-            <button className="vm-icon" aria-label="Close">
+            <button className="vm-icon" aria-label="Close" title={sheetCloseTitle("Journal")}>
               <Glyph name="close" size={22} />
             </button>
           </div>

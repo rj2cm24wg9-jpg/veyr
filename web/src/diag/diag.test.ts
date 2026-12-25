@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLog, describe, redact, MAX_ENTRIES } from "./log.ts";
-import { codeText, reportText } from "./report.ts";
+import { createLog, describe, redact, MAX_ENTRIES, MAX_MSG } from "./log.ts";
+import { codeText, reportText, MAX_RUN_CHARS } from "./report.ts";
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -90,4 +90,52 @@ test("a freeze is in the run before even if nothing was written after it", () =>
   const store = memory();
   createLog(store, () => 0).stall(9000);
   assert.match(reportText(createLog(store).read(), {}), /Run before: .*1 stalls \(worst 9000 ms\)/);
+});
+
+test("messages that take turns are counted, not listed over and over", () => {
+  let t = 0;
+  const log = createLog(memory(), () => (t += 1000));
+  for (let i = 0; i < 200; i++) log.add("warn", i % 2 ? "one" : "two");
+  log.add("error", "the one that matters");
+  log.add("warn", "two");
+  const { entries, dropped } = log.read().now;
+  assert.deepEqual(entries.map((e) => [e.msg, e.n]), [["one", 100], ["the one that matters", 1], ["two", 101]]);
+  assert.equal(dropped, 0);
+  assert.ok(entries[2].at > entries[1].at, "newest last, with its latest time");
+});
+
+test("a huge or many-lined message is one short line, quickly, with no half of a secret in it", () => {
+  const log = createLog(memory());
+  const started = Date.now();
+  log.add("error", `first\nsecond\n\n${"a:".repeat(1_000_000)}`);
+  // redaction shortens the long run, which would bring a token cut in two up into view
+  log.add("warn", `${"f".repeat(3980)} eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwbGF5ZXIifQ.c2lnbmF0dXJl`);
+  assert.ok(Date.now() - started < 2000);
+  const [a, b] = log.read().now.entries;
+  assert.ok(a.msg.startsWith("first second ") && a.msg.length <= MAX_MSG && !a.msg.includes("\n"));
+  assert.equal(b.msg, "[hex] [long]");
+});
+
+test("the whole report stays short enough to pass on, and the run before is still in it", () => {
+  const store = memory();
+  const first = createLog(store, () => 0);
+  for (let i = 0; i < MAX_ENTRIES; i++) first.add("error", `before ${i} ${"word ".repeat(80)}`);
+  const second = createLog(store, () => 0);
+  for (let i = 0; i < MAX_ENTRIES; i++) second.add("error", `now ${i} ${"word ".repeat(80)}`);
+  const text = reportText(second.read(), { controllers: "pad ".repeat(1000) });
+  assert.ok(text.length < 2 * MAX_RUN_CHARS + 1000, String(text.length));
+  assert.ok(text.split("\n").every((l) => l.length <= MAX_MSG + 40));
+  assert.match(text, /This run: .*\n {2}0:00 error: now 39 /);
+  assert.match(text, /Run before: .*\n {2}0:00 error: before 39 /);
+  assert.equal(text.match(/older entries not shown/g)?.length, 2);
+});
+
+test("an older or spoiled stored log is held to the same limits and cannot break the report", () => {
+  const store = memory();
+  const entries = [null, { at: "x" }, { at: 5, kind: "error", msg: "y\n".repeat(100_000), n: "?" }, { at: 6, kind: "warn", msg: "as before", n: 3 }];
+  store.setItem("veyrmarch.diag", JSON.stringify({ now: { started: 0, alive: 10, ended: true, entries, dropped: 0, stalls: 0, worstStall: 0 }, before: null }));
+  const before = createLog(store, () => 0).read().before!;
+  assert.deepEqual(before.entries.map((e) => [e.kind, e.n]), [["error", 1], ["warn", 3]]);
+  assert.ok(before.entries[0].msg.length <= MAX_MSG);
+  assert.match(reportText(createLog(store).read(), {}), /This run/);
 });

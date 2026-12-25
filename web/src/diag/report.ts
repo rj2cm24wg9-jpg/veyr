@@ -8,13 +8,26 @@ const clockOf = (run: Run, at: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
+/** Each run gets its own room, so that a noisy run cannot push the one before it, often the crash, out of sight. */
+export const MAX_RUN_CHARS = 4000;
+const MAX_FACT = 300;
+
 function runLines(run: Run, label: string, running: boolean) {
   const length = clockOf(run, run.alive);
   const how = running ? "running" : run.ended ? "closed normally" : "STOPPED WHILE ON SCREEN";
   const out = [`${label}: ${length}, ${how}${run.stalls ? `, ${run.stalls} stalls (worst ${run.worstStall} ms)` : ""}`];
   if (run.dropped) out.push(`  (${run.dropped} older entries dropped)`);
   // newest first: what matters most is at the top of the screen and inside the code
-  for (const e of [...run.entries].reverse()) out.push(`  ${clockOf(run, e.at)} ${e.kind}${e.n > 1 ? ` x${e.n}` : ""}: ${e.msg}`);
+  let room = MAX_RUN_CHARS;
+  for (let i = run.entries.length - 1; i >= 0; i--) {
+    const e = run.entries[i];
+    const line = `  ${clockOf(run, e.at)} ${e.kind}${e.n > 1 ? ` x${e.n}` : ""}: ${e.msg}`;
+    if ((room -= line.length + 1) < 0) {
+      out.push(`  (${i + 1} older entries not shown)`);
+      break;
+    }
+    out.push(line);
+  }
   return out;
 }
 
@@ -23,7 +36,7 @@ const VERSIONS = new Set(["shell", "browser"]);
 
 export function reportText(store: Store, facts: Facts): string {
   const lines = ["Veyrmarch diagnostics"];
-  for (const [k, v] of Object.entries(facts)) if (v !== undefined && v !== null && v !== "") lines.push(redact(`${k}: ${v}`, { ip: !VERSIONS.has(k) }));
+  for (const [k, v] of Object.entries(facts)) if (v !== undefined && v !== null && v !== "") lines.push(redact(`${k}: ${v}`, { ip: !VERSIONS.has(k) }).slice(0, MAX_FACT));
   const runs = runLines(store.now, "This run", true);
   if (store.before) runs.push(...runLines(store.before, "Run before", false));
   return [...lines, ...runs.map((l) => redact(l))].join("\n");

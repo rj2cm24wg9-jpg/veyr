@@ -17,6 +17,14 @@ export type Store = { now: Run; before: Run | null };
 
 export const MAX_ENTRIES = 40;
 export const MAX_MSG = 300;
+/** how much of one thing logged is looked at at all: a whole file in an error must not hold up the game */
+const MAX_READ = 4000;
+
+/** One short line, safe to show. Cut at a space before redacting, so that no half of a secret is left to slip past. */
+function tidy(text: string) {
+  const read = text.length > MAX_READ ? `${text.slice(0, MAX_READ).replace(/\S*$/, "")}[long]` : text;
+  return redact(read).replace(/\s+/g, " ").slice(0, MAX_MSG);
+}
 
 const newRun = (at: number): Run => ({ started: at, alive: at, ended: false, entries: [], dropped: 0, stalls: 0, worstStall: 0 });
 
@@ -70,7 +78,12 @@ export function parseStore(raw: string | null): Run | null {
   try {
     const run = (JSON.parse(raw ?? "null") as Store | null)?.now;
     if (!run || typeof run.started !== "number" || !Array.isArray(run.entries)) return null;
-    return { ...newRun(run.started), ...run, entries: run.entries.slice(-MAX_ENTRIES) };
+    // what is stored may be from an older version, or spoiled: held to the same limits as what is written now
+    const entries = run.entries
+      .filter((e) => typeof e?.at === "number" && typeof e.kind === "string" && typeof e.msg === "string")
+      .slice(-MAX_ENTRIES)
+      .map((e) => ({ at: e.at, kind: e.kind.slice(0, 20), msg: tidy(e.msg), n: Number(e.n) || 1 }));
+    return { ...newRun(run.started), ...run, entries };
   } catch {
     return null;
   }
@@ -104,11 +117,18 @@ export function createLog(store: { getItem: (k: string) => string | null; setIte
   save();
   return {
     add(kind, what) {
-      const msg = redact(describe(what)).slice(0, MAX_MSG);
-      const last = now.entries[now.entries.length - 1];
-      // the same thing every frame is one entry with a count, not forty entries
-      if (last && last.kind === kind && last.msg === msg) {
-        last.n++;
+      const msg = tidy(describe(what));
+      // the same thing again is one entry with a count, even with others in between: not forty entries
+      const i = now.entries.findIndex((e) => e.kind === kind && e.msg === msg);
+      if (i >= 0) {
+        const same = now.entries[i];
+        same.n++;
+        // back to the newest end, with the time it came back
+        if (i < now.entries.length - 1) {
+          now.entries.splice(i, 1);
+          same.at = clock();
+          now.entries.push(same);
+        }
         // written now and then only: a loop of errors must not write to storage every frame
         if (clock() - now.alive > 5000) save();
         return;

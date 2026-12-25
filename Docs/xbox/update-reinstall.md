@@ -6,17 +6,22 @@ The package opens the live game, so a new web release arrives the next time the 
 
 ## Package updates
 
-Only needed when the Xbox shell or controller bridge changes.
+Only needed when the Xbox shell or controller bridge changes. For the first install, use `README.md`.
 
-1. Back up first (below).
-2. Get the new files and move the old ones in Drive to **Previous Versions**.
+1. Back up first (below), and note what is saved: a Single Player world and something in it, your online character.
+2. Get the new files. Once the new package has passed its checks, the old one moves in Drive to **Previous Versions**.
 3. In Device Portal, **Add** the new `.msix` and every `Microsoft.` file, over the installed copy.
    **Do not uninstall first.**
-4. Start it and check that your character is there.
+4. Start it. Check Single Player and online saves separately, and report each as kept or lost.
 
-Each build is currently signed with a new certificate under the same publisher name. The build notes expect an
-update to install and keep saves; a planning review warns it may fail. **Neither has been tried on a console.** If the update is refused, stop and keep the
-old version: uninstalling to get past the error deletes its saves.
+### The signing certificate
+
+Each build is signed with a new certificate under the same publisher name, `CN=Veyrmarch`. 0.1.6.0's thumbprint is
+`EE:61:9C:50:BF:14:26:12:CF:1F:88:D6:87:4D:3C:BD:E9:EF:C6:50`. The build notes expect an update to install over it
+and keep saves; a planning review warns it may fail. **Neither has been tried on a console.** If an update is refused,
+photograph the code, stop and keep the old version: uninstalling to get past the error deletes its saves.
+
+Installing the same version number again with different contents is also refused. Use a higher version.
 
 Going back to an older version is likely to be refused without uninstalling, so treat it as losing local saves.
 
@@ -36,5 +41,5 @@ The package and Edge on the same Xbox keep separate saves. The player key joins 
 
 1. Back up as above.
 2. Device Portal, **My games & apps**, uninstall Veyrmarch.
-3. Install again (iPhone install guide, steps 2 to 4). Check it is still set to run as a game.
+3. Install again (`README.md`, steps 3 and 4, with that package's file names). Check it is still set as a game.
 4. Press **Play** once, then **Settings**, **Player key**, paste your key, **Use this key**.

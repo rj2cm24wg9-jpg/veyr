@@ -1,5 +1,7 @@
 # Install from an iPhone (Safari)
 
+For the first install of 0.1.6.0, follow `README.md`. This page is for later packages.
+
 You need: the Xbox in Developer Mode with someone signed in and Device Portal on (Device Portal guide), and the
 iPhone on the **same Wi-Fi**. These steps have not yet been run on an iPhone or a console.
 
@@ -55,4 +57,5 @@ A box appears at the top saying what is drawing the game:
 | NOT RUNNING AS A GAME | Go back to step 3 |
 
 Photograph the box on the title screen and again after a minute in Hearthfen. **Hold both sticks in for 1.5
-seconds** to hide it; the same brings it back. Then fill in "On the console" in the version info.
+seconds** to hide it; the same brings it back. Keep it up until a world has loaded, then record the result
+under "Console result intake" in `release-checklist.md`.

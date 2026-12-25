@@ -22,8 +22,11 @@ let browser, server, sockets, refresh;
 try {
   mkdirSync(game);
   mkdirSync(out);
-  copyFileSync(new URL("VoiceShell.gd", import.meta.url), join(game, "VoiceShell.gd"));
-  copyFileSync(new URL("VoicePanel.gd", import.meta.url), join(game, "VoicePanel.gd"));
+  for (const file of ["VoiceShell.gd","VoicePanel.gd","VoiceRoom.gd"])
+    copyFileSync(new URL(file, import.meta.url), join(game,file));
+  const base = process.env.HEARTHFEN_REF || "a64c86f077d5a9068a212f031474c561147ebfc1";
+  if (process.env.VOICE_HEARTHFEN_CHAT) copyFileSync(process.env.VOICE_HEARTHFEN_CHAT,join(game,"chat.gd"));
+  else writeFileSync(join(game,"chat.gd"),execFileSync("git",["show",base+":godot/chat.gd"]));
   const write = (name, text) => writeFileSync(join(game, name), text);
   write("project.godot", `config_version=5
 [application]
@@ -56,8 +59,11 @@ script = ExtResource("1")
 const Shell = preload("res://VoiceShell.gd")
 var a = Shell.new()
 var b = Shell.new()
-var secure = Shell.new()
-var panel = preload("res://VoicePanel.gd").new()
+var room = preload("res://VoiceRoom.gd").new()
+var chat = preload("res://chat.gd").new()
+var camera := Camera3D.new()
+var secure = room.shell
+var panel = room.panel
 var showing := false
 var elapsed := 0.0
 var socket := WebSocketPeer.new()
@@ -72,7 +78,9 @@ func tick(client, other):
     return client.tick(listener, [peer], true, {"id":"team","members":["a","b"]})
 
 func _ready():
-    add_child(panel)
+    add_child(camera)
+    room.process_priority = -1
+    add_child(room)
     var window = JavaScriptBridge.get_interface("window")
     var probe = Shell.new()
     var bad = probe.start("bad id",true)
@@ -129,12 +137,14 @@ func _process(_delta):
     if received and a.link == null and elapsed > 0.08:
         elapsed = 0.0
         var window = JavaScriptBridge.get_interface("window")
-        var batch = secure.pump(socket,Vector3.RIGHT)
         if not showing:
-            showing = true
-            panel.show_room(secure,batch,{"friend":"Rowan"})
-        else:
-            panel.display(batch,{"friend":"Rowan"})
+            room.set_process(true)
+            if not chat.online:
+                return
+            showing = room.open()
+            if not showing:
+                return
+        window.chatOnline = chat.online
         var command = window.fixturePad
         if command != null:
             window.fixturePad = null
@@ -151,12 +161,15 @@ func _process(_delta):
             if not authenticated:
                 var window = JavaScriptBridge.get_interface("window")
                 socket.send_text(str(window.fixtureTicket))
-                authenticated = secure.start("player",true)
+                authenticated = room.attach(socket,"player",camera,{"friend":"Rowan"},chat)
+                # Inspect the first exchange directly before switching to the host pump.
+                room.set_process(false)
             var batch = secure.pump(socket,Vector3.RIGHT)
             if not queued and secure.link.approve("friend",false,true):
                 queued = secure.send_text("party","from Godot")
             if not batch.get("messages",[]).is_empty():
                 received = true
+                secure.link.approve("friend",false,false)
                 print("VOICE_SOCKET=" + JSON.stringify(batch.messages))
 
     if a.link == null:
@@ -260,7 +273,7 @@ func _process(_delta):
   assert.deepEqual(routes, [false, true, "party", "party only", true, 0, true]);
   assert.deepEqual(text, ["off", [{ from: "a", text: "Hello from Godot" }]]);
   assert.deepEqual(JSON.parse(result.text().split("=")[1]), ["mute", "ptt", false, true, true, "hello", true]);
-  await page.waitForFunction(() => window.fixtureState);
+  await page.waitForFunction(() => window.fixtureState && window.chatOnline);
   const state = () => page.evaluate(() => JSON.parse(window.fixtureState));
   const capture = async name => {
     await page.waitForTimeout(350);
@@ -284,6 +297,9 @@ func _process(_delta):
     assert.equal((await state())[0],key);
   };
   await move(12,"text"); // Talk and player selector disabled before joining.
+  assert.equal((await state())[4],"Allow text");
+  await tap(0);
+  assert.equal((await state())[4],"Mute text");
   await move(14,"ready");
   await move(14,"coming");
   await tap(0);
@@ -346,7 +362,10 @@ func _process(_delta):
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))));
     };
     await buttons(0);
-    await buttons(512);
+    await buttons(64);
+    await buttons(0);
+    assert.equal((await state())[0],"nearby");
+    await buttons(128);
     await buttons(0);
     assert.equal((await state())[0],"mode");
     await buttons(4);
@@ -365,6 +384,8 @@ func _process(_delta):
   }
   await tap(1);
   assert.equal((await state())[1],false);
+  for (const socket of sockets.clients) socket.close();
+  await page.waitForFunction(() => window.chatOnline === false);
   assert.deepEqual(observer,[]);
   assert.deepEqual(errors, []);
   console.log(browser.version(), "Godot WASM private socket round trip, observer isolation, text, duplicate suppression, voice invitation, fake mic, PTT and disposal passed");

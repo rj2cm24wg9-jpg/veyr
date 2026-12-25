@@ -56,6 +56,14 @@ static func ball(radius: float) -> SphereMesh:
 	return m
 
 
+## Several shapes as one mesh, so they cost one draw. Each part: [mesh, transform].
+static func merge(parts: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	for p: Array in parts:
+		st.append_from(p[0], 0, p[1])
+	return st.commit()
+
+
 static func put(parent: Node3D, mesh: Mesh, at: Vector3, color: Color, turn := Vector3.ZERO, glow := 0.0) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
 	n.mesh = mesh

@@ -477,7 +477,7 @@ func _held_and_pushed() -> void:
 	Settings.reset("Controller")
 	# far down a long bag, the thing just used stays in sight
 	for i in 14:
-		m.player.bag.stacks.append({"def": m.player.bag.stacks[1].def, "count": 1, "equipped": false})
+		m.player.bag.stacks.append({"def": m.player.bag.stacks[0].def, "count": 1, "equipped": false})
 	m.show_screen("bag")
 	await frames(4)
 	MenuFocus.buttons(m.hud._list)[-1].grab_focus() # up from the top row closes the bag
@@ -574,12 +574,18 @@ func _reads_from_a_sofa() -> void:
 			m.hud.boss(m.boss)
 			m.hud.say("\n".join(GameData.story.wife), 9.0)
 			m.hud.prompt("Search the wheel ruts")
+			m.hud.step(FirstLoop._card("gather", 3, "Gather flint", FirstLoop.data().FROM.mat_flint, FirstLoop.needs_of(FirstLoop.recipe(), Inventory.new())))
+			m.player.progress.changed.emit()
+			m.hud._worth_left = 6.0
 			await frames(4)
 			var what := "text %d%%, edge %d%%" % [size, safe]
 			var view := get_viewport().get_visible_rect()
 			var gap := view.size * safe / 100.0
 			var inside := Rect2(gap, view.size - gap * 2.0).grow(4.0)
-			var parts := {"health": m.hud._health, "objective": m.hud._objective_plate, "boss": m.hud._boss, "line": m.hud._line_plate, "hotbar": m.hud._slots, "speed": Perf._label}
+			var parts := {"health": m.hud._health, "objective": m.hud._card, "worth": m.hud._worth, "boss": m.hud._boss, "line": m.hud._line_plate, "hotbar": m.hud._slots, "speed": Perf._label}
+			for a: String in ["objective", "worth"]: # put away while somebody speaks, for want of room: the largest text only
+				if size % 1000 > 100 and (parts[a] as Control).modulate.a == 0.0:
+					parts.erase(a)
 			for a: String in parts:
 				var box := (parts[a] as Control).get_global_rect()
 				ok(inside.encloses(box), "%s: %s is inside the safe area" % [what, a], [inside, box])
@@ -592,7 +598,7 @@ func _reads_from_a_sofa() -> void:
 				middle = Rect2(view.size * Vector2(0.35, 0.35), view.size * Vector2(0.3, 0.15))
 			for a: String in parts:
 				ok(not middle.intersects((parts[a] as Control).get_global_rect()), "%s: %s leaves the middle free" % [what, a], (parts[a] as Control).get_global_rect())
-			for which: String in ["", "pause", "options", "controls", "again", "bag", "journal"]:
+			for which: String in ["", "pause", "options", "controls", "again", "bag", "craft", "board", "journal"]:
 				m.show_screen(which)
 				await frames(2)
 				var seen: Array[Control] = []

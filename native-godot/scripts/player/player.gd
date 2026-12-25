@@ -27,6 +27,7 @@ const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit i
 var bag := Inventory.new()
 var progress := Progress.new()
 var site: DigSite
+var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
 var hp := 100.0
 var stamina := 100.0
 var mana := 0.0
@@ -51,13 +52,7 @@ var _hand: Node3D
 func _ready() -> void:
 	floor_block_on_wall = false
 	arm.add_excluded_object(get_rid())
-	Kit.put(body, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
-	Kit.put(body, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
-	Kit.put(body, Kit.tube(0.2, 0.46, 1.15, 9), Vector3(0, 0.9, 0.12), Color("5a3438"))
-	for s: float in [-0.14, 0.14]:
-		Kit.put(body, Kit.box(Vector3(0.17, 0.55, 0.22)), Vector3(s, 0.27, 0), Kit.SOOT)
-	Kit.put(body, Kit.ball(0.18), Vector3(0, 1.58, 0), Color("c99a78"))
-	Kit.put(body, Kit.tube(0.05, 0.27, 0.42, 9), Vector3(0, 1.72, 0.05), Color("5a3438"))
+	_hand = build(body, Color("5a3438"))
 	# a lantern at the belt, for the dark of a tunnel
 	var glow := OmniLight3D.new()
 	glow.light_color = Kit.AMBER
@@ -65,9 +60,6 @@ func _ready() -> void:
 	glow.omni_range = 6.0
 	glow.position = Vector3(0, 1.3, 0)
 	add_child(glow)
-	_hand = Node3D.new()
-	_hand.position = Vector3(0.36, 1.1, -0.12)
-	body.add_child(_hand)
 	bag.changed.connect(_show_held)
 	camera.fov = Settings.value("fov")
 	camera.far = Settings.preset().far
@@ -77,6 +69,21 @@ func _ready() -> void:
 		elif id == "preset":
 			camera.far = Settings.preset().far)
 	Pad.action.connect(_on_action)
+
+
+## The hero's shape, ours and a friend's alike. Returns the hand that holds things.
+static func build(on: Node3D, cloak: Color) -> Node3D:
+	Kit.put(on, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
+	Kit.put(on, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
+	Kit.put(on, Kit.tube(0.2, 0.46, 1.15, 9), Vector3(0, 0.9, 0.12), cloak)
+	for s: float in [-0.14, 0.14]:
+		Kit.put(on, Kit.box(Vector3(0.17, 0.55, 0.22)), Vector3(s, 0.27, 0), Kit.SOOT)
+	Kit.put(on, Kit.ball(0.18), Vector3(0, 1.58, 0), Color("c99a78"))
+	Kit.put(on, Kit.tube(0.05, 0.27, 0.42, 9), Vector3(0, 1.72, 0.05), cloak)
+	var hand := Node3D.new()
+	hand.position = Vector3(0.36, 1.1, -0.12)
+	on.add_child(hand)
+	return hand
 
 
 ## `without`: what this journey has the hero find or make instead.
@@ -218,6 +225,10 @@ func dodge() -> bool:
 	return true
 
 
+func swing_left() -> float:
+	return maxf(0.0, _swing)
+
+
 func dodging() -> bool:
 	return _dodge > DODGE_TIME - DODGE_SAFE
 
@@ -262,6 +273,9 @@ func rock_ahead() -> Dictionary:
 
 
 func mine(where: Vector3, normal: Vector3) -> Dictionary:
+	if not may_dig:
+		said.emit("The rock waits for your friend.")
+		return {"removed": 0, "drops": {}}
 	# a little into the rock, so the bite is out of the wall and not out of the air in front
 	var at := where - normal * 0.3
 	var tier := int(_weapon().tier)
@@ -425,16 +439,21 @@ func _spend(n: float, wait: float) -> void:
 
 
 func _show_held() -> void:
-	if _held_item:
-		_held_item.queue_free()
-	_held_item = Node3D.new()
-	_hand.add_child(_held_item)
-	var w := bag.equipped("main")
+	_held_item = put_in_hand(_hand, _held_item, bag.equipped("main"))
+
+
+## Puts a weapon's shape in a hand in place of what was there, and returns it.
+static func put_in_hand(hand: Node3D, was: Node3D, w: Dictionary) -> Node3D:
+	if was:
+		was.queue_free()
+	var it := Node3D.new()
+	hand.add_child(it)
 	if w.is_empty():
-		return
+		return it
 	var pick: bool = w.family == "pick"
-	Kit.put(_held_item, Kit.tube(0.025, 0.03, 0.75 if pick else 0.24, 6), Vector3(0, 0.15 if pick else 0.0, 0), Kit.TIMBER)
-	Kit.put(_held_item, Kit.box(Vector3(0.05, 0.07, 0.62) if pick else Vector3(0.03, 0.55, 0.08)), Vector3(0, 0.5 if pick else 0.38, 0), Kit.STONE)
+	Kit.put(it, Kit.tube(0.025, 0.03, 0.75 if pick else 0.24, 6), Vector3(0, 0.15 if pick else 0.0, 0), Kit.TIMBER)
+	Kit.put(it, Kit.box(Vector3(0.05, 0.07, 0.62) if pick else Vector3(0.03, 0.55, 0.08)), Vector3(0, 0.5 if pick else 0.38, 0), Kit.STONE)
+	return it
 
 
 func to_data() -> Dictionary:

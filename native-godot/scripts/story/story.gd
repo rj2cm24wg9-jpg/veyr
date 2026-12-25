@@ -73,8 +73,9 @@ func new_level() -> String:
 
 
 func fell(f: SliceFoe) -> void:
-	# whoever fights the camp has found it, from however far off
-	if f in camp and QuestBook.step(main.player.progress, "q_stilt_camp").get("k", "") == "reach":
+	# whoever fights the camp has found it, from however far off; in a friend's world the camp is theirs
+	var theirs := main.coop.visiting and f.global_position.distance_to(places.ground(QuestPlaces.CAMP)) < CAMP_WAKE
+	if (f in camp or theirs) and QuestBook.step(main.player.progress, "q_stilt_camp").get("k", "") == "reach":
 		_after("q_stilt_camp", QuestBook.pass_step(main.player.progress, main.player.bag, "q_stilt_camp", QuestPlaces.CAMP))
 	main.player.progress.count_kill(f.kind)
 
@@ -267,8 +268,12 @@ func _signs() -> void:
 # ------------------------------------------------------------------ the camp on stilts
 
 func _camp() -> void:
-	var hero := main.player.global_position
-	var far := hero.distance_to(places.ground(QuestPlaces.CAMP))
+	if main.coop.visiting: # the goblins there are our friend's, and ours are back when we are
+		_clear_camp()
+		_fill = true
+		return
+	var heroes := main.coop.heroes()
+	var far := _nearest(heroes, places.ground(QuestPlaces.CAMP))
 	camp.assign(camp.filter(func(f: Variant) -> bool: return is_instance_valid(f) and (f as SliceFoe).alive()))
 	if camp.size() < QuestPlaces.CAMP_FOES.size() and far < CAMP_BACK + 60.0 and (_fill or far > CAMP_BACK):
 		_fill = false
@@ -278,7 +283,14 @@ func _camp() -> void:
 			f.set_physics_process(false)
 			camp.append(f)
 	for f in camp:
-		f.set_physics_process(hero.distance_to(f.global_position) < CAMP_WAKE and (f.is_physics_processing() or _on_ground(f)))
+		f.set_physics_process(_nearest(heroes, f.global_position) < CAMP_WAKE and (f.is_physics_processing() or _on_ground(f)))
+
+
+func _nearest(heroes: Array[Node3D], to: Vector3) -> float:
+	var near := INF
+	for h in heroes:
+		near = minf(near, h.global_position.distance_to(to))
+	return near
 
 
 ## The land is made solid on other threads, and may come after the hero does.
@@ -290,6 +302,7 @@ func _on_ground(f: SliceFoe) -> bool:
 func _clear_camp() -> void:
 	for f: Variant in camp:
 		if is_instance_valid(f):
+			main.coop.forget(f)
 			f.remove_from_group("foes")
 			f.queue_free()
 	camp.clear()

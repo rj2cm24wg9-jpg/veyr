@@ -21,6 +21,7 @@ var world: Hearthfen
 var player: Player
 var hud: Hud
 var boss: SliceFoe
+var story: Story
 var _clock := 0.0
 var _since_save := 0.0
 ## What somebody is still saying, whose place it is said from, and what happens when it has all been heard.
@@ -28,6 +29,7 @@ var _lines: Array[String] = []
 var _speaker := ""
 var _spoken_at := Vector3.ZERO
 var _then := Callable()
+var _yes := ""
 var _since_mark := 0.0
 
 
@@ -49,6 +51,8 @@ func _ready() -> void:
 	else:
 		restore(kept)
 	world.wilds.focus = player
+	story = Story.make(self)
+	add_child(story)
 	_call_foes()
 	player.said.connect(hud.say)
 	player.mined.connect(_on_mined)
@@ -58,6 +62,8 @@ func _ready() -> void:
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
 	hud.crafted.connect(_on_crafted)
+	hud.story = story
+	player.progress.changed.connect(_objective)
 	player.bag.changed.connect(_objective)
 	hud.saved.connect(func() -> void:
 		show_screen("")
@@ -156,8 +162,13 @@ func _near() -> Dictionary:
 	if player.hp <= 0.0:
 		return {}
 	if not _lines.is_empty():
-		return {"label": "Go on" if _lines.size() > 1 else "Done", "act": _next_line}
-	if here.distance_to(world.tanic) < TALK_REACH:
+		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
+	var tanic := here.distance_to(world.tanic) < TALK_REACH
+	# while the first loop waits on Tanic, nobody talks over him
+	var somebody := {} if tanic and _stage() in ["read", "speak", "return"] else story.near(tanic or here.distance_to(world.wife) < 3.2)
+	if not somebody.is_empty():
+		return somebody
+	if tanic:
 		return {"label": "Show Tanic your knife" if _stage() == "return" else "Speak to Tanic", "act": _tanic}
 	if here.distance_to(world.board) < 3.0:
 		return {"label": "Read the noticeboard", "act": func() -> void:
@@ -202,7 +213,7 @@ func _gather(n: GatherNode) -> void:
 		hud.say("You carry enough %s." % str(GameData.item(n.item).name).to_lower())
 		Sound.play(&"deny")
 		return
-	var must := FirstLoop.owed(n.item, player.progress, player.bag) > 0
+	var must := FirstLoop.owed(n.item, player.progress, player.bag) > 0 or QuestBook.owed(player.progress, player.bag, n.item) > 0
 	if player.bag.room_for(n.item, must) < 1:
 		hud.say("Your pack is full.")
 		Sound.play(&"deny")
@@ -214,7 +225,7 @@ func _gather(n: GatherNode) -> void:
 	var name_: String = GameData.item(n.item).name
 	Fx.number("+1 " + name_, n.global_position + Vector3(0, 1.3, 0), "xp")
 	Fx.burst(8, n.global_position + Vector3(0, 0.4, 0), 2.0, Color(Hud.GOLD, 0.7), 0.5, 0.14)
-	Sound.play(&"gather_flint" if n.item == "mat_flint" else &"gather_wood")
+	Sound.mine(n.item)
 	Pad.rumble(0.1, 0.25, 0.08)
 
 
@@ -252,7 +263,9 @@ func _first_loop_done() -> void:
 	if not player.progress.finish_first_loop():
 		return
 	player.mana = player.progress.max_mana()
-	hud.finished("First notice done", FirstLoop.data().PAY, "Next: %s" % _road().title)
+	var level := story.new_level()
+	var next: String = _next().title
+	hud.finished("First notice done", FirstLoop.data().PAY, ("%s. Next: %s" % [level, next]) if level else "Next: " + next)
 	Sound.play(&"reward")
 	Fx.ring(player.global_position, 3.0, Color("ff8a30"), 0.8)
 	Fx.burst(24, player.global_position + Vector3.UP, 3.0, Color("ffb45e"), 0.9, 0.2, 2.0, 2.0)
@@ -261,11 +274,12 @@ func _first_loop_done() -> void:
 		save()
 
 
-func _talk(who: String, at: Vector3, lines: Array, then := Callable()) -> void:
+func _talk(who: String, at: Vector3, lines: Array, then := Callable(), yes := "Done") -> void:
 	_lines.assign(lines)
 	_speaker = who
 	_spoken_at = at
 	_then = then
+	_yes = yes
 	_say_line()
 
 
@@ -326,10 +340,12 @@ func _call_foes() -> void:
 func _on_fell(f: SliceFoe) -> void:
 	if f.boss_id == "":
 		player.progress.gain(int(GameData.foes[f.kind].xp))
+		story.fell(f)
 		Fx.number("+%d XP" % int(GameData.foes[f.kind].xp), f.global_position + Vector3(0, 1.8, 0), "xp")
 		return
 	for r: Array in player.progress.defeat(f.boss_id):
-		player.bag.add(r[0], int(r[1]))
+		player.progress.owe(r[0], int(r[1]))
+	story.hand_over()
 	hud.say("%s has fallen." % GameData.bosses[f.boss_id].name, 6.0)
 	if saving:
 		save()
@@ -359,6 +375,7 @@ func _begin_again() -> void:
 	_lines.clear()
 	hud.hush(true)
 	boss = null
+	story.begin()
 	_call_foes()
 	_clock = 0.0
 	_objective()
@@ -366,9 +383,16 @@ func _begin_again() -> void:
 
 
 func _objective() -> void:
-	var card := FirstLoop.card(player.progress, player.bag)
-	hud.step(card if not card.is_empty() else _road())
+	hud.step(_next())
 	_point()
+
+
+## The card to show: the quest the player follows, else the first loop, else the road.
+func _next() -> Dictionary:
+	for card: Dictionary in [story.card(), FirstLoop.card(player.progress, player.bag)]:
+		if not card.is_empty():
+			return card
+	return _road()
 
 
 ## After the first loop: what the road holds next.
@@ -386,6 +410,9 @@ func _road() -> Dictionary:
 ## Puts the mark over the place the step is about; for things to gather, over the nearest that still has some.
 func _point() -> void:
 	_since_mark = 0.0
+	if not story.card().is_empty():
+		hud.mark(story.place())
+		return
 	var card := FirstLoop.card(player.progress, player.bag)
 	var at: Variant = null
 	match card.get("stage", ""):
@@ -394,12 +421,19 @@ func _point() -> void:
 		"speak", "return":
 			at = world.tanic
 		"gather":
-			for n in world.nodes:
-				if n.item == card.item and n.left > 0 and (at == null or n.global_position.distance_to(player.global_position) < player.global_position.distance_to(at)):
-					at = n.global_position
+			at = nearest(card.item)
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
 			elif not player.progress.flags.has("cookie"):
 				at = world.ring
 	hud.mark(at)
+
+
+## The nearest place that still has some of an item to pick up, or null.
+func nearest(item: String) -> Variant:
+	var at: Variant = null
+	for n in world.nodes:
+		if n.item == item and n.left > 0 and (at == null or n.global_position.distance_to(player.global_position) < player.global_position.distance_to(at)):
+			at = n.global_position
+	return at

@@ -64,6 +64,37 @@ static func merge(parts: Array) -> ArrayMesh:
 	return st.commit()
 
 
+## Several shapes and their colours as one mesh. Each part: [mesh, where, colour as 0xrrggbb]. Drawn with brush().
+static func painted(parts: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	for p: Array in parts:
+		var arrays := (p[0] as PrimitiveMesh).get_mesh_arrays()
+		var tint := PackedColorArray()
+		tint.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		tint.fill(Color.hex((int(p[2]) << 8) | 0xff))
+		arrays[Mesh.ARRAY_COLOR] = tint
+		var one := ArrayMesh.new()
+		one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		st.append_from(one, 0, Transform3D(Basis(), p[1]))
+	return st.commit()
+
+
+## Paint that takes its colour from the mesh.
+static func brush() -> StandardMaterial3D:
+	if not _mats.has("brush"):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.92
+		_mats["brush"] = m
+	return _mats["brush"]
+
+
+## A cut stone, point up and point down.
+static func gem(r: float) -> ArrayMesh:
+	return merge([[tube(0.0, r, r * 1.5, 4), Transform3D(Basis(), Vector3(0, r * 0.75, 0))], [tube(r, 0.0, r * 1.5, 4), Transform3D(Basis(), Vector3(0, -r * 0.75, 0))]])
+
+
 static func put(parent: Node3D, mesh: Mesh, at: Vector3, color: Color, turn := Vector3.ZERO, glow := 0.0) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
 	n.mesh = mesh

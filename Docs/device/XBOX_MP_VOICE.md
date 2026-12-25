@@ -48,7 +48,7 @@ other's IP address. Address discovery uses free public STUN servers (Cloudflare,
 
 ## Diagnostics
 
-Hold View + Menu for two seconds, or add `?diag=1` to the address. It shows errors, stalls, graphics, network,
+Hold View + Menu for two seconds, or add `?report=1` to the address. It shows errors, stalls, graphics, network,
 controllers, microphone and voice state, and whether the last run stopped while on screen, with a QR code of the
 short form. B closes it. Join codes, tokens and ids are removed before anything is kept.
 

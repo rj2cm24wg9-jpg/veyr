@@ -1,4 +1,4 @@
-// Starts the error record, and opens it: hold View + Menu on a controller for two seconds, or add ?diag=1 to the
+// Starts the error record, and opens it: hold View + Menu on a controller for two seconds, or add ?report=1 to the
 // address. It reads the controller itself and changes nothing in the game's own input (web/src/input).
 import { createLog, type Log } from "./log";
 import { reportText, type Facts } from "./report";
@@ -190,5 +190,5 @@ export function installDiagnostics() {
       close();
     }
   }, true);
-  if (new URLSearchParams(location.search).get("diag") === "1") void open();
+  if (new URLSearchParams(location.search).get("report") === "1") void open();
 }

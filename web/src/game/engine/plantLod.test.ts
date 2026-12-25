@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import * as THREE from "three";
-import { ChunkBatch, Scatter, fernGeo, onLeafAtlas, rockGeo, treeGeo } from "./kit.ts";
+import { ChunkBatch, Gathered, Scatter, fernGeo, onLeafAtlas, rockGeo, treeGeo } from "./kit.ts";
 import { setLowTierModels } from "./lowTier.ts";
 
 const mat = new THREE.MeshBasicMaterial();
 const sway = { from: 5, scale: 10 };
 const tris = (g: THREE.BufferGeometry) => g.index!.count / 3;
 /** triangles the batch would draw now, from the index the GPU gets */
-const drawn = (root: THREE.Object3D) => root.children.reduce((n, o) => {
+/** the chunk meshes; on Low they stand in one holder that culls them (WoodView) */
+const chunks = (root: THREE.Object3D) => (root.children[0].name === "wood-view" ? root.children[0] : root).children;
+const drawn = (root: THREE.Object3D) => chunks(root).reduce((n, o) => {
   const m = o as THREE.Mesh, count = m.geometry.drawRange.count;
   return n + (m.visible ? (Number.isFinite(count) ? count : m.geometry.index!.count) / 3 : 0);
 }, 0);
@@ -31,7 +33,7 @@ test("low: each plant takes the detail its own distance asks for, in one mesh a 
   setLowTierModels(() => true);
   const { batch, root, oak, rock, farRock } = woodland();
   const distant = tris(oak.far.userData.distant);
-  assert.equal(root.children.length, 1);
+  assert.equal(chunks(root).length, 1);
   assert.ok(tris(oak.whole) > tris(oak.far) && tris(oak.far) > distant);
   batch.cull(4, 4);
   assert.equal(drawn(root), tris(oak.whole) + distant + rock * 2);
@@ -47,7 +49,7 @@ test("low: the drawn index only ever names whole triangles of the plants it show
   setLowTierModels(() => true);
   const { batch, root } = woodland();
   batch.cull(4, 4);
-  const g = (root.children[0] as THREE.Mesh).geometry, at = g.getAttribute("position");
+  const g = (chunks(root)[0] as THREE.Mesh).geometry, at = g.getAttribute("position");
   for (let i = 0; i < g.drawRange.count; i += 3) {
     const x = [0, 1, 2].map((k) => at.getX(g.index!.getX(i + k)));
     assert.ok(Math.max(...x) - Math.min(...x) < 20, "a triangle must not join two trees");
@@ -75,7 +77,7 @@ test("low, then a higher tier: every plant comes back in full", () => {
 test("medium and high keep one plain mesh with everything in it", () => {
   const { batch, root, oak, rock } = woodland();
   batch.cull(60, 60);
-  assert.equal(root.children.length, 1);
+  assert.equal(chunks(root).length, 1);
   assert.equal(drawn(root), tris(oak.whole) * 2 + rock * 2);
 });
 
@@ -85,7 +87,7 @@ test("low: walking refreshes at most two chunks a tick, and every chunk catches 
   batch.lodNear = 32;
   for (let x = 4; x < 190; x += 6) for (let z = 4; z < 60; z += 12) batch.add("leaf", mat, oak.whole, x, 0, z, 0, 1, 1, true, sway, oak.far);
   batch.build(root);
-  const versions = () => root.children.map((o) => (o as THREE.Mesh).geometry.index!.version);
+  const versions = () => chunks(root).map((o) => (o as THREE.Mesh).geometry.index!.version);
   batch.cull(20, 30);
   let x = 20;
   for (; x < 160; x += 1.5) { // 6 m/s, culled four times a second
@@ -109,7 +111,7 @@ test("Low gathers the ferns round the viewer into one draw, growing each in rath
   };
   setLowTierModels(() => true);
   try {
-    const { s, root } = sow(), mesh = root.children[0] as THREE.InstancedMesh, m = new THREE.Matrix4();
+    const { s, root } = sow(), mesh = root.children[0].children[0] as THREE.InstancedMesh, m = new THREE.Matrix4();
     assert.equal(root.children.length, 1);
     const shown = (x: number) => {
       s.cull(x, 0, 58);
@@ -138,4 +140,74 @@ test("Low gathers the ferns round the viewer into one draw, growing each in rath
     setLowTierModels(() => false);
   }
   assert.ok(sow().root.children.length > 1, "other tiers keep their blocks");
+});
+
+test("Low asks a chunk's own trees whether it is in view, so a wood behind the camera costs nothing", () => {
+  const wood = (z: number, low = true) => {
+    const giant = treeGeo("giant", 3), batch = new ChunkBatch(64, 180), root = new THREE.Group();
+    setLowTierModels(() => low);
+    for (const x of [10, 30, 50]) batch.add("leaf", mat, giant.whole, x, 0, z, x, 1, 1, false, sway, giant.far);
+    batch.build(root);
+    batch.cull(30, 0);
+    return { batch, root };
+  };
+  const camera = new THREE.PerspectiveCamera(70, 0.65, 0.1, 400);
+  camera.position.set(30, 4, 0);
+  const seen = (root: THREE.Object3D, pitch = -0.18) => {
+    camera.rotation.set(pitch, 0, 0); // looks down -z
+    camera.updateMatrixWorld();
+    (root.children[0] as THREE.LOD).update(camera);
+    return drawn(root) > 0;
+  };
+  try {
+    const behind = wood(24), ahead = wood(-24);
+    const m = chunks(behind.root)[0] as THREE.Mesh;
+    m.geometry.computeBoundingSphere();
+    const view = new THREE.Frustum();
+    assert.equal(seen(ahead.root), true);
+    assert.equal(seen(behind.root), false);
+    view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    assert.equal(view.intersectsObject(m), true, "one sphere round the chunk would have drawn it");
+    assert.equal(seen(wood(9).root, 0.9), true, "a crown overhead shows when the camera looks up at it");
+    ahead.batch.cull(30, 900);
+    assert.equal(seen(ahead.root), false, "in view but out of range stays hidden");
+    setLowTierModels(() => false);
+    assert.equal(seen(behind.root), true, "switched up from Low, a tree out of view still casts its shadow");
+  } finally {
+    setLowTierModels(() => false);
+  }
+});
+
+test("Low: ferns sown along a road join the wood's one draw and show the whole way out", () => {
+  const at = (x: number) => new THREE.Matrix4().makeTranslation(x, 0, 0);
+  const g = new Gathered({ geo: fernGeo(), mat }, [at(1), at(2)]);
+  g.cull(0, 0, 58);
+  assert.equal(g.mesh.count, 2);
+  g.add([at(3), at(50)]);
+  g.cull(0, 0, 58);
+  assert.equal(g.mesh.count, 4);
+  assert.equal(g.mesh.instanceMatrix.count, 4);
+});
+
+test("low: ferns behind the camera leave the draw, and come back with their own tone when it turns", () => {
+  const at = (z: number) => new THREE.Matrix4().makeTranslation(0, 0, z);
+  const g = new Gathered({ geo: fernGeo(), mat }, [at(-20), at(20)]);
+  g.add([at(-10)], [[2, 0.5, 0.25]]);
+  g.cull(0, 0, 58);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  const look = (z: number) => {
+    camera.lookAt(0, 0, z);
+    camera.updateMatrixWorld(true);
+    g.holder.update(camera);
+    return [g.mesh.count, g.mesh.visible, ...(g.mesh.instanceColor!.array as Float32Array).slice(0, g.mesh.count * 3)];
+  };
+  assert.deepEqual(look(-1), [2, true, 1, 1, 1, 2, 0.5, 0.25]);
+  assert.deepEqual(look(1), [1, true, 1, 1, 1]);
+  const sent = g.mesh.instanceMatrix.version;
+  look(1);
+  assert.equal(g.mesh.instanceMatrix.version, sent, "a still view sends nothing");
+  camera.position.y = 500;
+  assert.equal(look(1)[1], false, "none in view, no draw");
+  g.cull(0, 0, 0);
+  assert.equal(g.holder.visible, false);
 });

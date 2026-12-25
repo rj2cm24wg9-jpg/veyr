@@ -123,7 +123,7 @@ test("pause restores focus on close", () => {
   assert.ok(src.includes('{mode === "pause" && <PausePanel api={api} hud={hud} />}'), "pause is not its own component");
   assert.ok(src.includes("function PausePanel({ api, hud }: { api: GameApi; hud: Hud })"), "PausePanel component missing");
   assert.ok(
-    src.includes('<button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>'),
+    src.includes('<button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")} title={pauseMenuTitle("resume", hud.online)}>'),
     "Resume does not use the panel-focus hook",
   );
 });

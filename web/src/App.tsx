@@ -41,6 +41,7 @@ import { gearCompare } from "./ui/gearCompare";
 import { ItemTip, Pips, tipAt, walkGrid, type PackTip } from "./ui/packGrid";
 import { ZoneLoading } from "./ui/ZoneLoading";
 import { usePanelFocus } from "./ui/usePanelFocus";
+import { pauseMenuTitle } from "./ui/pauseMenuTitle";
 import { Homestead } from "./ui/Homestead";
 import { CapTalk } from "./ui/CapTalk";
 import { FirstLoopOr } from "./ui/FirstLoop";
@@ -967,18 +968,18 @@ function PausePanel({ api, hud }: { api: GameApi; hud: Hud }) {
         {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
         <SettingsBody hud={hud} api={api} />
         <div className="vm-row vm-menu-actions">
-          <button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>
+          <button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")} title={pauseMenuTitle("resume", hud.online)}>
             Resume
           </button>
           {hud.online && (
-            <button className="vm-mbtn" onClick={() => api.journal()}>
+            <button className="vm-mbtn" onClick={() => api.journal()} title={pauseMenuTitle("journal", hud.online)}>
               Journal
             </button>
           )}
-          <button className="vm-mbtn" onClick={() => api.toTitle()}>
+          <button className="vm-mbtn" onClick={() => api.toTitle()} title={pauseMenuTitle("characters", hud.online)}>
             Characters
           </button>
-          <button className="vm-mbtn" onClick={() => api.toTitle()}>
+          <button className="vm-mbtn" onClick={() => api.toTitle()} title={pauseMenuTitle("quit", hud.online)}>
             {hud.online && !hud.online.solo ? "Leave world" : "Save and quit"}
           </button>
         </div>

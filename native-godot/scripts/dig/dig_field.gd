@@ -31,6 +31,17 @@ func _init(p_size := Vector3i(64, 40, 64), p_ground := 18, p_seed := 1234) -> vo
 	generate()
 
 
+## The rock as it is now, for a thread to read while digging goes on.
+func still() -> DigField:
+	var f := DigField.new(Vector3i.ZERO)
+	f.size = size
+	f.ground = ground
+	f.density = density.duplicate()
+	f.material = material # never changes after generate()
+	f.tops = tops
+	return f
+
+
 func index(p: Vector3i) -> int:
 	return p.x + size.x * (p.z + size.z * p.y)
 

@@ -13,6 +13,7 @@ var _now := ""
 ## Runs every test in this file (or only those named) and says how it went.
 func run(only: PackedStringArray) -> bool:
 	Main.saving = false
+	DigSite.lockstep = true
 	SaveGame.folder = SAVES
 	Settings.path = SAVES + "_settings.json" # never the player's own, nor another run's
 	Settings.reload()

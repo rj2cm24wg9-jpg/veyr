@@ -1,8 +1,68 @@
 # 0.1.6.0 on Series X: main menu shows, very slow, cannot enter a world
 
-**Not fixed and not explained yet.** Nothing here counts as fixed until it is seen working on the console.
+**A web fix is live; whether it cures the console is not yet known.** Nothing here counts as fixed until it is seen working on the console.
 
-## Get the evidence first (no new package, nothing to delete)
+## The web fix that is live (#289)
+
+[#289](https://github.com/rj2cm24wg9-jpg/veyr/pull/289) (head `cd259a4d`) is merged. Production was at `e6304b63`, which
+holds it, on 25 Dec 2026. The live site, driven with 0.1.6.0's `bridge.js`, starts on Low at 640x360. **Not seen on a console.**
+
+| On the installed 0.1.6.0 | |
+| --- | --- |
+| **Changes** | The console's first run of it starts on Low, also over the stored `high`; a later pick is kept |
+| | The world is drawn at 1280x720 on Low, 640x360 if the renderer names itself as software, and never above the console's ceiling |
+| | Nothing is drawn behind the loading screen or the title's painting; a slow scene behind character select and create is drawn less often |
+| **Does not change** | The package: app or game mode, its memory limit, which renderer WebView2 gets, what `renderer.json` holds |
+| | A second canvas, 1067x600, drawn at the same size as before |
+| | The long freeze while a world loads (below) |
+
+Time in headless Chromium, drawing in software, with 0.1.6.0's `bridge.js` values. **For comparing builds only, never a
+console's speed.** "Before" is `9b6b446e`, the commit the fix branched from.
+
+| | Before | With the fix |
+| --- | --- | --- |
+| Title ready | 88 s | 7 s |
+| World entered | 221 s | 59 s |
+| Longest freeze up to the title | 19.7 s | 1.9 s |
+| Longest freeze while entering the world | 7.6 s | 11.6 s |
+
+A freeze is a stretch in which the page answers nothing. On the console, expect presses to be ignored while a world loads.
+
+### What was run on `cd259a4d`
+
+| Check | Result |
+| --- | --- |
+| Types, assets, decisions, seed (no diff), build, bundle size | pass |
+| Unit tests | 8682 pass, 0 fail, 1 skipped |
+| Browser: smoke, save import, region loading | pass |
+| Browser: HUD layout | 6 lines FAIL at 568x320, and one script error; **the same on `9b6b446e`** |
+| Multiplayer (`mp`) | MPT-02 failed once (one client sent nothing), then passed 2 of 2 reruns. MPT-04, 05, 07, 09, 11, 15, 21 fail on both |
+| Not run | black-frame, endings, music, location notice and map, benchmark, sim |
+
+The package itself is untouched by a web deploy: `0.1.6.0` still passes its package checks.
+
+## Shell fixes still owed (for the shell's owner)
+
+Files are on `claude/eager-ritchie-ur8szf`. None of this is written or tried. None of it blocks playing 0.1.6.0; all of it
+blocks a package above it.
+
+| File | Change | Guard that proves it |
+| --- | --- | --- |
+| `xbox/Veyrmarch/Bridge/bridge.js` | At the start of the page, on every launch and outside the `platform === null` block: get a WebGL2 renderer name (give the context back with `WEBGL_lose_context`). With no WebGL2, or a name matching `diag.js`'s `SOFT`, set `veyrmarch.quality` and `veyrmarch.preset` to `low`. On a graphics chip, change nothing | `software drawing starts on Low`; `a graphics chip keeps the player's own quality` |
+| `xbox/Veyrmarch/Bridge/bridge.js` | In the same case, set `scale` to `0.7` inside the `veyrmarch.gfx` object, keeping its other fields (the menu offers 0.5, 0.7, 0.85 and 1) | `software drawing starts at 0.85 of the resolution or less` |
+| `xbox/Veyrmarch/Bridge/diag.js` | Add `quality: localStorage.getItem("veyrmarch.quality") \|\| "not set"` to `report`, inside a `try` | `renderer.json holds what is needed to judge a slow start` |
+
+Two things to decide before writing it:
+
+- With #289 live, a `scale` of 0.7 multiplies with its 640x360, giving 448x252. Using 0.85 gives 544x306.
+- As written, a software renderer is put back to Low at each launch, over the player's own pick. #289 keeps the pick.
+
+Check with `node xbox/validate/validate-package.mjs --source xbox/Veyrmarch`. CI: [CI_GUARD.md](CI_GUARD.md).
+
+## Get the evidence (no new package, nothing to delete)
+
+**First close Veyrmarch completely and open it again** with the console online: the web fix below is live, and a running game
+keeps the old page.
 
 1. **Dev Home > highlight Veyrmarch > View button > View details > App type.** If it is not **Game**, set it, close Veyrmarch
    fully and start it again. As an app it gets about 1 GB and a small share of the graphics chip.
@@ -20,35 +80,16 @@
 
 `node xbox/validate/validate-package.mjs --report renderer.json --version 0.1.6.0` judges the file.
 
-## Safe Startup: where each guard stands
-
-Shell guards were run on `d135b61a` (its scripts are what 0.1.6.0 was built from). No other branch changes the shell.
-The web candidate is `claude/determined-noether-2ud854` at `fc6994b4`: **not merged or deployed**. It was built and run with
-0.1.6.0's `bridge.js` in headless Chromium, which draws in software.
-
-| Guard | Shell today | Web candidate `fc6994b4` (no new package) |
-| --- | --- | --- |
-| Software drawing starts on Low | FAIL | Meets it: Low on the console's first run of it, also over a stored `high`. A later pick of High is kept |
-| Software drawing at 85% resolution or less | FAIL | Meets it: 640x360 drawn, against 1600x900 on `main`. A second 1067x600 canvas is unchanged |
-| A graphics chip keeps the player's quality | pass | Differs on purpose: resets to Low once on every console, then keeps the player's pick |
-| `renderer.json` tells GPU from software | pass | No change |
-| `renderer.json` records the quality in use | FAIL | No: that is the shell's report |
-| Controller reaches the menu | pass | Bridge unchanged; its slower drawing behind menus is unit tested only here |
-
-On `main` under software drawing the quality also ends as Low, after the title screen's automatic step-down, but only once
-High has been loaded, and still at 1600x900. CI: [CI_GUARD.md](CI_GUARD.md).
-
 ## What has been checked without a console
 
 - The package's `bridge.js` and `diag.js` match the source. Driven with them in headless Chromium against the live site, the
   D-pad moves the menu, A opens Single Player and the character list loads. No failed requests. World entry was not traced.
 - Headless draws on the processor, so it says nothing about speed.
-- The package saves `veyrmarch.quality` = `high` for Series X on first launch. A web fix that only changes the default would
-  not reach this console; one that overrides the stored value, as `fc6994b4` does, would.
+- The package saves `veyrmarch.quality` = `high` for Series X on first launch; the live web fix overrides it once.
 
 ## If a package above 0.1.6.0 is needed
 
-- [ ] Safe Startup passes: check with `--source` ([VALIDATION.md](VALIDATION.md#safe-startup-every-package-above-0160)). Today's shell fails three guards (table above).
+- [ ] Safe Startup passes: check with `--source` ([VALIDATION.md](VALIDATION.md#safe-startup-every-package-above-0160)). Today's shell fails three guards (above).
 - [ ] Version above 0.1.6.0; name `Veyrmarch.Shell` and publisher `CN=Veyrmarch` unchanged.
 - [ ] `node xbox/validate/validate-package.mjs <new folder> --source <shell>` with no `FAIL`. Read its certificate and dependency lines.
 - [ ] Install **over** 0.1.6.0 with Device Portal **Add**. **Never uninstall**: Single Player worlds are kept in the app.

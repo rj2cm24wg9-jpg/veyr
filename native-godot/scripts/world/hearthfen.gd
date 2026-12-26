@@ -111,6 +111,7 @@ func _approach() -> void:
 func _lane(parent: Node3D, at: Vector3, width: float, length: float, turn: float) -> void:
 	var paving := StandardMaterial3D.new()
 	paving.albedo_texture = preload("res://art/dusk/moss_lane.webp")
+	paving.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	paving.uv1_scale = Vector3(1, length / (width * 2.0), 1)
 	paving.roughness = 0.96
 	var plane := PlaneMesh.new()

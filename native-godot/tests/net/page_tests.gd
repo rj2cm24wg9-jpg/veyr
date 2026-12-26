@@ -187,6 +187,7 @@ func _ready() -> void:
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(_main)
 	await frames(10)
+	_main.player.progress.live("bell") # rung already: its one line would take the place of the news looked for below
 	await _friend_starts()
 	for part: Callable in [_name, _open, _friend_comes, _write, _read, _with_a_keyboard, _behind_a_menu, _send_away, _join, _fits, _off]:
 		await part.call()

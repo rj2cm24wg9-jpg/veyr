@@ -1,5 +1,5 @@
 diff --git a/native-godot/CHANGELOG.md b/native-godot/CHANGELOG.md
-index 0d1e22f9a..ecb366ea9 100644
+index 025cbe608..77f2fc01a 100644
 --- a/native-godot/CHANGELOG.md
 +++ b/native-godot/CHANGELOG.md
 @@ -6,6 +6,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
@@ -14,7 +14,7 @@ index 0d1e22f9a..ecb366ea9 100644
    they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
    left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
 diff --git a/native-godot/migration.jsonl b/native-godot/migration.jsonl
-index 0400ab376..3c83eba6b 100644
+index 46caf0053..043893e58 100644
 --- a/native-godot/migration.jsonl
 +++ b/native-godot/migration.jsonl
 @@ -89,9 +89,9 @@
@@ -54,7 +54,7 @@ index 0400ab376..3c83eba6b 100644
  {"id":"cave-sketches","area":"screens","lane":5,"state":"missing","route":"adapt","size":"S","kind":"asset","what":"Six ink drawings of cave places in the map journal: glowcaps, rimefall, warmhollow, stilledfall, farlanding, lastshare.","gap":"No tree has them. They are SVG shapes; Godot reads SVG files as pictures, so they can be written out as files.","web":["ui/CaveSketch.tsx","ui/CaveSketch.css"]}
  {"id":"journal-page","area":"screens","lane":4,"state":"partial","route":"adapt","size":"L","kind":"ui","what":"Journal of eight tabs: quests, marks, places, bestiary, bounties, disciplines, talents, deeds (App.tsx:1451).","gap":"The trunk has the quests taken with the one to follow, the Second Bell entries and the bosses, one list. The half has Now, quests, Second Bell and bosses. Neither has marks, places, bestiary, bounties, disciplines, talents or deeds. Tabs belong on LB and RB.","web":["App.tsx"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/hud.gd","symbol":"func _follow_row"},{"tree":"half","file":"native-godot/scripts/ui/screens/journal_screen.gd","symbol":"func open"}],"wired":"scripts/main.gd:_on_action","test":"native-godot/tests/story/story_tests.gd (test_the_journal_chooses_what_to_follow)","diff":[{"web":"no such row","godot":"trunk scripts/ui/hud.gd:532 a row of its own for the main road: \"Cookie, and what comes after him\"","notes":"silent"}]}
 diff --git a/native-godot/scripts/core/progress.gd b/native-godot/scripts/core/progress.gd
-index 3007757cc..764401658 100644
+index 89e002095..7a239e26c 100644
 --- a/native-godot/scripts/core/progress.gd
 +++ b/native-godot/scripts/core/progress.gd
 @@ -20,6 +20,8 @@ var quests: Dictionary = {}
@@ -87,25 +87,25 @@ index 3007757cc..764401658 100644
 @@ -145,6 +154,7 @@ func from_data(d: Dictionary) -> void:
  	kills = _read(d.get("kills"), _whole)
  	owed = _read(d.get("owed"), _whole)
- 	follow = str(d.get("follow", ""))
+ 	follow = SaveGame.part(d, "follow", "")
 +	survey = _read(d.get("survey"), func(s: Variant) -> Variant: return s if s is String else null)
  	changed.emit()
  
  
 diff --git a/native-godot/scripts/main.gd b/native-godot/scripts/main.gd
-index b3dd3fa4f..9ae3b5893 100644
+index 53f7a1448..17b6fbc06 100644
 --- a/native-godot/scripts/main.gd
 +++ b/native-godot/scripts/main.gd
-@@ -12,8 +12,6 @@ const NOT_YET := {
+@@ -15,8 +15,6 @@ const NOT_YET := {
  	"build": {"says": "Building", "path": "res://scripts/build/builder.gd", "ticket": "GB-GODOT-43", "lane": 3},
- 	"earth": {"says": "Earthworks", "path": "res://scripts/dig/digging.gd", "ticket": "GB-GODOT-40", "lane": 3},
+ 	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
  	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
 -	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
 -	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
  	"ember magic": {"path": "res://scripts/hero/ember.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd throws it"},
  	"techniques": {"path": "res://scripts/hero/techniques.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd holds the first ones"},
  	"foe spawner": {"path": "res://scripts/foes/spawner.gd", "ticket": "GB-GODOT-12", "lane": 2, "until": "foes/foes.gd puts them in their places"},
-@@ -29,6 +27,8 @@ const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
+@@ -32,6 +30,8 @@ const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
  ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
  const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
  const TALK_REACH := 3.2
@@ -114,7 +114,7 @@ index b3dd3fa4f..9ae3b5893 100644
  ## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
  const GATHER_MOST := 10
  
-@@ -97,6 +97,7 @@ func _ready() -> void:
+@@ -100,6 +100,7 @@ func _ready() -> void:
  	hud.restarted.connect(_begin_again)
  	hud.crafted.connect(_on_crafted)
  	hud.story = story
@@ -122,7 +122,7 @@ index b3dd3fa4f..9ae3b5893 100644
  	player.progress.changed.connect(_objective)
  	player.progress.changed.connect(_note_step)
  	player.bag.changed.connect(_objective)
-@@ -164,6 +165,7 @@ func _process(dt: float) -> void:
+@@ -167,6 +168,7 @@ func _process(dt: float) -> void:
  	elif not _lines.is_empty() and hud.quiet():
  		_say_line() # something else was said over it
  	if _since_mark > 0.5:
@@ -130,7 +130,7 @@ index b3dd3fa4f..9ae3b5893 100644
  		_point()
  	_since_mark += dt
  	var near := _near()
-@@ -260,7 +262,7 @@ func _on_action(a: String, down: bool) -> void:
+@@ -267,7 +269,7 @@ func _on_action(a: String, down: bool) -> void:
  			hud.turn(1 if a == "hotNext" else -1)
  	elif a == "pause" and not Net.asking.is_empty(): # somebody waits at the door
  		show_screen("together")
@@ -139,7 +139,7 @@ index b3dd3fa4f..9ae3b5893 100644
  		show_screen(a)
  	elif a == "talk":
  		if player.controls: # the Enter that sent a line must not open the page again
-@@ -573,6 +575,35 @@ func _point() -> void:
+@@ -587,6 +589,35 @@ func _point() -> void:
  	hud.mark(at)
  
  

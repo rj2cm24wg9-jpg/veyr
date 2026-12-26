@@ -20,5 +20,5 @@ ElevenLabs' Terms of Service let a user use the Output of the Services, includin
 
 - The owner, in a Claude Code session on 2026-12-25, asked "My eleven labs account is paid for with creator mode though?" and then said "I have paid for it". Neither names the plan in force on 2026-12-06.
 - The connector's account check on 2026-12-25 read tier "creator", status active, next credit reset 24 January 2027.
-- A screenshot from the owner shows an "Eleven Labs Inc." receipt, #2829-2876-1357, dated 24 December, total $13.20. It shows no plan or period.
+- A screenshot from the owner shows a payment to Eleven Labs Inc. It shows no plan or period.
 - Still not evidenced: a paid plan on 2026-12-06. An invoice covering that date would settle it.

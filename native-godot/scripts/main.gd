@@ -13,6 +13,7 @@ const SYSTEMS: Array[String] = [
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
 const NOT_YET := {
 	"build": {"says": "Building", "path": "res://scripts/build/builder.gd", "ticket": "GB-GODOT-43", "lane": 3},
+	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
 	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
 	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},

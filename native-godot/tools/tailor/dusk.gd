@@ -252,6 +252,9 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 			var p:Vector3=row[0]+pleat*radial
 			fit.at.append(p)
 			var normal:=radial.normalized()
+			if part==13 or (part==10 and fold==0):
+				# Elliptical belts and straps have wider highlights than tubes.
+				normal=(u*sin(a)/row[1]+v*cos(a)/row[2]).normalized()
 			if part==10 and fold>0:
 				# The ripple travels around an elliptical section. Use its
 				# tangent so the weave catches light along the actual ribs.
@@ -314,6 +317,68 @@ func fit_cuffs() -> void:
 	for letter in ["l","i","s","h","g","b","z","v","o"]:
 		fit.ways[StringName("12:hands-"+letter)]=[ids,tucked,marks]
 
+# Bevelled leatherwork in the belt slot. A row gives width and height
+# radii, depth, vertical offset and pigment for the band leading inward.
+func leatherwork(origin:Vector3,yaw:float,rows:Array) -> void:
+	var frame:=Basis(Vector3.UP,yaw)
+	var first:int=fit.at.size()
+	var outline:=[Vector2(.72,1),Vector2(1,.65),Vector2(1,-.65),Vector2(.72,-1),
+		Vector2(-.72,-1),Vector2(-1,-.65),Vector2(-1,.65),Vector2(-.72,1)]
+	for j in rows.size()-1:
+		var base:int=fit.at.size()
+		var a:Array=rows[j]
+		var b:Array=rows[j+1]
+		for k in 2:
+			var r:Array=rows[j+k]
+			for i in 8:
+				var q:Vector2=outline[i]
+				var p:=Vector3(q.x*r[0],q.y*r[1]+r[3],r[2])
+				fit.at.append(origin+frame*p*bulk)
+				var edge:=Vector3(q.x,q.y,0).normalized()
+				var inward:float=(a[0]-b[0]+a[1]-b[1])*.5
+				var normal:Vector3=edge*(b[2]-a[2])+Vector3.BACK*inward
+				skin.normal.append(frame*normal.normalized())
+				skin.uv.append(pigment_uv(a[4],(q.x+1)*.5,(q.y+1)*.5))
+				skin.bones.append_array([0,9,0,0])
+				skin.weights.append_array([.4,.6,0,0])
+				skin.kind.append_array([0,0,0,0])
+				fit.mark.append_array([0,0,0,0])
+		for level in skin.faces[part].size():
+			var faces:PackedInt32Array=skin.faces[part][level]
+			for i in 8:
+				var l:=base+i
+				var right:=base+(i+1)%8
+				faces.append_array([l,right,l+8,right,right+8,l+8])
+			skin.faces[part][level]=faces
+	skin.sections[section+2]+=fit.at.size()-first
+
+func saddlery() -> void:
+	# The lower edge follows the flared tunic. Dark turned edges surround
+	# a narrow burnished welt, with the highlight just inside the fold.
+	torso([[1.046,0,.238,.19,0,9,.43,6],[1.052,0,.25,.202,0,9,.46,8],
+		[1.059,0,.249,.201,0,9,.48,6],[1.064,0,.246,.199,0,9,.50,7],
+		[1.115,0,.225,.18,0,9,.68,8],[1.122,0,.224,.18,0,9,.70,6],
+		[1.13,0,.213,.163,0,9,.72,6]])
+	var centre:=Vector3(0,1.089*scale_factor,.193*bulk)
+	# Antiqued brass frame, inset dark leather tongue and central pin.
+	leatherwork(centre,0,[[.064,.044,-.014,0,6],[.067,.047,.01,0,4],
+		[.064,.044,.019,0,5],[.059,.04,.022,0,4],[.048,.029,.022,0,5],
+		[.045,.026,.018,0,6],[.045,.026,.012,0,7],[.001,.001,.014,0,7]])
+	leatherwork(centre+Vector3.RIGHT*.019*bulk,0,[[.038,.006,.012,0,4],
+		[.038,.006,.024,0,5],[.001,.001,.027,0,5]])
+	# Slung at the opposite hip from the baldric. The flap overlaps a
+	# shaded gusset, with a copper lip and a domed brass press stud.
+	var hip:=Vector3(.169*bulk,1.015*scale_factor,.147*bulk)
+	var yaw:=.79
+	leatherwork(hip,yaw,[[.069,.073,-.029,0,6],[.086,.082,.018,0,7],
+		[.083,.077,.05,0,8],[.078,.072,.054,0,6],[.073,.067,.055,0,7],
+		[.001,.001,.058,0,7]])
+	leatherwork(hip,yaw,[[.082,.045,.009,.045,6],[.089,.047,.058,.039,8],
+		[.084,.045,.066,.039,6],[.079,.04,.068,.039,7],[.001,.001,.074,.039,7]])
+	leatherwork(hip,yaw,[[.018,.035,.06,.004,6],[.016,.032,.078,.004,8],
+		[.001,.001,.08,.004,8]])
+	leatherwork(hip,yaw,[[.013,.013,.078,0,4],[.011,.011,.086,0,5],[.001,.001,.09,0,5]])
+
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests
 	begin(10)
@@ -332,7 +397,7 @@ func tailor() -> void:
 	# Copper-bound leather baldric and a split, pleated back fall.
 	for side:float in [-1.0,1.0]:
 		var band:=[]
-		for r:Array in [[-.155,1.08,.133,9,0,.4],[-.085,1.19,.168,9,10,.52],[.025,1.323,.192,10,11,.56],[.12,1.424,.175,11,31,.02]]:
+		for r:Array in [[-.155,1.067,.151,9,0,.4],[-.11,1.142,.165,9,0,.22],[-.085,1.19,.175,9,10,.52],[.025,1.323,.192,10,11,.56],[.12,1.424,.175,11,31,.02]]:
 			band.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*side*bulk),.034*bulk,.012*bulk,r[3],r[4],r[5],7])
 		weave(band,10)
 		for row:Array in band:
@@ -340,14 +405,9 @@ func tailor() -> void:
 			tube(c,c+Vector3.BACK*side*.009,[[0,.009,.009,0,4],[1,.005,.005,0,5],[1.1,.001,.001,0,5]],row[3],row[3],0,6)
 	fall()
 	begin(13)
-	torso([[1.052,0,.216,.18,0,9,.45,4],[1.063,0,.217,.181,0,9,.48,6],
-		[1.121,0,.209,.169,0,9,.7,7],[1.13,0,.207,.168,0,9,.72,4]])
-	for h:float in [1.09,1.458]:
-		var brooch:=h>1.2
-		var x:=.11 if brooch else 0.0
-		var c:=Vector3(x*bulk,h*scale_factor,.165*bulk)
-		var bone:=11 if brooch else 9
-		tube(c,c+Vector3.BACK*.058,[[0,.042,.043,0,6],[.5,.048,.047,0,4],[.72,.042,.041,0,5],[.73,.031,.03,0,6],[1,.012,.012,0,5],[1,.001,.001,0,5]],bone,bone,0,8)
+	saddlery()
+	var brooch:=Vector3(.11*bulk,1.458*scale_factor,.165*bulk)
+	tube(brooch,brooch+Vector3.BACK*.058,[[0,.042,.043,0,6],[.5,.048,.047,0,4],[.72,.042,.041,0,5],[.73,.031,.03,0,6],[1,.012,.012,0,5],[1,.001,.001,0,5]],11,11,0,8)
 	# Group both sides of each slot together for armour cuts.
 	for piece:int in [11,12,30,32,31,40,41]:
 		begin(piece)

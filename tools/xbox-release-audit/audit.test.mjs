@@ -555,6 +555,7 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     }
     // one version cannot always join the other's world, and then both consoles are updated before anybody tries
     for (const t of [install, script, issues]) assert.equal(/cannot play together/.test(t), known.network, said);
+    assert.match(install, /Do not install 0\.2\.7\.0 or 0\.2\.8\.0/);
     assert.match(install, /NOT YET PROVEN ON A CONSOLE/);
     assert.match(issues, /No version of the Godot game is known to run on a console/);
     assert.match(changes, /None of this is proven on your console yet/);

@@ -5,6 +5,7 @@ Godot is the main game, Xbox first. The browser game is the backup.
 
 Built by GitHub run {RUN} from commit {COMMIT}. Certificate SHA-1: {CERT_SHA1}.
 It replaces 0.2.18.0.
+THIS IS THE ONE TO INSTALL. Do not install 0.2.7.0 or 0.2.8.0, which still lie in "Ready to Install": they crash at the start.
 
 NOT YET PROVEN ON A CONSOLE. It installs, starts and draws on an automatic Windows machine. Your start is the real test.
 

@@ -34,6 +34,8 @@ IF YOU SEE IT
 [told]- "This journey cannot be read. It is set aside, and a new one begins": quit and play no further. Nothing is lost yet: the old files are in the folder saves, with "set_aside" in their names. Download everything there and say so.
 [not told]- You are a little back from where you stopped: the save could not be read, and the copy beside it, usually about a minute older, was used. This version does not say so. Quit at once, download both save files and start.log, and only then play on: later saves go over the older ones.
 [not told]- A new journey begins although you had one: quit at once, and do not start it again. Quitting already saves the new one over slot_1.json, but slot_1.json.bak is still the old one. Download both and start.log, and say so. You also have the copy from before the update.
+- You close the game while your hero lies dead: the last minute is not saved. Wait until you stand again.
+- After Start again (in the menu), the game closes before its first save: the old journey is back. Nothing is lost.
 
 NOT IN THE GAME YET
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.

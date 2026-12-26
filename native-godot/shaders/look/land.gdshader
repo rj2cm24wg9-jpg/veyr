@@ -203,7 +203,10 @@ void fragment() {
 	pooled *= 0.2; // a hollow is a mirror only while it is wet
 	float shade = drawn.a * (1.0 - out_);
 	ALBEDO = c * (1.0 - 0.3 * shade);
-	AO = (1.0 - 0.6 * shade) * mix(0.62, 1.0, smoothstep(0.1, 0.6, high)) * (1.0 - 0.25 * rut);
+	// what every painted surface there gives back whatever the light does (engine/kit.ts)
+	EMISSION = ALBEDO * mix(vec3(0.035, 0.024, 0.014), vec3(0.014, 0.024, 0.04), n.y * 0.5 + 0.5);
+	// the small shade between the stones is in the scan's colour already (tools/look/scans.py)
+	AO = (1.0 - 0.6 * shade) * (1.0 - 0.25 * rut);
 	AO_LIGHT_AFFECT = 0.2;
 	ROUGHNESS = mix(clamp(rough, 0.45, 1.0), 0.16, pooled * 0.85);
 	SPECULAR = mix(0.25, 0.5, pooled);

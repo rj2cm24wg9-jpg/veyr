@@ -27,6 +27,7 @@ func _process(dt: float) -> void:
 	var under := land.land.height(here.x, here.z) - here.y if land.is_below(here) else 0.0
 	var to := smoothstep(FROM, FULL, under)
 	dark = move_toward(dark, to, dt * 1.2) if absf(to - dark) < 0.9 else to # set down somewhere else, it is so at once
+	hero.lantern.under = dark
 	if dark <= 0.0:
 		if _inside:
 			_give_back()

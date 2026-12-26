@@ -278,3 +278,22 @@ func _solid(m: Main, at: Vector3, r: float) -> bool:
 	q.shape = s
 	q.transform.origin = at
 	return not m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## The traveller's own light is the original's hand lantern (Game.ts, lantern): none by day, a little by night, all of it where there is no sky.
+func test_the_travellers_own_light() -> void:
+	var m: Main = await start()
+	var l: HandLight = m.player.find_children("*", "HandLight", true, false)[0]
+	same([l.light_color.to_html(false), l.omni_range, snappedf(l.omni_attenuation, 0.01), snappedf(l.position.y, 0.01), l.shadow_enabled], ["ffc890", 13.0, 1.3, 2.1, false], "its colour, reach, falling off and height")
+	Game.hour = 13.0
+	await frames(120)
+	check(not l.visible, "none by day: %.3f" % l.light_energy)
+	Game.hour = 23.0
+	await frames(240)
+	check(absf(l.light_energy - 7.0 * 0.45 / PI) < 0.02 and l.visible, "by night: %.3f" % l.light_energy)
+	Game.hour = 13.0
+	var deep := HandLight.new()
+	deep.under = 1.0
+	m.add_child(deep)
+	await frames(240)
+	check(absf(deep.light_energy - 7.0 / PI) < 0.03, "and under the ground at any hour: %.3f" % deep.light_energy)

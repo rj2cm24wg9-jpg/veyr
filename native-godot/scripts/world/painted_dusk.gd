@@ -27,6 +27,7 @@ const ASLANT := 0.7
 static var weather: Dictionary = {}
 
 static var evening := 0.0 ## how far the village's lamps are lit, 0 by day to 1
+static var night := 0.0 ## 0 full day to 1
 static var waking := 0.0 ## 1 from when all of them burn until all are out: they go out in the morning's order
 
 static var _burn := {&"lamps": 0.0, &"fires": FIRE.x} ## how strongly lamps and fires burn now
@@ -194,6 +195,7 @@ func _show(at_once: bool) -> void:
 	_sun.light_energy = l.sun_i / PI * _share
 	_sun.visible = l.sun_i > MOONRISE
 	evening = l.lamps
+	night = l.night
 	if l.lamps >= 0.99 or l.lamps <= 0.01 or at_once:
 		waking = 1.0 if l.lamps >= 0.99 or (l.lamps > 0.01 and l.morning) else 0.0
 	_sun.basis = Basis.looking_at(-l.key, Vector3.UP if absf(l.key.y) < 0.99 else Vector3.BACK)
@@ -265,12 +267,24 @@ func _tell(what: StringName, v: Vector4) -> void:
 	RenderingServer.global_shader_parameter_set(what, v)
 
 
+## The sky's own part of it. The sky is brightest low down, round the sun above all, so by day what looks up gets less than the
+## mean of the sky and a wall more: by how much is measured in the browser game (tests/look/hour_tests.gd).
+static func from_sky(l: HourLight, up: float, court: bool) -> Vector3:
+	var floor_ := _vec(l.env_up) if court else _vec(l.ground) * l.hemi_i
+	var own := floor_.lerp(_vec(l.env_up), 0.5 + 0.5 * up) * l.env_i
+	if court:
+		return own
+	var high := smoothstep(0.1, 0.85, l.to_sun.y)
+	var above := (Vector3.ONE * 0.93).lerp(Vector3(0.73, 0.66, 0.73).lerp(Vector3(0.88, 0.84, 0.87), high), 1.0 - l.night)
+	var aside := Vector3.ONE.lerp(Vector3(1.47, 1.24, 1.04).lerp(Vector3(1.33, 1.21, 1.04), high), 1.0 - l.night)
+	return own * (aside.lerp(above, up) if up > 0.0 else aside.lerp(Vector3.ONE, -up))
+
+
 ## The light of the shade on what looks up (1), to the side (0) or down (-1): shaders/look/sky.gdshader, light_of, as a surface
 ## gathers it from all round.
 static func shade(l: HourLight, up: float, court: bool) -> Vector3:
 	var over := 0.5 + 0.5 * up
-	var floor_ := _vec(l.env_up) if court else _vec(l.ground) * l.hemi_i
-	var own := floor_.lerp(_vec(l.env_up), over) * l.env_i
+	var own := from_sky(l, up, court)
 	own = own.lerp(Vector3.ONE * own.dot(Vector3(0.3, 0.5, 0.2)), 0.35)
 	var c := own + (_vec(l.ground) * l.hemi_i / PI).lerp(_vec(l.sky) * l.hemi_i / PI, over)
 	var violet := HourLight.SHADE * l.fill if l.fill > 0.0 else Vector3.ONE

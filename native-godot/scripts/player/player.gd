@@ -57,6 +57,7 @@ var _ember_wait := 0.0
 var _answer := 0.0 ## seconds left in which the next blow is a riposte
 ## Who we are on screen: one of the five people, in what the bag has equipped.
 var figure: HeroFigure
+var lantern: HandLight ## for the evening, and the dark of a tunnel
 var _blow := 0
 
 
@@ -66,13 +67,8 @@ func _ready() -> void:
 	figure = HeroFigure.new()
 	figure.rotation.y = PI # a person looks along +Z, this body walks along its own -Z
 	body.add_child(figure)
-	# a lantern at the belt, for the dark of a tunnel
-	var glow := OmniLight3D.new()
-	glow.light_color = Kit.AMBER
-	glow.light_energy = 1.1
-	glow.omni_range = 6.0
-	glow.position = Vector3(0, 1.3, 0)
-	add_child(glow)
+	lantern = HandLight.new()
+	add_child(lantern)
 	bag.changed.connect(_dress)
 	camera.fov = Settings.value("fov")
 	camera.far = Settings.preset().far

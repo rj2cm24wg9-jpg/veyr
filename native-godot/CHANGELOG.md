@@ -9,6 +9,10 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Hearthfen** is the village of the browser game, house for house: thatch and shingle, the bell, the smithy, the market, painted
   signs, lamp posts, fences and yards, three gates.
 - **The ground** has the browser game's own earth, stones, moss and ruts, trodden where people walk.
+- **The road at dusk** is as light and warm as in the browser game; it was a quarter too dark, because the small shade between the stones
+  was counted twice. On Xbox One, ground in the shade was a third too bright and is now right too.
+- **The light you carry** is the browser game's: none by day, a warm circle round you as night falls, and all of it in caves and tunnels,
+  which are brighter near you than before.
 - **The day goes by:** dawn, noon, evening and night, a minute and a half to the hour, with the browser game's sun, moon, stars, clouds and haze.
   Lamps burn after dark.
 - **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.

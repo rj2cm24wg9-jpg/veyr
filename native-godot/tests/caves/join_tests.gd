@@ -235,6 +235,7 @@ func walk() -> void:
 		var off := await follow(way)
 		ok("%s: one walks in to its first room" % l.id, off < 2.0, "%.1f m from it at %s" % [off, hero.global_position])
 		ok("%s: and is under the ground" % l.id, site.is_below(hero.global_position))
+		ok("%s: where the lantern in hand burns" % l.id, hero.lantern.visible and hero.lantern.under > 0.0, hero.lantern.under)
 		for k in range(1, l.ways.size()):
 			# back to where this way leaves from, then along it
 			await follow(_lead(l, hero.global_position, l.ways[k][0]))

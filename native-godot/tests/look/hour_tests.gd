@@ -111,3 +111,22 @@ func test_an_evening_costs_little() -> void:
 	check(t < 60000, "a hundred looks cost %.1f ms" % (t / 1000.0))
 	check(dusk.painted - painted in range(5, 60), "the sky's light is painted now and then, not at every look: %d" % (dusk.painted - painted))
 	dusk.free()
+
+
+## The light of the open sky on what looks up and what stands upright, as measured in the browser game itself: a white card
+## in its own sky, without the lamp of the hemisphere. In the Compatibility renderer this is what the shade is lit with.
+const SKY_ON_A_CARD := {
+	13.0: [[0.0957, 0.255, 0.5779], [0.102, 0.205, 0.356]], 17.0: [[0.0876, 0.2176, 0.4821], [0.121, 0.210, 0.330]],
+	18.6: [[0.0673, 0.1346, 0.2799], [0.094, 0.143, 0.211]], 20.0: [[0.1514, 0.1431, 0.317], [0.088, 0.082, 0.175]],
+	22.0: [[0.1442, 0.1364, 0.3027], [0.078, 0.074, 0.165]],
+}
+
+
+func test_the_open_sky_lights_as_measured() -> void:
+	for h: float in SKY_ON_A_CARD:
+		var l := HourLight.new().at(h, 0)
+		for i in 2:
+			var got := PaintedDusk.from_sky(l, 1.0 - i, false)
+			var want: Array = SKY_ON_A_CARD[h][i]
+			for k in 3:
+				check(absf(got[k] / want[k] - 1.0) < 0.1, "at %s, %s, part %d: %.3f for %.3f" % [h, ["up", "aside"][i], k, got[k], want[k]])

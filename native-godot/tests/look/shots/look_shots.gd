@@ -45,7 +45,8 @@ func _ready() -> void:
 		eye.size = 66.0
 		eye.look_at_from_position(at, to, Vector3.UP if view != "above" else Vector3.BACK)
 		eye.make_current()
-		m.player.global_position = Vector3(at.x, at.y - v[1] + 0.1, at.z) # the land is drawn round the player
+		var behind := at - Vector3(to.x - at.x, 0, to.z - at.z).normalized() * 5.0
+		m.player.global_position = Vector3(behind.x, ground.call(behind.x, behind.z) + 0.1, behind.z) # the traveller's light falls into the picture from there
 		m.player.velocity = Vector3.ZERO
 		RenderingServer.render_loop_enabled = false # nobody looks until everything is in its place
 		for i in 14:
@@ -59,6 +60,7 @@ func _ready() -> void:
 			Perf.set_picture(1.0)
 		if args.size() > 3:
 			Game.hour = float(args[3])
+		m.player.lantern._process(1.0) # it has had its time to grow
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(args[0].path_join(view + ".png"))
 		var seen: Array[int] = []

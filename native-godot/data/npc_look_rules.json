@@ -1,0 +1,4 @@
+{
+"npcplan":{"CLASSIC":{"knight":"knight","rogue":"rogue","hooded":"hooded","barbarian":"barbarian","mage":"mage","druid":"mage","ranger":"rogue","engineer":"barbarian"},"HEAD_BY_STYLE":{"short":"knight","tied":"rogue","long":"barbarian","bald":"mage","hood":null}},
+"npcs":{"npcQuality":{"detail":1}}
+}

@@ -1,12 +1,38 @@
-name: ci
+name: web game (reference)
 
+# The Three.js game in web/: the backup and the reference for the Godot game, still served at veyrmarch.vercel.app.
+# Runs only when something it is made from changes. The game itself is checked by godot.yml and xbox-native.yml.
 on:
   # Push runs CI only on main (post-merge validation). PR branches used to
   # trigger BOTH a push run and a pull_request run on the same SHA — two
   # identical browser runs per PR. pull_request alone covers PRs.
   push:
     branches: [main]
+    paths:
+      - "web/**"
+      - "vercel.json"
+      - "tools/**"
+      - "CREDITS.md"
+      - "THIRD-PARTY-NOTICES.md"
+      - "THIRD_PARTY_NOTICES.md"
+      - "AUDIO_ASSET_CREDITS.md"
+      - "Docs/art/**"
+      - "Docs/programme/**"
+      - ".github/actions/**"
+      - ".github/workflows/ci.yml"
   pull_request:
+    paths: # the same list
+      - "web/**"
+      - "vercel.json"
+      - "tools/**"
+      - "CREDITS.md"
+      - "THIRD-PARTY-NOTICES.md"
+      - "THIRD_PARTY_NOTICES.md"
+      - "AUDIO_ASSET_CREDITS.md"
+      - "Docs/art/**"
+      - "Docs/programme/**"
+      - ".github/actions/**"
+      - ".github/workflows/ci.yml"
   # Manual full run on any branch: measures this workflow (Docs/testing/ci-speed.md)
   # without opening a PR. Always code=true, like a main push.
   workflow_dispatch:
@@ -18,9 +44,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Targeted vs full: a PR touching only .claude/, Docs/ or markdown cannot
-  # change the game, so it runs web-core (unit tests + build) only. Every
-  # other PR, every main push and every manual dispatch runs the full
+  # Targeted vs full: a PR touching only Docs/ or markdown cannot change the
+  # web game, so it runs web-core (unit tests + build) only. Every other PR
+  # above, every such main push and every manual dispatch runs the full
   # regression — full suite before production is preserved.
   changes:
     name: changed paths
@@ -46,23 +72,6 @@ jobs:
             esac
           done <<< "$files"
           echo "code=$code" >> "$GITHUB_OUTPUT"
-
-  sim:
-    name: sim, server, client core, Unity compile checks
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      # Builds the shared libraries as netstandard2.1 / C# 9 (Unity's limits), the Unity
-      # assemblies against the hand-written API declarations, and the test projects.
-      - run: dotnet build sim/Veyrmarch.sln -c Release
-      - run: dotnet test sim/Veyrmarch.sln -c Release --no-build
-      - run: dotnet run --project sim/Veyr.Check -c Release --no-build
-      - run: dotnet run --project sim/Veyr.Loop -c Release --no-build
 
   # Checks, unit tests and the ONE build every browser job shares as an artifact.
   # Always runs, including docs/config-only PRs.

@@ -8,18 +8,20 @@ const HOST = "https://game.test";
 const SOURCE = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 
 /** A worker with `kept` already in its cache, and `host` answering for the network. */
-function worker(kept: Record<string, string>, host: (path: string) => Response | Promise<Response>) {
+function worker(kept: Record<string, string>, host: (path: string) => Response | Promise<Response>, broken: "" | "cache" | "put" = "") {
   const store = new Map(Object.entries(kept).map(([path, body]) => [HOST + path, new Response(body)]));
   const at = (r: Request | string) => (typeof r === "string" ? new URL(r, HOST).href : r.url);
   const cache = {
     match: async (r: Request | string) => store.get(at(r))?.clone(),
     put: async (r: Request | string, res: Response) => void store.set(at(r), res),
   };
+  const fail = async (): Promise<never> => Promise.reject(new DOMException("the cache is damaged", "UnknownError"));
+  const stores = broken === "cache" ? { open: fail, match: fail, keys: fail } : { open: async () => (broken === "put" ? { ...cache, put: fail } : cache), match: cache.match, keys: async () => [] };
   const listeners = new Map<string, (e: unknown) => void>();
   vm.runInNewContext(SOURCE, {
     URL, Response, Promise,
     self: { addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn), location: { origin: HOST }, skipWaiting() {} },
-    caches: { open: async () => cache, match: cache.match, keys: async () => [] },
+    caches: stores,
     fetch: async (r: Request) => host(new URL(r.url).pathname),
   });
   return {
@@ -58,4 +60,13 @@ test("a host that answers is still asked first, and its newer file is kept", asy
 test("with no connection the kept copy is served", async () => {
   const got = await worker({ [DECODER]: "kept decoder" }, () => Promise.reject(new TypeError("offline"))).ask(DECODER);
   assert.equal(await got.text(), "kept decoder");
+});
+
+// A store damaged by a forced close, or full, must cost only the offline copy, never the file the host is serving.
+test("a damaged or full cache never stops a file the host serves", async () => {
+  for (const broken of ["cache", "put"] as const)
+    for (const path of ["/assets/Game-abc.js", "/models/tree.glb", "/textures/ground.ktx2", DECODER]) {
+      const got = await worker({}, () => new Response("from the host"), broken).ask(path);
+      assert.equal(await got.text(), "from the host", `${broken}: ${path}`);
+    }
 });

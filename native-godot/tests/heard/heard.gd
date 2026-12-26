@@ -162,6 +162,9 @@ func test_the_people_of_hearthfen_are_heard_on_their_rounds() -> void:
 	var m := await start()
 	alone(m)
 	var who: Villager = m.story.people.bramble # goes up and down the road
+	who._set_out(0) # at their first stop, and resting there until they are sent
+	who._wait = INF
+	who._put(GameData.from_web(who._stops[0].x, who._stops[0].z))
 	who.set_physics_process(true)
 	await put(m.player, who.global_position + Vector3(0, 0.1, -Villager.IDLE_LOOKS - 3.2), Vector3.FORWARD)
 	_log.clear()

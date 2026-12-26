@@ -4,6 +4,9 @@ extends "res://tests/net/net_tests.gd"
 
 const HERE := Vector3(-3, 0.1, 14)
 
+## What a hero mends by itself within three seconds, once six have gone by since the last blow: a little over 2 a second.
+const MENDS := 8.0
+
 
 func _plain() -> void:
 	pass
@@ -16,7 +19,7 @@ func _play() -> void:
 		guest.ask(["join", "127.0.0.1:%d" % _port])
 		let_in(c[0], guest.name)
 		until(guest, guest.name + " is in", func(d: Dictionary) -> bool: return d.arrived)
-	for part: Callable in [_helped, _half_done, _a_second_time, _the_host, _a_blink, _everybody, _nobody_comes, _in_the_ring, _who_fights, _helper_leaves]:
+	for part: Callable in [_helped, _half_done, _a_second_time, _the_host, _a_blink, _everybody, _nobody_comes, _in_the_ring, _who_fights, _a_hitch, _helper_leaves]:
 		var t := Time.get_ticks_msec()
 		part.callv(c)
 		print("%s %s (%.1f s)" % ["FAIL" if _failed else "ok  ", part.get_method(), (Time.get_ticks_msec() - t) / 1000.0])
@@ -55,11 +58,12 @@ func _helped(ash: Console, bea: Console, cole: Console) -> void:
 	until(cole, "who reads it too", func(d: Dictionary) -> bool: return d.card == "Pulling Bea up. Hold still.")
 	until(ash, "the others see the helper at it", func(d: Dictionary) -> bool: return who(d, "Cole").tag == "Tending")
 	s = until(bea, "three seconds later they stand where they fell", func(d: Dictionary) -> bool: return d.hp > 0.0)
-	same([bea.ask(["hurt", 50]), bea.see().hp], ["dodge", s.hp], "and nothing hurts for a moment")
-	ok(s.hp == roundf(bea.ask(["most"]) * 0.3) and s.pos.distance_to(HERE) < 0.5 and not s.down, "with a third of their health", [s.hp, s.pos])
+	same(bea.ask(["hurt", 50]), "dodge", "and nothing hurts for a moment")
+	var third := roundf(bea.ask(["most"]) * 0.3)
+	ok(s.hp >= third and s.hp < third + MENDS and s.pos.distance_to(HERE) < 0.5 and not s.down, "with a third of their health", [s.hp, s.pos])
 	same(s.speech, "Cole pulls you to your feet.", "and read whom to thank")
 	until(cole, "the helper reads it too", func(d: Dictionary) -> bool: return d.speech == "You pull Bea to their feet." and d.helping == 0)
-	until(ash, "everybody sees them up again", func(d: Dictionary) -> bool: return who(d, "Bea").tag == "Up again" and who(d, "Bea").hp == s.hp)
+	until(ash, "everybody sees them up again", func(d: Dictionary) -> bool: return who(d, "Bea").tag == "Up again" and who(d, "Bea").hp >= s.hp - 0.01 and who(d, "Bea").hp < s.hp + MENDS)
 	OS.delay_msec(2100)
 	same(bea.ask(["hurt", 1]), "hit", "after that they are hurt like anybody")
 
@@ -130,9 +134,14 @@ func _the_host(ash: Console, bea: Console, cole: Console) -> void:
 func _a_blink(ash: Console, bea: Console, cole: Console) -> void:
 	_together(ash, bea, cole)
 	bea.ask(["die"])
-	until(bea, "down", func(d: Dictionary) -> bool: return d.down)
+	until(cole, "down", func(d: Dictionary) -> bool: return d.offer == "Revive Bea (hold)")
+	cole.ask(["hold", true])
+	until(bea, "with somebody at it", func(d: Dictionary) -> bool: return d.by == "Cole")
 	var left: float = bea.see().left
 	bea.ask(["blink"])
+	var s := bea.see()
+	ok(s.down and s.by == "" and not s.card.contains("pulling"), "while the connection is gone nobody pulls them up", s.card)
+	cole.ask(["hold", false])
 	until(bea, "back after a blink of the network", func(d: Dictionary) -> bool: return d.arrived and d.state == Net.GUEST and d.friends.size() == 2, 20.0)
 	until(bea, "still down, with no more time than before", func(d: Dictionary) -> bool: return d.down and d.left < left)
 	until(cole, "and can be helped as before", func(d: Dictionary) -> bool: return d.offer == "Revive Bea (hold)")
@@ -180,7 +189,13 @@ func _in_the_ring(ash: Console, bea: Console, cole: Console) -> void:
 	until(ash, "the boss wakes for a guest", func(d: Dictionary) -> bool: return foe(d, boss).state != SliceFoe.IDLE and foe(d, boss).target == "Bea")
 	ash.ask(["blunt", boss, 50])
 	bea.ask(["die"])
-	until(bea, "who falls, with twenty seconds to be saved", func(d: Dictionary) -> bool: return d.down and d.whole == 20.0)
+	until(bea, "who falls, with twenty seconds to be saved", func(d: Dictionary) -> bool: return d.down and d.whole == 20.0 and d.need == 4.0)
+	cole.ask(["stand", all[boss].pos + Vector3(2, 0.1, 4), Vector3.FORWARD]) # so that it goes on fighting
+	until(ash, "it turns to the next", func(d: Dictionary) -> bool: return foe(d, boss).target == "Cole")
+	bea.ask(["blink"])
+	until(bea, "after a blink of the network it is the same fall", func(d: Dictionary) -> bool: return d.arrived and d.state == Net.GUEST and d.need > 0.0 and d.friends.size() == 2, 20.0)
+	same(bea.see().need, 4.0, "in the ring, where it takes longer")
+	cole.ask(["stand", HERE, Vector3.FORWARD])
 	bea.ask(["wake"])
 	_wakes(bea, "or wakes in the village")
 	until(ash, "the boss goes back to its place and is whole again", func(d: Dictionary) -> bool: return foe(d, boss).state == SliceFoe.IDLE and foe(d, boss).hp == foe(d, boss).max)
@@ -198,6 +213,23 @@ func _who_fights(ash: Console, bea: Console, cole: Console) -> void:
 	until(cole, "then the host", func(d: Dictionary) -> bool: return who(d, "Ash").tag == "Fighting")
 
 
+## The host's console stands still for a moment in the middle of it, and its clock with it. The helper lets go when the bar
+## is full, as anybody would, and kneels on until it is done.
+func _a_hitch(ash: Console, bea: Console, cole: Console) -> void:
+	_together(ash, bea, cole)
+	bea.ask(["die"])
+	until(cole, "somebody to help", func(d: Dictionary) -> bool: return d.offer == "Revive Bea (hold)")
+	cole.ask(["hold_until_full"])
+	until(cole, "begun", func(d: Dictionary) -> bool: return d.done > 0.5)
+	ash.ask(["stall", 1500])
+	until(cole, "the bar is all but full, and the host is not there yet", func(d: Dictionary) -> bool: return d.done > 0.9)
+	OS.delay_msec(300)
+	ok(cole.see().helping == 0 or cole.see().swing > 0.0, "their hands are bound as long as they kneel")
+	until(bea, "done all the same", func(d: Dictionary) -> bool: return d.hp > 0.0 and d.speech == "Cole pulls you to your feet.")
+	var asked: int = (ash.ask(["report"]) as String).count("too_soon")
+	ok(asked > 0 and asked < 12, "asked for now and then, not every frame", asked)
+
+
 func _helper_leaves(ash: Console, bea: Console, cole: Console) -> void:
 	_together(ash, bea, cole)
 	bea.ask(["die"])
@@ -211,6 +243,11 @@ func _helper_leaves(ash: Console, bea: Console, cole: Console) -> void:
 	_wakes(bea, "up")
 	ash.ask(["die"])
 	until(ash, "the host lies there with one friend about", func(d: Dictionary) -> bool: return d.down)
+	bea.ask(["blink"])
+	until(bea, "whose connection is gone for a moment", func(d: Dictionary) -> bool: return d.arrived and d.state == Net.GUEST and d.friends.size() == 1, 20.0)
+	until(ash, "and who is back", func(d: Dictionary) -> bool: return who(d, "Bea").hp > 0.0)
+	OS.delay_msec(300)
+	ok(ash.see().down, "the host lies there still, and can be helped")
 	bea.ask(["leave"])
 	_wakes(ash, "who goes home: nobody is left to come, so the host wakes")
 	until(bea, "the friend is home, and well", func(d: Dictionary) -> bool: return not d.visiting and d.hp > 90.0)

@@ -308,13 +308,12 @@ func reach_down(then := Callable()) -> bool:
 	return not blocking and work_at("gather", REACH_DOWN * (1.0 - growth.mark("forage")), then if then.is_valid() else func() -> void: pass)
 
 
-## On one knee by somebody for so long, turned to them: no blow, no shield and no step meanwhile. 0 gets up again.
+## On one knee by somebody for so long from now, turned to them: no blow, no shield and no step meanwhile. 0 gets up again.
 func kneel(seconds: float, toward := Vector3.ZERO) -> void:
-	if seconds <= 0.0:
-		if hands:
-			action = ""
-			work = Callable()
-	elif work_at("gather", seconds, func() -> void: pass, 1.0) and Vector2(toward.x, toward.z).length() > 0.05:
+	if hands:
+		action = ""
+		work = Callable()
+	if seconds > 0.0 and work_at("gather", seconds, func() -> void: pass, 1.0) and Vector2(toward.x, toward.z).length() > 0.05:
 		yaw = atan2(toward.x, toward.z)
 
 

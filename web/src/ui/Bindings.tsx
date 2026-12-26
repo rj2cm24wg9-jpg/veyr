@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
+import { usePad } from "../input/usePad";
 import { bindingChangeLabel, bindingCustomMark, bindingIsCustom, bindingKeyTitle } from "./bindingsCustom";
+import { bindingsPadGuide } from "./bindingsPadGuide";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
 const grouped = groups.map(group => [group, actions.filter(action => BINDINGS[action][0] === group)] as const);
@@ -17,10 +19,12 @@ export function Bindings() {
     setCustom(next);
   };
   const noCustoms = Object.keys(custom).length === 0;
+  const padGuide = bindingsPadGuide(usePad());
 
   return <details className="vm-bindings" onToggle={event => { if (!event.currentTarget.open) { setEditing(null); setMessage(""); } }}>
     <summary>Keyboard bindings</summary>
     <p>Select an action, then press a key. Escape or Cancel stops. Rebinding needs a physical keyboard.</p>
+    {padGuide ? <p>{padGuide}</p> : null}
     {grouped.map(([group, groupActions]) => <fieldset key={group}>
       <legend>{group}</legend>
       {groupActions.map(action => {

@@ -566,7 +566,10 @@ func test_kneels_with_empty_hands() -> void:
 	near(had - hero.hp, roundf(plain * 1.25), 0.01, "a quarter worse for whoever helps, after the armour")
 	hero.open_to_harm = 1.0
 	hero.kneel(1.5)
-	await frames(4)
+	await frames(80)
+	hero.kneel(0.6)
+	await frames(30)
+	check(hero.hands and hero.swing_left() < 0.2, "a while longer, if it takes longer: %.2f" % hero.swing_left())
 	hero.kneel(0.0)
 	await frames(4)
 	check(not hero.hands and hero.swing_left() == 0.0, "up again")

@@ -12,6 +12,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Picking up** flint and wood is seen: the hero goes down on one knee for it, also with a weapon in hand. Before, nothing moved.
 - **Friends** show what they are at over their name (Needs help, Up again, Fighting, Mining, Gathering, Tending), and an arrow with
   name and distance says where they are when they are out of sight.
+- **Playing together:** on a slow home network the rock no longer jumps back after a guest's swing, and a guest's blow or ember is no
+  longer lost because the host had not yet heard where they stand.
 
 ## 0.2.29.0 (26 December 2026)
 

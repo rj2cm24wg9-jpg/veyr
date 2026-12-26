@@ -233,7 +233,10 @@ func _puppet(paper: Array) -> void:
 	f.puppet = true
 	f.number = paper[0]
 	f.fell.connect(main._on_fell)
-	f.asked.connect(func(foe: SliceFoe, n: int, _from: Vector3) -> void: Net.send(&"burn" if foe.burnt else &"hit", [foe.number, n]))
+	f.asked.connect(func(foe: SliceFoe, n: int, _from: Vector3) -> void:
+		if not foe.burnt: # a blow comes from where we stand
+			stand_here()
+		Net.send(&"burn" if foe.burnt else &"hit", [foe.number, n]))
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
@@ -317,9 +320,16 @@ func _show_ourselves() -> void:
 			Net.send(&"look", now)
 
 
+## Where we are, the sure way, just ahead of what the host judges by it: the quick word of it may be late, or lost.
+func stand_here() -> void:
+	if not Net.is_host():
+		Net.send(&"hero", Friend.report(main.player))
+
+
 ## We threw the ember.
 func _on_thrown(from: Vector3, way: Vector3) -> void:
 	if arrived or not visiting:
+		stand_here()
 		Net.send(&"ember", [from, way.normalized()] + ([Net.me()] if Net.is_host() else [])) # a guest is told who threw it
 
 
@@ -332,6 +342,7 @@ func _give_world(id: int) -> void:
 ## Our own swing went into the rock.
 func _on_swung(where: Vector3, radius: float, tier: int) -> void:
 	_dug_at = Time.get_ticks_msec()
+	stand_here()
 	Net.send(&"dig", [where, radius, tier])
 
 

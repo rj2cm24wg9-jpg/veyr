@@ -346,13 +346,17 @@ func _drop() -> void:
 func _farewell(how: String) -> void:
 	if not _enet or _enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
-	if state == HOST:
-		for id in multiplayer.get_peers():
+	for id: int in multiplayer.get_peers() if state == HOST else PackedInt32Array([1]):
+		if _there(id):
 			_bye.rpc_id(id, how)
-	else:
-		_bye.rpc_id(1, how)
 	_enet.host.flush()
 	OS.delay_msec(60)
+
+
+## Whether that end of the line is still open. It can close under us, and we are told of it only with the next frame: both
+## going at once, for one.
+func _there(id: int) -> bool:
+	return multiplayer.get_peers().has(id) and _enet.get_peer(id).get_state() == ENetPacketPeer.STATE_CONNECTED
 
 
 # ------------------------------------------------------------------ the door

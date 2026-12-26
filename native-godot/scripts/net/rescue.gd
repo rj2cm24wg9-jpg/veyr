@@ -35,6 +35,7 @@ var _known := false ## the host has heard that we fell
 var _knelt := -1.0 ## seconds we have knelt, below 0 until the host lets us
 var _need := 0.0
 var _asked := false ## for the end of it
+var _again := 0.0 ## seconds until we ask once more, the host's clock being behind ours
 var _from := Vector3.ZERO
 var _press := false ## the button went down and nobody has been knelt by for it yet
 var _view := FriendHud.new()
@@ -95,7 +96,7 @@ func near() -> Dictionary:
 	var far := NEAR
 	for id: int in lying:
 		var f: Friend = coop.friends.get(id)
-		if f and f.live() and not f.alive() and lying[id][1] == 0 and p.global_position.distance_to(f.global_position) < far:
+		if f and f.live() and lying[id][1] == 0 and p.global_position.distance_to(f.global_position) < far:
 			best = f
 			far = p.global_position.distance_to(f.global_position)
 	return {"label": "Revive %s (hold)" % best.who, "act": _kneel_by.bind(best.id)} if best else {}
@@ -119,6 +120,7 @@ func parted(id: int) -> void:
 func back() -> void:
 	if down:
 		_known = false
+		coop.stand_here() # in a boss's ring it is another fall
 		_ask("down", 0, maxf(_left, 0.1))
 
 
@@ -190,6 +192,7 @@ func _kneel_by(id: int) -> void:
 	_press = false
 	_knelt = -1.0
 	_asked = false
+	_again = 0.0
 	_from = p.global_position
 	_ask("start", id)
 
@@ -201,8 +204,11 @@ func _kneel(dt: float) -> void:
 		_let_go()
 	elif f == null or not lying.has(helping):
 		_let_go("You cannot reach %s now." % Net.name_of(helping))
-	elif _asked:
-		pass # it is done, and the host is about to say so: a button let go now takes nothing back
+	elif _asked: # it is done, and the host is about to say so: a button let go now takes nothing back
+		if _again > 0.0:
+			_again -= dt
+			if _again <= 0.0:
+				_ask("finish", helping)
 	elif not Pad.held("interact") or p.global_position.distance_to(_from) > STAY or _knelt >= 0.0 and not p.hands:
 		_let_go("You let go.")
 	elif _knelt >= 0.0:
@@ -296,15 +302,16 @@ func answered(verb: String, target: int, r: Dictionary) -> void:
 		"finish":
 			if target != helping:
 				return
-			if r.get("why") == "too_soon":
-				_asked = false
+			if r.get("why") == "too_soon": # their console stood still for a moment: again shortly, not every frame
+				_again = 0.3
+				coop.main.player.kneel(0.6)
 				return
 			_rise()
 			if ok:
 				coop.main.hud.say("You pull %s to their feet." % who)
 				_shine(coop.friends[target].global_position)
 			else:
-				coop.main.hud.say("It did not take. %s is still down." % who)
+				coop.main.hud.say(("It did not take. %s is still down." if lying.has(target) else "You cannot reach %s now.") % who)
 		"up":
 			if not down:
 				return # they woke a moment ago
@@ -335,18 +342,20 @@ func told(all: Dictionary) -> void:
 		Pad.rumble(0.0, 0.3, 0.12) # somebody has you
 
 
-## Who kneels by us, or 0.
+## Who kneels by us, or 0. While our own connection is gone, nobody does.
 func by() -> int:
-	return int(lying[Net.me()][1]) if down and lying.has(Net.me()) else 0
+	var who := int(lying[Net.me()][1]) if down and lying.has(Net.me()) else 0
+	return who if coop.friends.has(who) else 0
 
 
 # ------------------------------------------------------------------ the host's view
 
-## Everybody who could help, or be helped: ourselves and the friends we hear from.
+## Everybody who could help, or be helped: ourselves and the friends we hear from, or who have only just come (back).
 func _here() -> Array[int]:
 	var out: Array[int] = [1]
 	for id: int in coop.friends:
-		if (coop.friends[id] as Friend).live():
+		var f: Friend = coop.friends[id]
+		if f.live() or f.trail.is_empty():
 			out.append(id)
 	return out
 
@@ -355,7 +364,7 @@ func _place(who: int) -> Vector3:
 	if who == 1:
 		return coop.main.player.global_position
 	var f: Friend = coop.friends.get(who)
-	return f.trail.last if f else Vector3.INF
+	return f.trail.last if f and not f.trail.is_empty() else Vector3.INF
 
 
 ## Over the ground, as the realm measures.

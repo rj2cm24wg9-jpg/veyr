@@ -45,7 +45,6 @@ func _physics_process(_dt: float) -> void:
 
 func _process(_dt: float) -> void:
 	if _until_full and main.coop.rescue.done() >= 1.0:
-		_until_full = false
 		hold(false)
 	_tcp.poll()
 	if _tcp.get_status() in [StreamPeerTCP.STATUS_NONE, StreamPeerTCP.STATUS_ERROR]:
@@ -78,7 +77,7 @@ func see() -> Dictionary:
 		"asking": Net.asking.values().map(func(a: Dictionary) -> String: return a.name), "code": Net.world_code(), "seat": int(Net.roster.get(Net.me(), {}).get("seat", -1)),
 		"waits": Net.waiting_for() if Net.state == Net.JOINING else "", "party": [main.hud._party.visible, main.hud._party_head.get_child(0).text, main.hud._party_head.get_child(1).text],
 		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home, "camp": main.story.camp.size(),
-		"down": main.coop.rescue.down, "left": main.coop.rescue.left(), "whole": main.coop.rescue.whole, "by": Net.name_of(main.coop.rescue.by()) if main.coop.rescue.by() else "",
+		"need": main.coop.rescue.lying.get(Net.me(), [0, 0, 0, 0.0])[3], "swing": p.swing_left(), "down": main.coop.rescue.down, "left": main.coop.rescue.left(), "whole": main.coop.rescue.whole, "by": Net.name_of(main.coop.rescue.by()) if main.coop.rescue.by() else "",
 		"helping": main.coop.rescue.helping, "done": main.coop.rescue.done(), "offer": main.hud._prompt.text, "card": main.coop.rescue.look(),
 	}
 
@@ -192,6 +191,12 @@ func dig(times: int, along: float) -> void:
 		main.player.mine_at(hill + Vector3(11.5 - i * 0.3, 1.3, along), Vector3.RIGHT)
 
 
+## All in one frame, before any word of where we stand now has gone out.
+func stand_and_dig(at: Vector3, way: Vector3, times: int, along: float) -> void:
+	stand(at, way)
+	dig(times, along)
+
+
 func forge(what: StringName, data: Variant) -> void:
 	Net.send(what, data)
 
@@ -271,6 +276,11 @@ func blink() -> void:
 	Engine.print_error_messages = true
 
 
+## The console stands still, as for a long load.
+func stall(ms: int) -> void:
+	OS.delay_msec(ms)
+
+
 ## As when the host's rock comes back over a place we had dug while the connection was down.
 func bury() -> void:
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
@@ -288,6 +298,7 @@ func die() -> void:
 
 ## The button that helps, held down or let go, as the controller sends it.
 func hold(on: bool) -> void:
+	_until_full = false
 	main.player.controls = true
 	Pad.send("interact", on)
 	if not on:
@@ -309,8 +320,8 @@ func hurt(n: int) -> String:
 ## A on the controller, through the engine's own input.
 ## Held no longer than the bar takes to fill.
 func hold_until_full() -> void:
-	_until_full = true
 	hold(true)
+	_until_full = true
 
 
 func press_a() -> void:

@@ -56,10 +56,14 @@ func _ready() -> void:
 	hero.place_at(Vector3(40, 0, 60), 0.0)
 	await steps(5)
 
-	# running
+	# walking and running
 	Input.action_press("move_forward")
 	await steps(60)
-	ok("runs with the stick at its rim", absf(hero.velocity.length() - GameData.sprint_speed) < 0.2, hero.velocity.length())
+	ok("walks with the stick at its rim", absf(hero.velocity.length() - GameData.walk_speed) < 0.05, hero.velocity.length())
+	Pad.send("sprint", true)
+	await steps(60)
+	ok("runs with L3", absf(hero.velocity.length() - GameData.sprint_speed) < 0.05, hero.velocity.length())
+	Pad.send("sprint", false)
 	ok("runs where it looks", hero.global_position.z > 64.0, hero.global_position)
 	Input.action_release("move_forward")
 	await steps(40)

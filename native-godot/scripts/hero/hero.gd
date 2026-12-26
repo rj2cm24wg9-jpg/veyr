@@ -8,6 +8,8 @@ signal fell(killer: String)
 signal woke
 ## A blow, a tool or a shot has reached the middle of its swing: gathering and mining listen.
 signal swung(slot: String)
+## An ember leaves the hand: what a friend's console needs to show it.
+signal threw(from: Vector3, way: Vector3)
 
 const RADIUS := 0.42
 const STEP_UP := 0.65
@@ -18,6 +20,16 @@ const LOCK_RANGE := 16.0
 const CRIT := 1.75
 const BARE := {"cut": 0.6, "stam": 1.3}
 const SWINGS: Array[String] = ["light1", "light2", "light3", "heavy"]
+## By controller the stick's rim is a full walk: L3 is what runs.
+const RIM := 0.9
+const TURN := 2.9
+const TILT := 1.7
+## Held on work, the attack button asks for the next stroke this often.
+const AGAIN := 0.25
+const FAR_FOV := 60.0
+const LANTERN := Color("ffc890")
+## Below this there is no ground left to land on.
+const LOST := -20.0
 
 var growth := Growth.new()
 var outfit := Outfit.new()
@@ -31,6 +43,8 @@ var mana := 0.0
 var max_mana := 0.0
 var max_hp := 100.0
 var hunger := 80.0
+## Where a hero who falls out of the world is set down.
+var home := Vector3.ZERO
 var velocity := Vector2.ZERO
 var rise := 0.0
 var grounded := true
@@ -53,6 +67,8 @@ var camera_free := false
 var work := Callable()
 ## What a press of the attack button may do instead of a swing: Callable() -> bool, the newest first. Mining, building.
 var tools: Array[Callable] = []
+## What came of the last blow against us: dodge, parry, block or hit.
+var met_with := ""
 
 var _done := false
 var _lands := 0.0
@@ -61,6 +77,9 @@ var _combo_t := 0.0
 var _queued := false
 var _holding := false
 var _hold := 0.0
+var _working := false
+var _work_t := 0.0
+var _looks := &""
 var _safe := 0.0
 var _block_t := 0.0
 var _tired := 0.0
@@ -90,12 +109,13 @@ var _bolts: Array[Dictionary] = []
 var _ring: MeshInstance3D
 var _hands: Node3D
 var _state_shown := ""
-var _held_shown := ""
+var _lantern := OmniLight3D.new()
+var _hours: Array = []
+static var _work_words := RegEx.create_from_string("^(Gather|Mine|Excavate|Chop|Cut|Dig|Quarry|Harvest|Dress|Pick|Skin|Collect|Break)\\b")
 
 
 func _ready() -> void:
 	Fighter.mine = self
-	id = Game.hero
 	add_child(camera)
 	camera.top_level = true
 	camera.current = true
@@ -105,6 +125,7 @@ func _ready() -> void:
 		if what == "preset":
 			camera.far = Settings.preset().far)
 	Pad.action.connect(_on_action)
+	_light_up()
 	_make_body()
 	_on_changed(&"sheet")
 	stamina = max_stamina
@@ -123,6 +144,45 @@ func _make_body() -> void:
 		(body as MeshInstance3D).mesh = shape
 		body.position.y = 0.89
 	add_child(body)
+
+
+## A hand lantern's worth of warm light where there is no sky, and a little of it at night.
+func _light_up() -> void:
+	_hours = GameData.rows("day_keys")
+	_lantern.light_color = LANTERN
+	_lantern.omni_range = 13.0
+	_lantern.omni_attenuation = 1.3
+	_lantern.position.y = 2.1
+	_lantern.light_energy = 0.0
+	_lantern.visible = false
+	add_child(_lantern)
+
+
+## 0 by day, 1 when the sun is well under.
+func night() -> float:
+	return night_at(Game.hour)
+
+
+func night_at(hour: float) -> float:
+	if _hours.is_empty():
+		return 0.0
+	var i := 0
+	while i < _hours.size() - 2 and float(_hours[i + 1]["h"]) <= hour:
+		i += 1
+	var from := float(_hours[i]["h"])
+	var part := clampf((hour - from) / (float(_hours[i + 1]["h"]) - from), 0.0, 1.0)
+	return 1.0 - clampf((lerpf(_hours[i]["el"], _hours[i + 1]["el"], part) + 4.0) / 14.0, 0.0, 1.0)
+
+
+## How much of the lantern is wanted here, 0 to 1.
+func gloom() -> float:
+	if _indoors():
+		return 0.7 if Land.zone != "castle" and data_roof(global_position) >= 10.0 else 1.0
+	return night() * 0.45
+
+
+func _indoors() -> bool:
+	return Zones.def(Land.zone).get("indoor", false)
 
 
 ## Put down somewhere: a new land, a shrine, a bed.
@@ -153,6 +213,11 @@ func aim() -> Vector3:
 	return -camera.global_basis.z if first_person else Vector3(sin(yaw), 0, cos(yaw))
 
 
+## What is carried, as the realm has it: [{uid, def, count, equipped, mod}].
+func carried() -> Array:
+	return Game.bag
+
+
 func holding(family: String) -> bool:
 	return outfit.family() == family
 
@@ -163,10 +228,15 @@ func busy() -> bool:
 
 func _on_changed(part: StringName) -> void:
 	if part == &"bag" or part == &"sheet":
-		outfit = Outfit.of(Game.bag)
+		outfit = Outfit.of(carried())
 		set_meta(&"hound_bell", outfit.wears("trk_hound_bell"))
 		_dress()
 	if part == &"sheet":
+		if id != Game.hero: # another journey, another character: nothing of theirs has only now grown
+			id = Game.hero
+			max_hp = 0.0
+		if body.has_method("be"):
+			body.be(Game.sheet.get("look", {}))
 		shown_name = Game.sheet.get("name", "")
 		growth = Growth.of(Game.sheet, Game.codex)
 		var was := max_hp
@@ -183,24 +253,14 @@ func _on_changed(part: StringName) -> void:
 func _dress() -> void:
 	if not body.has_method("wear"):
 		return
-	var looks: Dictionary = GameData.table("gear_looks")
-	for slot: StringName in [&"head", &"chest", &"hands", &"legs", &"feet"]:
-		var item := Game.worn(slot)
-		body.wear(slot, StringName(_style(item.get("def", ""), looks)))
-	var main: String = outfit.weapon.get("id", "")
-	body.hold(&"hand_r", &"" if main == "wpn_fists" else StringName(main))
-	body.hold(&"shield", StringName(outfit.off.get("id", "")))
-
-
-static func _style(id_: String, looks: Dictionary) -> String:
-	if id_ == "" or id_ == "arm_cloth":
-		return ""
-	if looks.has(id_) and looks[id_] is String:
-		return looks[id_]
-	for style: String in ["leather", "hound", "bk", "grave", "steel", "iron"]:
-		if style in id_:
-			return style
-	return "iron" if int(GameData.item(id_).get("tier", 0)) >= 2 else "leather"
+	var on := {}
+	for s: Dictionary in carried():
+		if s.get("equipped", false):
+			on[GameData.item(s["def"]).get("slot", "")] = s["def"]
+	for slot: String in ["head", "chest", "hands", "legs", "feet"]:
+		body.wear(StringName(slot), StringName(on.get(slot, "")))
+	body.hold(&"hand_r", StringName(on.get("main", "")))
+	body.hold(&"shield", StringName(on.get("off", "")))
 
 
 # ------------------------------------------------------------------ buttons
@@ -209,7 +269,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not controls:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		look(-e.relative.x * MOUSE, e.relative.y * MOUSE)
+		turn_view(-e.relative.x * MOUSE, e.relative.y * MOUSE)
 	elif e is InputEventMouseButton:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			if e.pressed:
@@ -254,9 +314,10 @@ func _press() -> void:
 	if riding:
 		dismount()
 		return
-	for i in range(tools.size() - 1, -1, -1):
-		if tools[i].call():
-			return
+	if _at_work():
+		_working = true
+		_work_t = AGAIN
+		return
 	if action == "" or action.begins_with("light"):
 		_holding = true
 		_hold = 0.0
@@ -264,7 +325,16 @@ func _press() -> void:
 			attack(false)
 
 
+## The newest tool that has something to do here does it; by controller so does whatever X would work on, out of a fight.
+func _at_work() -> bool:
+	for i in range(tools.size() - 1, -1, -1):
+		if tools[i].call():
+			return true
+	return Pad.using_pad and combat <= 0.0 and Near.chosen != null and _work_words.search(Near.chosen.text()) != null and Near.use()
+
+
 func _let_go() -> void:
+	_working = false
 	if not _holding:
 		return
 	_holding = false
@@ -278,17 +348,20 @@ func _let_go() -> void:
 func set_first_person(on: bool) -> void:
 	first_person = on
 	body.visible = not on
-	if on:
-		cam_pitch = clampf(cam_pitch, -1.2, 1.2)
+	turn_view(0.0, 0.0)
 	_snap = true
 
 
 ## Turns the view. `tilt` above 0 looks down.
 func look(turn: float, tilt: float) -> void:
+	turn_view(turn, tilt)
+
+
+func turn_view(turn: float, tilt: float) -> void:
 	turn *= Settings.part("look_speed") * (-1.0 if Settings.value("invert_x") else 1.0)
 	tilt *= Settings.part("look_speed") * (-1.0 if Settings.value("invert_y") else 1.0)
 	cam_yaw = wrapf(cam_yaw + turn, -PI, PI)
-	cam_pitch = clampf(cam_pitch + tilt, -1.45 if first_person else -0.5, 1.45 if first_person else 1.15)
+	cam_pitch = clampf(cam_pitch + tilt, -1.4 if first_person else -0.15, 1.51 if first_person else 1.05)
 	if turn or tilt:
 		_look_t = 0.0
 
@@ -301,14 +374,16 @@ func start(what: String, seconds: float, lands := 2.0) -> void:
 	dur = seconds
 	_lands = lands
 	_done = false
+	_looks = &""
 	work = Callable()
 
 
-## Work with the hands: `then` runs part way through, unless something breaks it off.
-func work_at(what: String, seconds: float, then: Callable, lands := 0.45) -> bool:
+## Work with the hands: `then` runs part way through, unless something breaks it off. `looks`: the body's move for it.
+func work_at(what: String, seconds: float, then: Callable, lands := 0.45, looks := &"") -> bool:
 	if action != "" or dead or downed or riding:
 		return false
 	start(what, seconds, lands)
+	_looks = looks
 	work = then
 	return true
 
@@ -338,17 +413,17 @@ func attack(heavy: bool) -> void:
 	Sound.swing(heavy, global_position)
 
 
-func dodge() -> void:
+func dodge() -> bool:
 	if riding:
 		dismount()
-		return
+		return false
 	if action == "dodge" or action == "hurt" and at < 0.15:
-		return
+		return false
 	if action != "" and action != "charge" and action != "gather" and not (_done and at > dur * 0.5):
-		return
+		return false
 	if stamina < 12.0:
 		out_of_breath()
-		return
+		return false
 	# a dagger steps instead of rolling: shorter, cheaper, fewer safe moments
 	var quick := outfit.family() == "dagger"
 	stamina = maxf(0.0, stamina - _roll_cost() * (0.6 if quick else 1.0))
@@ -365,6 +440,7 @@ func dodge() -> void:
 	_safe = 0.24 if quick else 0.32
 	Sound.play(&"dodge", global_position)
 	Fx.burst(6, global_position + Vector3(0, 0.1, 0), 1.5, Color("9a8a70", 0.4), 0.6, 0.35, 0.5, 0.0)
+	return true
 
 
 func _roll_cost() -> float:
@@ -395,22 +471,25 @@ func jump() -> void:
 		Sound.play(&"dodge", global_position, 0.5)
 
 
-func cast_ember() -> void:
+## Throws the ember, if one is carried and there is breath for it.
+func cast_ember() -> bool:
 	if not Game.flag("ember"):
-		return
-	if action != "":
-		return
+		Game.say("You carry no ember. Tanic has one to give.")
+		return false
+	if action != "" or dead or downed:
+		return false
 	var cast := _ember()
 	if mana < float(cast["cost"]):
 		Game.say("No breath for Ember")
-		return
+		return false
 	if _ember_wait > 0.0:
-		return
+		return false
 	mana -= float(cast["cost"])
 	_ember_wait = cast["cd"]
 	_soft_lock(14.0)
 	start("cast", 0.5, Moves.LANDS["cast"])
 	Sound.play(&"ember", global_position)
+	return true
 
 
 func _ember() -> Dictionary:
@@ -422,21 +501,35 @@ func ember_damage() -> int:
 	return roundi(14.0 * growth.ember * float(_ember()["power"]))
 
 
-## The bandage first; without one, the weakest thing carried that heals.
 func quick_heal() -> void:
+	var s := mender()
+	if s.is_empty():
+		Game.say("Nothing to heal with. Craft bandages from fibre.")
+	else:
+		use(s["uid"])
+
+
+## The bandage first; without one, the weakest thing carried that heals. {} if there is none.
+func mender() -> Dictionary:
 	var best: Dictionary = {}
-	for s: Dictionary in Game.bag:
+	for s: Dictionary in carried():
 		var d := GameData.item(s["def"])
 		if d.get("kind", "") == "consumable" and int(d["heal"]) > 0:
 			if s["def"] == "cons_bandage":
-				best = s
-				break
+				return s
 			if best.is_empty() or int(d["heal"]) < int(GameData.item(best["def"])["heal"]):
 				best = s
-	if best.is_empty():
-		Game.say("Nothing to heal with. Craft bandages from fibre.")
-	else:
-		use(best["uid"])
+	return best
+
+
+## Why a thing cannot be eaten or bound on now, or "".
+func refusal(def: String) -> String:
+	var d := GameData.item(def)
+	if d.get("kind", "") != "consumable" or int(d["heal"]) <= 0 or Game.hp < max_hp:
+		return ""
+	if not GameData.table("hunger")["hunger"]["FOODS"].has(def):
+		return "Already whole."
+	return "You are too full to eat." if hunger >= 99.5 else ""
 
 
 ## Uses a thing from the bag: food and bandages mend, gear is put on.
@@ -446,6 +539,10 @@ func use(uid: String) -> void:
 	for s: Dictionary in Game.bag:
 		if s["uid"] == uid:
 			def = s["def"]
+	var why := refusal(def)
+	if why != "":
+		Game.say(why)
+		return
 	await Game.beat()
 	var r := await Game.try_ask("use", {"uid": uid})
 	if r.has("error"):
@@ -453,11 +550,24 @@ func use(uid: String) -> void:
 	var heal := int(r.get("heal", 0))
 	if heal > 0:
 		Game.hp = minf(max_hp, before + heal)
-		Fx.number("+%d" % heal, global_position + Vector3(0, 2.2, 0), "heal")
+		if before < max_hp:
+			Fx.number("+%d" % heal, global_position + Vector3(0, 2.2, 0), "heal")
 		Sound.play(&"pickup", global_position)
 	var food: Dictionary = GameData.table("hunger")["hunger"]["FOODS"].get(def, {})
 	if food:
+		var mended := ceili(minf(heal, max_hp - before))
 		hunger = minf(100.0, hunger + float(food["nourish"]))
+		Fx.number("+%d food" % roundi(food["nourish"]), global_position + Vector3(0, 2.4, 0), "info")
+		Game.say("Ate %s.%s %s." % [GameData.item(def)["name"], " +%d health." % mended if mended > 0 else "", _hungry_word()])
+	elif heal > 0:
+		Game.say("Bandaged. +%d" % int(GameData.item(def)["heal"]))
+
+
+func _hungry_word() -> String:
+	for state: Dictionary in GameData.table("hunger")["hunger"]["HUNGER_STATES"]:
+		if hunger >= float(state["from"]):
+			return state["name"]
+	return ""
 
 
 ## Y: the other of the two weapons last held, or the next one in the bag.
@@ -488,12 +598,14 @@ func whistle() -> void:
 		dismount()
 		return
 	if growth.level < 5:
-		Game.say("No horse answers yet. At level 5 one will.")
-	elif Zones.def(Land.zone).get("indoor", false):
-		Game.say("No horse comes in here")
+		Game.say("No steed answers yet. One is yours at level 5.")
+	elif Game.shared():
+		Game.say("Steeds are single-player only for now: the shared realm does not carry riders yet.")
+	elif _indoors():
+		Game.say("No horse will come in here. Whistle under the open sky.")
 	elif combat > 0.0:
-		Game.say("Not with foes about")
-	else:
+		Game.say("Your steed will not come into a fight.")
+	elif action in ["", "charge"]:
 		_call = 0.7
 		_holding = false
 		Sound.bell(0.1, 784.0, global_position)
@@ -501,11 +613,15 @@ func whistle() -> void:
 
 
 func _mount() -> void:
-	if combat > 0.0 or dead or action != "":
+	if combat > 0.0 or dead or not action in ["", "charge"] or _indoors() or Game.shared():
 		return
+	_holding = false
+	if action == "charge":
+		action = ""
 	if _steed == null and body.has_method("wear"):
-		_steed = body.get_script().make(&"steed")
-		add_child(_steed)
+		_steed = body.get_script().make(&"steed") # none until there is a body for it
+		if _steed:
+			add_child(_steed)
 	if _steed:
 		_steed.visible = true
 	riding = true
@@ -750,7 +866,10 @@ func _loose_ember() -> void:
 		f = -camera.global_basis.z
 	elif lock_on:
 		f = (lock_on.global_position + Vector3(0, lock_on.height * 0.6, 0) - global_position - Vector3(0, 1.3, 0)).normalized()
-	_bolts.append({"at": global_position + Vector3(0, 1.3, 0) + f * 0.8, "way": f * 19.0, "life": 0.9, "dmg": ember_damage()})
+	# out of the hand, not 0.8 m ahead as in the web game: that may be the far side of a wall we lean on. It dies where theirs does
+	var from := global_position + Vector3(0, 1.3, 0) + f * 0.3
+	_bolts.append({"at": from, "way": f * 19.0, "life": 0.9 + 0.5 / 19.0, "dmg": ember_damage()})
+	threw.emit(from, f)
 	if growth.has("kindled"):
 		_kindle = _clock + 6.0
 		Fx.number("Kindled", global_position + Vector3(0, 2.6, 0), "crit")
@@ -760,8 +879,9 @@ func _fly_bolts(dt: float) -> void:
 	for i in range(_bolts.size() - 1, -1, -1):
 		var b := _bolts[i]
 		b["life"] -= dt
-		b["at"] += b["way"] * dt
-		var p: Vector3 = b["at"]
+		var was: Vector3 = b["at"]
+		var p: Vector3 = was + b["way"] * dt
+		b["at"] = p
 		Fx.burst(2, p, 0.6, Color("ff7a2a") if randf() < 0.5 else Color("ffc060"), 0.35, 0.35, 0.3, -1.0)
 		var met: Target = null
 		for t in Target.all:
@@ -776,11 +896,21 @@ func _fly_bolts(dt: float) -> void:
 				for t: Target in Target.all.duplicate():
 					if t != met and t.open() and t.global_position.distance_to(met.global_position) < growth.wildfire + t.radius:
 						_burn(t, maxi(1, roundi(int(b["dmg"]) * 0.5)))
-		if met or Land.solid(p.x, p.z, 0.05, p.y) or p.y < Land.floor_at(p.x, p.z, p.y) or b["life"] <= 0.0:
+		if met or b["life"] <= 0.0 or _walled(was, p):
 			if b["life"] > 0.0:
 				Fx.burst(24, p, 5.0, Color("ff8a30"), 0.5, 0.3, 1.0, 2.0)
 				Sound.play(&"burn", p)
 			_bolts.remove_at(i)
+
+
+## Whether anything stands between two points in the air, however thin, or the ground does.
+static func _walled(from: Vector3, to: Vector3) -> bool:
+	var n := ceili(from.distance_to(to) / 0.16)
+	for i in range(1, n + 1):
+		var p := from.lerp(to, float(i) / n)
+		if Land.solid(p.x, p.z, 0.05, p.y) or p.y < Land.floor_at(p.x, p.z, p.y):
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ being struck
@@ -790,6 +920,7 @@ func fair_game() -> bool:
 
 
 func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
+	met_with = "dodge"
 	if not fair_game():
 		return false
 	var chest := global_position + Vector3(0, 1.8, 0)
@@ -805,13 +936,16 @@ func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
 			if growth.has("cinderstep"):
 				fire_burst(global_position, 2.5, maxi(1, roundi(10.0 * growth.ember)), "Cinder Step")
 		return false
+	met_with = "hit"
 	var d := damage
 	var to := Vector2(from.x, from.z) - flat()
 	var source: Target = how.get("source")
 	if blocking and absf(angle_difference(yaw, atan2(to.x, to.y))) < 1.75 and not how.get("unblockable", false):
-		if _block_t < 0.22 + growth.mark("parry") and how.get("parryable", false) and source:
+		if _block_t < 0.22 + growth.mark("parry") and how.get("parryable", false):
+			met_with = "parry"
 			_parry(source)
 			return false
+		met_with = "block"
 		d = roundf(d * (0.3 if outfit.shield else BARE["cut"]))
 		stamina -= damage * (0.9 if outfit.shield else BARE["stam"]) * (0.5 if outfit.whole_set("bk") else 1.0) * growth.block_cost
 		_tired = 0.8
@@ -822,6 +956,7 @@ func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
 		if stamina <= 0.0:
 			stamina = 0.0
 			blocking = false
+			met_with = "hit"
 			d = damage
 			Game.say("Guard broken")
 			start("hurt", 0.9)
@@ -856,8 +991,10 @@ func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
 	return true
 
 
+## `source` is null when a friend's console told us of the blow.
 func _parry(source: Target) -> void:
-	source.stagger(1.3)
+	if source:
+		source.stagger(1.3)
 	if growth.has("shockguard"):
 		Fx.ring(global_position, 3.0, Color("fff0c0"), 0.4)
 		for t in Target.all:
@@ -888,18 +1025,18 @@ func _fall(killer: String) -> void:
 	fell.emit(killer)
 
 
-## On their feet again: rested, where the world put them.
-func stand_up() -> void:
+## On their feet again, where the world put them: rested, or with `part` of their health, and nothing touches them for `safe` seconds.
+func stand_up(part := 1.0, safe := 1.0) -> void:
 	dead = false
 	downed = false
 	action = ""
 	_state_shown = ""
-	Game.hp = max_hp
+	Game.hp = max_hp * part
 	stamina = max_stamina
 	mana = max_mana
 	hunger = maxf(hunger, 50.0)
 	_knock = Vector2.ZERO
-	_safe = 1.0
+	_safe = safe
 	if body.has_method("renew"):
 		body.renew()
 	woke.emit()
@@ -918,7 +1055,7 @@ func _physics_process(dt: float) -> void:
 	_time(dt)
 	var stick := _stick()
 	stick.y = -stick.y
-	var lean := minf(1.0, stick.length())
+	var lean := minf(1.0, stick.length()) * (RIM if Pad.using_pad else 1.0)
 	var f := Vector2(sin(cam_yaw), cos(cam_yaw))
 	var way := (f * stick.y + Vector2(-f.y, f.x) * stick.x).normalized()
 	var can_move := true
@@ -962,6 +1099,14 @@ func _physics_process(dt: float) -> void:
 		_call -= dt
 		if _call <= 0.0:
 			_mount()
+	if riding and (dead or _indoors() or Game.shared()):
+		dismount()
+	if _working:
+		_work_t -= dt
+		if _work_t <= 0.0:
+			_work_t = AGAIN
+			if action == "":
+				_at_work()
 	var fighting := combat > 0.0
 	var run := lean > 0.92 and lock_on == null or Pad.held("sprint")
 	sprinting = run and not riding and (not fighting or stamina > 5.0) and action == "" and not blocking and lean > 0.3 and controls
@@ -969,7 +1114,7 @@ func _physics_process(dt: float) -> void:
 	var want := 0.0
 	if can_move and lean > 0.08:
 		if riding:
-			want = 10.8 if gallop else 7.6 * lean
+			want = 10.8 if gallop else 7.6 * minf(1.0, lean * 1.25)
 		else:
 			want = (GameData.sprint_speed if sprinting else GameData.walk_speed * minf(1.0, lean * 1.25)) * pace * (1.2 if _slip > _clock else 1.0)
 		if blocking:
@@ -983,6 +1128,8 @@ func _physics_process(dt: float) -> void:
 		_tired = 0.4
 	velocity = velocity.lerp(way * want, 1.0 - exp(-dt * (10.0 if want > 0.0 else 14.0)))
 	_walk(dt)
+	if global_position.y < LOST:
+		place_at(home)
 	_turn(dt)
 	_mend(dt)
 	_fly_bolts(dt)
@@ -991,6 +1138,10 @@ func _physics_process(dt: float) -> void:
 
 
 func _time(dt: float) -> void:
+	if not controls:
+		_working = false
+		_holding = false
+		blocking = false
 	_safe = maxf(0.0, _safe - dt)
 	_combo_t = maxf(0.0, _combo_t - dt)
 	_ember_wait = maxf(0.0, _ember_wait - dt)
@@ -1083,9 +1234,13 @@ func _step_sounds(dt: float) -> void:
 	_stride += v * dt / long
 	if int(_stride) != _foot:
 		_foot = int(_stride)
-		Sound.step(str(Land.surface_at(global_position.x, global_position.z)), global_position, sprinting)
+		Sound.step(str(underfoot()), global_position, sprinting)
 		if sprinting and randf() < 0.5 and not first_person:
 			Fx.burst(1, global_position + Vector3(0, 0.1, 0), 0.4, Color("9a8a70", 0.35), 0.7, 0.35, 0.5, 0.0)
+
+
+func underfoot() -> StringName:
+	return Land.surface_at(global_position.x, global_position.z)
 
 
 func _tell() -> void:
@@ -1098,24 +1253,31 @@ func _tell() -> void:
 
 func _process(dt: float) -> void:
 	if controls and not dead:
-		var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-		if turn != Vector2.ZERO:
-			var m := turn.length()
-			turn *= 0.35 + 0.65 * m * m
-			var slow := Settings.part("aim_speed") if blocking else 1.0
-			if lock_on and absf(turn.x) > 0.8:
-				_flick(turn.x > 0.0)
-			look(-turn.x * 2.9 * slow * dt, turn.y * 1.7 * slow * dt)
+		var turn := Pad.look_stick()
+		if lock_on and absf(turn.x) > 0.8:
+			_flick(turn.x > 0.0)
 		else:
 			_flicked = false
+		if turn != Vector2.ZERO:
+			var drawing := outfit.family() == "bow" and (_holding or _queued or action in SWINGS)
+			var rate := Settings.part("aim_speed") / maxf(0.01, Settings.part("look_speed")) if blocking or drawing else 1.0
+			turn_view(-ease_in(turn.x) * TURN * rate * dt, ease_in(turn.y) * TILT * rate * dt)
 	if body.has_method("wear"):
 		_pose()
 	else:
 		body.rotation.y = yaw
+	_lantern.light_energy = lerpf(_lantern.light_energy, gloom() * 7.0 / PI, minf(1.0, dt * 3.0))
+	_lantern.visible = _lantern.light_energy > 0.02
 	if not camera_free:
 		_view(dt)
 	_show_ring()
-	Sound.listen(camera.global_position, -camera.global_basis.z)
+	# the ears are the hero's, turned as the view is (web: Game.ts, setListener)
+	Sound.listen(camera.global_position if first_person else global_position + Vector3(0, 1.6, 0), -camera.global_basis.z)
+
+
+## Small leans aim finely and the rim still turns quickly, each way by itself.
+static func ease_in(v: float) -> float:
+	return v * (0.35 + 0.65 * absf(v))
 
 
 var _flicked := false
@@ -1132,17 +1294,17 @@ func _pose() -> void:
 	body.rotation.y = yaw
 	if dead:
 		return
-	var v := velocity.length()
-	var back := velocity.dot(Vector2(sin(yaw), cos(yaw))) < -0.2 * v and v > 0.3
+	var ahead := velocity.dot(Vector2(sin(yaw), cos(yaw)))
+	var aside := velocity.dot(Vector2(cos(yaw), -sin(yaw)))
 	if riding and _steed:
 		_steed.rotation.y = yaw
-		_steed.set_move(v)
+		_steed.set_move(velocity.length())
 		body.position.y = 0.92
-		body.set_move(0.0)
 		body.stance = &"ride"
+		body.set_move(0.0)
 		return
-	body.set_move(-v if back else v)
 	body.stance = &"block" if blocking and action == "" else &"idle_combat" if combat > 0.0 else &"idle"
+	body.set_move(ahead, aside)
 	var key := action + str(_combo) + str(_clock - at if action else 0.0).left(8)
 	if key == _state_shown:
 		return
@@ -1154,19 +1316,21 @@ func _pose() -> void:
 			body.play_for(&"dodge", dur)
 		"hurt":
 			body.play_for(&"guard_break" if dur > 0.5 else &"hurt", dur)
-		"charge", "gather", "cast":
-			body.play_for(StringName(action), dur if action != "charge" else 0.4)
+		"charge":
+			body.play_for(&"charge", 4.0, 3.2) # drawn back slowly for as long as it is held
+		"gather", "cast":
+			body.play_for(_looks if _looks else StringName(action), dur, _lands * dur)
 		_:
-			body.play_for(StringName(action), dur)
+			body.play_for(StringName(action), dur, _lands * dur)
 
 
 func _view(dt: float) -> void:
 	_hold_view(dt)
-	var fov: float = Settings.value("fov")
+	var fov: float = Settings.value("fov") if first_person else FAR_FOV
 	camera.near = 0.045 if first_person else 0.15
-	camera.fov = lerpf(camera.fov, (fov if first_person else fov - 8.0) + (3.0 if sprinting else 0.0), 1.0 - exp(-dt * 12.0))
+	camera.fov = fov if absf(camera.fov - fov) < 0.1 else lerpf(camera.fov, fov, 1.0 - exp(-dt * 23.0))
 	if first_person:
-		var sway := minf(1.0, velocity.length() / 4.0) * sin(_bob * 2.6) * 0.026 * Settings.part("shake")
+		var sway := minf(1.0, velocity.length() / 4.0) * sin(_bob * 2.6) * (0.045 if sprinting else 0.026) * 0.35 * Settings.part("shake")
 		camera.global_position = global_position + Vector3(0, (2.4 if riding else 1.62) + sway, 0)
 		camera.global_basis = Basis.from_euler(Vector3(-cam_pitch + minf(0.025, Fx.shake * 0.08), PI + cam_yaw, 0))
 		return
@@ -1178,8 +1342,12 @@ func _view(dt: float) -> void:
 			cam_yaw += off * minf(1.0, dt * 0.9)
 	if _look_t > 2.5 and cam_pitch < 0.22:
 		cam_pitch += (0.3 - cam_pitch) * minf(1.0, dt * 1.2)
-	var indoor: bool = Zones.def(Land.zone).get("indoor", false)
-	var far := 7.4 if lock_on and lock_on.height > 2.5 else 5.4 if indoor else 5.8
+	var boss := boss_here()
+	if boss and lock_on == null and _look_t > 1.2:
+		var off := angle_difference(cam_yaw, atan2(boss.global_position.x - global_position.x, boss.global_position.z - global_position.z))
+		if absf(off) > 0.45:
+			cam_yaw += off * minf(1.0, dt * 1.6)
+	var far := 7.4 if boss else 5.4 if _indoors() else 5.8
 	_dist += (far - _dist) * minf(1.0, dt * 2.0)
 	var from := global_position + Vector3(0, 2.4 if riding else 1.55, 0)
 	var back := Vector3(-sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), -cos(cam_yaw) * cos(cam_pitch))
@@ -1206,8 +1374,16 @@ func _view(dt: float) -> void:
 	body.visible = d > 1.0
 
 
+## The boss whose fight is on here, or null.
+func boss_here() -> Target:
+	for t in Target.all:
+		if t.open() and GameData.bosses.has(t.kind):
+			return t
+	return null
+
+
 func data_roof(p: Vector3) -> float:
-	return Land.data.cover_at(p.x, p.z) if Land.data and Zones.def(Land.zone).get("indoor", false) else 0.0
+	return Land.data.cover_at(p.x, p.z) if Land.data and _indoors() else 0.0
 
 
 ## Keeps the view on the foe that is held, and lets go when it falls or is left behind.

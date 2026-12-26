@@ -15,11 +15,13 @@ var state := IDLE
 var hp := 1.0
 var max_hp := 1.0
 var radius := 0.5
-var target: Node3D ## the Player, or a Friend on the host's console
+var target: Node3D ## our hero, or a Friend on the host's console
 ## Everybody it may go for. Empty when we are alone: then it is `target` and nobody else.
 var company: Array[Node3D] = []
 ## Its number between consoles, 0 while nobody else needs one.
 var number := 0
+## Whether what strikes it now is fire: a guest's console tells the host which of the two it was.
+var burnt := false
 ## On a guest's console: the host moves it, and here it is only drawn.
 var puppet := false
 var trail := NetTrail.new()
@@ -35,7 +37,7 @@ var _body: Node3D
 var _mark: MeshInstance3D
 
 
-static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") -> SliceFoe:
+static func make(p_kind: String, at: Vector3, p_target: Node3D, p_boss := "") -> SliceFoe:
 	var f := SliceFoe.new()
 	f.kind = p_kind
 	f.boss_id = p_boss
@@ -79,6 +81,11 @@ func _ready() -> void:
 	_mark.material_override = paint
 	_mark.visible = false
 	add_child(_mark)
+	add_child(OldFoe.on(self)) # what the hero locks on and strikes
+
+
+func height() -> float:
+	return float(_def.height)
 
 
 func alive() -> bool:
@@ -155,7 +162,7 @@ func _strike(hero: Node3D) -> void:
 	if hero is Friend:
 		if hero.alive():
 			(hero as Friend).struck.emit(hero, self, int(_hit.dmg))
-	elif (hero as Player).take_hit(int(_hit.dmg), global_position) == "parry":
+	elif hero.take_hit(int(_hit.dmg), global_position) == "parry":
 		parried()
 
 

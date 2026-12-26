@@ -74,6 +74,16 @@ function Lost([string]$Folder, [switch]$JourneyOnly) {
   }
   $gone -join ', '
 }
+# The parts of a journey that the seed did not have. Said, never judged
+function Added([string]$Folder) {
+  $a, $b = (Read-Journey $Seed), (Read-Journey $Folder)
+  $new = foreach ($at in '', 'dig', 'player', 'player.progress') {
+    $x, $y = $a, $b
+    foreach ($part in $at.Split('.', [StringSplitOptions]::RemoveEmptyEntries)) { $x, $y = $x.$part, $y.$part }
+    @($y.PSObject.Properties.Name | Where-Object { $x.PSObject.Properties.Name -notcontains $_ } | ForEach-Object { "$at.$_".Trim('.') })
+  }
+  $new -join ', '
+}
 function Hash([string]$File) { if (Test-Path -LiteralPath $File) { (Get-FileHash -LiteralPath $File).Hash.ToLower() } else { 'none' } }
 
 $from, $to = $Old, $New | ForEach-Object {
@@ -104,6 +114,7 @@ Check (@(Get-AppxPackage Veyrmarch.Game).Count -eq 1) 'one app, not two' ''
 Check ((Hash $save) -eq $before) 'the update did not touch the journey' (Lost $state)
 Play 'updated'
 Check ((Lost $state) -eq '') 'the newer version goes on with all of it' (Lost $state)
+"      new in its journey: $(Added $state)"
 Check ((Hash "$save.bak") -eq $before) 'and keeps the older file beside its own' ''
 Copy-Item "$state\saves" kept\after -Recurse
 

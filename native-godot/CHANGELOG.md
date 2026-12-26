@@ -6,6 +6,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
+  when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
   marked Better, Worse or Same with the reason, and press A to put it on.
 - **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.

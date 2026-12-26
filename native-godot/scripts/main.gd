@@ -581,7 +581,7 @@ func _point() -> void:
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = story.places.ground(second_bell.copper)
-			elif not player.progress.flags.has("cookie"):
+			elif not player.progress.flags.has("cookie") and _cookie_here():
 				at = world.ring
 	hud.mark(at)
 

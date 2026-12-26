@@ -37,6 +37,8 @@ IF YOU SEE IT
 - You close the game while your hero lies dead: the last minute is not saved. Wait until you stand again.
 - After Start again (in the menu), the game closes before its first save: the old journey is back. Nothing is lost.
 [people]- A very short stop the first time you see a friend's hero: it is known. If it lasts longer than a second, or comes again, write it down.
+[settings]- Writing with the letter board: a letter counts when you let A go, so very quick typing can lose one. Press a little slower.
+[settings]- The pictures of the buttons sit slightly off the middle of their rows.
 
 NOT IN THE GAME YET
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.

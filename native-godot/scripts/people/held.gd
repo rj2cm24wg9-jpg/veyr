@@ -4,6 +4,8 @@ extends Node3D
 ## The shapes are the browser game's own (tools/heroes/bake_held.gd). They are shared: never change one.
 
 const FOLDER := "res://art/held/"
+## Two things of one shape, as the browser game has it (MESHY18 in web/src/game/engine/meshy18.ts).
+const SAME: Dictionary[String, String] = {"arm_home_bronze_shield": "arm_stump_shield"}
 
 static var _plain: Dictionary[String, Mesh] = {}
 
@@ -32,6 +34,7 @@ static func make(item: Dictionary) -> Held:
 
 ## What an item looks like in a hand, by its id; null when it has no shape of its own.
 static func shape(id: String) -> Mesh:
+	id = SAME.get(id, id)
 	if ResourceLoader.exists(FOLDER + id + ".res"):
 		return load(FOLDER + id + ".res")
 	if _plain.is_empty():

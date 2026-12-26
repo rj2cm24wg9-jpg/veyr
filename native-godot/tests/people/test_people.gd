@@ -185,6 +185,7 @@ func test_own_hands() -> void:
 				var m := n.get_active_material(i) as BaseMaterial3D
 				check(m.use_fov_override and m.use_z_clip_scale, "no wall cuts it, and no chosen view bends it")
 	check(shapes.has(Held.shape("wpn_stone_knife")) and shapes.has(Held.shape("arm_stump_shield")), "the knife and the shield we carry")
+	same(Held.shape("arm_home_bronze_shield"), Held.shape("arm_stump_shield"), "the Bronze Round Shield is the modelled round one, as in the web game")
 	check(not (Held.shape("wpn_stone_knife").surface_get_material(0) as BaseMaterial3D).use_fov_override, "a friend's knife is left as it was")
 	var low := own.left.position
 	p.blocking = true

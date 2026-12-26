@@ -2,8 +2,11 @@
 // Built as d3d12.dll and put in the package, it is found before the system's.
 //   - It hands out a pipeline library when asked, and then the graphics card is gone.
 //   - It offers no more than a Series S offers an app.
-//   - LocalState\stand-in.txt: "pipeline 40" takes the card away at the 40th pipeline, "second 20" twenty seconds after the first one,
-//     and with "shader 10" its compiler crashes on every tenth shader.
+//   - LocalState\stand-in.txt: "stage loading the title screen" takes the card away at the first thing that is made in its memory while the
+//     app does that, "second 20" twenty seconds after the first pipeline, and with "shader 10" its compiler crashes on every tenth shader,
+//     with "compute" on every one that is for computing and not for drawing: such a one is what a console's has crashed on.
+//     With "memory 64" the card stays, but for one second there is no memory for uploads of 64 KB or more. "crash playing" is a crash in the
+//     driver itself, with the work for the next picture, while the app does that.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
 #define COBJMACROS
@@ -71,7 +74,9 @@ struct Table {
 static struct Table *tables[8]; // The debug layer has its own.
 static SRWLOCK tables_lock = SRWLOCK_INIT;
 
-static LONG pipelines, lose_at_pipeline, lose_after_seconds, crash_each;
+static LONG pipelines, lose_after_seconds, crash_each, refuse_from_kb;
+static BOOL crash_on_compute;
+static char lose_in_stage[64], crash_in_stage[64];
 
 static ID3D12CommandQueue *queue; // The last one made.
 static SRWLOCK handing_over = SRWLOCK_INIT; // Work to the queue.
@@ -125,18 +130,48 @@ static DWORD WINAPI lose_later(void *p_device) {
 	return 0;
 }
 
-static void count_pipeline(ID3D12Device5 *p_device) {
+static void count_pipeline(ID3D12Device5 *p_device, BOOL p_is_compute) {
 	const LONG number = InterlockedIncrement(&pipelines);
-	if (number == lose_at_pipeline) {
-		take_away(p_device, "As ordered, at this pipeline");
-	}
-	if (crash_each && number % crash_each == 0) {
+	if ((crash_each && number % crash_each == 0) || (crash_on_compute && p_is_compute)) {
 		*(volatile int *)NULL = 0;
 	}
 	if (number == 1 && lose_after_seconds > 0) {
 		ID3D12Device5_AddRef(p_device);
 		CloseHandle(CreateThread(NULL, 0, lose_later, p_device, 0, NULL));
 	}
+}
+
+// The app writes down what it is doing (host/journal.cpp).
+static BOOL app_is(const char *p_stage) {
+	char path[2 * MAX_PATH], text[2000] = "";
+	in_state("last-start.txt", path, sizeof(path));
+	FILE *file = fopen(path, "r");
+	if (file) {
+		text[fread(text, 1, sizeof(text) - 1, file)] = 0;
+		fclose(file);
+	}
+	const char *stage = strstr(text, "\nstage=");
+	return stage && !strncmp(stage + 7, p_stage, strlen(p_stage));
+}
+
+static void look_at_stage(ID3D12Device5 *p_device) {
+	if (!gone && *lose_in_stage && app_is(lose_in_stage)) {
+		take_away(p_device, "As ordered, in this stage");
+	}
+}
+
+// Only once the app draws: without its first buffers it could not even start.
+static BOOL no_memory_for(const D3D12_RESOURCE_DESC *p_desc, D3D12_RESOURCE_STATES p_state) {
+	static ULONGLONG since;
+	const BOOL is_upload = p_state == D3D12_RESOURCE_STATE_GENERIC_READ; // Nothing else starts in this state.
+	if (!refuse_from_kb || !pipelines || !is_upload || p_desc->Width < 1024ull * refuse_from_kb) {
+		return FALSE;
+	}
+	if (!since) {
+		since = GetTickCount64();
+		say("As ordered, no memory for an upload of %llu bytes.", (unsigned long long)p_desc->Width);
+	}
+	return GetTickCount64() - since < 1000;
 }
 
 static void take_over(void *p_object, void (*p_change)(void *r_calls));
@@ -158,19 +193,68 @@ static HRESULT STDMETHODCALLTYPE create_pipeline_library(ID3D12Device5 *p_this, 
 	return result;
 }
 
+// A description of this kind is a row of parts, each with its type in front. Those that can stand before the shader for computing:
+static BOOL is_compute(const D3D12_PIPELINE_STATE_STREAM_DESC *p_desc) {
+	static const BYTE sizes[] = {
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE] = 16,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_HS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_GS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_STREAM_OUTPUT] = 40,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_INPUT_LAYOUT] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_IB_STRIP_CUT_VALUE] = 8,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY] = 8,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_NODE_MASK] = 8,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_FLAGS] = 8,
+	};
+	const char *part = p_desc->pPipelineStateSubobjectStream, *end = part + p_desc->SizeInBytes;
+	while (part < end) {
+		const UINT type = *(const UINT *)part;
+		if (type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_CS) {
+			return ((const D3D12_SHADER_BYTECODE *)(part + 8))->pShaderBytecode != NULL;
+		}
+		if (type >= sizeof(sizes) || !sizes[type]) {
+			break;
+		}
+		part += sizes[type];
+	}
+	return FALSE;
+}
+
 static HRESULT STDMETHODCALLTYPE create_graphics(ID3D12Device5 *p_this, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *p_desc, REFIID p_id, void **r_pipeline) {
-	count_pipeline(p_this);
+	count_pipeline(p_this, FALSE);
 	return theirs(p_this)->CreateGraphicsPipelineState(p_this, p_desc, p_id, r_pipeline);
 }
 
 static HRESULT STDMETHODCALLTYPE create_compute(ID3D12Device5 *p_this, const D3D12_COMPUTE_PIPELINE_STATE_DESC *p_desc, REFIID p_id, void **r_pipeline) {
-	count_pipeline(p_this);
+	count_pipeline(p_this, TRUE);
 	return theirs(p_this)->CreateComputePipelineState(p_this, p_desc, p_id, r_pipeline);
 }
 
 static HRESULT STDMETHODCALLTYPE create_state(ID3D12Device5 *p_this, const D3D12_PIPELINE_STATE_STREAM_DESC *p_desc, REFIID p_id, void **r_pipeline) {
-	count_pipeline(p_this);
+	count_pipeline(p_this, is_compute(p_desc));
 	return theirs(p_this)->CreatePipelineState(p_this, p_desc, p_id, r_pipeline);
+}
+
+static HRESULT STDMETHODCALLTYPE create_committed(ID3D12Device5 *p_this, const D3D12_HEAP_PROPERTIES *p_heap, D3D12_HEAP_FLAGS p_flags,
+		const D3D12_RESOURCE_DESC *p_desc, D3D12_RESOURCE_STATES p_state, const D3D12_CLEAR_VALUE *p_clear, ID3D12ProtectedResourceSession *p_session,
+		REFIID p_id, void **r_resource) {
+	look_at_stage(p_this);
+	if (no_memory_for(p_desc, p_state)) {
+		return E_OUTOFMEMORY;
+	}
+	return theirs(p_this)->CreateCommittedResource1(p_this, p_heap, p_flags, p_desc, p_state, p_clear, p_session, p_id, r_resource);
+}
+
+static HRESULT STDMETHODCALLTYPE create_placed(ID3D12Device5 *p_this, ID3D12Heap *p_heap, UINT64 p_offset, const D3D12_RESOURCE_DESC *p_desc,
+		D3D12_RESOURCE_STATES p_state, const D3D12_CLEAR_VALUE *p_clear, REFIID p_id, void **r_resource) {
+	look_at_stage(p_this);
+	if (no_memory_for(p_desc, p_state)) {
+		return E_OUTOFMEMORY;
+	}
+	return theirs(p_this)->CreatePlacedResource(p_this, p_heap, p_offset, p_desc, p_state, p_clear, p_id, r_resource);
 }
 
 static HRESULT STDMETHODCALLTYPE create_queue(ID3D12Device5 *p_this, const D3D12_COMMAND_QUEUE_DESC *p_desc, REFIID p_id, void **r_queue) {
@@ -185,6 +269,14 @@ static HRESULT STDMETHODCALLTYPE create_queue(ID3D12Device5 *p_this, const D3D12
 }
 
 static void STDMETHODCALLTYPE execute(ID3D12CommandQueue *p_this, UINT p_count, ID3D12CommandList *const *p_lists) {
+	static ULONGLONG looked;
+	if (*crash_in_stage && GetTickCount64() - looked > 500) {
+		looked = GetTickCount64();
+		if (app_is(crash_in_stage)) {
+			say("As ordered, a crash in this stage.");
+			*(volatile int *)NULL = 0;
+		}
+	}
 	AcquireSRWLockShared(&handing_over);
 	// A card that is gone does nothing more. The software renderer would, with memory that the app gives back once it knows of the loss.
 	if (!gone) {
@@ -251,6 +343,8 @@ static void change_device(void *r_calls) {
 	mine->CreateComputePipelineState = create_compute;
 	mine->CreatePipelineState = create_state;
 	mine->CreatePipelineLibrary = create_pipeline_library;
+	mine->CreateCommittedResource1 = create_committed;
+	mine->CreatePlacedResource = create_placed;
 }
 
 static void change_queue(void *r_calls) {
@@ -294,11 +388,15 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 			(void)fgets(order, sizeof(order), file);
 			fclose(file);
 		}
-		lose_at_pipeline = strncmp(order, "pipeline ", 9) ? 0 : atoi(order + 9);
+		order[strcspn(order, "\r\n")] = 0;
+		strcpy(lose_in_stage, strncmp(order, "stage ", 6) ? "" : order + 6);
+		strcpy(crash_in_stage, strncmp(order, "crash ", 6) ? "" : order + 6);
 		lose_after_seconds = strncmp(order, "second ", 7) ? 0 : atoi(order + 7);
 		crash_each = strncmp(order, "shader ", 7) ? 0 : atoi(order + 7);
+		refuse_from_kb = strncmp(order, "memory ", 7) ? 0 : atoi(order + 7);
+		crash_on_compute = !strcmp(order, "compute");
 		take_over(*r_device, change_device);
-		say("A device is made. Order: %s", *order ? strtok(order, "\r\n") : "none");
+		say("A device is made. Order: %s", *order ? order : "none");
 		ID3D12InfoQueue *layer = NULL;
 		if (SUCCEEDED(IUnknown_QueryInterface((IUnknown *)*r_device, &IID_ID3D12InfoQueue, (void **)&layer))) {
 			// Through the layer itself, for the one who listens to it to know that he hears it.

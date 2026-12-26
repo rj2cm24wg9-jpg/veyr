@@ -36,7 +36,9 @@ func _process(_dt: float) -> void:
 		Sound.play(&"dodge", at)
 	_flags = friend.flags
 	if friend.hp < _hp:
-		Sound.play(&"death" if not friend.alive() else (&"block" if _flags & Friend.BLOCKING else &"hurt"), at + HAND)
+		if _flags & Friend.BLOCKING:
+			Sound.play(&"block", at + HAND)
+		Sound.play(&"hurt" if friend.alive() else &"death", at + HAND)
 	_hp = friend.hp
 	if friend.alive() and not _flags & Friend.DODGING:
 		_feet.go(at, true)

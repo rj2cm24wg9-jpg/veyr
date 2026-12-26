@@ -221,12 +221,15 @@ func test_the_package_goes_without_held_recordings() -> void:
 	same(preset.load("res://export_presets.cfg"), OK, "the export preset")
 	var out: PackedStringArray = str(preset.get_value("preset.0", "exclude_filter")).split(",")
 	var held := PackedStringArray()
-	for dir in ["sfx", "music", "amb", "synth", "themes"]:
+	var credits := FileAccess.get_file_as_string("res://audio/CREDITS.md")
+	for dir in ["sfx", "music", "amb", "synth", "themes", "free"]:
 		for f in DirAccess.get_files_at("res://audio/" + dir):
 			if f.get_extension() != "ogg":
 				continue
 			var file: String = dir.path_join(f)
-			var ours: bool = dir in ["synth", "themes"] or (dir == "amb" and not f.begins_with("amb_"))
+			var ours: bool = dir in ["synth", "themes", "free"] or (dir == "amb" and not f.begins_with("amb_"))
+			if dir == "free":
+				check(not _found("(?m)^\\| `(%s)` \\| .*https://.* \\| CC0 1\\.0 \\|$" % file, credits).is_empty(), file + " has its maker and page in audio/CREDITS.md")
 			var waits := not ours and not free.has(file.get_basename())
 			var left_out := Array(out).any(func(pattern: String) -> bool: return ("audio/" + file).matchn(pattern.strip_edges()))
 			same(left_out, waits, "held back from the package: " + file)
@@ -246,25 +249,84 @@ func test_the_package_goes_without_held_recordings() -> void:
 	music.setup(bank.data.music, bank.there)
 	same(music.tracks.size(), 3, "free pieces of music")
 	check(music.update(0.1, "title", false, "", 0.0, true), "the title plays the game's own theme")
-	music.update(0.1, "play", true, "grave_king", 1.0, true)
-	same(music.track, "cc0_sinister_boss_appears", "the Grave King's music")
+	check(music.update(0.1, "play", true, "grave_king", 1.0, true) and music.track == "", "and the Grave King has his own, not every boss's piece")
+	check(not music.update(0.1, "play", true, "cookie", 1.0, true) and music.track == "cc0_sinister_boss_appears", "which the others keep")
 	music.stop_all()
 	music.free()
+	# what stands in is as loud as what it stands in for
+	var compared := 0
+	for id: StringName in bank.cues:
+		for i in bank.cues[id].layers.size():
+			var l: Sound.Bank.Layer = bank.cues[id].layers[i]
+			var file := l.streams[0].resource_path
+			if file.begins_with("res://audio/free/") or file.contains("_own_"): # the web's own synthesiser sets its own level
+				var off := _heard_db(l) - _heard_db(Sound.bank.cues[id].layers[i])
+				check(absf(off) < (1.0 if file.contains("/free/") else 10.0), "cue %s: %.1f dB louder than the recording" % [id, off])
+				compared += 1
+	check(compared >= 22, "takes that stand in (%d)" % compared)
+	for id: StringName in bank.data.own_beds:
+		var off := linear_to_db(_loudness(bank.beds[id], 1.0) * bank.bed_gain[id]) - linear_to_db(_loudness(Sound.bank.beds[id], 1.0) * Sound.bank.bed_gain[id])
+		check(absf(off) < 10.0, "loop %s: %.1f dB louder than the recording" % [id, off]) # matched by ear (LUFS), not by this
+	# free recordings stand in for the loops, by day and by night
+	var level := _beds(bank, 1.0)
+	for id: StringName in [&"amb_wind", &"amb_rain", &"amb_forest", &"amb_night", &"amb_water"]:
+		check(bank.beds.has(id) and bank.beds[id].resource_path.begins_with("res://audio/free/"), "a free recording for %s" % id)
+		check(id == &"amb_night" or level[id] > 0.03, "%s is heard: %s" % [id, level[id]])
+	check(level[&"rain_noise"] == 0.0 and level[&"water_noise"] == 0.0, "and no noise over them")
+	check(_beds(bank, 0.0)[&"amb_night"] > 0.03, "crickets at night")
+	# and the game's own noise where there is not even that
+	var none := held.duplicate()
+	for id: String in bank.data.own_beds:
+		none.append(bank.data.own_beds[id][0])
+	level = _beds(Sound.Bank.new(none), 1.0)
+	check(level[&"rain_noise"] > 0.05 and level[&"water_noise"] > 0.1, "rain and water are heard without either")
+
+
+## The loudest stretch of a sound, so many seconds long, as the web game measures its takes (audio/samples.ts level).
+func _loudness(s: AudioStreamOggVorbis, seconds := 0.05) -> float:
+	var play := s.instantiate_playback()
+	play.start()
+	var x := play.mix_audio(1.0, int(minf(s.get_length(), 10.0) * AudioServer.get_mix_rate()))
+	var stretch := mini(int(seconds * AudioServer.get_mix_rate()), x.size())
+	var sum := 0.0
+	var most := 0.0
+	for i in x.size():
+		sum += x[i].length_squared() / 2.0
+		if i >= stretch:
+			sum -= x[i - stretch].length_squared() / 2.0
+		most = maxf(most, sum)
+	return sqrt(most / stretch)
+
+
+## How loud a layer plays, in the middle of its takes.
+func _heard_db(l: Sound.Bank.Layer) -> float:
+	var sum := 0.0
+	for i in l.streams.size():
+		sum += linear_to_db(_loudness(l.streams[i]) * l.gains[i] * l.gain)
+	return sum / l.streams.size()
+
+
+## How loud each loop is in a wood by the water, in the rain, after three seconds.
+func _beds(bank: Sound.Bank, day: float) -> Dictionary:
 	var beds := Sound.Ambience.new()
 	add_child(beds)
 	beds.ear = Sound.ear
 	beds.setup(bank)
 	beds.live = true
-	beds.sky_rain = 1.0
+	beds.day = day
+	beds.region = "forest"
+	beds.sky_rain = 0.5
 	beds.water = 1.0
 	beds.play = Sound.play
 	for i in 90:
 		beds.update(1.0 / 30.0)
+	var level := {}
 	for i in beds.BEDS.size():
+		level[beds.BEDS[i]] = beds.level[i]
 		check(beds.level[i] == 0.0 or bank.beds.has(beds.BEDS[i]), "bed %s sounds without its recording" % beds.BEDS[i])
-	check(beds.level[beds.RAIN_NOISE] > 0.05 and beds.level[beds.WATER_NOISE] > 0.1, "rain and water are heard without theirs")
 	beds.stop_all()
 	beds.free()
+	return level
 
 
 # ---------------------------------------------------------------- the pool
@@ -297,6 +359,23 @@ func test_distance_and_replays() -> void:
 	check(not Sound.play(&"thud", null, 1.0, 1.0, "node:7"), "but only once")
 	check(Sound.play(&"river_heron"), "the heron")
 	check(not Sound.play(&"river_heron"), "rests before it calls again")
+
+
+## A sound with a place loses 3 dB to each side in the middle; the web game's two-channel recordings do not, and are as loud
+## there as with no place at all.
+func test_a_sound_without_a_place_is_as_loud_as_one_in_front() -> void:
+	for id: StringName in [&"hurt", &"ember", &"parry", &"thud", &"burn"]:
+		Sound.silence()
+		var n: int = Sound.bank.cues[id].layers.size()
+		var l: Sound.Bank.Layer = Sound.bank.cues[id].layers[0]
+		check(Sound.play(id) and Sound.play(id, Sound.ear() + Vector3(0, 0, -1)), "%s twice" % id)
+		var flat: Array = Sound.pool._flat.filter(func(p: AudioStreamPlayer) -> bool: return p.playing)
+		var placed: Array = Sound.pool._placed.filter(func(p: AudioStreamPlayer3D) -> bool: return p.playing)
+		same([flat.size(), placed.size()], [n, n], "%s: one of each" % id)
+		var a: float = flat[0].volume_db - linear_to_db(l.gains[l.streams.find(flat[0].stream)])
+		var b: float = placed[0].volume_db - linear_to_db(l.gains[l.streams.find(placed[0].stream)])
+		var lost := 3.01 if id != &"burn" else 0.0 # made in one channel, there too
+		check(absf(b - lost - a) < 0.05, "%s: %.2f dB with no place, %.2f in front" % [id, a, b])
 
 
 func test_helpers_reach_real_cues() -> void:

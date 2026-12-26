@@ -26,6 +26,7 @@ const NOT_YET := {
 ## The bosses that have a fight here. The rest keep their place in the order.
 const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 60.0
+const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 3.2
@@ -100,7 +101,16 @@ func _ready() -> void:
 	_objective()
 	# only for somebody who plays: tests and pictures look at the world from its first moment
 	if saving and DisplayServer.get_name() != "headless":
-		add_child(Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled))
+		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled)
+		curtain.lifted.connect(_tell_of_the_save)
+		add_child(curtain)
+	else:
+		_tell_of_the_save()
+
+
+func _tell_of_the_save() -> void:
+	if SaveGame.told:
+		hud.say(SaveGame.told, 10.0)
 
 
 func _make_systems() -> void:
@@ -163,7 +173,17 @@ func _notification(what: int) -> void:
 
 func save() -> Error:
 	_since_save = 0.0
-	return SaveGame.write(slot, snapshot())
+	return _saved(SaveGame.write(slot, snapshot()))
+
+
+## Whoever asked for the save, the player reads it when it failed.
+func _saved(err: Error) -> Error:
+	if err != OK:
+		_since_save = AUTOSAVE - SAVE_AGAIN
+	var word := SaveGame.word(err)
+	if word:
+		hud.say(word, 8.0)
+	return err
 
 
 func snapshot() -> Dictionary:
@@ -450,7 +470,7 @@ func _on_died() -> void:
 func _begin_again() -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
-	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
+	if saving and (not SaveGame.is_shut(slot) and save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	player.bag.from_data([])

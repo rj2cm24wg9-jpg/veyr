@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import { audit, parseRecord, templateGaps } from "./audit.mjs";
 import { difference, driveText, UPLOADS } from "./drive-text.mjs";
 import { higher, identity, problems, zipEntry } from "./update-check.mjs";
 import { judge, LOW_PIXELS } from "./safe-start-check.mjs";
+import { blanks, build, choose, facts, fill, packNames, plain, TEXTS } from "./godot-texts.mjs";
 import { deflateRawSync } from "node:zlib";
 
 const APP = "App_0.1.9.0_x64.msix", CER = "App_0.1.9.0_x64.cer";
@@ -519,71 +520,139 @@ test("the old browser app's pages say so, and nothing here moves or replaces the
   assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });
 
+const FACTS = ["settings", "network", "1440", "people", "large"];
+const every = Array.from({ length: 1 << FACTS.length }, (_, n) => Object.fromEntries(FACTS.map((f, i) => [f, Boolean(n & (1 << i))])));
+const drafts = Object.fromEntries(TEXTS.map((n) => [n, repo(`godot-next/${n}`)]));
+const [INSTALL, SCRIPT, REPORT, CHANGES, ISSUES, BACK] = TEXTS;
+
 test("the drafts for the next Godot package cannot pass for a release and promise nothing unproven", () => {
-  const names = ["1 - INSTALL.txt", "CHANGELOG.txt", "KNOWN ISSUES.txt"];
-  const [install, changes, issues] = names.map((n) => repo(`godot-next/${n}`).replace(/\s+/g, " "));
-  // while a blank is left, the first line says it is a draft; a filled text has neither
-  for (const n of names) {
-    const text = repo(`godot-next/${n}`);
-    assert.equal(/\{[^}]+\}/.test(text), /^DRAFT - NOT A RELEASE/.test(text), n);
+  // delete this loop only in the change that puts an accepted package's texts here
+  for (const [n, text] of Object.entries(drafts)) {
+    assert.match(text, /^DRAFT - NOT A RELEASE\. The package for this text has not been handed over yet\./, n);
+    assert.ok(text.includes("{VERSION}"), n);
   }
-  assert.match(install, /NOT YET PROVEN ON A CONSOLE/);
-  assert.match(issues, /No version of the Godot game is known to run on a console/);
-  assert.match(changes, /None of this is proven on your console yet/);
-  assert.match(install, /DO NOT UNINSTALL the old one first: that deletes its saves/);
-  assert.ok(install.indexOf("copy its saves first") < install.indexOf("My games & apps, Add"));
-  assert.match(install, /Add no certificate and change no setting/);
-  assert.match(install, /set App type to GAME/);
-  assert.match(issues, /ElevenLabs.*left out until their licence is confirmed/);
-  assert.match(issues, /No voice chat\. The package asks for no microphone/);
-  // the crash lane's test build is never offered as the replacement
-  assert.doesNotMatch(install, /0\.2\.(19|20)\.0/);
+  for (const known of every) {
+    const text = Object.fromEntries(TEXTS.map((n) => [n, choose(drafts[n], known)])), said = JSON.stringify(known);
+    const [install, script, , changes, issues, back] = TEXTS.map((n) => text[n].replace(/\s+/g, " "));
+    for (const n of TEXTS) {
+      assert.doesNotMatch(text[n], /^\[|\n{4}/m, `${n} ${said}`);
+      // while a blank is left, the first line says it is a draft; a filled text has neither
+      assert.match(fill(text[n], { VERSION: "9.9.9.9" }), blanks(text[n]).length > 1 ? /^DRAFT/ : /^(?!DRAFT)/, `${n} ${said}`);
+      const full = fill(text[n], Object.fromEntries(blanks(text[n]).map((b) => [b.slice(1, -1), "x"])));
+      assert.doesNotMatch(full, /DRAFT|[{}]/, `${n} ${said}`);
+      // a step that names a row nobody can find is worse than no step
+      const other = known.settings ? [/Menu, Options/, /Show frame rate/, /Text and HUD size/, /Open my world to friends/, /Ash's world/, /pressed in while you walk/, /"Voice chat"/, /Nobody is asked/]
+        : [/Menu, Settings/, /Show frame times/, /HUD and text size/, /world code/, /Realm \(1 of 4\)/, /Let Bea in/, /mended from its last/, /asked, and let B in/];
+      const mine = n === CHANGES ? text[n].split("0.2.18.0 (25 December 2026)")[0] : text[n];
+      for (const word of other) assert.doesNotMatch(mine, word, `${n}: ${word} ${said}`);
+    }
+    // one version cannot always join the other's world, and then both consoles are updated before anybody tries
+    for (const t of [install, script, issues]) assert.equal(/cannot play together/.test(t), known.network, said);
+    assert.match(install, /NOT YET PROVEN ON A CONSOLE/);
+    assert.match(issues, /No version of the Godot game is known to run on a console/);
+    assert.match(changes, /None of this is proven on your console yet/);
+    assert.match(back, /has not been tried on a console/);
+    // no way back, and no update, before the saves are copied; never the button beside the disk
+    assert.match(install, /DO NOT UNINSTALL the old one first: that deletes its saves/);
+    assert.ok(install.indexOf("copy its saves first") < install.indexOf("My games & apps, Add"));
+    assert.ok(back.indexOf("FIRST COPY THE SAVES") < back.indexOf("uninstall Veyrmarch Godot first"));
+    assert.match(back, /THIS DELETES ITS SAVES/);
+    for (const t of [install, script, back]) assert.match(t, /The bin under "Delete" stands right beside.{0,40}never press/i);
+    assert.match(install, /Add no certificate and change no setting/);
+    assert.match(install, /set App type to GAME/);
+    assert.match(issues, /ElevenLabs.*left out until their licence is confirmed/);
+    assert.match(issues, /No voice chat\. The package asks for no microphone/);
+    // the owner, 26 December 2026: "Hold those clothes"
+    assert.match(issues, /heroes' clothes and Aldric's beard, held back on 26 December, are not in this package/);
+    assert.match(changes, known.people ? /clothes and the beard you held back on 26 December are not in it/ : /You and your friends are still simple shapes/);
+    // the crash lane's test builds are never offered as the replacement
+    assert.doesNotMatch(install, /0\.2\.(19|2\d|3\d)\.0/);
+  }
   const notes = repo("godot-next/README.md").replace(/\s+/g, " ");
   assert.match(notes, /0\.2\.20\.0 \(run 51848283493\) is not the replacement/);
   assert.match(notes, /Move, rename, replace and delete nothing/);
   assert.match(notes, /It must say ACCEPTED for the very file that goes to Drive/);
-  // the owner, 26 December 2026: "Hold those clothes". Nobody may read these pages as leave to upload a build that has them
+  // nobody may read these pages as leave to upload a build that has the clothes, or one that is silent
   assert.match(notes, /"Hold those clothes"/);
   assert.match(notes, /0\.2\.21\.0, 0\.2\.24\.0, 0\.2\.28\.0 and 0\.2\.29\.0/);
+  assert.match(notes, /0\.2\.33\.0 \(`main`\) \| Silent/);
   assert.match(notes, /guard must find nothing held in it/);
-  assert.match(changes, /clothes and the beard you held back on 26 December are not in it/);
-  // 0.2.18.0's menu words, and what is no longer so: a step that names a row nobody can find is worse than no step
-  for (const n of [...names, "3 - CHARLIE TEST.txt", "4 - REPORT.txt"]) {
-    const text = repo(`godot-next/${n}`);
-    for (const old of [/Menu, Options/, /Show frame rate/, /Text and HUD size/, /Open my world to friends/, /Ash's world/, /switch "Voice chat"/, /hold(ing)? the left stick/i])
-      assert.doesNotMatch(text, old, `${n}: ${old}`);
-  }
-  // one version cannot join the other's world, so both consoles are updated before anybody tries
-  for (const n of ["1 - INSTALL.txt", "3 - CHARLIE TEST.txt", "KNOWN ISSUES.txt"]) assert.match(repo(`godot-next/${n}`), /cannot play together/, n);
+  assert.match(notes, /A session's word that it uploaded something is not enough/);
+  for (const f of FACTS) assert.ok(notes.includes(`\`[${f}]\``), f);
 });
 
-test("Charlie's test pack stays a draft until lane 6's package exists, and its report has a field for every step", () => {
-  const pack = ["3 - CHARLIE TEST.txt", "4 - REPORT.txt"], raw = Object.fromEntries(pack.map((n) => [n, repo(`godot-next/${n}`).replace(/\r\n/g, "\n")]));
-  // delete this loop only in the change that fills the blanks from lane 6's verified package
-  for (const n of ["1 - INSTALL.txt", "CHANGELOG.txt", "KNOWN ISSUES.txt", ...pack]) {
-    const text = repo(`godot-next/${n}`);
-    assert.match(text, /^DRAFT - NOT A RELEASE\. The package for this text has not been handed over yet\./, n);
-    assert.ok(text.includes("{VERSION}"), n);
+test("Charlie's test pack has an answer to send back for every step, whichever game it is for", () => {
+  assert.deepEqual(blanks(drafts[SCRIPT]), ["{DRIVE FOLDER}", "{SHA256}", "{SIZE}", "{VERSION}"]);
+  assert.deepEqual(blanks(drafts[REPORT]), ["{SIZE}", "{VERSION}"]);
+  for (const known of every) {
+    const raw = choose(drafts[SCRIPT], known), form = choose(drafts[REPORT], known), script = raw.replace(/\s+/g, " ");
+    const steps = [...raw.split("IF IT FREEZES")[0].matchAll(/^(\d+)\. [A-Z][A-Z ]+[.A-Z]/gm)].map((m) => Number(m[1]));
+    assert.deepEqual(steps, Array.from({ length: 15 }, (_, i) => i + 1), JSON.stringify(known));
+    assert.deepEqual([...new Set([...form.matchAll(/^(\d+) .*:$/gm)].map((m) => Number(m[1])))], steps);
+    // saves are copied before the update, logs before the next start, and nothing asks for a risky step
+    assert.ok(script.indexOf("COPY THE SAVES") < script.indexOf("2. UPDATE"));
+    assert.match(script, /DO NOT UNINSTALL/);
+    assert.match(script, /BEFORE you start it again, fetch the files of step 15/);
+    assert.match(script, /Do not uninstall, reset the app, add a certificate or change a network or security setting/);
+    assert.match(script, /left out on purpose until their licence is settled/);
+    // the only version it names is the one it replaces: its own comes from the accepted package
+    assert.doesNotMatch(raw + form, /\b0\.\d+\.(?!18\.0)\d+\.\d+\b/);
+    assert.match(form, /Never send the Device Portal password/);
+    for (const field of ["Clock time:", "Step number:", "Words on the screen or report page, exactly:", "Files fetched BEFORE starting again (yes / no):", "Same thing again on the second try:"])
+      assert.ok(form.includes(`\n${field}`), field);
   }
-  const blanks = (n) => [...new Set(raw[n].match(/\{[^}]+\}/g))].sort();
-  assert.deepEqual(blanks(pack[0]), ["{DRIVE FOLDER}", "{SHA256}", "{SIZE}", "{VERSION}"]);
-  assert.deepEqual(blanks(pack[1]), ["{SIZE}", "{VERSION}"]);
-  const script = raw[pack[0]].replace(/\s+/g, " ");
-  // every step has an answer to send back, and no answer is for a step that is not there
-  const steps = [...raw[pack[0]].split("IF IT FREEZES")[0].matchAll(/^(\d+)\. [A-Z][A-Z ]+[.A-Z]/gm)].map((m) => Number(m[1]));
-  const asked = [...new Set([...raw[pack[1]].matchAll(/^(\d+) .*:$/gm)].map((m) => Number(m[1])))];
-  assert.deepEqual(steps, Array.from({ length: 15 }, (_, i) => i + 1));
-  assert.deepEqual(asked, steps);
-  // saves are copied before the update, logs before the next start, and nothing asks for a risky step
-  assert.ok(script.indexOf("COPY THE SAVES") < script.indexOf("2. UPDATE"));
-  assert.match(script, /DO NOT UNINSTALL/);
-  assert.match(script, /BEFORE you start it again, fetch the files of step 15/);
-  assert.match(script, /Do not uninstall, reset the app, add a certificate or change a network or security setting/);
-  assert.match(script, /left out on purpose until their licence is settled/);
-  // every package up to 0.2.29.0 that has this game also has the clothes the owner told us to hold
-  assert.match(script, /always 0\.2\.30\.0 or higher/);
-  assert.match(raw[pack[1]], /Never send the Device Portal password/);
-  for (const field of ["Clock time:", "Step number:", "Words on the screen or report page, exactly:", "Files fetched BEFORE starting again (yes / no):", "Same thing again on the second try:"])
-    assert.ok(raw[pack[1]].includes(`\n${field}`), field);
-  assert.match(repo("godot-next/README.md").replace(/\s+/g, " "), /A session's word that it uploaded something is not enough/);
+});
+
+const hud = (word) => `\t_button("Save", _save)\n\t_button("${word}", open_page)\n`;
+const source = (word, proto, picture) => ({ "native-godot/scripts/ui/hud.gd": hud(word), "native-godot/scripts/net/net.gd": `const PROTO := ${proto} ## raised when\n`, "xbox-native/engine/platform/uwp/display_server_uwp.cpp": picture });
+const OLD_PICTURE = "const Size2i most = pc ? Size2i(3840, 2160) : Size2i(1920, 1080);", NEW_PICTURE = "const Picture picture = picture_for(device, window, screen);";
+
+test("what the texts depend on is read from the package, and an unknown answer stops them", () => {
+  const read = (files, names = [], size = 62_000_000) => facts({ at: (p) => files[p], names, size });
+  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false });
+  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE), ["art/heroes/maren.glb"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true });
+  assert.throws(() => read(source("Choices", 1, OLD_PICTURE)), /Options or Settings/);
+  assert.throws(() => read(source("Options", "", OLD_PICTURE)), /network version/);
+  assert.throws(() => read(source("Options", 1, "")), /how large the picture/);
+  assert.equal(choose("a\r\n[settings]b\n[not settings][people]c\n[not settings][not people]d\ne", { settings: false, people: false }), "a\nd\ne");
+  assert.throws(() => choose("[setings]b", { settings: true }), /no such fact/);
+  assert.equal(plain("# A *b*\n\n| | |\n| --- | --- |\n| **One** | `x` | y |\n\n*two\nthree*\n\n## Without a console\n\nx\n\n## Limits\n"), "A B\n\n- One: x | y\n\ntwo\nthree\n\nLIMITS\n");
+});
+
+test("the tool writes the files for Drive only for the very package the gate accepted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "godot-texts-")), pack = join(dir, "pack"), out = join(dir, "out");
+  try {
+    // a game file of format 4 with one name in it
+    const name = Buffer.from("res://project.binary\0\0\0\0"), pck = Buffer.alloc(112 + 4 + 4 + name.length + 36);
+    pck.write("GDPC"); pck.writeUInt32LE(4, 4); pck.writeBigUInt64LE(112n, 32); pck.writeUInt32LE(1, 112); pck.writeUInt32LE(name.length, 116); name.copy(pck, 120);
+    assert.deepEqual(packNames(pck), ["project.binary"]);
+    mkdirSync(pack);
+    const v = "0.2.99.0", msix = `Veyrmarch_${v}_x64.msix`, all = { [msix]: zip("Veyrmarch.pck", pck, 8), [`Veyrmarch_${v}_x64.cer`]: "certificate", "Microsoft.VCLibs.x64.14.00.appx": "library" };
+    for (const [n, data] of Object.entries(all)) writeFileSync(join(pack, n), data);
+    writeFileSync(join(dir, "LICENCES.txt"), "licences\n");
+    const page = { ...source("Settings", 2, OLD_PICTURE), "native-godot/TOGETHER.md": "# Together\n", "native-godot/ASSETS.md": "# Assets\n", "native-godot/scripts/ui/fonts/LICENSE-Cinzel.txt": "font\n" };
+    const git = (what, ref) => (what === "ls-tree" ? Object.keys(page).filter((p) => p.includes("/fonts/")).join("\n") : page[ref.replace("abc123:", "")]);
+    const record = { version: v, certificate: "AB12", files: Object.fromEntries(Object.entries(all).map(([n, d]) => [n, { sha256: hash(d) }])), run: { id: 7, commit: "abc123", branch: "main" }, answer: "accepted" };
+    const go = (change = {}, ...words) => {
+      writeFileSync(join(dir, "record.json"), JSON.stringify({ ...record, ...change }));
+      return build([pack, join(dir, "record.json"), "--folder", "A folder", "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out, ...words], git);
+    };
+    for (const answer of ["refused", "not decided", undefined]) assert.throws(() => go({ answer }), /nothing goes to Drive/);
+    assert.throws(() => go({ files: { ...record.files, [msix]: { sha256: hash("another") } } }), /is not the file that the gate accepted/);
+    assert.throws(() => go({ version: "0.2.98.0" }), /is not the file that the gate accepted/);
+    assert.equal(existsSync(out), false);
+
+    assert.equal(go(), 0);
+    const there = readdirSync(out).sort();
+    assert.deepEqual(there, [...TEXTS, ...Object.keys(all), "2 - TWO CONSOLE TEST.txt", "ASSETS.txt", "LICENCES.txt", "SHA256SUMS.txt"].sort());
+    const sums = new Map(readFileSync(join(out, "SHA256SUMS.txt"), "utf8").trim().split("\n").map((l) => [l.slice(66), l.slice(0, 64)]));
+    for (const n of there.filter((n) => n !== "SHA256SUMS.txt")) assert.equal(sums.get(n), hash(readFileSync(join(out, n))), n);
+    for (const n of TEXTS) {
+      const text = readFileSync(join(out, n), "utf8");
+      assert.doesNotMatch(text, /DRAFT|[{}]|^\[/m, n);
+      assert.ok(text.includes(v), n);
+    }
+    assert.equal(readFileSync(join(out, "LICENCES.txt"), "utf8"), "licences\n\n\nFONT: Cinzel\n\nfont\n");
+    assert.throws(() => go(), /is there already/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

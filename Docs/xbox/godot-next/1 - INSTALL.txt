@@ -9,7 +9,8 @@ It replaces 0.2.18.0.
 NOT YET PROVEN ON A CONSOLE. It installs, starts and draws on an automatic Windows machine. Your start is the real test.
 
 FILES YOU NEED FROM THIS FOLDER
-- Veyrmarch_{VERSION}_x64.msix   the game, {SIZE} bytes: more than twice as large as 0.2.18.0, so saving and sending it take longer
+- Veyrmarch_{VERSION}_x64.msix   the game, {SIZE} bytes
+[large]  It is more than twice as large as 0.2.18.0, so saving and sending it take longer.
 - Microsoft.VCLibs.x64.14.00.appx   the one dependency
 - Veyrmarch_{VERSION}_x64.cer   the certificate. Leave it: the Xbox is not expected to ask for it
 
@@ -17,15 +18,17 @@ INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
 1. In the Drive app, save the .msix and the .appx to Files. Take both from this folder, not from the ones beside it. Do not open them. Their names must still end in .msix and .appx.
 2. On the Xbox open Dev Home. Under Remote Access, make sure Xbox Device Portal is on. Note the address it shows (https://...:11443).
 3. In Safari open that address. Safari warns, because the Xbox made its own certificate: Show Details, visit this website. Sign in with the Device Portal name and password you chose.
-4. If Veyrmarch Godot is already installed, copy its saves first: File explorer, Veyrmarch Godot, LocalState, saves. Download slot_1.json and slot_1.json.bak. (No saves folder: nothing to copy.)
+4. If Veyrmarch Godot is already installed, copy its saves first. Quit the game fully (Menu on its tile, Quit). In Device Portal: File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState, saves. In the rows slot_1.json and slot_1.json.bak press the disk under "Save". (No saves folder: nothing to copy.)
+   The bin under "Delete" stands right beside the disk. Never press it.
 5. My games & apps, Add. Choose Veyrmarch_{VERSION}_x64.msix, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. Keep Safari open and the iPhone awake until then.
    It goes over the Veyrmarch Godot you have. DO NOT UNINSTALL the old one first: that deletes its saves.
    The older browser app, "Veyrmarch" (0.1.6.0), is another app. It stays as it is.
-6. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {VERSION} and set App type to GAME. As an App it gets far too little memory and graphics.
+6. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {VERSION} and set App type to GAME. As an App it gets far too little memory and graphics. "Uninstall" is in the same menu: leave it alone.
 7. Start it. A title picture stands for a while, then Hearthfen. The first start may take longer than later ones.
 
 TWO CONSOLES
-Install this version on both. It cannot play together with 0.2.18.0 or older. Then follow "3 - CHARLIE TEST.txt", or "2 - TWO CONSOLE TEST.txt" for the long version.
+Install this same version on both. Then follow "3 - CHARLIE TEST.txt", or "2 - TWO CONSOLE TEST.txt" for the long version.
+[network]It cannot play together with 0.2.18.0 or older.
 
 WHAT TO TELL US
 - Series X or Series S. Did the title picture come? Did Hearthfen come? Could you walk about for five minutes?
@@ -39,8 +42,9 @@ IF THE PICTURE STANDS STILL
 Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.
 
 IF IT CLOSES OR DOES NOT START
-1. Fetch start.log first (and crash.txt if it is there): Device Portal, File explorer, Veyrmarch Godot, LocalState, logs. The next start moves it to start-1.log, the one after that loses it.
+1. Fetch start.log first (and crash.txt if it is there): the way of step 4, but the folder logs instead of saves. The next start moves it to start-1.log, the one after that loses it.
 2. Start it again and hold View + Menu while it opens: a report page says what went wrong. Photograph it.
+   If the game had been running and closed in the middle of play, that page can say "Everything is ready. The last start worked." It only means that the game had started. Press Y twice for the page "Log" and photograph that too.
 3. If it stops at the same place twice, press X on that page for simpler graphics and try once more.
 4. Send everything, and say which of these you did.
 

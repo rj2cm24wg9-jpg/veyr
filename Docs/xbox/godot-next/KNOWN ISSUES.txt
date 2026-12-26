@@ -10,29 +10,42 @@ NOT PROVEN
 
 LIMITS OF THIS KIND OF PACKAGE
 - Developer Mode only. It cannot go to a retail console.
-- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, also on a 4K television. The console stretches it.
-- Playing together: the same home network only, and the same version on every console. 0.2.18.0 and this version cannot play together. No Xbox Live invites, party, gamertags or play over the internet.
-- No voice chat. The package asks for no microphone. The On or Off setting for it comes with voice chat itself.
+[1440]- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, also on a 4K television. The console stretches it.
+[not 1440]- The picture is at most 1920 x 1080, also on a 4K television. The console stretches it.
+- Playing together: the same home network only, and the same version on every console. No Xbox Live invites, party, gamertags or play over the internet.
+[network]- 0.2.18.0 and this version cannot play together.
+[not settings]- Nobody is asked when a friend comes in: whoever on your home network finds your open world can join it. Menu, Play together, Close my world ends that.
+- No voice chat. The package asks for no microphone.
+[settings]  The On or Off setting for it comes with voice chat itself.
+[not settings]  The row "Voice chat" in Options, Sound does nothing yet.
 
 IF YOU SEE IT
 - An effect is missing (a glow, the sky, smooth edges): the console may have refused its shader. The game goes on. Send start.log: it names the shader in a line "The graphics driver refused the shader".
 - The picture stands still: start.log may say "The graphics card has not answered for 5 seconds". If the next lines say "The graphics card has answered", it was only slow. If not, that line is the one we need.
-- The graphics card is lost in play: the game should show its report page with the reason. The automatic check for this failed on 0.2.18.0 and passes with the crash lane's fix. Never seen on a console.
-- "This journey was mended from its last good copy": the save was damaged and the copy beside it was used. Play on, and send start.log.
+- The graphics card is lost in play: the game should show its report page, "Veyrmarch had to stop", with the reason. The automatic check for this failed on 0.2.18.0 and passes since. Never seen on a console.
+- The report page says "Everything is ready. The last start worked." although the game closed: it only tells whether the last start came as far as Hearthfen, not that it crashed later. Fetch start-1.log and crash-1.txt.
+[settings]- "This journey was mended from its last good copy": the save could not be read, and the copy beside it, usually less than a minute older, was used. Quit, download both save files and start.log, and only then play on.
+[settings]- "This journey cannot be read. It is set aside, and a new one begins": quit and play no further. Nothing is lost yet: the old files are in the folder saves, with "set_aside" in their names. Download everything there and say so.
+[not settings]- You are a little back from where you stopped: the save could not be read, and the copy beside it, usually about a minute older, was used. This version does not say so. Quit, download both save files and start.log, and only then play on.
+[not settings]- A new journey begins although you had one: quit at once and play no further, because the next saves go over the old one. Say so. You have the copy from before the update.
 
 NOT IN THE GAME YET
-{CHECK EACH LINE AGAINST WHAT WAS JOINED: these are true of 1cb7a3f7}
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
 - Map, equipment page, steed, building and earthworks: their buttons say so.
-- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
-- The hero is chosen by the save. There is no page to choose one of the five people yet.
+[people]- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
+[people]- The hero is chosen by the save. There is no page to choose one of the five people yet.
+[not people]- Models: Hearthfen's people, the camp and things to gather are real models. You, your friends, goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
 - One save slot. It is not the browser game's save.
 
 SMALLER
 - The world, foes and rock live on the host's console. When the host leaves, everybody goes home.
 - Flint, wood, villagers and quests are each console's own while playing together.
+- Goblins have no health bar. Only a boss has one.
+[settings]- The game saves by itself every 45 seconds, and when you quit or go Home. A crash can cost you that much.
+[not settings]- The game saves by itself every minute, and when you quit or go Home. A crash can cost you that much.
 - Text can be made 140 % as large. Microsoft advises 200 %.
 
 WAITING FOR THE OWNER
 - The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out until their licence is confirmed. The game's own instruments and free recordings play in the place of most. Birds and crickets have none, so they are silent.
   The older packages 0.2.7.0, 0.2.8.0 and 0.2.9.0 in "Ready to Install" do contain them.
+- The heroes' clothes and Aldric's beard, held back on 26 December, are not in this package.

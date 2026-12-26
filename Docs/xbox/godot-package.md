@@ -1,7 +1,7 @@
 # The Godot package and the old browser app: which is which
 
-Godot is the primary game, Xbox first; the web game and its Xbox app are the backup. There is one Godot package at a time, built
-from lane 6's branch (`claude/sharp-archimedes-g0u5b1`). This page only keeps the two apps apart.
+Godot is the primary game, Xbox first; the web game and its Xbox app are the backup. There is one Godot package at a time.
+0.2.18.0 came from lane 6's branch; the next one comes from `main`. This page only keeps the two apps apart.
 
 | | Veyrmarch Godot | Old browser app |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ refuses a Godot package for that reason, which is right.
 
 **No Godot version is confirmed on a console yet.** 0.2.7.0 lost the graphics card at its start on a Series X.
 
-## Seen in Ready to Install, 26 December 2026, 01:19 UTC (read only, nothing changed)
+## Seen in Ready to Install, 26 December 2026, 05:43 UTC (read only, nothing changed)
 
 - **0.2.18.0 is the newest and the one to install.** Its folder is named "READY TO INSTALL". The game file has 62,404,758 bytes, the size
   the folder's list gives. Its SHA-256 in Drive was not computed. The build it comes from (run 51847102125) does have the SHA-256 the
@@ -28,4 +28,4 @@ refuses a Godot package for that reason, which is right.
 - Godot 0.2.7.0, 0.2.8.0, 0.2.9.0 and 0.2.15.0 lie loose beside the 0.1.6.0 files. They are older; leave them.
 - The rollback file of 0.2.18.0 names 0.2.9.0 as the previous version. 0.2.15.0 is newer and also there.
 
-Drafts for the package after it, and why nothing newer may be uploaded yet: `godot-next/`. This list will go out of date: look in the folder.
+Texts for the package after it, who builds, accepts and uploads it, and why nothing newer may be uploaded yet: `godot-next/`. This list will go out of date: look in the folder.

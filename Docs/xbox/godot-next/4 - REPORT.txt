@@ -55,15 +55,17 @@ PART 2. ALONE
 
 PART 3. TOGETHER
 9 A's world was in B's list by itself:
-9 A was asked, and let B in:
-9 B came in by (list / code / address / not at all):
+[settings]9 A was asked, and let B in:
+[settings]9 B came in by (list / code / address / not at all):
+[not settings]9 B came in by (list / address / not at all):
 9 Message if it failed:
 10 The other hero moved smoothly:
-11 Goblin: one health bar, fell once, both paid:
+11 Goblin fell once, both got the same XP:
 11 Same hole on both:
 12 Message arrived on both:
-13 B came back by itself, without A being asked:
-13 B kept what it earned:
+[not settings]13 B came back by itself:
+[settings]13 B came back by itself, without A being asked:
+13 B kept the XP it earned:
 
 PART 4. LAST
 14 Save put back (yes / no / not tried):
@@ -82,6 +84,7 @@ Minutes since the game was started:
 Frozen: did it move again within a minute:
 Sound went on (yes / no):
 Words on the screen or report page, exactly:
+Pages of the report page photographed (1 / 2 / 3):
 Files fetched BEFORE starting again (yes / no):
 Same thing again on the second try:
 Photo or video names:

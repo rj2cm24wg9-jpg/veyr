@@ -1,0 +1,27 @@
+DRAFT - NOT A RELEASE. The package for this text has not been handed over yet. Delete this line only when every blank in braces is filled.
+
+GOING BACK FROM {VERSION} TO AN OLDER VERSION
+
+WHAT THERE IS TO GO BACK TO
+- The version before is 0.2.18.0, in "Ready to Install", folder "Veyrmarch Godot 0.2.18.0 - READY TO INSTALL". 0.2.15.0, 0.2.9.0, 0.2.8.0 and 0.2.7.0 lie loose beside it and are older still.
+- No Godot version is known to be good on a console. 0.2.7.0 failed on a Series X. If 0.2.18.0 ran for you, that is your known-good version: say so before you go back.
+- The older browser app (0.1.6.0, folder "Veyrmarch Xbox") is another app with its own saves. Installing {VERSION} does not touch it. Keep it until the Godot game runs: it is the way to play in the meantime.
+
+FIRST COPY THE SAVES
+Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState. In the folder saves press the disk under "Save" in the rows slot_1.json and slot_1.json.bak. In LocalState itself do the same for settings.json and net.cfg (your options and your name).
+The bin under "Delete" stands right beside the disk. Never press it. Keep the four files in Files on the phone, and look that they are there before you go on.
+You cannot download one of the saves? Then do not go back. Say so.
+
+THEN
+1. The Xbox is expected to refuse an older version over a newer one (error 0x80073D06). So uninstall Veyrmarch Godot first: Device Portal, My games & apps. THIS DELETES ITS SAVES, which is why you copied them.
+2. Install the older .msix with Microsoft.VCLibs.x64.14.00.appx, both from the older version's own folder, as its "1 - INSTALL.txt" says. Set App type to Game.
+3. Start it once, wait for Hearthfen, Menu, Save, and quit it fully. Now there is a folder saves.
+4. In that folder: Choose File, then the green Upload, once for slot_1.json and once for slot_1.json.bak. The names must be exactly these; Safari may have added ".download" or a number. Your options and name (settings.json, net.cfg) go back the same way, into LocalState itself, or set them again by hand.
+5. Start it. Expect: your journey.
+
+[not settings]0.2.18.0 keeps its saves in the same form, so it reads this version's.
+[settings]0.2.18.0 reads this version's saves. It cuts your name to 16 letters, puts a few options back to what it knows, and forgets your world's code. Keep your copy.
+Going back like this has not been tried on a console.
+
+FOR DEVELOPERS
+Repository rj2cm24wg9-jpg/veyr. This version: commit {COMMIT}, branch {BRANCH}. 0.2.18.0: 76bb0eea0. Nothing was deleted: to build an older one, push its commit to a branch named xbox-native/<name>.

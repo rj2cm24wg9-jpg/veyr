@@ -14,46 +14,70 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 - Two kinds of lighting that crash the console's shader compiler are taken out. Veyrmarch uses neither.
 - If the console refuses one shader, the game goes on without that one effect, and start.log names it.
 - If the graphics card does not answer for 5 seconds, start.log says so and how far it got.
-- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, as in the browser game. The console stretches it over the television. A 4K picture used too much graphics memory.
-
-HEROES
-- You are one of the browser game's five people, in the armour you wear, and no longer a simple shape. You walk, run, roll, swing, dig and fall as they do.
-- The clothes and the beard you held back on 26 December are not in it. {WHAT THE FIVE WEAR INSTEAD}
-
-PLAYING TOGETHER
-- Your world has a code of six letters and numbers. A friend types it, or finds your world in the list.
-- You are asked before anybody comes in: Menu, then Let them in, or Not now.
-- Whoever loses the connection has forty seconds to come back to their place without being asked about again.
-- A friend no longer stands still for seconds when the home network gets slower for a moment.
-- Friends look as they do on their own console, with a ring at their feet. The top left shows the world's name and code, and each friend's health.
-- Both consoles need this version. It cannot play together with 0.2.18.0.
-
-MENUS, BUTTONS, SAVES
-- Options is now called Settings, on five pages: Controller, Picture, Interface, Sound, Play together. LB and RB turn them. A setting that does nothing yet is not shown.
-- Running: press the left stick once; it ends when you let it go. Settings, Controller, Hold to sprint brings the old way back.
-- Changing a button tells you where the other one went. Attack, block and run cannot go behind LB.
-- The letters and colours of the design: Cinzel for titles and names, Alegreya Sans for the rest.
-- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
-- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
+[1440]- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, as in the browser game. The console stretches it over the television. A 4K picture used too much graphics memory.
+[not 1440]- The picture is at most 1920 x 1080 on every console, which stretches it over the television. A 4K picture used too much graphics memory.
+[people]
+[people]HEROES
+[people]- You are one of the browser game's five people, in the armour you wear, and no longer a simple shape. You walk, run, roll, swing, dig and fall as they do.
+[people]- The clothes and the beard you held back on 26 December are not in it. {WHAT THE FIVE WEAR INSTEAD}
+[settings]
+[settings]PLAYING TOGETHER
+[settings]- Your world has a code of six letters and numbers. A friend types it, or finds your world in the list.
+[settings]- You are asked before anybody comes in: Menu, then Let them in, or Not now.
+[settings]- Whoever loses the connection has forty seconds to come back to their place without being asked about again.
+[settings]- A friend no longer stands still for seconds when the home network gets slower for a moment.
+[settings][people]- Friends look as they do on their own console, with a ring at their feet.
+[settings]- The top left shows the world's name and code, and each friend's health.
+[settings]- Both consoles need this version. It cannot play together with 0.2.18.0.
+[settings]
+[settings]MENUS, BUTTONS, SAVES
+[settings]- Options is now called Settings, on five pages: Controller, Picture, Interface, Sound, Play together. LB and RB turn them. A setting that does nothing yet is not shown.
+[settings]- Running: press the left stick once; it ends when you let it go. Settings, Controller, Hold to sprint brings the old way back.
+[settings]- Changing a button tells you where the other one went. Attack, block and run cannot go behind LB.
+[settings]- The letters and colours of the design: Cinzel for titles and names, Alegreya Sans for the rest.
+[settings]- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
+[settings]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
 
 SOUND
-- Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and snarl before they strike; Cookie's music box, which runs down as she does; the bell with no rope and the three knocks; music for a calm and for a fight. Birds and crickets are among the recordings that wait for their licence.
+- Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and snarl before they strike; Cookie's music box, which runs down as he does; the bell with no rope and the three knocks; music for a calm and for a fight. Birds and crickets are among the recordings that wait for their licence.
 - You hear a friend's steps, blows and digging from where they are.
-- A shriek, a snarl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
-- The sound sliders in Settings now change the sound. Before, they did nothing.
-- {OTHER LANES JOINED SINCE 0.2.18.0: their own lines, or delete this one}
+[settings]- A shriek, a snarl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
+[settings]- The sound sliders in Settings now change the sound. Before, they did nothing.
+[not settings]- A shriek, a snarl or a bell is also written at the right edge, with the side it came from. Options, Screen, Subtitles turns it off.
+[not settings]- The sliders Music, Effects and Surroundings in Options, Sound now change the sound of the village. Before, they did nothing there.
+[not settings]
+[not settings]THE SAME AS IN 0.2.18.0
+[not settings]- The menus, the buttons, the saves and playing together. New menus, a code for your world and being asked before a friend comes in are made and tried, and follow in a later package.
+[not people]- You and your friends are still simple shapes. The five heroes wait for other clothes, because you held theirs back on 26 December.
 
 0.2.18.0 (25 December 2026)
 
-{COPY THE 0.2.18.0 PART AND EVERYTHING BELOW IT, UNCHANGED, FROM THE CHANGELOG IN ITS FOLDER}
+- Start: the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this version starts there. Not proven on a console yet.
+- Start: on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
+- Start: a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
+- Start: if the graphics card is lost all the same, start.log says why and what the card was doing.
+- Things to gather are real models: a mossy fallen log, split flint, nettles.
+- Credits: Menu, Credits names whose models, sounds and programs are in the game.
+- Playing together: two to four consoles on the same home network share a world: find it or type its address, see each other, fight the same foes and bosses, dig the same hill, go home with what you earned. "2 - TWO CONSOLE TEST.txt" has the test.
+- Writing to friends: LB + D-pad up. Nine ready lines, or a letter board made for a controller. On or off in Options, Sound.
+- Hearthfen's people are real figures that stand, look at you, walk and talk; the camp's fire and shelters, the shrine and Penn's hives are models too.
+- Hearthfen: ten people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the first made knife.
+- Television: menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the left, the hotbar below, controller buttons drawn on every page.
+- Sound: the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the free recordings play in their place.
+- Speed: the picture's size and detail follow the console's own frame time.
 
-WHAT WAS JOINED FOR THIS PACKAGE (branch claude/sharp-archimedes-g0u5b1, commit {COMMIT})
+0.2.9.0 and before
+
+0.2.9.0: the first package without the pipeline library.
+0.2.8.0: the older, proven way of telling Direct3D about textures; a report screen that says why the graphics card went.
+0.2.7.0: the first Godot package. It closed at its start on a Series X with 0x887a0005.
+
+WHAT WAS JOINED FOR THIS PACKAGE (branch {BRANCH}, commit {COMMIT})
 - All of 0.2.18.0 (76bb0eea0)
 - The console's other stops (crash lane, 3e27787f and later)
-- The five people and their armour (lane 2, b8d7c250)
-- Playing together, settings and saves as in the web game and the design notes (lane 6, 7d83db1a)
-- What is heard in Hearthfen (sound, f9e2367c, joined as 1cb7a3f7)
-- {OTHER LANES AND THEIR COMMITS, or delete this line}
+- What is heard in Hearthfen (sound lane), with the change that lets it be heard when the game is really started (927ffb40)
+[people]- The five people and their armour (lane 2, b8d7c250)
+[settings]- Playing together, settings and saves as in the web game and the design notes (lane 6, 7d83db1a)
 
 NOT IN DRIVE
-- {EVERY NUMBER FROM 0.2.19.0 TO THE ONE BEFORE THIS} were test builds. Some had no playing together and no quests, others had the clothes or the recordings you held back.
+- The numbers between 0.2.18.0 and {VERSION} were test builds. Some had no playing together and no quests, some had the clothes or the recordings you held back, and some were silent.

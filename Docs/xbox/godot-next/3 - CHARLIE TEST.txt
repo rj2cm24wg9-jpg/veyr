@@ -6,20 +6,21 @@ Allow an hour. Write the answers in "4 - REPORT.txt": its numbers are the step n
 Only one console? Do steps 1 to 8, 14 and 15.
 
 THE PACKAGE
-- Version: {VERSION} (always 0.2.30.0 or higher)
+- Version: {VERSION}
 - Folder in Drive: {DRIVE FOLDER}
 - Game file: Veyrmarch_{VERSION}_x64.msix, {SIZE} bytes
 - SHA-256: {SHA256}
 If the folder, the name or the size is different, stop and say so. A phone cannot check the SHA-256; that is done before you start.
 
-"A" and "B" below are the two consoles. Both need Developer Mode, a controller, the same home network, and this same version: it cannot play together with 0.2.18.0.
+"A" and "B" below are the two consoles. Both need Developer Mode, a controller, the same home network, and this same version.
+[network]This version cannot play together with 0.2.18.0.
 
 
 PART 1. SAVES AND UPDATE (on both consoles)
 
 1. COPY THE SAVES. Skip this if Veyrmarch Godot was never on that console.
-   Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, Veyrmarch Godot, LocalState, saves.
-   Download slot_1.json and slot_1.json.bak. Keep A's and B's apart, for example in two folders.
+   Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState, saves.
+   In the rows slot_1.json and slot_1.json.bak press the disk under "Save". The bin under "Delete" stands right beside it: never press that one. Keep A's and B's files apart, for example in two folders.
    No saves folder: write "no save". You see it but cannot download it: stop, do not update that console.
 
 2. UPDATE. Follow "1 - INSTALL.txt". Install over 0.2.18.0. DO NOT UNINSTALL it.
@@ -32,49 +33,61 @@ PART 1. SAVES AND UPDATE (on both consoles)
 
 PART 2. EACH CONSOLE ALONE (A is enough)
 
-4. PLAY FIVE MINUTES. Menu, Settings, RB to the page Picture, Show frame times: On. Press B twice to go back to the game. The numbers stand at the top right.
+[not settings]4. PLAY FIVE MINUTES. Menu, Options, Show frame rate: On. Press B twice to go back to the game. The numbers stand at the top right.
+[settings]4. PLAY FIVE MINUTES. Menu, Settings, RB to the page Picture, Show frame times: On. Press B twice to go back to the game. The numbers stand at the top right.
    Walk through Hearthfen and out to the forest, turning the camera. Photograph the numbers once in the village and once outside.
 
 5. CONTROLLER. Try each:
-   Left stick walks. Press it once to run; the run ends when you let the stick go. Right stick looks.
+[not settings]   Left stick walks. Keep it pressed in while you walk to run. Right stick looks.
+[settings]   Left stick walks. Press it once to run; the run ends when you let the stick go. Right stick looks.
    RT attacks, and digs with the pick. LT blocks. A locks on to a foe. B dodges. X talks, reads and gathers. Y changes sword and pick.
    LB and RB move along the hotbar. D-pad up is the bag, down crafting, left the journal. Menu pauses.
    View, D-pad right, and LB with A only say that something is not in the game yet. That is right.
    Turn the controller off. Expect: the pause menu comes up. Turn it on: it answers again.
 
 6. SCREEN. Expect: nothing cut off at any edge. Health and stamina and the step card at the top left, the hotbar at the bottom.
-   Menu, Settings, RB to the page Interface, HUD and text size: 140 %. Expect: all words can still be read and nothing lies over anything else, in the menu and in the game.
-   Put it back to what you like. Something cut off at an edge? Make Screen edges on the same page larger, and write that you had to.
+[not settings]   Menu, Options, RB to the page Screen, Text and HUD size: 140 %. Expect: all words can still be read and nothing lies over anything else, in the menu and in the game. A long list scrolls.
+[not settings]   Put it back to what you like. Something cut off at an edge? Make "Edge of the television" on the same page larger, and write that you had to.
+[settings]   Menu, Settings, RB to the page Interface, HUD and text size: 140 %. Expect: all words can still be read and nothing lies over anything else, in the menu and in the game. A long list scrolls.
+[settings]   Put it back to what you like. Something cut off at an edge? Make Screen edges on the same page larger, and write that you had to.
 
 7. A VILLAGE QUEST. Someone with a gold stone over the head has work. Good first one: Old Penn, "Smoke and Bees". X hears him out and agrees. Gather 4 fibre (nettles by the paths), then talk to him again under the ember stone.
    Expect: 60 XP and 15 crowns, once. Did that one before? Take any other with a gold stone and write its name.
 
 8. SOUND. Stand still in the village, then walk on the road and on grass, swing, gather, open the menu, and go to the goblins.
-   Expect to hear: wind, the forge when you stand by it, and quiet music; your steps, different on road and grass; a swing and a hit; the menu's clicks; a goblin's shriek when it sees you, also written at the right edge; other music in the fight.
-   Menu, Settings, RB to the page Sound: Music 0 must silence only the music. Put it back.
+   Expect to hear: wind, the forge when you stand right beside its fire, and quiet music; your steps, different on road and grass; a swing and a hit; the menu's clicks; a goblin's shriek when it sees you, quietly, with the words "A shriek" at the right edge; other music in the fight.
+[not settings]   Menu, Options, RB to the page Sound: Music 0 must silence only the music. Put it back.
+[settings]   Menu, Settings, RB to the page Sound: Music 0 must silence only the music. Put it back.
    No birds or crickets is right for now. Some recordings are left out on purpose until their licence is settled, and simpler sounds play in the place of most. You need not judge which is which: that is checked on the package before you get it. Write what is silent, too loud or ugly.
 
 
 PART 3. TOGETHER (the full version is "2 - TWO CONSOLE TEST.txt")
 
-First on each: Menu, Play together, Your name. "Ash" on A, "Bea" on B.
+First on each: Menu, Play together, Your name. The letter board opens with "Wanderer" in it. X takes one letter away, RB makes the next letter a capital. Type "Ash" on A and "Bea" on B. Menu keeps the name; B would throw it away.
 
 9. HOST AND JOIN.
-   A: Menu, Play together, Open my world. Expect: a code of six letters and numbers. B twice, back to the game.
-   B: Menu, Play together. Expect: "Ash's Realm (1 of 4)" within about ten seconds. Choose it. B now waits for A.
-   A: "Bea wants to join" stands at the top. Press Menu, then Let Bea in, within a minute.
-   Expect: both televisions say "Bea joined the world." and B stands in Hearthfen beside A.
-   Not in the list? B: Enter world code, and type A's code. Not that either? B: Advanced, Join by address, and type the address that A's own Advanced page shows. Write which way worked.
+[not settings]   A: on the same page, Open my world to friends. Expect: "Your world is open" and an address. B twice, back to the game.
+[not settings]   B: Menu, Play together. Expect: "Ash's world (1 of 4)" within about ten seconds. Choose it.
+[not settings]   Expect: both televisions say "Bea has joined." and B stands in Hearthfen beside A. Nobody is asked: whoever finds the open world comes in.
+[not settings]   Not in the list? B: Join by address, and type the address that A's page shows. Write which way worked.
+[settings]   A: on the same page, Open my world. Expect: a code of six letters and numbers. B twice, back to the game.
+[settings]   B: Menu, Play together. Expect: "Ash's Realm (1 of 4)" within about ten seconds. Choose it. B now waits for A.
+[settings]   A: "Bea wants to join" stands at the top. Press Menu, then Let Bea in, within a minute.
+[settings]   Expect: both televisions say "Bea joined the world." and B stands in Hearthfen beside A.
+[settings]   Not in the list? B: Enter world code, and type A's code. Not that either? B: Advanced, Join by address, and type the address that A's own Advanced page shows. Write which way worked.
 
-10. SEE EACH OTHER. Walk, run and dodge on both. Expect: the other hero follows smoothly, with a ring at the feet and the name over the head. At the top left: the world's name, its code, and the friend's health.
+[not settings]10. SEE EACH OTHER. Walk, run and dodge on both. Expect: the other hero follows smoothly, with the name over the head. At the top left: the friend's name and health.
+[settings]10. SEE EACH OTHER. Walk, run and dodge on both. Expect: the other hero follows smoothly, with a ring at the feet, and the name over the head when you are within a few steps. At the top left: the world's name, its code, and the friend's health.
 
-11. FIGHT AND DIG. Fight one goblin together. Expect: one health bar, it falls once, both are paid.
-    Dig the hill together. Expect: the same hole on both televisions.
+11. FIGHT AND DIG. Follow the road together, straight on past the noticeboard, through the village and out through the gap in the fence. Goblins stand in the field there: two on the right, one by itself on the left. Take the left one, both of you. (Two at once can kill a hero who is alone.) Expect: it falls once, and both get the same XP (14 for a goblin). It has no health bar; only a boss has one.
+    Then back to the middle of the village and along the other road, to the copper hill at its end. Take the pick (Y) and dig side by side. Expect: the same hole on both televisions.
 
 12. WRITE. A: hold LB and press D-pad up, choose "Hello!". Expect: it shows on both. There is no voice chat.
+[not settings]    The row "Voice chat" in Options, Sound does nothing yet. Leave it Off.
 
-13. LEAVE AND RETURN. B: Xbox button, Home, wait 20 seconds, back into the game. Expect: B comes in again by itself, and A is not asked again.
-    Then B: Menu, Play together, Go back to my own world. Expect: B's own place, and what B earned is still there.
+[not settings]13. LEAVE AND RETURN. B: Xbox button, Home, wait 20 seconds, back into the game. Expect: A reads "Bea has left.", and then B comes in again by itself.
+[settings]13. LEAVE AND RETURN. B: Xbox button, Home, wait 20 seconds, back into the game. Expect: B comes in again by itself, and A is not asked again.
+    Then B: Menu, Play together, Go back to my own world. Expect: B's own place, and the XP from the goblin is still there (D-pad left, at the top of the Journal).
 
 
 PART 4. LAST
@@ -82,11 +95,12 @@ PART 4. LAST
 14. PUT A SAVE BACK. Only on A, only if steps 1 to 3 went well, and only if you want to. It has never been tried on a console.
     a. Menu, Save. Expect "Saved." Quit fully. Download slot_1.json and slot_1.json.bak again, into a NEW folder.
     b. Start, gather one thing, Menu, Save, quit fully.
-    c. Upload both files from the new folder into LocalState, saves, over the ones there.
+    c. Look at the two names in the new folder: exactly slot_1.json and slot_1.json.bak. Safari may have added ".download" or a number; rename them in Files.
+       In Device Portal, in LocalState, saves: Choose File, then the green Upload, once for each of the two. They go over the ones there.
        Will the portal not replace a file? Stop here and say so. Delete nothing.
     d. Start. Expect: the journey as it was in a, without the thing you gathered in b.
 
-15. FETCH THE LOGS from both consoles, also when all went well. Device Portal, File explorer, Veyrmarch Godot, LocalState: last-start.txt, and in the folder logs: start.log, and crash.txt if it is there.
+15. FETCH THE LOGS from both consoles, also when all went well. The way of step 1, but in LocalState itself: last-start.txt; and in the folder logs beside saves: start.log, and crash.txt if it is there.
     Send them with the report, here only: start.log can hold your home network's addresses.
 
 
@@ -94,6 +108,7 @@ IF IT FREEZES, CLOSES OR DOES NOT START, at any step
 1. Write the time, the console and what you were doing. Photograph the screen.
 2. Frozen? Wait one minute. If it moves again, write that. If not: Xbox button, Menu on the game's tile, Quit.
 3. BEFORE you start it again, fetch the files of step 15. The next start puts new ones in their place.
-4. Start it again holding View and Menu while it opens. Photograph the report page; Y turns to its other pages.
+4. Start it again holding View and Menu while it opens. Photograph the report page; Y turns to its other pages, photograph those too.
+   After a crash in the middle of play it can say "Everything is ready. The last start worked." That only means that the game had started. The files of step 15 tell the rest.
 5. Start and try the same thing once more. Write whether it happened again. No third time.
 Do not try to make it crash. Do not uninstall, reset the app, add a certificate or change a network or security setting.

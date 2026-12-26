@@ -120,6 +120,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
 - **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **The copper hill's tunnels** show their stone: chipped faces, beds and the way on, where there was only a brown blur.
+- **Pillars, webs and eggs:** a stone pillar holds up each big dry room of a cave, and the spiders' room in the Bramble Grotto has webs and eggs, as in the web game. Moss Hollow's rooms are too small for a pillar, so this shows once Fernhollow and the Bramble Grotto are open.
 - **Water in Moss Hollow:** a still pool with a fall at its back, as in the web game. Dig through its bed and it runs out.
 - **Ore in the caves:** the web game's own deposits stand in its caves, copper, dusk quartz and amethyst in Moss Hollow. Each asks for
   its pick, comes apart as it is worked, pays when it breaks and grows back. Those that glow light the rock round them.

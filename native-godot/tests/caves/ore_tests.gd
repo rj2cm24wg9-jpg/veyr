@@ -77,6 +77,9 @@ func basin(l: CaveNet.Live, i: int) -> void:
 	var water := func() -> int: return d.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.mesh is PlaneMesh and not n.mesh is QuadMesh and not n.is_queued_for_deletion()).size()
 	var wet: bool = r.role in ["lake", "falls"]
 	ok("%s room %d, %s: water %s" % [l.id, i, r.role, "stands in it" if wet else "is not there"], water.call() == int(wet), water.call())
+	var held := d.get_children().filter(func(n: Node) -> bool: return n is StaticBody3D and not n.is_queued_for_deletion())
+	var big: bool = r.r >= 5.2 and not wet and r.role != "mouth"
+	ok("%s room %d: %s" % [l.id, i, "a pillar holds it up" if big else "it needs no pillar"], held.size() == int(big), held.size())
 	if not wet:
 		return
 	for k in 4:

@@ -79,6 +79,9 @@ func lay(land: LandSite) -> void:
 			add_child(fall)
 			_stood.append(Vector3(fall.position.x, r.at.y, fall.position.z))
 			_light(Vector3(fall.position.x, r.at.y + 1.0, fall.position.z), TEAL if biome == "crystal" else PALE, 8.0, 1.4)
+	_pillar()
+	if r.role == "nest":
+		_nest()
 	if r.role != "secret":
 		var at := _by_wall(1.1)
 		if at != Vector3.INF:
@@ -129,6 +132,83 @@ func lay(land: LandSite) -> void:
 	_draw(stones, CaveKit.stone())
 
 
+## One column holds up each of the big dry rooms.
+func _pillar() -> void:
+	var r := room()
+	if r.r < 5.2 or r.role in ["lake", "falls", "mouth"]:
+		return
+	var dice := RandomNumberGenerator.new()
+	dice.seed = _dice.seed + 7
+	for k in 12:
+		var a := dice.randf() * TAU
+		var at := r.at + Vector3(cos(a), 0, sin(a)) * r.r * 0.45 + Vector3(0, 1.4, 0)
+		var size := dice.randf_range(0.9, 1.25)
+		at.y = _field.floor_at(at)
+		if absf(at.y - r.at.y) > 1.2 or _stood.any(func(p: Vector3) -> bool: return Vector2(p.x - at.x, p.z - at.z).length() < 2.6) \
+				or cave.spawns.any(func(s: Dictionary) -> bool: return s.at.distance_to(at) < 2.0) or _in_way(at, 1.5):
+			continue
+		var top := at + Vector3(0, 1.5, 0)
+		while top.y < at.y + r.cap + 1.5 and not _field.solid_at(top):
+			top.y += 0.25
+		if not _field.solid_at(top): # somebody dug the roof away
+			continue
+		var tall := top.y - at.y + 0.5
+		var turned := Basis(Vector3.UP, dice.randf() * TAU).scaled(Vector3(size, tall / 5.2, size))
+		add_child(CaveKit.many(CaveKit.shape("column_a"), CaveKit.stone(), [Transform3D(turned, at - Vector3(0, 0.1, 0))] as Array[Transform3D], SEEN))
+		var body := StaticBody3D.new()
+		var c := CollisionShape3D.new()
+		var round := CylinderShape3D.new()
+		round.radius = 0.5 * size
+		round.height = tall
+		c.shape = round
+		body.add_child(c)
+		body.position = at + Vector3(0, tall / 2.0 - 0.1, 0)
+		add_child(body)
+		_stood.append(at)
+		return
+
+
+## Silk across the walls of the spiders' room, and their eggs at its foot.
+func _nest() -> void:
+	var r := room()
+	var webs: Array[Transform3D] = []
+	for k in 7:
+		var a := _dice.randf() * TAU
+		var way := Vector3(cos(a), 0, sin(a))
+		var up := _dice.randf_range(1.6, 3.8)
+		var far := r.r * 0.5
+		while far < r.r * 1.4 and not _field.solid_at(r.at + way * far + Vector3(0, up, 0)):
+			far += 0.2
+		var wide := _dice.randf_range(1.8, 3.6)
+		var turned := Basis.from_euler(Vector3((_dice.randf() - 0.5) * 0.5, atan2(-way.x, -way.z), _dice.randf() * TAU)).scaled_local(Vector3.ONE * wide)
+		webs.append(Transform3D(turned, r.at + way * (far - 0.4) + Vector3(0, up, 0)))
+	var sheet := QuadMesh.new()
+	_still(CaveKit.many(sheet, CaveKit.silk(), webs, SEEN))
+	var eggs: Array[Transform3D] = []
+	for k in 5:
+		var at := _by_wall(0.6, 0.8)
+		if at != Vector3.INF:
+			var size := _dice.randf_range(0.32, 0.52)
+			var a := _dice.randf() * TAU
+			eggs.append(Transform3D(Basis.from_scale(Vector3(1, 1.15, 1) * size), at + Vector3(0, size * 0.85, 0)))
+			eggs.append(Transform3D(Basis.from_scale(Vector3.ONE * 0.22), at + Vector3(cos(a) * 0.45, 0.17, sin(a) * 0.45)))
+	if eggs:
+		_still(CaveKit.many(Kit.ball(1.0), CaveKit.egg(), eggs, SEEN))
+
+
+func _still(n: GeometryInstance3D) -> void:
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+
+func _in_way(at: Vector3, wide: float) -> bool:
+	for w in cave.ways:
+		for k in range(1, w.size()):
+			if Geometry3D.get_closest_point_to_segment(at, w[k - 1], w[k]).distance_to(at) < wide:
+				return true
+	return false
+
+
 ## A free place on the floor `back` metres in from the wall, or INF.
 func _by_wall(back: float, apart := 1.6) -> Vector3:
 	var r := room()
@@ -142,10 +222,8 @@ func _by_wall(back: float, apart := 1.6) -> Vector3:
 	if absf(at.y - r.at.y) > 1.2 or _stood.any(func(p: Vector3) -> bool: return Vector2(p.x - at.x, p.z - at.z).length() < apart):
 		return Vector3.INF
 	# nor where a way comes in
-	for w in cave.ways:
-		for k in range(1, w.size()):
-			if Geometry3D.get_closest_point_to_segment(at, w[k - 1], w[k]).distance_to(at) < 1.3 and at.distance_to(r.at) > r.r * 0.5:
-				return Vector3.INF
+	if at.distance_to(r.at) > r.r * 0.5 and _in_way(at, 1.3):
+		return Vector3.INF
 	_stood.append(at)
 	return at
 

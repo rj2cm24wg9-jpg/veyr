@@ -83,7 +83,7 @@ First on each: Menu, Play together, Your name. The letter board opens with "Wand
 [settings]10. SEE EACH OTHER. Walk, run and dodge on both. Expect: the other hero follows smoothly, with a ring at the feet, and the name over the head when you are within a few steps. At the top left: the world's name, its code, and the friend's health.
 
 11. FIGHT AND DIG. Go to the goblins of step 8 together, and stay together: the two on the right come at the same time and can kill a hero who is alone. Hit the same one. Expect: it falls once, and both get the same XP (14 for a goblin). It has no health bar; only a boss has one.
-    No goblin left? A: quit the game fully, start it, open the world again. Then they stand there again.
+    No goblin left? A: quit the game fully, start it, open the world again, and B comes in as in step 9. Then they stand there again.
     Then back to the middle of the village and along the other road, to the copper hill at its end. Take the pick (Y) and dig side by side. Expect: the same hole on both televisions.
 
 12. WRITE. A: hold LB and press D-pad up, choose "Hello!". Expect: it shows on both. There is no voice chat.

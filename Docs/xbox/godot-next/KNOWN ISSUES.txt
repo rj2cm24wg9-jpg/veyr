@@ -20,7 +20,7 @@ LIMITS OF THIS KIND OF PACKAGE
 [not settings]  The row "Voice chat" in Options, Sound does nothing yet.
 
 IF YOU SEE IT
-- An effect is missing (a glow, the sky, smooth edges): the console may have refused its shader. The game goes on. Send start.log: it names the shader in a line "The graphics driver refused the shader".
+- An effect is missing (a glow, the sky, smooth edges), or the land is black: the console may have refused a shader. The game goes on. Photograph it. Send start.log: it names the shader in a line "The graphics driver refused the shader".
 - The picture stands still: start.log may say "The graphics card has not answered for 5 seconds". If the next lines say "The graphics card has answered", it was only slow. If not, that line is the one we need.
 - The graphics card is lost in play: the game should show its report page, "Veyrmarch had to stop", with the reason. The automatic check for this failed on 0.2.18.0 and passes since. Never seen on a console.
 - The report page says "Everything is ready. The last start worked." although the game closed: it only tells whether the last start drew its first pictures (the title picture may still have stood there), not that the game closed later. Fetch start-1.log and crash-1.txt.

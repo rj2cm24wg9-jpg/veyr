@@ -1,0 +1,4 @@
+{
+"world":{"RESPAWN_SECONDS":150},
+"mining":{"SEAM_RESPAWN_SECONDS":150,"SEAM_REACH":3}
+}

@@ -1,6 +1,6 @@
 ---
 name: performance-profiling
-description: Use when measuring or improving Veyrmarch's rendering cost, load time, memory or bundle size, when a change adds models, lights, materials or effects, or before claiming something is faster or within budget.
+description: Use when the rendering cost, load time or size of the web game has to be measured, for example to compare a scene with the Godot one, or when its performance gate fails. For the Godot game see the skill godot and ARCHITECTURE.md (frame budget, Perf).
 ---
 
 # Performance profiling

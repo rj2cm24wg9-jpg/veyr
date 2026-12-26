@@ -195,7 +195,7 @@ func test_left_alone_he_begins_again() -> void:
 	m.player.global_position = m.player.home
 	await frames(3)
 	same([b.now, b.hp, b.phase, b._called.size()], [Bram.DORMANT, 600.0, 1, 0], "whole again, asleep, alone")
-	near(b.global_position.distance_to(b.centre), 3.2, 0.05, "in his place")
+	near(b.global_position.distance_to(b.centre), 2.5, 0.05, "in his place")
 	await stop(m)
 
 

@@ -159,8 +159,16 @@ func _strike(hero: Node3D) -> void:
 	if hero is Friend:
 		if hero.alive():
 			(hero as Friend).struck.emit(hero, self, int(_hit.dmg))
-	elif (hero as Player).take_hit(int(_hit.dmg), global_position) == "parry":
+	elif (hero as Player).take_hit(int(_hit.dmg), global_position, called()) == "parry":
 		parried()
+
+
+## What it is called, or "" when nobody has a name for it.
+func called() -> String:
+	var boss := boss_id if boss_id else kind
+	if GameData.bosses.has(boss):
+		return GameData.bosses[boss].name
+	return GameData.table("codex").codex.BEASTS.get(kind, {}).get("name", "")
 
 
 ## A parry leaves it open for a second longer. A friend's arrives a moment after the blow.

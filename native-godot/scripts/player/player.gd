@@ -30,10 +30,12 @@ var site: DigSite
 var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
 var hp := 100.0
 var stamina := 100.0
+var felled_by := "" ## the name of whatever struck the last blow, if it has one
 var mana := 0.0
 var first_person := false
 var controls := true
 var blocking := false
+var building := false ## the buttons place pieces: no blow, guard or dodge. Walking and looking go on
 var block_time := 0.0
 var lock_on: SliceFoe
 var safe := 0.0 ## seconds in which nothing hurts: somebody has just pulled us up
@@ -153,7 +155,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _on_action(a: String, down: bool) -> void:
-	if not down or not controls or hp <= 0.0:
+	if not down or not controls or hp <= 0.0 or building and a != "perspective":
 		return
 	match a:
 		"dodge": dodge()
@@ -174,7 +176,7 @@ func _physics_process(dt: float) -> void:
 		var speed_ := LOOK_SPEED * (Settings.part("aim_speed") if blocking else 1.0) * dt
 		look(-turn.x * speed_, -turn.y * speed_ * 0.75)
 	_hold_lock(dt)
-	_guard(live and Pad.held("block"), dt)
+	_guard(live and not building and Pad.held("block"), dt)
 	var want := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y)
 	var running := live and Pad.held("sprint") and stick.length() > 0.3 and stamina > 0.0 and not blocking
 	var speed := GameData.sprint_speed if running else GameData.walk_speed
@@ -201,7 +203,7 @@ func _physics_process(dt: float) -> void:
 	if global_position.y < lowest:
 		global_position = home
 		velocity = Vector3.ZERO
-	_attack(live, dt)
+	_attack(live and not building, dt)
 	var way := want if lock_on == null and _swing <= 0.0 and not blocking else forward()
 	if hands and _toward:
 		way = _toward
@@ -316,8 +318,8 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 	return r
 
 
-## A blow coming in. Returns "dodge", "parry", "block" or "hit".
-func take_hit(damage: int, from: Vector3) -> String:
+## A blow coming in, and whose. Returns "dodge", "parry", "block" or "hit".
+func take_hit(damage: int, from: Vector3, whose := "") -> String:
 	if hp <= 0.0 or dodging() or safe > 0.0:
 		return "dodge"
 	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
@@ -337,6 +339,7 @@ func take_hit(damage: int, from: Vector3) -> String:
 	if how == "hit":
 		figure.flash()
 	if hp <= 0.0:
+		felled_by = whose
 		lock_on = null
 		if hands:
 			_put_by(false)
@@ -432,16 +435,26 @@ func step_hotbar(way: int) -> void:
 			return
 
 
+## A bandage first; without one, the weakest thing carried that heals.
 func heal() -> bool:
 	if hp >= progress.max_hp():
 		return false
+	var best := {}
+	var left := -1
 	for s in bag.stacks:
 		var d := GameData.item(s.def)
-		if d.get("kind", "") == "consumable" and d.heal > 0:
-			hp = minf(progress.max_hp(), hp + d.heal)
-			return bag.take(s.def, 1)
-	said.emit("Nothing to heal with.")
-	return false
+		if d.get("kind", "") != "consumable" or d.heal <= 0:
+			continue
+		left += int(s.count)
+		if best.is_empty() or best.id != "cons_bandage" and (s.def == "cons_bandage" or d.heal < best.heal):
+			best = {"id": s.def, "heal": d.heal, "name": d.name}
+	if best.is_empty():
+		said.emit("Nothing to heal with. Craft bandages from fibre.")
+		return false
+	hp = minf(progress.max_hp(), hp + best.heal)
+	bag.take(best.id, 1)
+	said.emit("%s used. %d of %d healing items left." % [best.name, left, GameData.heal_cap])
+	return true
 
 
 func toggle_lock() -> void:

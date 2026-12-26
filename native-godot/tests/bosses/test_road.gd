@@ -23,6 +23,11 @@ func test_from_cookie_to_the_next() -> void:
 	if Main.BUILT.has("bram"):
 		check(m.boss is Bram and m.boss.boss_id == "bram", "he waits")
 		check(m.world.places.has("bram") and m.lair("bram").distance_to(GameData.from_web(40, 114) + Vector3(0, m.lair("bram").y, 0)) < 0.5, "at the ruined shrine")
+		var land: Variant = m.world.site.get("land")
+		check(land != null, "the land there can be dug")
+		if land:
+			var grove: Vector3 = m.lair("bram")
+			same(land.field.holds.why(Vector2(grove.x + 8.0, grove.z), 1.0), LandHolds.PLACE, "but not his grove")
 		var stood := m.boss.global_position
 		check(stood.distance_to(m.lair("bram")) < 4.0, "beside its altar")
 		await frames(120)

@@ -98,8 +98,7 @@ func _draw() -> void:
 func _one(p: int, r: Rect2) -> void:
 	var mid := r.get_center()
 	if p < 4:
-		draw_circle(mid, 17.5, FACE[p], true, -1.0, true)
-		draw_circle(mid, 15.0, INK, true, -1.0, true)
+		_disc(mid, 18.0, FACE[p], 2.5)
 		_write(Pad.NAMES[p], mid, 22, FACE[p])
 	elif p in [6, 7]: # a trigger is taller at its outer side
 		_plate(r.grow_individual(-1, -1, -1, -1), 11)
@@ -108,14 +107,12 @@ func _one(p: int, r: Rect2) -> void:
 		_plate(r.grow_individual(-1, -4, -1, -4), 6)
 		_write(SHORT[p], mid, 18, BONE)
 	elif p in [10, 11]:
-		draw_circle(mid, 17.5, EDGE, true, -1.0, true)
-		draw_circle(mid, 15.0, INK, true, -1.0, true)
+		_disc(mid, 18.0, EDGE, 2.5)
 		_write(SHORT[p], mid, 18, BONE)
 	elif p >= 12:
 		_cross(p, mid)
 	else:
-		draw_circle(mid, 16.5, EDGE, true, -1.0, true)
-		draw_circle(mid, 15.0, INK, true, -1.0, true)
+		_disc(mid, 17.0, EDGE, 1.5)
 		if p == 9:
 			for y: float in [-5.0, 0.0, 5.0]:
 				draw_line(mid + Vector2(-7, y), mid + Vector2(7, y), BONE, 2.5)
@@ -131,16 +128,15 @@ func _cross(p: int, mid: Vector2) -> void:
 	draw_rect(Rect2(mid - Vector2(4, 15), Vector2(8, 30)), INK)
 	var way: Vector2 = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT][p - 12]
 	var side := way.orthogonal() * 7.0
-	draw_colored_polygon([mid + way * 16.0, mid + way * 5.0 + side, mid + way * 5.0 - side], BONE)
+	draw_primitive([mid + way * 16.0, mid + way * 5.0 + side, mid + way * 5.0 - side], [BONE], [])
 
 
 func _plate(r: Rect2, round_: int) -> void:
-	var s := StyleBoxFlat.new()
-	s.bg_color = INK
-	s.border_color = EDGE
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(round_)
-	draw_style_box(s, r)
+	Plate.box(self, r, INK, EDGE, 2.0, round_)
+
+
+func _disc(mid: Vector2, radius: float, rim: Color, wide: float) -> void:
+	Plate.box(self, Rect2(mid, Vector2.ZERO).grow(radius), INK, rim, wide, radius)
 
 
 func _write(t: String, mid: Vector2, size_: int, color: Color) -> void:

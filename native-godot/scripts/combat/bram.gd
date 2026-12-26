@@ -22,7 +22,6 @@ const PACE: Array[float] = [1.0, 1.2, 1.32]
 const LEAP_WIDE := 2.8
 ## A parry in this game leaves a foe open for a second longer; his takes 0.4 more to shake off.
 const PARRIED := 1.4
-const ALTAR := 0.7 ## he stands clear of it at first
 const LIES := 20.0
 
 var now := DORMANT
@@ -194,7 +193,7 @@ func _off(h: Node3D) -> float:
 func _reset() -> void:
 	_send_away()
 	_drop_marks()
-	global_position = centre + GameData.from_web(0, 2.5 + ALTAR)
+	global_position = centre + GameData.from_web(0, 2.5)
 	velocity = Vector3.ZERO
 	_look = -GameData.from_web(0, 1)
 	rotation.y = atan2(-_look.x, -_look.z)
@@ -285,7 +284,7 @@ func _think(dt: float) -> void:
 				_rest(0.2 if now == INTRO else 0.1)
 		STALK:
 			if foe == null:
-				var home := (centre + GameData.from_web(0, 2.5 + ALTAR) - global_position) * Vector3(1, 0, 1)
+				var home := (centre + GameData.from_web(0, 2.5) - global_position) * Vector3(1, 0, 1)
 				_face(home if home.length() > 0.6 else -GameData.from_web(0, 1), 3.0, dt)
 				walk = 2.2 if home.length() > 0.6 else 0.0
 			else:

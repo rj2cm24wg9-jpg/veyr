@@ -115,6 +115,21 @@ func equipped(slot: String) -> Dictionary:
 	return {}
 
 
+## The sets of which enough pieces are worn, by name (setWorn in web/src/game/Game.ts).
+func whole_sets() -> Array[String]:
+	var worn := {}
+	for s in stacks:
+		var of_set: Variant = GameData.item(s.def).get("set") if s.equipped else null
+		if of_set:
+			worn[of_set] = worn.get(of_set, 0) + 1
+	var out: Array[String] = []
+	var sets := GameData.table("set_bonus")
+	for id: String in worn:
+		if worn[id] >= int(sets.get(id, {}).get("pieces", 5)):
+			out.append(id)
+	return out
+
+
 ## The next main-hand item after the one held: a pick if `picks`, else a weapon. -1 if there is none.
 func next_main(picks: bool) -> int:
 	var at := -1

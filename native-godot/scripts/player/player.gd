@@ -27,6 +27,7 @@ const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit i
 @onready var body: Node3D = $Body
 
 var bag := Inventory.new()
+var _sets: Array[String] = [] ## the armour sets worn whole
 var progress := Progress.new()
 var site: DigSite
 var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
@@ -74,6 +75,7 @@ func _ready() -> void:
 	glow.position = Vector3(0, 1.3, 0)
 	add_child(glow)
 	bag.changed.connect(_dress)
+	bag.changed.connect(func() -> void: _sets = bag.whole_sets())
 	camera.fov = Settings.value("fov")
 	camera.far = Settings.preset().far
 	Settings.changed.connect(func(id: String) -> void:
@@ -193,7 +195,7 @@ func _physics_process(dt: float) -> void:
 	if running:
 		_spend(7.0 * dt, 0.3)
 	elif _tired <= 0.0:
-		stamina = minf(progress.max_stamina(), stamina + (10.0 if blocking else 32.0) * dt)
+		stamina = minf(progress.max_stamina(), stamina + (10.0 if blocking else 32.0) * (1.25 if _sets.has("hound") else 1.0) * dt)
 	var flat := want * speed
 	if _dodge > 0.0:
 		_dodge -= dt
@@ -280,7 +282,7 @@ func strike() -> void:
 	var met := false
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
-			var n := CombatRules.strike(w.damage, false, progress.power() * times)
+			var n := CombatRules.strike(w.damage, false, progress.power() * times * (1.15 if _sets.has("bk") else 1.0))
 			f.take_hit(n, global_position)
 			_answer = 0.0
 			struck.emit(f, n, times)
@@ -341,7 +343,7 @@ func take_hit(damage: int, from: Vector3, whose := "") -> String:
 	if open_to_harm != 1.0:
 		n = maxi(1, roundi(n * open_to_harm))
 	if held_off:
-		_spend(damage * 0.9, 0.7)
+		_spend(damage * 0.9 * (0.5 if _sets.has("bk") else 1.0), 0.7)
 	hp = maxf(0.0, hp - n)
 	var how := "block" if held_off else "hit"
 	hurt.emit(n, how)

@@ -13,6 +13,7 @@ var _kind := _line(Ui.BONE)
 var _than := _line(Ui.BONE)
 var _does := _line(Ui.GOLD)
 var _about := _line(Ui.DUST)
+var _set := _line(Ui.DUST)
 var _where := _line(Ui.DUST)
 var _bar := HBoxContainer.new() ## the hotbar's places, small
 var _place := Plate.of(Hud._box(0.5, 0.3, 1, 1, 1))
@@ -45,7 +46,7 @@ func _init() -> void:
 	called.add_child(_name)
 	called.add_child(_rank)
 	head.add_child(called)
-	for l: Label in [_kind, _than, _does, _about]:
+	for l: Label in [_kind, _than, _does, _set, _about]:
 		all.add_child(l)
 	var foot := VBoxContainer.new()
 	foot.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
@@ -86,6 +87,8 @@ func tell(s: Dictionary, items: Array, bar: Array) -> void:
 	_put(_than, than.get("text", ""))
 	_than.add_theme_color_override("font_color", GearMath.tone(than.get("tone", "")))
 	_put(_does, d.get("passive", ""))
+	var whole: Dictionary = GameData.table("set_bonus").get(d.get("set", ""), {})
+	_put(_set, "Set: %s, %d pieces. %s" % [whole.name, whole.pieces, whole.text] if whole else "")
 	_put(_about, GameData.table("item_descriptions").get(s.def, ""))
 	var at := bar.find(s.def)
 	_put(_where, "Hotbar, place %d" % (at + 1) if at >= 0 else ("Not on the hotbar" if Inventory.for_bar(d) else "Only weapons, tools and consumables go on the hotbar."))

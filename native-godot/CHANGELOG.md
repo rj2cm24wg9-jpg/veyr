@@ -23,6 +23,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 
 - **Find things in the bag:** LT and RT narrow the bag to weapons, armour, consumables, materials, resources, quest things or the rest.
 
+- **Armour sets:** five pieces of Houndhide bring stamina back a quarter faster; five of the Black Knight's make hits 15% harder and
+  halve the stamina a block costs. The bag's card names the set, and the Equipment page the bonus you have.
+
 - **Choose your hotbar:** in the bag, X puts the lit weapon, tool, food or bandage on the hotbar or takes it off; left and right
   move it along. The card shows the seven places. A place you empty stays empty. Until you choose, it fills itself:
   weapons, picks, axes, then what heals. All of it is saved with the game.

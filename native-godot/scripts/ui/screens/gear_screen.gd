@@ -76,6 +76,9 @@ func _show(lit: int) -> void:
 
 func _worn() -> void:
 	_text(numbers())
+	for id: String in player.bag.whole_sets():
+		var whole: Dictionary = GameData.table("set_bonus")[id]
+		_text("%s: %s" % [whole.name, whole.text], Ui.BETTER)
 	for i in SLOTS.size():
 		var d := player.bag.equipped(SLOTS[i][0])
 		var none := "Fists" if SLOTS[i][0] == "main" else "Empty"
@@ -106,8 +109,9 @@ func _choices() -> void:
 		add_child(b)
 
 
-func _text(text: String) -> void:
+func _text(text: String, color := Ui.BONE) -> void:
 	var l := Label.new()
+	l.add_theme_color_override("font_color", color)
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(l)

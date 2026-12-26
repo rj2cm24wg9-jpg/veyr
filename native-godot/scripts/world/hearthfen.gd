@@ -5,74 +5,65 @@ extends Node3D
 
 const DIG_AT := Vector2(46, 0)
 const RING_AT := Vector2(5, 62)
-const HALF := 90.0
+const LOOKOUT_AT := Vector2(12, 150)
+## Beside the road, its face to whoever walks up from the south (web/src/game/world/noticeboard-sight.ts).
+const BOARD_AT := Vector2(-2.1, -15.3)
+const BOARD_TURN := -0.5
+const HALF := WildsShape.INNER
 const FLOOR_DEEP := 12.0
 
 var site: DigSite
+var wilds: TerrainStream
 var bell: Vector3
 var wife: Vector3
 var spawn: Vector3
 var ring: Vector3
 var digging: Vector3
 var lid: Vector3
+var lookout: Vector3
+var board: Vector3
+var tanic: Vector3
+var nodes: Array[GatherNode] = []
 var foe_spots: Array[Vector3] = []
 
 
 func _init() -> void:
 	name = "Hearthfen"
-	rotation.y = PI # the greybox was laid out facing Godot's -Z; the world faces +Z
-	bell = _at(-4.5, 3)
-	wife = _at(GameData.story.wifeAt.x, GameData.story.wifeAt.z)
-	spawn = _at(1.5, -22)
-	ring = _at(RING_AT.x, RING_AT.y)
-	digging = _at(GameData.story.digging.x, GameData.story.digging.z)
-	lid = _at(GameData.story.lid.x, GameData.story.lid.z)
+	bell = GameData.from_web(-4.5, 3)
+	wife = GameData.from_web(GameData.story.wifeAt.x, GameData.story.wifeAt.z)
+	spawn = GameData.from_web(1.5, -22)
+	ring = GameData.from_web(RING_AT.x, RING_AT.y)
+	digging = GameData.from_web(GameData.story.digging.x, GameData.story.digging.z)
+	lid = GameData.from_web(GameData.story.lid.x, GameData.story.lid.z)
+	board = GameData.from_web(BOARD_AT.x, BOARD_AT.y)
+	var stop: Dictionary = GameData.npc("tanic").stops[0]
+	tanic = GameData.from_web(stop.x, stop.z)
+	for item: String in ["mat_flint", "mat_wood", "mat_fibre"]:
+		for row: Dictionary in GameData.rows("gather_nodes"):
+			if row.zone == "over" and row.item == item and Vector2(row.x, row.z).length() < HALF:
+				nodes.append(GatherNode.make(row))
 	for p: Vector2 in [Vector2(-18, 46), Vector2(-14, 52), Vector2(24, 48)]:
-		foe_spots.append(_at(p.x, p.y))
+		foe_spots.append(GameData.from_web(p.x, p.y))
 
 
 func _ready() -> void:
-	site = DigSite.new()
-	var hill := _at(DIG_AT.x, DIG_AT.y)
+	site = DigLand.new()
+	var hill := GameData.from_web(DIG_AT.x, DIG_AT.y)
 	var half := site.half_width()
 	site.position += hill - Vector3(half.x, 0, half.y)
 	add_child(site)
 	_floor(hill, half - Vector2.ONE * 0.5)
 	add_child(PaintedDusk.new())
 	_village()
+	_board()
+	for n in nodes:
+		add_child(n)
 	_forest(hill, half)
 	_ring()
-	Batch.join(self)
-	for spot: String in ["bell", "wife", "spawn", "ring", "digging", "lid"]:
-		set(spot, -get(spot))
-	for i in foe_spots.size():
-		foe_spots[i] = -foe_spots[i]
-
-
-static func _at(x: float, z: float) -> Vector3:
-	return Vector3(-x, 0.0, -z)
-
-
-# What every zone answers. The baked zones answer the same four.
-
-## Where the ground is, ignoring anything built on it or dug out of it.
-func height_at(_x: float, _z: float) -> float:
-	return 0.0
-
-
-## "grass", "path", "stone", "wood", "sand", "snow", "mud" or "water"
-func surface_at(x: float, _z: float) -> String:
-	return "path" if absf(x) < 2.2 else "grass"
-
-
-## The height of the water's face there, or -INF where there is none.
-func water_at(_x: float, _z: float) -> float:
-	return -INF
-
-
-## The walkable ground, x and z.
-func bounds() -> Rect2:
-	return Rect2(-HALF, -HALF, HALF * 2, HALF * 2)
+	wilds = TerrainStream.new()
+	add_child(wilds)
+	_lookout()
+	Still.join(self)
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.
@@ -89,8 +80,10 @@ func _floor(hill: Vector3, half: Vector2) -> void:
 		var at := Vector3(r.get_center().x, -FLOOR_DEEP / 2, r.get_center().y)
 		block_view(size, at, Kit.MOSS)
 	for s: float in [-1.0, 1.0]:
-		Kit.block(self, Vector3(1, 12, HALF * 2), Vector3(s * HALF, 6, 0))
-		Kit.block(self, Vector3(HALF * 2, 12, 1), Vector3(0, 6, s * HALF))
+		# the village floor runs on into the hills; the walk ends far out in them
+		var end := WildsShape.LIMIT
+		Kit.block(self, Vector3(1, 200, end * 2), Vector3(s * end, 60, 0))
+		Kit.block(self, Vector3(end * 2, 200, 1), Vector3(0, 60, s * end))
 
 
 func block_view(size: Vector3, at: Vector3, color: Color) -> void:
@@ -105,10 +98,10 @@ func _village() -> void:
 		[-19, 16.5, 6, 4.6, PI / 2 + 0.55, true], [14.5, -7, 6, 4.8, -PI / 2 - 0.12, false], [20.5, 7.5, 5.2, 4.4, -PI / 2 + 0.3, true],
 		[12, 19.5, 5.6, 4.4, PI + 0.2, true], [-8.5, 23, 4.2, 3.8, PI - 0.4, false],
 	]:
-		Kit.house(self, _at(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
+		Kit.house(self, GameData.from_web(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
 	# the road: north to the forest, east to the quarry
 	for p: Array in [[1.0, 14.0, 3.2, 100.0], [17.0, 0.5, 28.0, 3.0]]:
-		var at := _at(p[0], p[1])
+		var at := GameData.from_web(p[0], p[1])
 		Kit.put(self, Kit.box(Vector3(p[2], 0.04, p[3])), at + Vector3(0, 0.02, 0), Color("7a6450"))
 	# the bell with no rope
 	for s: float in [-1.1, 1.1]:
@@ -117,13 +110,13 @@ func _village() -> void:
 	Kit.put(self, Kit.tube(0.22, 0.55, 0.85), bell + Vector3(0, 2.95, 0), Kit.GOLD)
 	Kit.block(self, Vector3(2.6, 3.6, 0.4), bell + Vector3(0, 1.8, 0))
 	# the well, the forge and the stall
-	var well := _at(-3.6, -6)
+	var well := GameData.from_web(-3.6, -6)
 	Kit.put(self, Kit.tube(1.0, 1.1, 0.9, 12), well + Vector3(0, 0.45, 0), Kit.STONE)
 	Kit.put(self, Kit.tube(0.05, 1.5, 0.9, 4), well + Vector3(0, 2.7, 0), Kit.SOOT)
 	for s: float in [-0.95, 0.95]:
 		Kit.put(self, Kit.box(Vector3(0.14, 2.0, 0.14)), well + Vector3(s, 1.4, 0), Kit.TIMBER)
 	Kit.block(self, Vector3(2, 1.2, 2), well + Vector3(0, 0.6, 0))
-	var forge := _at(10.5, 7.5)
+	var forge := GameData.from_web(10.5, 7.5)
 	Kit.put(self, Kit.box(Vector3(2.0, 1.1, 1.6)), forge + Vector3(0, 0.55, 0), Kit.STONE)
 	Kit.put(self, Kit.box(Vector3(1.3, 0.12, 1.0)), forge + Vector3(0, 1.12, 0), Color("ff6a2a"), Vector3.ZERO, 5.0)
 	Kit.put(self, Kit.box(Vector3(4.6, 0.2, 4.0)), forge + Vector3(0, 3.1, 0), Kit.SOOT, Vector3(0.12, 0, 0))
@@ -133,9 +126,9 @@ func _village() -> void:
 	Kit.put(self, Kit.box(Vector3(1.0, 0.1, 1.7)), wife + Vector3(-1.1, 0.8, 0), Kit.TIMBER)
 	for s: float in [-0.4, 0.4]:
 		Kit.put(self, Kit.tube(0.16, 0.09, 0.1), wife + Vector3(-1.1, 0.9, s), Kit.COPPER)
-	figure(self, wife, Color("6b4a5e"), PI / 2)
+	_stand(Folk.make("edda", 1.68, "wife"), wife, PI / 2)
 	for p: Vector2 in [Vector2(-7, -16), Vector2(4.5, 2.5), Vector2(-13, 4), Vector2(15, 1.8), Vector2(3.6, 27), Vector2(28, 2.4)]:
-		Kit.lamp(self, _at(p.x, p.y))
+		Kit.lamp(self, GameData.from_web(p.x, p.y))
 	# palisade, open where the roads pass
 	var stake := Kit.tube(0.02, 0.2, 3.0, 5)
 	var at: Array[Transform3D] = []
@@ -146,7 +139,7 @@ func _village() -> void:
 		at.append(Transform3D(Basis(), Vector3(sin(a) * 30.0, 1.4 + 0.15 * sin(i * 2.7), cos(a) * 30.0)))
 		if i % 3 == 0:
 			Kit.block(self, Vector3(3.0, 3, 0.5), Vector3(sin(a) * 30.0, 1.5, cos(a) * 30.0), a)
-	_many(stake, at, Kit.TIMBER)
+	_many(stake, at, Kit.paint(Kit.TIMBER))
 	# The Second Bell's old digging, and the lid caught in the wheel ruts
 	Kit.put(self, Kit.box(Vector3(2.6, 0.5, 1.6)), digging + Vector3(0, 0.2, 0.9), Color("6d5a49"), Vector3(0.3, 0.4, 0))
 	for s: float in [-0.25, 0.25]:
@@ -154,20 +147,38 @@ func _village() -> void:
 	Kit.put(self, Kit.tube(0.22, 0.22, 0.04), lid + Vector3(0, 0.08, 0), Kit.GOLD, Vector3(0.3, 0, 0.2), 0.5)
 
 
+## The noticeboard, and Tanic at the mouth of Workshop lane.
+func _board() -> void:
+	var n := Node3D.new()
+	n.position = board
+	n.rotation.y = BOARD_TURN
+	Still.mark(n)
+	add_child(n)
+	var frame: Array = []
+	for s: float in [-0.95, 0.95]:
+		frame.append([Kit.box(Vector3(0.16, 2.3, 0.16)), Transform3D(Basis(), Vector3(s, 1.15, 0))])
+	for y: float in [0.95, 1.27, 1.59, 1.91]:
+		frame.append([Kit.box(Vector3(1.8, 0.29, 0.07)), Transform3D(Basis(), Vector3(0, y, 0))])
+	Kit.put(n, Kit.merge(frame), Vector3.ZERO, Color("6e5240"))
+	var roof: Array = []
+	for s: float in [-1.0, 1.0]:
+		roof.append([Kit.box(Vector3(2.4, 0.08, 0.5)), Transform3D(Basis(Vector3.RIGHT, s * 0.55), Vector3(0, 2.4, s * 0.2))])
+	Kit.put(n, Kit.merge(roof), Vector3.ZERO, Kit.THATCH)
+	var papers: Array = []
+	for p: Array in [[-0.5, 1.5, 0.42, 0.56, 0.06], [0.08, 1.62, 0.36, 0.44, -0.05], [0.56, 1.42, 0.4, 0.5, 0.09], [0.02, 1.08, 0.5, 0.3, -0.03]]:
+		papers.append([Kit.box(Vector3(p[2], p[3], 0.02)), Transform3D(Basis(Vector3.BACK, p[4]), Vector3(p[0], p[1], 0.05))])
+	Kit.put(n, Kit.merge(papers), Vector3.ZERO, Kit.BONE, Vector3.ZERO, 0.35)
+	Kit.block(n, Vector3(2.1, 2.4, 0.3), Vector3(0, 1.2, 0))
+	Kit.lamp(self, GameData.from_web(BOARD_AT.x - 1.7, BOARD_AT.y + 0.4))
+	_stand(Folk.make("tanic", GameData.table("npc_plans").tanic.height), tanic, PI + float(GameData.npc("tanic").stops[0].face))
+	Kit.block(self, Vector3(0.7, 1.9, 0.7), tanic + Vector3(0, 0.95, 0))
+
+
 func _forest(hill: Vector3, half: Vector2) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
-	# nothing grows on top of what is there to be gathered, read or walked through
-	var clear: Array[Vector2] = []
-	for what: String in ["nodes", "shrines", "finds", "caches"]:
-		for row: Dictionary in Places.table(what):
-			if row.zone == "over" and row.get("x") != null:
-				clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -78.0, Vector2.ONE * 78.0))
-	for row: Dictionary in Places.table("portals"):
-		if row.from == "over":
-			clear.append(Vector2(row.x, row.z).clamp(Vector2.ONE * -78.0, Vector2.ONE * 78.0))
-	var trunks: Array[Transform3D] = []
-	var crowns: Array[Transform3D] = []
+	# whole trees, by square of the ground: what is behind the camera or out of the sun's reach is not drawn
+	var squares: Dictionary[Vector2i, Array] = {}
 	for i in 520:
 		var p := Vector3(r.randf_range(-HALF + 3, HALF - 3), 0, r.randf_range(-HALF + 3, HALF - 3))
 		var web := Vector2(-p.x, -p.z)
@@ -177,16 +188,26 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 			continue
 		if p.distance_to(digging) < 5.0 or p.distance_to(lid) < 4.0 or foe_spots.any(func(f: Vector3) -> bool: return f.distance_to(p) < 5.0):
 			continue
-		if clear.any(func(c: Vector2) -> bool: return c.distance_to(web) < 4.0):
-			continue
 		var s := r.randf_range(0.8, 1.5)
 		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s)
-		trunks.append(Transform3D(turn, p + Vector3(0, 2.2 * s, 0)))
-		for k in 3:
-			crowns.append(Transform3D(turn.scaled(Vector3.ONE * (1.0 - 0.24 * k)), p + Vector3(0, (4.0 + 1.9 * k) * s, 0)))
+		# after the dice, so the rest of the forest stands where it always has
+		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
+			continue
+		var k := Still.square(p)
+		if not squares.has(k):
+			squares[k] = []
+		squares[k].append(Transform3D(turn, p))
 		Kit.block(self, Vector3(0.7 * s, 5, 0.7 * s), p + Vector3(0, 2.5, 0))
-	_many(Kit.tube(0.22, 0.38, 4.4, 7), trunks, Color("453642"))
-	_many(Kit.tube(0.0, 2.3, 3.4, 8), crowns, Color("4a5236"), true)
+	var tree := SurfaceTool.new()
+	tree.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Still.add(tree, Kit.tube(0.22, 0.38, 4.4, 7), Transform3D(Basis(), Vector3(0, 2.2, 0)), Color("453642"))
+	for i in 3:
+		Still.add(tree, Kit.tube(0.0, 2.3, 3.4, 8), Transform3D(Basis().scaled(Vector3.ONE * (1.0 - 0.24 * i)), Vector3(0, 4.0 + 1.9 * i, 0)), Color("4a5236"))
+	var mesh := Still.finish(tree)
+	for k in squares:
+		var at: Array[Transform3D] = []
+		at.assign(squares[k])
+		_many(mesh, at, Still.plain())
 
 
 func _ring() -> void:
@@ -199,11 +220,27 @@ func _ring() -> void:
 			Kit.lamp(self, ring + Vector3(sin(a), 0, cos(a)) * 10.8, 2.6)
 
 
+## A lit cairn in the hills past Cookie's ring, to be seen from the wood's edge and walked to.
+func _lookout() -> void:
+	lookout = GameData.from_web(LOOKOUT_AT.x, LOOKOUT_AT.y)
+	lookout.y = wilds.shape.height(lookout.x, lookout.z)
+	for i in 4:
+		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
+	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
+	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0)
+
+
+## Somebody who stays where they are.
+func _stand(who: Folk, at: Vector3, turn: float) -> void:
+	who.position = at
+	who.rotation.y = turn
+	add_child(who)
+
+
 static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> Node3D:
 	var n := Node3D.new()
 	n.position = at
 	n.rotation.y = turn
-	n.set_meta(&"loose", true)
 	parent.add_child(n)
 	Kit.put(n, Kit.tube(0.2, 0.42, 1.35, 9), Vector3(0, 0.68, 0), cloth)
 	Kit.put(n, Kit.ball(0.17), Vector3(0, 1.52, 0), Color("c99a78"))
@@ -211,7 +248,7 @@ static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> No
 	return n
 
 
-func _many(mesh: Mesh, at: Array[Transform3D], color: Color, leaves := false) -> void:
+func _many(mesh: Mesh, at: Array[Transform3D], look: Material) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -220,5 +257,5 @@ func _many(mesh: Mesh, at: Array[Transform3D], color: Color, leaves := false) ->
 		mm.set_instance_transform(i, at[i])
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
-	n.material_override = Sway.paint(color) if leaves else Kit.paint(color)
+	n.material_override = look
 	add_child(n)

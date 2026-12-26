@@ -1,6 +1,7 @@
 #include "display_server_uwp.h"
 
 #include "os_uwp.h"
+#include "picture_uwp.h"
 
 #include <windows.h>
 
@@ -251,7 +252,7 @@ void DisplayServerUWP::process_events() {
 			} break;
 			case VEYR_EVENT_SUSPEND: {
 				RenderingServer::get_singleton()->sync(); // Nothing of ours is on its way to the graphics card any more.
-				os->suspend(rendering_device);
+				os->suspend();
 			} break;
 			case VEYR_EVENT_CLOSE: {
 				os->want_close();
@@ -309,9 +310,22 @@ bool DisplayServerUWP::has_feature(DisplayServerEnums::Feature p_feature) const 
 	}
 }
 
+static Size2i asked_picture() { // --picture=1920x1080
+	for (const String &word : OS::get_singleton()->get_cmdline_args()) {
+		if (word.begins_with("--picture=")) {
+			const String wanted = word.trim_prefix("--picture=");
+			// A larger one takes the graphics card away on a console.
+			return Size2i(wanted.get_slicec('x', 0).to_int(), wanted.get_slicec('x', 1).to_int()).min(Size2i(3840, 2160));
+		}
+	}
+	return Size2i();
+}
+
 void DisplayServerUWP::_read_display(bool p_tell) {
 	host->display(&display);
-	const Size2i now(MAX(display.window_width, 1), MAX(display.window_height, 1));
+	const Picture picture = picture_for(VeyrDevice(host->device), { display.window_width, display.window_height }, { display.screen_width, display.screen_height });
+	const Size2i asked = asked_picture();
+	const Size2i now = asked.x > 0 && asked.y > 0 ? asked : Size2i(picture.width, picture.height);
 	if (now == size) {
 		return;
 	}
@@ -372,7 +386,7 @@ DisplayServerUWP::DisplayServerUWP(const String &p_rendering_driver, DisplayServ
 	KeyMappingWindows::initialize();
 	native_menu = memnew(NativeMenu);
 	_read_display(false);
-	print_line(vformat("Window %d x %d, screen %d x %d at %f Hz.", display.window_width, display.window_height, display.screen_width, display.screen_height, display.refresh));
+	print_line(vformat("Window %d x %d, picture %d x %d, screen %d x %d at %f Hz.", display.window_width, display.window_height, size.x, size.y, display.screen_width, display.screen_height, display.refresh));
 
 	ERR_FAIL_COND_MSG(p_rendering_driver != "d3d12", "Only Direct3D 12 runs here, not " + p_rendering_driver + ".");
 

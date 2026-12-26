@@ -1,7 +1,8 @@
 class_name Suite
 extends Node
 ## A file of checks: extend this, name the file tests/<area>/test_<what>.gd, and every `test_` method in it runs in order.
-## tests/run.sh runs each file in its own process, several at a time.
+## tests/run.sh runs each file in its own process beside the rest. One by hand:
+##   godot --headless --fixed-fps 60 --path native-godot res://tests/one_suite.tscn -- tests/core/test_systems.gd [test_name...]
 
 var SAVES := "user://test_saves_%d" % OS.get_process_id()
 
@@ -13,28 +14,27 @@ var _now := ""
 ## Runs every test in this file (or only those named) and says how it went.
 func run(only: PackedStringArray) -> bool:
 	Main.saving = false
-	DigSite.lockstep = true
+	Engine.max_fps = 0 # as fast as this machine goes
 	SaveGame.folder = SAVES
-	Settings.path = SAVES + "_settings.json" # never the player's own, nor another run's
-	Settings.reload()
+	Settings.file = SAVES + "_settings.json" # never the player's own, nor another run's
+	Settings.read()
 	await get_tree().process_frame
 	for m: Dictionary in get_script().get_script_method_list():
-		if not m.name.begins_with("test_") or not (only.is_empty() or only.has(m.name)):
+		if not str(m.name).begins_with("test_") or not (only.is_empty() or only.has(m.name)):
 			continue
 		_now = m.name
 		var bad := _failed.size()
 		var had := _checks
 		_clear_saves()
-		Settings.reset()
 		await call(m.name)
 		Pad.release_all()
-		Pad.mode = "play"
 		if _checks == had:
 			_failed.append(_now + ": checked nothing")
 		print("%s %s (%d)" % ["ok  " if _failed.size() == bad else "FAIL", _now, _checks - had])
 	_clear_saves()
 	DirAccess.remove_absolute(SAVES)
-	DirAccess.remove_absolute(Settings.path)
+	Settings.write()
+	DirAccess.remove_absolute(Settings.file)
 	if _checks == 0:
 		_failed.append("no test ran")
 	for f in _failed:
@@ -98,24 +98,6 @@ func stop(m: Main) -> void:
 	get_tree().paused = false
 	m.queue_free()
 	await frames(2)
-
-
-func count(def: String) -> int:
-	return Play.count(def)
-
-
-func give(def: String, n := 1) -> void:
-	await Play.ask("gather", {"drops": {def: n}})
-
-
-## Goes to a place and does what the interact button says there. The words that were on the prompt, or "".
-func use_at(place: Vector3) -> String:
-	Play.hero.global_position = place + Vector3(0, 0.1, 0)
-	await frames(8)
-	var words := Play.prompt
-	Play.interact()
-	await frames(2)
-	return words
 
 
 func _clear_saves() -> void:

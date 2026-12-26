@@ -38,7 +38,9 @@ func _init() -> void:
 	foes.cookie.xp = bosses.cookie.xp
 	foes.cookie.attack.merge({"tell": peck.tell, "size": peck.reach, "half": peck.half}, true)
 	story = table("second_bell")
-	pad = table("pad_actions")
+	# the shipping buttons, and those only this game has
+	pad = table("pad_actions").duplicate()
+	pad.merge(native.pad)
 	pad_defaults = table("pad").pad.PAD_DEFAULTS
 	for row: Dictionary in rows("levels"):
 		level_xp.append(row.xp)
@@ -51,11 +53,9 @@ func _init() -> void:
 	reach = table("world_rules").mining.SEAM_REACH
 
 
-## A table keyed by id (or by name). Shared, so read it, never write into it. {} for one that has not been exported.
+## A table keyed by id (or by name). Shared, so read it, never write into it.
 func table(name: String) -> Dictionary:
 	var found: Variant = _tables.get(name)
-	if found == null and not FileAccess.file_exists(DIR + name + ".json"):
-		return {}
 	if found == null:
 		found = _load(name)
 	assert(found is Dictionary, name + " is a list: use rows()")
@@ -144,15 +144,10 @@ func _load(name: String) -> Variant:
 	return parsed
 
 
-## A place on the web game's map. The axes are the same: +X east, +Z north.
+## The web map (+x, +z north) turned half way round, so north is Godot's -Z and left stays left.
+## Only the first prototype village uses this; the shared convention is the web's positions unchanged (see Zones).
 static func from_web(x: float, z: float) -> Vector3:
-	return Vector3(x, 0.0, z)
-
-
-## Every recipe: {id, out, station, level, inputs: [{id, n}]}.
-func recipes() -> Array:
-	var all: Variant = _load("recipes") if not _tables.has("recipes") else _tables.recipes
-	return all if all is Array else all.values()
+	return Vector3(-x, 0.0, -z)
 
 
 static func _read(path: String) -> Dictionary:

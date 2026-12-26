@@ -8,9 +8,8 @@ signal changed
 const HOTBAR := 7
 const SLOTS := 27
 
-## Each: {uid: String, def: String, count: int, equipped: bool}. The first seven are the hotbar.
+## Each: {def: String, count: int, equipped: bool}. The first seven are the hotbar.
 var stacks: Array[Dictionary] = []
-var _next_uid := 1
 
 
 func count_of(def: String) -> int:
@@ -25,7 +24,8 @@ func load_used() -> int:
 	return _sum(func(d: Dictionary) -> bool: return d.kind == "mat")
 
 
-func room_for(def: String) -> int:
+## `past_load` counts slots only: for the few things a new character must never be too laden to pick up.
+func room_for(def: String, past_load := false) -> int:
 	var d := GameData.item(def)
 	if d.is_empty():
 		return 0
@@ -36,7 +36,7 @@ func room_for(def: String) -> int:
 	for s in stacks:
 		if s.def == def:
 			room += size - int(s.count)
-	if d.kind == "mat":
+	if d.kind == "mat" and not past_load:
 		room = mini(room, GameData.load_limit - load_used())
 	if _is_heal(d):
 		room = mini(room, GameData.heal_cap - _sum(_is_heal))
@@ -44,8 +44,8 @@ func room_for(def: String) -> int:
 
 
 ## Adds up to n and says how many went in.
-func add(def: String, n: int = 1) -> int:
-	var left := mini(n, room_for(def))
+func add(def: String, n: int = 1, past_load := false) -> int:
+	var left := mini(n, room_for(def, past_load))
 	var added := left
 	if left <= 0:
 		return 0
@@ -57,10 +57,24 @@ func add(def: String, n: int = 1) -> int:
 			left -= take
 	while left > 0:
 		var take := mini(left, size)
-		stacks.append({"uid": _uid(), "def": def, "count": take, "equipped": false})
+		stacks.append({"def": def, "count": take, "equipped": false})
 		left -= take
 	changed.emit()
 	return added
+
+
+## Turns a recipe's inputs into what it makes. "" when it was made, otherwise why not.
+func craft(r: Dictionary) -> String:
+	for i: Dictionary in r.inputs:
+		if count_of(i.id) < int(i.n):
+			return "Not enough %s." % str(GameData.item(i.id).name).to_lower()
+	var before := to_data()
+	for i: Dictionary in r.inputs:
+		take(i.id, int(i.n))
+	if add(r.out, int(r.get("n", 1))) == 0:
+		from_data(before)
+		return "No room for that in your pack."
+	return ""
 
 
 ## Takes n, or nothing at all.
@@ -120,22 +134,10 @@ func to_data() -> Array:
 ## A stack whose id this build does not know is kept as it is, so an older build never deletes a newer item.
 func from_data(data: Array) -> void:
 	stacks.clear()
-	_next_uid = 1
-	for raw: Variant in data:
-		var uid := str(raw.get("uid", "")) if raw is Dictionary else ""
-		if uid.begins_with("i") and uid.substr(1).is_valid_int():
-			_next_uid = maxi(_next_uid, uid.substr(1).to_int() + 1)
 	for raw: Variant in data:
 		if raw is Dictionary and raw.get("def") is String and int(raw.get("count", 0)) > 0:
-			var uid := str(raw.get("uid", ""))
-			stacks.append({"uid": uid if uid else _uid(), "def": raw.def, "count": int(raw.count), "equipped": bool(raw.get("equipped", false))})
+			stacks.append({"def": raw.def, "count": int(raw.count), "equipped": bool(raw.get("equipped", false))})
 	changed.emit()
-
-
-## "i1", "i2"...: the realm's own form, never used twice in one bag.
-func _uid() -> String:
-	_next_uid += 1
-	return "i%d" % (_next_uid - 1)
 
 
 func _is_heal(d: Dictionary) -> bool:

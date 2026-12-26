@@ -24,30 +24,23 @@ read it, never change it from here.
 | `scripts/rules/` | `Realm`: every rule of the game (bag, craft, loot, quests, bosses, trade), ported from `web/server/schema.sql`. No nodes. |
 | `scripts/hero/`, `foes/`, `bosses/`, `npc/` | Who moves and fights. |
 | `scripts/world/`, `dig/`, `build/` | Zones, sky, weather, water, digging, homestead. |
+| `scripts/input/` | The rules of the controller layout: who may hold which button, repair of a kept layout, stick and trigger curves. |
 | `scripts/ui/` | HUD, menus, prompts, the controller keyboard. |
 | `scripts/audio/`, `net/`, `gfx/` | Sound, co-op and chat, presets and effects. |
 | `tests/` | One file for each area. All headless. |
-
-## Adding a system
-
-- A system is a node with a script listed in `Main.SYSTEMS`. It is added if the file is there, and talks to the others only
-  through `Events` (what happened), `Game` (who, where, what is around, `ask()`) and `Interact` (what the X button does here).
-- What it must remember goes in its own `to_data()` and `from_data(d)`: `Main` keeps them in the save under the script's name.
-- `Game.world` is the zone. Every zone answers `height_at`, `surface_at`, `water_at` and `bounds`. `Game.foes` is what can be
-  fought, `Game.friends` the other players, `Game.offers` what can be used.
-- `GameData.table("shops")` reads `data/shops.json`. The script that wrote it from `web/src` sits in `tools/`.
-- Tests: `tests/<area>/test_<what>.gd` extends `Suite`, run with `tests/run.sh <area>`. Pictures: `tests/<area>/shots.gd` extends
-  `Pictures`, taken with `tests/shoot.sh <folder> <area>`.
 
 ## Rules of the house
 
 - **`Realm` decides, nodes show.** A node asks the realm (`Game.ask("craft", {...})`) and draws the answer. Alone, the realm is
   in this process. In co-op the host's realm answers everybody, so nothing may change a bag, a flag or a boss except a rule.
-- The host moves foes and bosses. Every player moves their own hero.
+- The host moves foes and bosses and holds the rock. Every player moves their own hero, and their console alone says whether a blow
+  was dodged, parried or taken. `Net` is the connection, `Coop` what the game says over it; `TOGETHER.md` has the rest.
+- Whatever a guest's console sends is looked at before it is used: its type, how far, how often, how hard.
+- The world waits in a menu only while the player is alone in it (`Main.hold()`), so nothing may count on a pause.
 - **Frame budget** at 60: 16.6 ms in all, scripts and physics under 5 ms on an Xbox Series S. So: no `load()` in play (preload
   or thread it), no `instantiate()` or `queue_free()` in a fight (use `Pool`), no work for every foe every frame when it can be
   shared over frames (`Tick`), no searching the tree or building strings each frame, meshes built on threads.
-- Repeated things are `MultiMesh`, by 32 m cell. Everything has a visibility range. Nothing small casts a shadow far away.
+- Pieces that never move are joined by `Still.join()`. Repeated things are `MultiMesh`, by 32 m cell. Everything has a visibility range. Nothing small casts a shadow far away.
 - A setting the player can change lives in `Settings`. Text a player reads is short and plain, and names controller buttons
   through `Pad.label()`, never by hand.
 - A save made by any released build must load in every later one: add fields, never rename or remove them.

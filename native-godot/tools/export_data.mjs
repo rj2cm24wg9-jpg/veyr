@@ -1,5 +1,7 @@
 // Writes native-godot/data/*.json from the shipping game's own tables, so the native build keeps the same ids and values.
-// Reads web/; never writes there. Nothing in data/ is edited by hand except native_data.json.
+// Reads web/; never writes there. Nothing in data/ is edited by hand except native_data.json and models.json;
+// other tools write some files there too (tools/rules/export_seed.mjs is one). A file is only ever deleted here when this
+// tool wrote it before (it is in the committed index.json) and no longer does.
 //   node tools/export_data.mjs           write
 //   node tools/export_data.mjs --check   fail if any committed file is out of date
 // Needs Node 22.15+ and web/node_modules (three, typescript): web/node_modules, or VEYR_WEB_MODULES=<folder>, or the
@@ -678,6 +680,7 @@ export async function build() {
     const m = await web(f);
     const names = Object.keys(m).sort().filter((n) => {
       if (!/^[A-Z][A-Z0-9_]*$/.test(n) || /^(VERT|FRAG|TMP|COL)$/.test(n) || /_URL$/.test(n)) return false;
+      if (n === "DAY" && f.endsWith("/hearthfen-stock.ts")) return false; // today's date: the table would be out of date at midnight
       const v = plain(m[n]);
       return v !== SKIP && !isEmpty(v) && !(typeof v === "string" && v.length > 200);
     });
@@ -763,8 +766,8 @@ async function main() {
   files.set("index.json", text(index));
   files.set("coverage.json", text(account));
 
-  const hand = new Set(["native_data.json"]);
-  const stale = readdirSync(DATA).filter((f) => f.endsWith(".json") && !files.has(f) && !hand.has(f));
+  const mine = existsSync(join(DATA, "index.json")) ? Object.keys(JSON.parse(readFileSync(join(DATA, "index.json"), "utf8"))) : [];
+  const stale = mine.map((name) => `${name}.json`).filter((f) => !files.has(f) && existsSync(join(DATA, f)));
   if (process.argv.includes("--check")) {
     const old = [...files].filter(([f, body]) => !existsSync(join(DATA, f)) || readFileSync(join(DATA, f), "utf8") !== body).map(([f]) => f).concat(stale);
     console.log(old.length ? `out of date: ${old.join(", ")}\nrun: node native-godot/tools/export_data.mjs` : `${files.size} files in ${relative(process.cwd(), DATA) || "."} match web/src`);

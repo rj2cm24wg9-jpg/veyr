@@ -7,6 +7,8 @@ extends Node
 signal subtitle(speaker: String, text: String, seconds: float, channel: String, line_id: String)
 ## Lightning struck: flash now, the thunder follows by itself.
 signal lightning
+## A short sound began: which, and where it is (null when it has no place). For the words on the screen, and for tests.
+signal heard(cue: StringName, at: Variant)
 
 const Bank := preload("sound_bank.gd")
 const Pool := preload("sound_pool.gd")
@@ -14,6 +16,7 @@ const Soundtrack := preload("soundtrack.gd")
 const ThemeMusic := preload("theme_music.gd")
 const Ambience := preload("ambience.gd")
 const Voices := preload("voices.gd")
+const Fetch := preload("fetch.gd")
 
 ## web/src/audio/audio02/engineBridge.ts SPATIAL: full to 2 m, falling by the inverse rule, unheard past 80 m.
 const REFERENCE := 2.0
@@ -84,6 +87,13 @@ var _reverbs: Array[AudioEffectReverb] = []
 var _sends: Array[float] = []
 var _bells: Array[StringName] = []
 var _drips: Array[StringName] = []
+## What was sounding when the console put the game aside, and whether it still is aside.
+var _held: Array[Node] = []
+var _aside := false
+## The engine frees what a sound was playing with one frame after its volume changes, trusting the mixer to be done with it
+## (audio_server.cpp, _cleanup_lists). At 60 frames a second it is; a test runs a frame in under a millisecond and now and
+## then comes first, which crashes the mixer. So a run with no screen lets the mixer finish once a frame.
+var _unpaced := DisplayServer.get_name() == "headless"
 
 
 func _ready() -> void:
@@ -114,11 +124,12 @@ func _ready() -> void:
 	voices = Voices.new()
 	for part: Node in [pool, soundtrack, themes, beds, voices]:
 		add_child(part)
-	soundtrack.setup(bank.data.music)
+	soundtrack.setup(bank.data.music, bank.there)
 	themes.setup(bank.data.music)
 	beds.setup(bank)
 	beds.play = play
 	beds.ear = ear
+	beds.toward = toward
 	beds.lightning.connect(lightning.emit)
 	voices.ear = ear
 	voices.subtitle.connect(subtitle.emit)
@@ -127,18 +138,59 @@ func _ready() -> void:
 	_apply_volumes()
 
 
-## Quitting with sounds still playing leaves them held, which the engine reports as an error: stop them and give
-## the mixer the moment it needs to let go.
+## Quitting with sounds still playing leaves them held, which the engine reports as an error: stop them, and wait until the
+## mixer has been round, which is when it lets go. It comes every few milliseconds on a console, every 93 with no screen.
 func _exit_tree() -> void:
 	silence()
 	soundtrack.stop_all()
 	themes.stop_all()
 	beds.stop_all()
 	pool.release()
-	OS.delay_msec(60)
+	Fetch.tidy(true)
+	for i in 2: # a device that asks for less than a step of the mixer may be served from the last one
+		var from := Time.get_ticks_usec()
+		while AudioServer.get_time_since_last_mix() * 1000000.0 > Time.get_ticks_usec() - from and Time.get_ticks_usec() - from < 300000:
+			OS.delay_msec(2)
+
+
+## The console stops the game's thread before it stops the mixer, which would play on over the home screen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_put_aside()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_take_up()
+
+
+## As the web game does for a hidden page (player.ts hold(), voice.ts): music and the beds wait where they are, and a cry or
+## a line half said is not finished when the player comes back.
+func _put_aside() -> void:
+	if _aside or beds == null:
+		return
+	_aside = true
+	set_process(false)
+	silence()
+	for part: Node in [soundtrack, themes, beds]:
+		for p in part.get_children():
+			# not what was parked already: that keeps waiting afterwards
+			if (p is AudioStreamPlayer or p is AudioStreamPlayer3D) and p.playing and not p.stream_paused:
+				p.stream_paused = true
+				_held.append(p)
+
+
+func _take_up() -> void:
+	if not _aside:
+		return
+	_aside = false
+	for p in _held:
+		p.stream_paused = false
+	_held.clear()
+	set_process(true)
 
 
 func _process(delta: float) -> void:
+	if _unpaced:
+		AudioServer.lock()
+		AudioServer.unlock()
 	advance(delta)
 
 
@@ -159,6 +211,7 @@ func advance(delta: float) -> void:
 	beds.theme = theme
 	beds.update(delta)
 	voices.update(delta)
+	Fetch.tidy()
 	_mix(delta)
 
 
@@ -189,24 +242,36 @@ func play(cue: StringName, at: Variant = null, gain := 1.0, pitch := 1.0, event_
 			return false
 		scale *= near
 		placed = true
-	if c.rest > 0.0:
-		if _clock - c.last_at < c.rest:
-			return false
-		c.last_at = _clock
+	if _clock - c.last_at < c.rest:
+		return false
+	c.last_at = _clock
 	var serial := pool.claim(c)
-	var heard := false
+	var began := false
 	for i in c.layers.size():
 		var l: Bank.Layer = c.layers[i]
 		var k := l.take()
 		var rate := l.rate * (1.0 - l.spread * 0.5 + randf() * l.spread) * pitch
-		var db := linear_to_db(maxf(l.gain * l.gains[k] * scale, 0.00001))
-		if pool.start(serial, c, not heard, l.streams[k], db, maxf(rate, 0.01), placed, where):
-			heard = true
-	return heard
+		var db := linear_to_db(maxf(l.gain * l.gains[k] * scale * (1.0 if placed else l.flat), 0.00001))
+		if pool.start(serial, c, not began, l.streams[k], db, maxf(rate, 0.01), placed, where):
+			began = true
+	if began:
+		heard.emit(cue, at if placed else null)
+	return began
+
+
+## Seconds since a cue was last played, by anybody.
+func since(cue: StringName) -> float:
+	return _clock - bank.cues[cue].last_at
 
 
 func distance_gain(d: float) -> float:
 	return REFERENCE / (REFERENCE + ROLLOFF * (maxf(d, REFERENCE) - REFERENCE))
+
+
+## Close by, in the direction of something far off: for what carries further than a footstep (a bell, a music box). It
+## is heard from the right side, and the caller says how loud it still is.
+func toward(far: Vector3) -> Vector3:
+	return ear() + (far - ear()).limit_length(REFERENCE)
 
 
 ## One footfall. Sand and snow step like dirt; `heavy` is a landing, a big beast or an armoured boss.
@@ -416,10 +481,11 @@ func water(amount: float) -> void:
 	beds.water = clampf(amount, 0.0, 1.0)
 
 
-## Cookie's music box: how loud it is from here, and how fast it runs.
-func box(level: float, rate := 1.0) -> void:
+## Cookie's music box: how loud it is from here, how fast it runs, and where it stands if the game knows.
+func box(level: float, rate := 1.0, at: Variant = null) -> void:
 	beds.box_level = clampf(level, 0.0, 1.0)
 	beds.box_rate = rate
+	beds.box_at = at
 
 
 ## The hearths and campfires of the land that is loaded.
@@ -444,6 +510,14 @@ func ear() -> Vector3:
 		return _listener.global_position
 	var camera := get_viewport().get_camera_3d()
 	return camera.global_position if camera else Vector3.ZERO
+
+
+## Which way the ears are turned.
+func facing() -> Vector3:
+	if _listening:
+		return -_listener.global_basis.z
+	var camera := get_viewport().get_camera_3d()
+	return -camera.global_basis.z if camera else Vector3.FORWARD
 
 
 # ---------------------------------------------------------------- speech

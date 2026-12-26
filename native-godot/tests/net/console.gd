@@ -1,0 +1,250 @@
+class_name TestConsole
+extends Node
+## One console in the net tests: a whole game in a process of its own, with its own saves, that does what the test asks
+## over a local line and tells what it sees. The game's own traffic goes over real ENet and UDP sockets beside it.
+
+var main: Main
+var said: Array[String] = []
+
+var _tcp := StreamPeerTCP.new()
+var _line := PacketPeerStream.new()
+var _parry := 0
+
+
+func begin(args: Dictionary) -> void:
+	Engine.max_fps = 60
+	SaveGame.folder = args.folder
+	Net.file = args.folder + ".cfg"
+	Net.my_name = args.name
+	Net.port = int(args.port)
+	Net.find_port = int(args.find)
+	Main.saving = true
+	Net.said.connect(func(t: String) -> void: said.append(t))
+	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	add_child(main)
+	main.player.controls = false
+	# somebody who has made Tanic's knife already
+	var bag := main.player.bag
+	bag.add("wpn_stone_knife", 1)
+	for i in bag.stacks.size():
+		if bag.stacks[i].def == "wpn_stone_knife":
+			bag.equip(i)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_physics_priority = 100 # after the hero, who would lower the shield again
+	_tcp.connect_to_host("127.0.0.1", int(args.line))
+	_line.stream_peer = _tcp
+	_line.input_buffer_max_size = 1 << 22
+	_line.output_buffer_max_size = 1 << 22
+
+
+func _physics_process(_dt: float) -> void:
+	if _parry > 0:
+		_parry -= 1
+		main.player.blocking = true
+		main.player.block_time = 0.05
+
+
+func _process(_dt: float) -> void:
+	_tcp.poll()
+	if _tcp.get_status() in [StreamPeerTCP.STATUS_NONE, StreamPeerTCP.STATUS_ERROR]:
+		get_tree().quit() # the test is over, or gone
+	if _tcp.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return
+	while _line.get_available_packet_count() > 0:
+		var ask: Array = _line.get_var()
+		_line.put_var(callv(ask[0], ask.slice(1)))
+
+
+# ------------------------------------------------------------------ what it can be asked
+
+func see() -> Dictionary:
+	var p := main.player
+	var friends := {}
+	for f: Friend in main.coop.friends.values():
+		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "shown": f.visible}
+	var foes := {}
+	for n: int in main.coop.foes:
+		var f: SliceFoe = main.coop.foes[n]
+		foes[n] = {"kind": f.kind, "pos": f.global_position, "hp": f.hp, "max": f.max_hp, "state": f.state, "puppet": f.puppet, "target": f.target.get("who") if f.target is Friend else "me"}
+	return {
+		"state": Net.state, "roster": Net.roster.values().map(func(r: Dictionary) -> String: return r.name), "id": Net.me(),
+		"worlds": Net.finder.worlds.values(), "pos": p.global_position, "hp": p.hp, "xp": p.progress.xp, "flags": p.progress.flags,
+		"bag": p.bag.to_data(), "friends": friends, "foes": foes, "visiting": main.coop.visiting, "arrived": main.coop.arrived,
+		"rock": hash(main.world.site.field.density), "ground": main.coop.ground, "paused": get_tree().paused, "said": said,
+		"lines": Net.lines, "shown": main.hud._chat.get_children().map(func(c: Node) -> String: return c.get_meta("words")),
+		"group": get_tree().get_nodes_in_group("foes").size(), "screen": main.hud.screen,
+		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home, "camp": main.story.camp.size(),
+	}
+
+
+func look() -> int:
+	return Net.finder.look()
+
+
+func open() -> String:
+	return Net.open()
+
+
+func join(a: String) -> String:
+	return Net.join(a)
+
+
+func leave() -> void:
+	Net.leave()
+
+
+func write(t: String) -> String:
+	return Net.write_line(t)
+
+
+func pretend(v: int) -> void:
+	Net.proto = v
+
+
+func away(id: int) -> void:
+	Net.send_away(id)
+
+
+func screen(which: String) -> void:
+	main.show_screen(which)
+
+
+func stand(at: Vector3, way: Vector3) -> void:
+	main.player.global_position = at
+	main.player.velocity = Vector3.ZERO
+	main.player.face(way)
+
+
+func walk(on: bool) -> void:
+	main.player.controls = on
+	if on:
+		Input.action_press("move_forward")
+	else:
+		Input.action_release("move_forward")
+
+
+func swap() -> String:
+	main.player.swap()
+	return main.player.bag.equipped("main").id
+
+
+func strike() -> void:
+	main.player.strike()
+
+
+## With the ember Tanic gives, thrown ahead.
+func throw_ember() -> bool:
+	main.player.progress.mark("ember")
+	main.player.mana = 100.0
+	return main.player.cast_ember()
+
+
+func bolts() -> int:
+	return main.get_children().filter(func(n: Node) -> bool: return n is FriendBolt).size()
+
+
+func heal() -> void:
+	main.player.hp = main.player.progress.max_hp()
+
+
+## Swings at the hill's east flank, a little further in each time.
+func dig(times: int, along: float) -> void:
+	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
+	for i in times:
+		main.player.mine(hill + Vector3(11.5 - i * 0.3, 1.3, along), Vector3.RIGHT)
+
+
+## All in one frame, before any word of where we stand now has gone out.
+func stand_and_dig(at: Vector3, way: Vector3, times: int, along: float) -> void:
+	stand(at, way)
+	dig(times, along)
+
+
+func forge(what: StringName, data: Variant) -> void:
+	Net.send(what, data)
+
+
+## Rock lost here and nowhere else, as a fault would.
+func spoil() -> void:
+	main.world.site.dig_for_friend(GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0), 2.0, 9)
+
+
+func ready_to_parry() -> void:
+	_parry = 90
+
+
+## The host's foe strikes a friend, as at the end of its tell.
+func foe_strikes(n: int, who: String) -> void:
+	var f: SliceFoe = main.coop.foes[n]
+	for friend: Friend in main.coop.friends.values():
+		if friend.who == who:
+			f._enter(SliceFoe.STRIKE)
+			f._landed = true
+			f._strike(friend)
+
+
+func opened_by_parry(n: int) -> bool:
+	var f: SliceFoe = main.coop.foes[n]
+	return f.state == SliceFoe.RECOVER and f._clock < 0.0
+
+
+func fell_foe(n: int) -> void:
+	(main.coop.foes[n] as SliceFoe).take_hit(100000, Vector3.ZERO)
+
+
+## Autosaves as the game does, and reads back what is on the disk: {rock, pos, xp}.
+func saved() -> Dictionary:
+	main.save()
+	var d := SaveGame.read(1)
+	var f := DigField.new()
+	f.from_data(d.dig)
+	return {"rock": hash(f.density), "pos": Vector3(d.player.pos[0], d.player.pos[1], d.player.pos[2]), "xp": d.player.progress.xp}
+
+
+func aside(on: bool) -> void:
+	get_tree().root.propagate_notification(NOTIFICATION_APPLICATION_PAUSED if on else NOTIFICATION_APPLICATION_RESUMED)
+
+
+func last_try() -> void:
+	Net._lost = Net.PATIENCE + 1.0
+
+
+func begin_again() -> void:
+	main._begin_again()
+
+
+func report() -> String:
+	return "\n".join(Net.report())
+
+
+## The network goes away under an open world: the engine closes such a connection by itself.
+func cut() -> void:
+	Net._enet.close()
+
+
+## A guest's own network goes and comes back so fast that the host has not noticed.
+func blink() -> void:
+	Engine.print_error_messages = false # the engine complains of a connection it finds destroyed
+	Net._enet.host.destroy()
+	Net._on_lost()
+	Engine.print_error_messages = true
+
+
+## As when the host's rock comes back over a place we had dug while the connection was down.
+func bury() -> void:
+	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
+	main.player.global_position = hill + Vector3(0, 1.5, 0)
+	spoil()
+
+
+func die() -> void:
+	main.player.take_hit(100000, main.player.global_position + Vector3.FORWARD)
+
+
+## The goblins' camp on stilts, far out in the hills.
+func camp() -> Vector3:
+	return main.story.places.ground(QuestPlaces.CAMP)
+
+
+func talk() -> void:
+	main._talk("Tanic", main.player.global_position, ["One.", "Two."])

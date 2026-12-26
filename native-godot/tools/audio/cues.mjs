@@ -150,13 +150,16 @@ export const CUES = [
 	...[...new Set(LULLABY)].sort((a, b) => a - b).map((n) => ({ id: `box_${n}`, box: n, bus: "Music", pri: 6, limit: 3 })),
 ];
 
-/** Noise the web filters live under the recorded beds, rendered as seamless loops. [filter, hertz, q] */
-export const NOISE_LOOPS = { wind_noise: ["lowpass", 380, 0.6], moan_noise: ["bandpass", 210, 9] };
+/** Noise the web filters live under the recorded beds, or in the place of one, rendered as seamless loops. [filter, hertz, q] */
+export const NOISE_LOOPS = {
+	wind_noise: ["lowpass", 380, 0.6], moan_noise: ["bandpass", 210, 9],
+	rain_noise: ["highpass", 2600], water_noise: ["bandpass", 1600], leaf_noise: ["bandpass", 5200],
+};
 
 /** Methods of the web engine that make no sound of their own, so that the coverage check knows they were looked at. */
 export const SILENT_METHODS = [
 	"unlock", "setMuted", "setVolume", "setMusicMuted", "soundtrackState", "volume", "setListener", "stepFor", "forgetSteps",
-	"spatialState", "samplesState", "theme", "muted", "musicMuted", "enabled", "footsteps", "tick",
+	"spatialState", "samplesState", "theme", "muted", "musicMuted", "enabled", "footsteps", "tick", "tells",
 ];
 /** Methods covered by something other than one `call` cue. */
 export const METHOD_CUES = {

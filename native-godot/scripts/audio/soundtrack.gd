@@ -3,6 +3,8 @@ extends Node
 ## track the new scene's cue also lists carries on; an interrupted one is parked and picked up where it left off if its
 ## cue comes back soon; a finished one is followed by a pause and then the next in the cue's list.
 
+const Fetch := preload("fetch.gd")
+
 const ROOT := "res://audio/"
 const SETTLE := 1.5
 const RESUME_WITHIN := 600.0
@@ -79,10 +81,14 @@ var _now := 0.0
 var _met_at := 0.0
 
 
-func setup(table: Dictionary) -> void:
+## `there` answers whether a file is in the package. A cue with none of its pieces gives way to the next that fits, and
+## where none does the synthesised theme plays.
+func setup(table: Dictionary, there: Callable) -> void:
 	var list: Dictionary = table.tracks
 	for id: String in list:
 		var d: Dictionary = list[id]
+		if not there.call(d.file):
+			continue
 		var t := Track.new()
 		t.path = ROOT + str(d.file)
 		t.title = d.title
@@ -105,8 +111,9 @@ func setup(table: Dictionary) -> void:
 		c.combat_min = float(when.get("combatMin", -1.0))
 		c.hold = float(d.get("holdSec", 0.0))
 		c.gap = float(d.get("gapSec", 0.0))
-		c.playlist = PackedStringArray(d.playlist)
-		music_cues.append(c)
+		c.playlist = PackedStringArray((d.playlist as Array).filter(func(id: String) -> bool: return tracks.has(id)))
+		if not c.playlist.is_empty():
+			music_cues.append(c)
 	for i in DECKS:
 		var deck := Deck.new()
 		deck.player = AudioStreamPlayer.new()
@@ -334,7 +341,7 @@ func stop_all() -> void:
 ## Lets a deck's recording go.
 func _release(d: Deck) -> void:
 	if d.loading:
-		ResourceLoader.load_threaded_get(tracks[d.track].path)
+		Fetch.give_up(tracks[d.track].path)
 		d.loading = false
 	d.player.stop()
 	d.player.stream_paused = false

@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="Veyrmarch Native"
-config/description="Native Godot prototype of Veyrmarch. The shipping game is web/."
+config/description="Veyrmarch, the primary game, for Xbox first. The browser game in web/ is the backup and the reference."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8")
 config/icon="res://icon.svg"
@@ -22,6 +22,9 @@ buses/default_bus_layout="res://audio/bus_layout.tres"
 
 GameData="*res://scripts/core/game_data.gd"
 Settings="*res://scripts/core/settings.gd"
+Events="*res://scripts/core/events.gd"
+Tick="*res://scripts/core/tick.gd"
+Spare="*res://scripts/core/spare.gd"
 Pad="*res://scripts/core/pad.gd"
 Game="*res://scripts/core/game.gd"
 Land="*res://scripts/world/land.gd"
@@ -30,6 +33,9 @@ Fx="*res://scripts/play/fx.gd"
 Foes="*res://scripts/foes/foes.gd"
 Perf="*res://scripts/core/perf.gd"
 Sound="*res://scripts/audio/sound.gd"
+Hearing="*res://scripts/audio/hearing.gd"
+Play="*res://scripts/core/play.gd"
+Net="*res://scripts/net/net.gd"
 
 [debug]
 

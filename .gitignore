@@ -1,19 +1,21 @@
-# Unity — keep generated folders out even before the project exists.
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-/[Mm]emoryCaptures/
-/[Rr]ecordings/
+# The Godot project ignores its own caches and builds: native-godot/.gitignore
+
+# Old Unity project (legacy/unity): keep generated folders out
+/legacy/unity/[Ll]ibrary/
+/legacy/unity/[Tt]emp/
+/legacy/unity/[Oo]bj/
+/legacy/unity/[Bb]uild/
+/legacy/unity/[Bb]uilds/
+/legacy/unity/[Ll]ogs/
+/legacy/unity/[Uu]ser[Ss]ettings/
+/legacy/unity/[Mm]emoryCaptures/
+/legacy/unity/[Rr]ecordings/
 
 *.csproj
-!sim/**/*.csproj
+!legacy/unity/sim/**/*.csproj
 *.unityproj
 *.sln
-!sim/Veyrmarch.sln
+!legacy/unity/sim/Veyrmarch.sln
 *.suo
 *.tmp
 **/bin/
@@ -49,7 +51,7 @@ Thumbs.db
 credentials.json
 *-firebase-adminsdk-*.json
 
-# Browser client
+# The web game (reference)
 web/node_modules/
 web/dist/
 .vercel/
@@ -58,3 +60,6 @@ __pycache__/
 
 # MCP browser servers write page snapshots here
 .playwright-mcp/
+
+# What the speech was made from: kept by whoever records, never in the repository (tools/voice/README.md)
+tools/voice/originals/

@@ -49,6 +49,11 @@ func axis(a: JoyAxis, v: float) -> void:
 	await frames(3)
 
 
+func _screen(size: Vector2i) -> void:
+	get_window().size = size
+	await frames(2)
+
+
 func lit() -> Control:
 	return get_viewport().gui_get_focus_owner()
 
@@ -57,9 +62,12 @@ func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
 	Settings.file = "user://test_controller_%d.json" % OS.get_process_id()
+	Settings.reset("Screen") # the player's own text size was read as the engine started
 	Settings.read()
 	Settings.changed.emit("buttons")
-	await frames(2)
+	# with no screen the window is square, and everything fits a square
+	await _screen(Vector2i(1920, 1080))
+	ok(get_viewport().get_visible_rect().size.is_equal_approx(Vector2(1280, 720)), "the shape of a television", get_viewport().get_visible_rect())
 	_layouts()
 	_kept_layouts()
 	_curves()
@@ -68,6 +76,11 @@ func _ready() -> void:
 	await _prompts()
 	await _menus()
 	await _remap_in_the_options()
+	await _every_screen_by_controller()
+	await _held_and_pushed()
+	await _two_controllers()
+	await _the_deep_too()
+	await _reads_from_a_sofa()
 	_cost()
 	Settings.write()
 	DirAccess.remove_absolute(Settings.file)
@@ -325,6 +338,290 @@ func _remap_in_the_options() -> void:
 	ok(not Pad._listener.is_valid(), "and listens no more")
 	Pad.button(5, false)
 	Settings.reset("Controller")
+	m.queue_free()
+	await frames(3)
+
+
+func _hold(button: JoyButton, down: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## Into and out of everything with no hand on a keyboard, and always something lit where there is something to choose.
+func _every_screen_by_controller() -> void:
+	var m := await _start()
+	await press(JOY_BUTTON_START)
+	var names: Array = MenuFocus.buttons(m.hud._list).map(func(b: Button) -> String: return b.text)
+	same(names, ["Return to Hearthfen", "Save", "Options", "Controls", "Play together", "Credits", "Begin again"], "the pause menu")
+	for leads: Array in [[2, "options"], [3, "controls"], [4, "together"], [5, "credits"], [6, "again"]]:
+		for i: int in leads[0]:
+			await press(JOY_BUTTON_DPAD_DOWN)
+		await press(JOY_BUTTON_A)
+		same(m.hud.screen, leads[1], "A opens it")
+		ok(m.hud.screen in ["controls", "credits"] or lit() != null, "with a row lit")
+		await press(JOY_BUTTON_B)
+		same([m.hud.screen, (lit() as Button).text], ["pause", names[leads[0]]], "B comes back to its row")
+		while lit() != MenuFocus.buttons(m.hud._list)[0]:
+			await press(JOY_BUTTON_DPAD_UP)
+	# the controls and the credits have nothing to choose, so the D-pad reads on
+	for which: String in ["controls", "credits"]:
+		m.hud.open(which)
+		await frames(3)
+		ok(lit() == null, "no row in the " + which)
+		_hold(JOY_BUTTON_DPAD_DOWN, true)
+		await frames(60)
+		_hold(JOY_BUTTON_DPAD_DOWN, false)
+		await frames(2)
+		var bar := m.hud._scroll.get_v_scroll_bar()
+		ok(m.hud._scroll.scroll_vertical > 0 or bar.max_value <= bar.page, "the D-pad scrolls the " + which, m.hud._scroll.scroll_vertical)
+	# a CC BY model is credited in the game itself: its name, its maker, its licence, and that it was changed
+	var words := "\n".join(m.hud._list.get_children().map(func(l: Label) -> String: return l.text))
+	for r: Dictionary in GameData.rows("models"):
+		for part: Dictionary in Models._parts(r):
+			for told: String in [part.name, part.maker, Models.LICENCES[part.licence]]:
+				ok(told in words, "the credits name " + told)
+	for told: String in ["Kenney", "cynicmusic", "Juan Linietsky", "ENet", "Lee Salzman", "Permission is hereby granted"]:
+		ok(told in words, "the credits name " + told)
+	await press(JOY_BUTTON_START)
+	same(m.hud.screen, "", "Menu leaves from any depth")
+	# starting over asks first, and the safe answer is the one lit
+	m.player.bag.add("mat_copper", 5)
+	await press(JOY_BUTTON_START)
+	await press(JOY_BUTTON_DPAD_UP)
+	await press(JOY_BUTTON_A)
+	same([m.hud.screen, (lit() as Button).text], ["again", "Keep this journey"], "Begin again asks")
+	await press(JOY_BUTTON_A)
+	ok(m.hud.screen == "pause" and m.player.bag.count_of("mat_copper") == 5, "A twice loses nothing")
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_A)
+	ok(m.hud.screen == "" and m.player.bag.count_of("mat_copper") == 0, "and a second answer begins again")
+	# using a thing in the bag leaves its row lit
+	m.show_screen("bag")
+	await frames(3)
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_A)
+	same([m.hud.screen, lit()], ["bag", MenuFocus.buttons(m.hud._list)[1]], "the row used is still lit")
+	await press(JOY_BUTTON_B)
+	m.player.bag.from_data([])
+	m.show_screen("bag")
+	await frames(3)
+	ok(m.hud._legend.get_child_count() == 1, "an empty bag offers only Back", m.hud._legend.get_child_count())
+	await press(JOY_BUTTON_B)
+	same([m.hud.screen, get_tree().paused, Pad.menu], ["", false, false], "back in play")
+	m.queue_free()
+	await frames(3)
+
+
+## One push of a stick is one step however shakily it is made; holding on goes on.
+func _held_and_pushed() -> void:
+	var m := await _start()
+	m.show_screen("options")
+	(m.hud._list.get_child(0) as SettingsPage).turn(2)
+	await frames(2)
+	for v: float in [0.55, 0.7, 0.85, 1.0, 0.9, 1.0]: # all in one frame, then over several
+		var e := InputEventJoypadMotion.new()
+		e.axis = JOY_AXIS_LEFT_X
+		e.axis_value = v
+		Input.parse_input_event(e)
+	await frames(2)
+	await axis(JOY_AXIS_LEFT_X, 0.8)
+	await axis(JOY_AXIS_LEFT_X, 1.0)
+	same(Settings.value("look_speed"), 110, "one push, one step")
+	await frames(90) # a second and a half
+	var after: int = Settings.value("look_speed")
+	ok(after >= 180 and after <= 250, "held, it goes on", after)
+	await axis(JOY_AXIS_LEFT_X, 0.0)
+	after = Settings.value("look_speed")
+	await frames(60)
+	same(Settings.value("look_speed"), after, "let go, it stops")
+	var first := lit()
+	await axis(JOY_AXIS_LEFT_Y, 0.8)
+	await axis(JOY_AXIS_LEFT_Y, 1.0)
+	same(lit(), MenuFocus.buttons(m.hud._list.get_child(0))[1], "one push down, one row")
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	_hold(JOY_BUTTON_DPAD_DOWN, true)
+	await frames(60)
+	_hold(JOY_BUTTON_DPAD_DOWN, false)
+	await frames(3)
+	ok(MenuFocus.buttons(m.hud._list.get_child(0)).find(lit()) > 4 and lit() != first, "a held D-pad runs down the list")
+	var row := lit().get_global_rect()
+	ok(m.hud._scroll.get_global_rect().grow(1.0).encloses(row), "and the lit row is in sight", row)
+	m.show_screen("")
+	await frames(2)
+	# the press that opens a screen is not a hold in it
+	m.player.bag.add("mat_copper", 3)
+	_hold(JOY_BUTTON_DPAD_UP, true)
+	await frames(60)
+	ok(m.hud.screen == "bag" and lit() == MenuFocus.buttons(m.hud._list)[0], "a long press opens the bag and does no more")
+	_hold(JOY_BUTTON_DPAD_UP, false)
+	await frames(2)
+	m.show_screen("")
+	# held on a switch or a list of names, it is still one step
+	m.show_screen("options")
+	var page := m.hud._list.get_child(0) as SettingsPage
+	await frames(3)
+	same(Settings.value("preset"), "auto", "the graphics row to begin with")
+	_hold(JOY_BUTTON_DPAD_RIGHT, true)
+	await frames(90)
+	_hold(JOY_BUTTON_DPAD_RIGHT, false)
+	await frames(2)
+	same(Settings.value("preset"), "performance", "a held D-pad moves the presets once")
+	Settings.reset("Picture")
+	# a held answer to "press a button" moves nothing
+	page.turn(2)
+	await frames(2)
+	var rows := MenuFocus.buttons(page)
+	var at := rows.size() - 4
+	rows[at].grab_focus()
+	await press(JOY_BUTTON_A)
+	await get_tree().create_timer(0.4).timeout
+	_hold(JOY_BUTTON_DPAD_DOWN, true)
+	await frames(60)
+	_hold(JOY_BUTTON_DPAD_DOWN, false)
+	await frames(2)
+	same(lit(), MenuFocus.buttons(page)[at], "the row just given a button is still lit")
+	m.show_screen("")
+	Settings.reset("Controller")
+	# far down a long bag, the thing just used stays in sight
+	for i in 14:
+		m.player.bag.stacks.append({"def": m.player.bag.stacks[0].def, "count": 1, "equipped": false})
+	m.show_screen("bag")
+	await frames(4)
+	MenuFocus.buttons(m.hud._list)[-1].grab_focus() # up from the top row closes the bag
+	await frames(2)
+	await press(JOY_BUTTON_A)
+	await frames(4)
+	same([m.hud.screen, lit()], ["bag", MenuFocus.buttons(m.hud._list)[-1]], "the last row was used")
+	ok(m.hud._scroll.get_global_rect().grow(1.0).encloses(lit().get_global_rect()), "and is in sight", lit().get_global_rect())
+	# news of several lines does not push a menu off the screen
+	for size: int in [100, 140]:
+		Settings.put("hud_scale", size)
+		m.hud.say("\n".join(GameData.story.words.lunch), 10.0)
+		m.show_screen("options")
+		await frames(4)
+		var view := get_viewport().get_visible_rect()
+		ok(view.grow_individual(-view.size.x * 0.05, -view.size.y * 0.05, -view.size.x * 0.05, -view.size.y * 0.05).grow(2.0).encloses(m.hud._panel.get_global_rect()), "a menu with news at %d%%" % size, m.hud._panel.get_global_rect())
+		m.show_screen("")
+	Settings.reset("Screen")
+	m.queue_free()
+	await frames(3)
+
+
+func _two_controllers() -> void:
+	var m := await _start()
+	var told: Array[int] = [0]
+	var hear := func() -> void: told[0] += 1
+	Pad.lost.connect(hear)
+	var e := InputEventJoypadButton.new()
+	e.device = 1
+	e.button_index = JOY_BUTTON_LEFT_STICK
+	e.pressed = true
+	Input.parse_input_event(e)
+	await frames(2)
+	same(Pad._device, 1, "the one being played with")
+	Pad._device = 1
+	Pad._on_connection(1, false)
+	await frames(2)
+	same([told[0], m.hud.screen, m.hud._notice.text], [1, "pause", "The controller is not connected."], "it going away pauses and says so")
+	await frames(600)
+	same(m.hud._notice.text, "The controller is not connected.", "for as long as it is away")
+	ok(m.hud._panel.get_global_rect().encloses(m.hud._notice.get_global_rect()), "in the open screen, not under it")
+	Pad._on_connection(1, true)
+	await frames(2)
+	same([Pad.missing, m.hud._notice.text, m.hud.screen], [false, "", "pause"], "back again, the game still waits for the player")
+	await press(JOY_BUTTON_B)
+	same([m.hud.screen, m.player.controls], ["", true], "who goes on with B")
+	Pad.lost.disconnect(hear)
+	m.queue_free()
+	await frames(3)
+
+
+func _the_deep_too() -> void:
+	var d := (load("res://scenes/deep.tscn") as PackedScene).instantiate() as Main
+	add_child(d)
+	await frames(10)
+	Pad.lost.emit()
+	await frames(2)
+	same([d.hud.screen, get_tree().paused], ["pause", true], "a lost controller pauses the deep as well")
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_B)
+	await press(JOY_BUTTON_B)
+	same([d.hud.screen, get_tree().paused, Pad.menu], ["", false, false], "and its menus work the same")
+	ok(not d.hud._boss.is_visible_in_tree(), "no boss bar where there is no boss")
+	d.queue_free()
+	await frames(3)
+
+
+func _words(n: Node, out: Array[Control]) -> void:
+	if n is Control and not (n as Control).is_visible_in_tree():
+		return
+	if n is Label and (n as Label).text or n is Button:
+		out.append(n)
+	for c in n.get_children():
+		_words(c, out)
+
+
+## The real nodes, at every size a television shows them: large enough, inside the edge, and clear of one another.
+func _reads_from_a_sofa() -> void:
+	var m := await _start()
+	m.set_process(false) # it would put the boss bar away again
+	for id: String in ["mat_copper", "mat_coal", "mat_iron", "mat_stone"]:
+		if GameData.item(id):
+			m.player.bag.add(id, 12)
+	Settings.put("show_speed", true)
+	Perf._label.text = "60 fps   16.7 ms\nslowest 1% 100.0 ms\n600 of 600 late\ngraphics 100.0 ms\nscripts 100.0 ms\n1000 draws\npicture 100%"
+	for size: int in [80, 100, 140, 1000 + 100, 1000 + 140]: # past a thousand, on a wide screen
+		if size == 1100:
+			await _screen(Vector2i(2580, 1080))
+		for safe: int in [0, 5, 10]:
+			Settings.put("hud_scale", size % 1000)
+			Settings.put("safe_area", safe)
+			m.hud.boss(m.boss)
+			m.hud.say("\n".join(GameData.story.wife), 9.0)
+			m.hud.prompt("Search the wheel ruts")
+			m.hud.step(FirstLoop._card("gather", 3, "Gather flint", FirstLoop.data().FROM.mat_flint, FirstLoop.needs_of(FirstLoop.recipe(), Inventory.new())))
+			m.player.progress.changed.emit()
+			m.hud._worth_left = 6.0
+			await frames(4)
+			var what := "text %d%%, edge %d%%" % [size, safe]
+			var view := get_viewport().get_visible_rect()
+			var gap := view.size * safe / 100.0
+			var inside := Rect2(gap, view.size - gap * 2.0).grow(4.0)
+			var parts := {"health": m.hud._health, "objective": m.hud._card, "worth": m.hud._worth, "boss": m.hud._boss, "line": m.hud._line_plate, "hotbar": m.hud._slots, "speed": Perf._label}
+			for a: String in ["objective", "worth"]: # put away while somebody speaks, for want of room: the largest text only
+				if size % 1000 > 100 and (parts[a] as Control).modulate.a == 0.0:
+					parts.erase(a)
+			for a: String in parts:
+				var box := (parts[a] as Control).get_global_rect()
+				ok(inside.encloses(box), "%s: %s is inside the safe area" % [what, a], [inside, box])
+				for b: String in parts:
+					if a < b:
+						ok(not box.intersects((parts[b] as Control).get_global_rect()), "%s: %s is clear of %s" % [what, a, b], [box, (parts[b] as Control).get_global_rect()])
+			# the middle of the picture is the game's; somebody who asks for the largest text gives up some of it
+			var middle := Rect2(view.size * Vector2(0.3, 0.3), view.size * Vector2(0.4, 0.3))
+			if size % 1000 > 100:
+				middle = Rect2(view.size * Vector2(0.35, 0.35), view.size * Vector2(0.3, 0.15))
+			for a: String in parts:
+				ok(not middle.intersects((parts[a] as Control).get_global_rect()), "%s: %s leaves the middle free" % [what, a], (parts[a] as Control).get_global_rect())
+			for which: String in ["", "pause", "options", "controls", "credits", "again", "bag", "craft", "board", "journal"]:
+				m.show_screen(which)
+				await frames(2)
+				var seen: Array[Control] = []
+				_words(m.hud, seen)
+				for w in seen:
+					ok(w.get_theme_font_size("font_size") >= HudLayout.TEXT, "%s, %s: large enough" % [what, which], w)
+				same([m.hud._page.visible, m.hud._shade.visible, Perf.visible], [which == "", which != "", which == ""], "%s, %s: only one of them shows" % [what, which])
+			m.show_screen("")
+			await frames(2)
+	await _screen(Vector2i(1920, 1080))
+	Settings.reset("Screen")
+	Settings.reset("Picture")
 	m.queue_free()
 	await frames(3)
 

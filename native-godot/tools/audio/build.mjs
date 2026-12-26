@@ -2,7 +2,7 @@
  * Builds native-godot/audio/ from the web game: the recordings as Ogg Vorbis, every synthesised cue and theme
  * rendered from the web game's own sound code, and audio/data/audio.json, which scripts/audio/sound.gd reads.
  *
- *   node native-godot/tools/audio/build.mjs [convert|render|themes|manifest ...]   (no stage: all of them)
+ *   node native-godot/tools/audio/build.mjs [convert|render|themes|manifest|own ...]   (no stage: all of them)
  *
  * Needs ffmpeg with libvorbis, and the web game's node_modules (esbuild, playwright). Set
  * VEYR_NODE_MODULES when they are not in web/node_modules, VEYR_CHROMIUM for another Chromium binary,
@@ -29,7 +29,7 @@ const esbuild = require("esbuild");
 const argv = process.argv.slice(2);
 const FORCE = argv.includes("--force");
 const stages = argv.filter((a) => !a.startsWith("--"));
-const STAGES = stages.length ? stages : ["convert", "render", "themes", "manifest"];
+const STAGES = stages.length ? stages : ["convert", "render", "themes", "manifest", "own"];
 const started = Date.now();
 const BUDGET = Number(process.env.VEYR_BUDGET ?? 0) * 1000;
 let cut = false;
@@ -305,9 +305,48 @@ async function manifest(web) {
 	console.log(`\nmanifest: ${Object.keys(cues).length} cues, ${Object.keys(themes).length} themes, ${Object.keys(tracks).length} tracks, ${(bytes / 1048576).toFixed(1)} MB of ogg`);
 }
 
+/**
+ * What a package plays where a recording is held back (its licence waits for the owner): the web's synthesised answer to a
+ * take that is not there. A set with no take in AUDIO_ASSET_CREDITS.md can go missing whole; each cue that asks for one gets
+ * `own` layers beside its usual ones. The noise that stands in for a bed is made here too. Works on the manifest as it is.
+ */
+async function own() {
+	const data = JSON.parse(readFileSync(out("data/audio.json"), "utf8"));
+	const free = new Set([...readFileSync(join(REPO, "AUDIO_ASSET_CREDITS.md"), "utf8").matchAll(/^\| `audio\/(sfx\/\w+)` \(\.opus/gm)].map((m) => `${m[1]}.ogg`));
+	const recorded = (l) => l.files.length && l.files[0][0].startsWith("sfx/");
+	const setOf = (l) => l.files[0][0].slice(4).replace(/_\d+\.ogg$/, "");
+	const lost = (l) => recorded(l) && !l.files.some(([f]) => free.has(f));
+	const absent = [...new Set(Object.values(data.cues).flatMap((c) => c.layers.filter(lost).map(setOf)))];
+	const b = await browser();
+	const run = (fn, ...args) => b.page.evaluate(([f, a]) => window.R[f](...a), [fn, args]);
+	for (const [id, c] of Object.entries(data.cues)) {
+		delete c.own;
+		if (!c.layers.some(lost)) continue;
+		const files = [];
+		for (let k = 0; k < 3; k++) {
+			const r = await run("cue", id, k, seedOf(id), absent);
+			const saved = save(`synth/${id}_own_${k + 1}.ogg`, r.audio);
+			if (!saved) throw new Error(`${id}: silent without ${absent}`);
+			files.push([saved.file, saved.gain]);
+		}
+		c.own = [...c.layers.filter((l) => recorded(l) && !lost(l)), { files, gain: 1, rate: 1, spread: 0 }];
+		process.stdout.write(`${id} `);
+	}
+	for (const name of Object.keys(NOISE_LOOPS)) {
+		if (data.beds[name]) continue;
+		const r = save(`amb/${name}.ogg`, (await run("noise", name)).audio, 3);
+		data.beds[name] = [r.file, r.gain];
+	}
+	await b.close();
+	writeFileSync(out("data/audio.json"), JSON.stringify(data, null, 1) + "\n");
+}
+
 const web = await webData();
 if (STAGES.includes("convert")) await convert(web);
 if (STAGES.includes("render")) await render(web);
 if (STAGES.includes("themes")) await themes();
 if (cut) console.log("\nstopped at VEYR_BUDGET: run again to finish");
-else if (STAGES.includes("manifest")) await manifest(web);
+else {
+	if (STAGES.includes("manifest")) await manifest(web);
+	if (STAGES.includes("own")) await own();
+}

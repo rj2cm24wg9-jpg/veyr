@@ -6,6 +6,9 @@ extends Node3D
 const DIG_AT := Vector2(46, 0)
 const RING_AT := Vector2(5, 62)
 const LOOKOUT_AT := Vector2(12, 150)
+## Beside the road, its face to whoever walks up from the south (web/src/game/world/noticeboard-sight.ts).
+const BOARD_AT := Vector2(-2.1, -15.3)
+const BOARD_TURN := -0.5
 const HALF := WildsShape.INNER
 const FLOOR_DEEP := 12.0
 
@@ -18,6 +21,9 @@ var ring: Vector3
 var digging: Vector3
 var lid: Vector3
 var lookout: Vector3
+var board: Vector3
+var tanic: Vector3
+var nodes: Array[GatherNode] = []
 var foe_spots: Array[Vector3] = []
 
 
@@ -29,6 +35,13 @@ func _init() -> void:
 	ring = GameData.from_web(RING_AT.x, RING_AT.y)
 	digging = GameData.from_web(GameData.story.digging.x, GameData.story.digging.z)
 	lid = GameData.from_web(GameData.story.lid.x, GameData.story.lid.z)
+	board = GameData.from_web(BOARD_AT.x, BOARD_AT.y)
+	var stop: Dictionary = GameData.npc("tanic").stops[0]
+	tanic = GameData.from_web(stop.x, stop.z)
+	for item: String in ["mat_flint", "mat_wood", "mat_fibre"]:
+		for row: Dictionary in GameData.rows("gather_nodes"):
+			if row.zone == "over" and row.item == item and Vector2(row.x, row.z).length() < HALF:
+				nodes.append(GatherNode.make(row))
 	for p: Vector2 in [Vector2(-18, 46), Vector2(-14, 52), Vector2(24, 48)]:
 		foe_spots.append(GameData.from_web(p.x, p.y))
 
@@ -42,11 +55,15 @@ func _ready() -> void:
 	_floor(hill, half - Vector2.ONE * 0.5)
 	add_child(PaintedDusk.new())
 	_village()
+	_board()
+	for n in nodes:
+		add_child(n)
 	_forest(hill, half)
 	_ring()
 	wilds = TerrainStream.new()
 	add_child(wilds)
 	_lookout()
+	Still.join(self)
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.
@@ -109,7 +126,7 @@ func _village() -> void:
 	Kit.put(self, Kit.box(Vector3(1.0, 0.1, 1.7)), wife + Vector3(-1.1, 0.8, 0), Kit.TIMBER)
 	for s: float in [-0.4, 0.4]:
 		Kit.put(self, Kit.tube(0.16, 0.09, 0.1), wife + Vector3(-1.1, 0.9, s), Kit.COPPER)
-	figure(self, wife, Color("6b4a5e"), PI / 2)
+	_stand(Folk.make("edda", 1.68, "wife"), wife, PI / 2)
 	for p: Vector2 in [Vector2(-7, -16), Vector2(4.5, 2.5), Vector2(-13, 4), Vector2(15, 1.8), Vector2(3.6, 27), Vector2(28, 2.4)]:
 		Kit.lamp(self, GameData.from_web(p.x, p.y))
 	# palisade, open where the roads pass
@@ -122,7 +139,7 @@ func _village() -> void:
 		at.append(Transform3D(Basis(), Vector3(sin(a) * 30.0, 1.4 + 0.15 * sin(i * 2.7), cos(a) * 30.0)))
 		if i % 3 == 0:
 			Kit.block(self, Vector3(3.0, 3, 0.5), Vector3(sin(a) * 30.0, 1.5, cos(a) * 30.0), a)
-	_many(stake, at, Kit.TIMBER)
+	_many(stake, at, Kit.paint(Kit.TIMBER))
 	# The Second Bell's old digging, and the lid caught in the wheel ruts
 	Kit.put(self, Kit.box(Vector3(2.6, 0.5, 1.6)), digging + Vector3(0, 0.2, 0.9), Color("6d5a49"), Vector3(0.3, 0.4, 0))
 	for s: float in [-0.25, 0.25]:
@@ -130,11 +147,38 @@ func _village() -> void:
 	Kit.put(self, Kit.tube(0.22, 0.22, 0.04), lid + Vector3(0, 0.08, 0), Kit.GOLD, Vector3(0.3, 0, 0.2), 0.5)
 
 
+## The noticeboard, and Tanic at the mouth of Workshop lane.
+func _board() -> void:
+	var n := Node3D.new()
+	n.position = board
+	n.rotation.y = BOARD_TURN
+	Still.mark(n)
+	add_child(n)
+	var frame: Array = []
+	for s: float in [-0.95, 0.95]:
+		frame.append([Kit.box(Vector3(0.16, 2.3, 0.16)), Transform3D(Basis(), Vector3(s, 1.15, 0))])
+	for y: float in [0.95, 1.27, 1.59, 1.91]:
+		frame.append([Kit.box(Vector3(1.8, 0.29, 0.07)), Transform3D(Basis(), Vector3(0, y, 0))])
+	Kit.put(n, Kit.merge(frame), Vector3.ZERO, Color("6e5240"))
+	var roof: Array = []
+	for s: float in [-1.0, 1.0]:
+		roof.append([Kit.box(Vector3(2.4, 0.08, 0.5)), Transform3D(Basis(Vector3.RIGHT, s * 0.55), Vector3(0, 2.4, s * 0.2))])
+	Kit.put(n, Kit.merge(roof), Vector3.ZERO, Kit.THATCH)
+	var papers: Array = []
+	for p: Array in [[-0.5, 1.5, 0.42, 0.56, 0.06], [0.08, 1.62, 0.36, 0.44, -0.05], [0.56, 1.42, 0.4, 0.5, 0.09], [0.02, 1.08, 0.5, 0.3, -0.03]]:
+		papers.append([Kit.box(Vector3(p[2], p[3], 0.02)), Transform3D(Basis(Vector3.BACK, p[4]), Vector3(p[0], p[1], 0.05))])
+	Kit.put(n, Kit.merge(papers), Vector3.ZERO, Kit.BONE, Vector3.ZERO, 0.35)
+	Kit.block(n, Vector3(2.1, 2.4, 0.3), Vector3(0, 1.2, 0))
+	Kit.lamp(self, GameData.from_web(BOARD_AT.x - 1.7, BOARD_AT.y + 0.4))
+	_stand(Folk.make("tanic", GameData.table("npc_plans").tanic.height), tanic, PI + float(GameData.npc("tanic").stops[0].face))
+	Kit.block(self, Vector3(0.7, 1.9, 0.7), tanic + Vector3(0, 0.95, 0))
+
+
 func _forest(hill: Vector3, half: Vector2) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
-	var trunks: Array[Transform3D] = []
-	var crowns: Array[Transform3D] = []
+	# whole trees, by square of the ground: what is behind the camera or out of the sun's reach is not drawn
+	var squares: Dictionary[Vector2i, Array] = {}
 	for i in 520:
 		var p := Vector3(r.randf_range(-HALF + 3, HALF - 3), 0, r.randf_range(-HALF + 3, HALF - 3))
 		var web := Vector2(-p.x, -p.z)
@@ -146,12 +190,24 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 			continue
 		var s := r.randf_range(0.8, 1.5)
 		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s)
-		trunks.append(Transform3D(turn, p + Vector3(0, 2.2 * s, 0)))
-		for k in 3:
-			crowns.append(Transform3D(turn.scaled(Vector3.ONE * (1.0 - 0.24 * k)), p + Vector3(0, (4.0 + 1.9 * k) * s, 0)))
+		# after the dice, so the rest of the forest stands where it always has
+		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
+			continue
+		var k := Still.square(p)
+		if not squares.has(k):
+			squares[k] = []
+		squares[k].append(Transform3D(turn, p))
 		Kit.block(self, Vector3(0.7 * s, 5, 0.7 * s), p + Vector3(0, 2.5, 0))
-	_many(Kit.tube(0.22, 0.38, 4.4, 7), trunks, Color("453642"))
-	_many(Kit.tube(0.0, 2.3, 3.4, 8), crowns, Color("4a5236"))
+	var tree := SurfaceTool.new()
+	tree.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Still.add(tree, Kit.tube(0.22, 0.38, 4.4, 7), Transform3D(Basis(), Vector3(0, 2.2, 0)), Color("453642"))
+	for i in 3:
+		Still.add(tree, Kit.tube(0.0, 2.3, 3.4, 8), Transform3D(Basis().scaled(Vector3.ONE * (1.0 - 0.24 * i)), Vector3(0, 4.0 + 1.9 * i, 0)), Color("4a5236"))
+	var mesh := Still.finish(tree)
+	for k in squares:
+		var at: Array[Transform3D] = []
+		at.assign(squares[k])
+		_many(mesh, at, Still.plain())
 
 
 func _ring() -> void:
@@ -174,6 +230,13 @@ func _lookout() -> void:
 	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0)
 
 
+## Somebody who stays where they are.
+func _stand(who: Folk, at: Vector3, turn: float) -> void:
+	who.position = at
+	who.rotation.y = turn
+	add_child(who)
+
+
 static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> Node3D:
 	var n := Node3D.new()
 	n.position = at
@@ -185,7 +248,7 @@ static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> No
 	return n
 
 
-func _many(mesh: Mesh, at: Array[Transform3D], color: Color) -> void:
+func _many(mesh: Mesh, at: Array[Transform3D], look: Material) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -194,5 +257,5 @@ func _many(mesh: Mesh, at: Array[Transform3D], color: Color) -> void:
 		mm.set_instance_transform(i, at[i])
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
-	n.material_override = Kit.paint(color)
+	n.material_override = look
 	add_child(n)

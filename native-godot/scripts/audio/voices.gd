@@ -5,6 +5,8 @@ extends Node
 ## speaker is the name the player reads ("" for the telling of a fight), channel is "voice" or "boss".
 signal subtitle(speaker: String, text: String, seconds: float, channel: String, line_id: String)
 
+const Fetch := preload("fetch.gd")
+
 const DATA := "res://audio/data/voice_lines.json"
 const TALK := 8
 const BOSS := 2
@@ -97,6 +99,7 @@ func say(id: String, at: Variant = null) -> bool:
 		return false
 	var m := _mouth(who, boss)
 	m.who = who
+	Fetch.give_up(m.path)
 	m.path = path
 	m.is_placed = at is Vector3
 	if m.is_placed:
@@ -136,6 +139,7 @@ func speaking() -> int:
 func stop_all() -> void:
 	for m in _mouths:
 		m.stop()
+		Fetch.give_up(m.path)
 		m.path = ""
 		m.who = ""
 

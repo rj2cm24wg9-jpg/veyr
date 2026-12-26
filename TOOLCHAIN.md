@@ -1,19 +1,33 @@
 # Veyrmarch developer toolchain
 
-The tools for building Veyrmarch, for Muse **and** Devin. Every entry says what
-was actually run and what passed or failed — nothing here is claimed from a
-README alone. All tools are £0: no subscriptions, no paid services, no
-purchases. Devin access is **prepared in repo, verification pending Devin
-session** (Devin runs Sun 13 Dec) — do not claim a tool works for Devin until
-Devin has run it.
+The game is made in Godot for Xbox (`CLAUDE.md`), so Godot comes first here. The rest was written for the web game in
+December 2026: the model and texture tools still serve the Godot game, the browser tools only the reference in `web/`.
+Every entry says what was actually run and what passed or failed — nothing here is claimed from a README alone. All tools
+are £0: no subscriptions, no paid services, no purchases. Devin access is **prepared in repo, verification pending Devin
+session** — do not claim a tool works for Devin until Devin has run it.
 
-Quick start for a fresh Linux environment (Devin's first step):
+Quick start for a fresh Linux environment:
 
 ```sh
+export GODOT="$(native-godot/tools/engine.sh)" # Godot 4.8 stable, fetched once and checked against its SHA-512
+native-godot/tests/run.sh                      # every test, no screen or graphics card
+apt-get update && apt-get install -y --no-install-recommends mesa-vulkan-drivers   # to draw the game without a graphics card
 bash tools/asset-pipeline/install-blender.sh   # Blender 5.3.0, verified headless
 cd tools/asset-pipeline && npm ci              # glTF-Transform + validator, local
-cd ../../web && npm ci                          # game deps incl. Playwright
+cd ../../web && npm ci                          # the web game's packages: the exporters in native-godot/tools read its source
 ```
+
+## Godot 4.8 stable
+
+The standard build, not .NET, commit `6b1d9928d`: the same one `xbox-native/engine/version.json` ports to the console. Another
+version is another game: scenes and settings are written differently.
+
+| What | How | Tested 25 Dec 2026 |
+| --- | --- | --- |
+| Tests | `native-godot/tests/run.sh` | Yes: 16 parts, 82 s on four cores; 1 min 44 s on GitHub with the export |
+| Pictures without a graphics card | `xvfb-run -a "$GODOT" --path native-godot res://tests/shots.tscn -- /absolute/folder` | Yes: ten pictures in 53 s through lavapipe (`mesa-vulkan-drivers`), with the real Forward+ renderer. Its times mean nothing |
+| The game's files | `"$GODOT" --headless --path native-godot --export-pack Xbox builds/Veyrmarch.pck` | Yes, on GitHub (`godot.yml`) |
+| Console package | `.github/workflows/xbox-native.yml` only: it needs Windows and the engine port | On GitHub; not on this machine |
 
 ## Tool table
 

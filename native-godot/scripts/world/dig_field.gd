@@ -22,6 +22,7 @@ var material := PackedByteArray()
 var tops := PackedFloat32Array() ## the hill's first height at each x, z: how deep a place lies is measured from it
 var edits: Dictionary = {} ## point index -> density
 var spare: Dictionary = {} ## material -> points broken toward the next item
+var skinned := false ## some of its surface is to be drawn apart, as `skin` says
 
 
 func _init(p_size := Vector3i(64, 40, 64), p_ground := 18, p_seed := 1234) -> void:
@@ -41,6 +42,11 @@ func inside(p: Vector3i) -> bool:
 
 func at(p: Vector3i) -> int:
 	return density[index(p)] if inside(p) else 0
+
+
+## Whether a place, in the site's own metres, is within the rock.
+func solid(p: Vector3) -> bool:
+	return at(Vector3i((p / CELL).round())) >= SURFACE
 
 
 func generate() -> void:
@@ -151,6 +157,11 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	return out
 
 
+## Whether the face between a solid point and an open one is drawn apart. Asked only if `skinned`.
+func skin(_solid: Vector3i, _open: Vector3i) -> bool:
+	return false
+
+
 ## The colour of a cell's vertex, from its eight corners' densities.
 func paint(p: Vector3i, c: PackedInt32Array) -> Color:
 	var sum := Color(0, 0, 0)
@@ -171,9 +182,10 @@ func paint(p: Vector3i, c: PackedInt32Array) -> Color:
 func to_data() -> Dictionary:
 	var at_ := PackedInt32Array(edits.keys())
 	var is_ := PackedByteArray(edits.values())
+	# the engine calls packing nothing an error, and a hill nobody has dug has nothing to pack
 	return {
 		"shape": SHAPE, "seed": field_seed, "size": [size.x, size.y, size.z], "n": at_.size(),
-		"at": Marshalls.raw_to_base64(at_.to_byte_array()), "is": Marshalls.raw_to_base64(is_),
+		"at": Marshalls.raw_to_base64(at_.to_byte_array()) if at_ else "", "is": Marshalls.raw_to_base64(is_) if is_ else "",
 		"spare": ORE.keys().map(func(m: int) -> int: return spare.get(m, 0)),
 	}
 

@@ -24,7 +24,7 @@ var _rehearsed := 0.0
 var _lifting := false
 var _face := Control.new()
 var _props: Node3D
-var _friend: Friend
+var _friend: HeroFigure
 
 
 ## `is_ready` answers whether the land stands; `eye` is the camera the world is seen through.
@@ -79,8 +79,7 @@ func _process(dt: float) -> void:
 		_rehearsed = _waited
 		_rehearse()
 	elif _drawn > ALONE + 1:
-		var drawn := _friend_stands()
-		_calm = _calm + 1 if _ready_yet.call() and drawn else 0
+		_calm = _calm + 1 if _ready_yet.call() and (_friend == null or _friend.ready_to_show()) else 0
 	if _calm >= CALM and _waited - _rehearsed > SHORTEST or _waited > LONGEST:
 		_lifting = true
 		_friend = null
@@ -103,21 +102,15 @@ func _rehearse() -> void:
 	var glow := OmniLight3D.new()
 	glow.omni_range = 5.0
 	_props.add_child(glow)
-	# a friend in armour, as one comes to play, with their ring and their name. Every suit is drawn by the same programs
-	_friend = Friend.new()
-	_friend.who = "-"
-	_friend.dress = [PackedInt32Array([-1, -1, -1, -1, -1, -1]), "lllll", "", ""]
+	# what is seen of a friend who comes to play, and no more: a Friend would be heard as well. Every suit of armour is drawn
+	# by the same programs, and a name by the number's
+	_friend = HeroFigure.new()
+	_friend.position.y = -1.0
 	_props.add_child(_friend)
-	_friend.collision_layer = 0
-
-
-## Keeps them there, for a friend who says nothing is soon not drawn. True once they are dressed.
-func _friend_stands() -> bool:
-	if _friend == null:
-		return true
-	var at := _props.global_position
-	_friend.hear(PackedFloat32Array([at.x, at.y - 1.0, at.z, 0.0, 1.0, 1.0, 0.0, 0.0]))
-	return _friend.visible and _friend.figure.ready_to_show()
+	_friend.person.wear("lllll")
+	var ring := FriendRing.new()
+	_friend.add_child(ring)
+	ring.show_for(3.0, false)
 
 
 ## Dusk over a ridge of pines, the same every time.

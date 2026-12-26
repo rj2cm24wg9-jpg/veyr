@@ -57,9 +57,9 @@ func _waits_and_lifts() -> void:
 	ok(not c._lifting and c._face.modulate.a == 1.0, "it waits for the land")
 	await _dressed(c)
 	var f := c._friend
-	ok(f.visible and f._ring.visible and f._name.text == "-", "the friend is drawn, with a ring and a name")
-	ok(f.figure.person._worn.mesh.get_surface_count() == 2 and f.figure.person._worn.get_surface_override_material(1).shader == Person.SUIT_SHADER, "and in armour, which no first friend or first armour has to wait for any more")
-	ok(f.collision_layer == 0 and get_tree().get_nodes_in_group("foes").is_empty(), "but stands in nobody's way")
+	ok(f.is_visible_in_tree() and f.find_children("*", "MeshInstance3D", false, false).any(func(m: Node) -> bool: return m is FriendRing and m.visible), "somebody is drawn as a friend is, with the ring")
+	ok(f.person._worn.mesh.get_surface_count() == 2 and f.person._worn.get_surface_override_material(1).shader == Person.SUIT_SHADER, "and in armour, which no first friend or first armour has to wait for any more")
+	ok(c.find_children("*", "CollisionObject3D", true, false).is_empty() and not c.find_children("*", "Node3D", true, false).any(func(n: Node) -> bool: return n is Friend), "but stands in nobody's way, and is not heard")
 	land.stands = true
 	await frames(Curtain.CALM + 2)
 	ok(c._lifting, "it lifts when the land stands")
@@ -72,7 +72,7 @@ func _waits_and_lifts() -> void:
 
 ## Worker threads keep the clock's time, and a test runs faster than that unless it is held back.
 func _dressed(c: Curtain) -> void:
-	while c._friend and not (c._friend.figure.ready_to_show() and c._friend.visible):
+	while c._friend and not c._friend.ready_to_show():
 		OS.delay_msec(16)
 		await frames(1)
 

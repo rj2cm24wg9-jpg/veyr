@@ -41,9 +41,13 @@ static func places() -> Array[Vector3]:
 	return out
 
 
-static func near(at: Vector3, far: float) -> bool:
+## Read once, before the land's threads begin to ask (CaveLand): they may only look.
+static func know() -> void:
 	if _places.is_empty():
 		_places = places()
+
+
+static func near(at: Vector3, far: float) -> bool:
 	for p in _places:
 		if Vector2(p.x - at.x, p.z - at.z).length_squared() < far * far:
 			return true

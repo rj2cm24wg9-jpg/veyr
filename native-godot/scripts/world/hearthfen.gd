@@ -164,6 +164,7 @@ func _board() -> void:
 
 
 func _forest(hill: Vector3, half: Vector2) -> void:
+	OreSeam.know()
 	var r := RandomNumberGenerator.new()
 	r.seed = 1234
 	# whole trees, by square of the ground: what is behind the camera or out of the sun's reach is not drawn

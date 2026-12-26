@@ -8,7 +8,36 @@ func _plain() -> void:
 
 func _play() -> void:
 	var c := start(["Bea", "Cole"])
+	_one_clock(c[0], c[1])
 	_bad_moments(c[0], c[1])
+
+
+## One day and one hour in a world, whoever's console it is; a guest finds their own again at home.
+func _one_clock(bea: Console, cole: Console) -> void:
+	bea.ask(["clock", [4, 21.5]])
+	cole.ask(["clock", [2, 9.25]])
+	bea.ask(["open"])
+	cole.ask(["join", "127.0.0.1"])
+	let_in(bea, "Cole")
+	until(cole, "a guest comes at night", func(d: Dictionary) -> bool: return d.arrived)
+	_same_hour(cole, [4, 21.5], "and it is night for them")
+	bea.ask(["clock", [5, 6.0]])
+	var end := Time.get_ticks_msec() + 7000
+	while cole.ask(["clock"])[0] != 5 and Time.get_ticks_msec() < end:
+		OS.delay_msec(50)
+	_same_hour(cole, [5, 6.0], "a morning comes for both")
+	cole.ask(["leave"])
+	until(cole, "home", func(d: Dictionary) -> bool: return not d.visiting)
+	_same_hour(cole, [2, 9.25], "to their own hour")
+	_same_hour(bea, [5, 6.0], "and the host keeps theirs")
+	bea.ask(["leave"])
+
+
+## Within the half minute that the test itself may take, should the clock run.
+func _same_hour(c: Console, want: Array, what: String) -> void:
+	var got: Array = c.ask(["clock"])
+	ok(got[0] == want[0] and absf(got[1] - want[1]) < 0.4, what, got)
+
 
 func _bad_moments(bea: Console, cole: Console) -> void:
 	var boss := func() -> int:

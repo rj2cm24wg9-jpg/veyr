@@ -60,6 +60,13 @@ func _process(_dt: float) -> void:
 
 # ------------------------------------------------------------------ what it can be asked
 
+func clock(to: Array = []) -> Array:
+	if to:
+		Game.day = to[0]
+		Game.hour = to[1]
+	return [Game.day, Game.hour]
+
+
 func see() -> Dictionary:
 	var p := main.player
 	var friends := {}

@@ -69,6 +69,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Playing together, the host's network:** "Your world is open again." now waits until the network really is back.
 - **Play together, the menu:** a friend who knocks is announced on every page of it. A quick second press of A no longer gives up your own
   knocking or answers the next friend: a row that slides under the thumb by itself waits a third of a second.
+- **Playing together, one clock:** a guest has the host's day and hour, and so the same light and weather; at home their own again.
 
 ## 0.2.29.0 (26 December 2026)
 

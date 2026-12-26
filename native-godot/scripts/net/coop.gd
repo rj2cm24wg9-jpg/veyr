@@ -32,7 +32,7 @@ var foes: Dictionary = {} ## number -> SliceFoe
 ## Whether our rock is the host's, for the connection page: "", "same" or "mended".
 var ground := ""
 
-var _own: Dictionary = {} ## what we left at home: {pos, yaw, dig}
+var _own: Dictionary = {} ## what we left at home: {pos, yaw, dig, clock}
 var _next := 1
 var _hero_wait := 0.0
 var _foes_wait := 0.0
@@ -113,7 +113,7 @@ func _on_entered() -> void:
 		if Main.saving and main.player.hp > 0.0:
 			main.save()
 		var p := main.player.to_data()
-		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data()}
+		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data(), "clock": [Game.day, Game.hour]}
 		visiting = true
 		arrived = false
 	for id: int in Net.roster:
@@ -198,6 +198,7 @@ func _go_home() -> void:
 	var pos: Array = _own.pos
 	var yaw: float = _own.yaw
 	main.world.site.load_data(_own.dig, Vector3(pos[0], pos[1], pos[2]))
+	_set_clock(_own.clock)
 	main.break_off()
 	if main.player.hp <= 0.0:
 		main.player.revive()
@@ -364,6 +365,7 @@ func _process(dt: float) -> void:
 	if _sum_wait <= 0.0:
 		_sum_wait = SUM_EVERY
 		Net.send(&"sum", hash(main.world.site.field.density))
+		Net.send(&"clock", [Game.day, Game.hour])
 
 
 ## The friends beside us, under the name and the code of the world we share (the web game's party list, App.tsx).
@@ -407,7 +409,7 @@ func _on_thrown(b: EmberBolt) -> void:
 
 func _give_world(id: int) -> void:
 	var papers: Array = foes.values().map(_paper)
-	Net.send(&"world", {"dig": main.world.site.field.to_data(), "foes": papers}, id)
+	Net.send(&"world", {"dig": main.world.site.field.to_data(), "foes": papers, "clock": [Game.day, Game.hour]}, id)
 	Net.note("gave %s the world: %d foes, %d places dug" % [Net.name_of(id), papers.size(), main.world.site.field.edits.size()])
 
 
@@ -603,10 +605,19 @@ func _from_host(what: StringName, data: Variant) -> void:
 				else:
 					Net.note("our rock is not the host's: asking for it again")
 					Net.send(&"ground", null)
+		&"clock":
+			_set_clock(data)
 		&"ground":
 			if data is Dictionary:
 				_lay(data)
 				ground = "mended"
+
+
+## The day and the hour are the world's, as in the web game (realm.ts, the heartbeat): the light and the weather follow them.
+func _set_clock(c: Variant) -> void:
+	if _list(c, [TYPE_INT, TYPE_FLOAT]) and c[0] >= 1 and c[1] >= 0.0 and c[1] < 24.0:
+		Game.day = c[0]
+		Game.hour = c[1]
 
 
 func _arrive(d: Dictionary) -> void:
@@ -614,6 +625,7 @@ func _arrive(d: Dictionary) -> void:
 	if not d.get("dig") is Dictionary or not _lay(d.dig) or not d.get("foes") is Array:
 		Net.leave("Your friend's world could not be read.")
 		return
+	_set_clock(d.get("clock"))
 	for paper: Variant in d.foes:
 		if _is_paper(paper):
 			_puppet(paper)

@@ -32,6 +32,14 @@ func stones(n: int) -> void:
 		JourneyAid.give("mat_stone", n)
 
 
+## Waits until the ground is as the last blow or stone left it: it is made again beside the game, and a look goes by its new shape.
+func quiet() -> void:
+	for i in 900:
+		await step()
+		if i > 3 and land._tasks.is_empty() and land._plan.is_empty():
+			return
+
+
 ## Looks along a way, and the camera has come round to it.
 func look_there(way: Vector3) -> void:
 	look_along(way)
@@ -41,6 +49,7 @@ func look_there(way: Vector3) -> void:
 
 ## Looks about in front until there is room for a stone, as a player does.
 func look_for_room() -> void:
+	await quiet()
 	for tilt: float in [-1.2, -1.0, -0.8, -0.65, -0.5, -1.5, -2.0, -3.0]:
 		await look_there(Vector3(0, tilt, -1))
 		var hit: Dictionary = hero.rock_ahead()
@@ -63,6 +72,7 @@ func press(frames := 1) -> void:
 		if hero.swing_left() <= 0.0:
 			break
 		await step()
+	await quiet()
 
 
 func hole() -> void:

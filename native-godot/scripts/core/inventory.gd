@@ -10,6 +10,8 @@ const SLOTS := 27
 
 ## Each: {def: String, count: int, equipped: bool}. The hotbar is what bar() says.
 var stacks: Array[Dictionary] = []
+## What the player put where on the hotbar; empty until they choose.
+var places: Array[String] = []
 
 
 func count_of(def: String) -> int:
@@ -146,42 +148,63 @@ static func for_bar(d: Dictionary) -> bool:
 	return d.get("kind", "") in ["weapon", "consumable"]
 
 
-## The hotbar: which stacks stand on it, in its order. The first seven things in the bag that may, each kind once.
-func bar() -> Array[int]:
-	var out := _for_bar()
-	out.resize(mini(HOTBAR, out.size()))
+## The seven places of the hotbar, by item id, "" for an empty one. Until the player has chosen, the first seven things in
+## the bag that may stand there. Then their choice: what they still carry keeps its place, the place of a thing that is gone
+## goes to the next that has none, and a place left empty stays empty (reconcileHotbar in web/src/game/systems/hotbar.ts).
+func bar() -> Array[String]:
+	var next: Array[String] = []
+	for s in stacks:
+		if not next.has(s.def) and for_bar(GameData.item(s.def)):
+			next.append(s.def)
+	var out: Array[String] = []
+	if not places.is_empty():
+		out.assign(places.map(func(id: String) -> String: return id if next.has(id) else ""))
+		next = next.filter(func(id: String) -> bool: return not out.has(id))
+	for i in HOTBAR:
+		if places.is_empty():
+			out.append("")
+		if out[i] == "" and (places.is_empty() or places[i] != "") and not next.is_empty():
+			out[i] = next.pop_front()
 	return out
 
 
-func _for_bar() -> Array[int]:
-	var out: Array[int] = []
-	var seen := {}
-	for i in stacks.size():
-		if not seen.has(stacks[i].def) and for_bar(GameData.item(stacks[i].def)):
-			seen[stacks[i].def] = true
-			out.append(i)
-	return out
+## The player's choice as a save has it. Anything that is not one, and the bar fills itself.
+func choose(saved: Array) -> void:
+	places.clear()
+	if saved.is_empty():
+		return
+	for i in HOTBAR:
+		var id: Variant = saved[i] if i < saved.size() else ""
+		places.append(id if id is String and not places.has(id) and for_bar(GameData.item(id)) else "")
 
 
-## Where one step left (-1) or right (1) along the hotbar takes this stack, or -1 for nowhere. From the backpack the way
-## is left, onto the last place; right from the last place is off the bar again, when something is there to take it.
-func step_to(from: int, way: int) -> int:
-	var all := _for_bar()
-	var at := all.find(from)
-	if at < 0 or at >= HOTBAR and way > 0:
-		return -1
-	var to := mini(at + way, HOTBAR - 1) if way < 0 else at + way
-	return -1 if to < 0 or to >= all.size() else all[to]
-
-
-## The others keep their order. Says where it is now.
-func step(from: int, way: int) -> int:
-	var to := step_to(from, way)
-	if to < 0:
-		return from
-	stacks.insert(to, stacks.pop_at(from))
+## A place along the hotbar, left (-1) or right (1): changes places with what is there, or goes into the empty one.
+func shift(id: String, way: int) -> bool:
+	var now := bar()
+	var at := now.find(id)
+	if id == "" or at < 0 or at + way < 0 or at + way >= HOTBAR:
+		return false
+	now[at] = now[at + way]
+	now[at + way] = id
+	places = now
 	changed.emit()
-	return to
+	return true
+
+
+## Off the hotbar, and its place stays empty; or onto it, in the first empty place, else in place of the last thing there.
+func on_off_bar(id: String) -> bool:
+	if not for_bar(GameData.item(id)) or count_of(id) == 0:
+		return false
+	var now := bar()
+	var at := now.find(id)
+	if at >= 0:
+		now[at] = ""
+	else:
+		var free := now.find("")
+		now[free if free >= 0 else HOTBAR - 1] = id
+	places = now
+	changed.emit()
+	return true
 
 
 static func heals(d: Dictionary) -> bool:

@@ -83,7 +83,8 @@ func draw_bag() -> void:
 	var weapons := 0
 	for i in Inventory.HOTBAR:
 		var p := get_child(i) as PanelContainer
-		var full := i < bar.size()
+		var id := bar[i]
+		var full := id != ""
 		var picture := p.get_node("Picture") as TextureRect
 		var many := p.get_node("Many") as Label
 		picture.visible = full
@@ -92,7 +93,6 @@ func draw_bag() -> void:
 		p.custom_minimum_size = Vector2(_wide, TALL) if full else Vector2(22, 10)
 		var look := _empty
 		if full:
-			var id: String = _bag.stacks[bar[i]].def
 			var n := _bag.count_of(id)
 			var d := GameData.item(id)
 			var food: bool = d.get("kind", "") == "consumable"

@@ -364,6 +364,11 @@ func turn(by: int) -> void:
 
 ## A page with buttons of its own hears them first. True if it took this one.
 func page_takes(a: String) -> bool:
+	if screen == "bag" and a == "interact" and not player.bag.stacks.is_empty():
+		var row := _bag_row()
+		if player.bag.on_off_bar(player.bag.stacks[row].def):
+			_bar_changed(row)
+		return true
 	for c in _list.get_children():
 		if c is TogetherPage:
 			return (c as TogetherPage).takes(a)
@@ -620,6 +625,10 @@ func open(which: String) -> void:
 	if which:
 		_prompt_row.visible = false # Main stands still behind a screen, so nobody else would take it down
 	Pad.menu = which != ""
+	if which == "bag":
+		Pad.also = {2: "interact"} # X: on the hotbar, or off it
+	elif from == "bag":
+		Pad.also = {}
 	_panel.visible = which != ""
 	_page.visible = which == ""
 	_shade.visible = which != ""
@@ -647,7 +656,7 @@ func open(which: String) -> void:
 						_light(i), s.def)
 				var row_ := MenuFocus.buttons(_list)[i]
 				row_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-				row_.focus_entered.connect(func() -> void: _item.tell(s, player.bag.stacks, player.bag.bar().map(func(k: int) -> String: return player.bag.stacks[k].def)))
+				row_.focus_entered.connect(func() -> void: _item.tell(s, player.bag.stacks, player.bag.bar()))
 				row_.focus_entered.connect(_draw_legend, CONNECT_DEFERRED)
 				row_.gui_input.connect(_along_the_bar.bind(i))
 			if player.bag.stacks.is_empty():
@@ -808,10 +817,13 @@ func _draw_legend() -> void:
 		if does:
 			says.push_front([0, "Enter", does])
 		if screen == "bag":
-			var lit := _bag_row()
-			if player.bag.step_to(lit, -1) >= 0 or player.bag.step_to(lit, 1) >= 0:
+			var id: String = player.bag.stacks[_bag_row()].def
+			if player.bag.bar().has(id):
 				says.insert(says.size() - 1, [14, "Left", ""])
 				says.insert(says.size() - 1, [15, "Right", "Hotbar place"])
+				says.insert(says.size() - 1, [2, "E", "Off hotbar"])
+			elif Inventory.for_bar(GameData.item(id)):
+				says.insert(says.size() - 1, [2, "E", "Put on hotbar"])
 	elif screen in ["journal", "controls", "credits"]:
 		says.append_array([[12, "Up", ""], [13, "Down", "Read on"]])
 	if screen == "options":
@@ -852,12 +864,15 @@ func _along_the_bar(e: InputEvent, row: int) -> void:
 				if _pushed == way:
 					return
 				_pushed = way
-			var to := player.bag.step(row, by)
-			if to != row:
-				Sound.play(&"ui")
-				open("bag")
-				_light(to)
+			if player.bag.shift(player.bag.stacks[row].def, by):
+				_bar_changed(row)
 			return
+
+
+func _bar_changed(row: int) -> void:
+	Sound.play(&"ui")
+	open("bag")
+	_light(row)
 
 
 ## What A does to the lit thing in the bag, in the live game's words. "" for what is only carried, or is in use already.

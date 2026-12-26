@@ -92,7 +92,7 @@ func tell(s: Dictionary, items: Array, bar: Array) -> void:
 	for i in Inventory.HOTBAR:
 		var p := _bar.get_child(i) as PanelContainer
 		p.add_theme_stylebox_override("panel", _here if i == at else _place)
-		(p.get_child(0) as TextureRect).texture = ItemIcon.of(bar[i]) if i < bar.size() else null
+		(p.get_child(0) as TextureRect).texture = ItemIcon.of(bar[i]) if i < bar.size() and bar[i] else null
 
 
 static func _put(l: Label, words: Variant) -> void:

@@ -433,15 +433,15 @@ func swap() -> void:
 
 func step_hotbar(way: int) -> void:
 	var bar := bag.bar()
-	var n := bar.size()
-	var at := 0
-	for k in n:
-		if bag.stacks[bar[k]].equipped and GameData.item(bag.stacks[bar[k]].def).slot == "main":
-			at = k
-	for k in range(1, n + 1):
-		var i := bar[posmod(at + way * k, n)]
-		if GameData.item(bag.stacks[i].def).get("slot", "") == "main":
-			bag.equip(i)
+	var hand: String = bag.equipped("main").get("id", "")
+	var at := bar.find(hand) if hand else -1
+	if at < 0 and way < 0:
+		at = 0 # what is in the hand is not on the bar: from its end that way
+	for k in range(1, bar.size() + 1):
+		var id := bar[posmod(at + way * k, bar.size())]
+		if id and GameData.item(id).slot == "main":
+			if id != hand:
+				bag.equip(bag.stacks.find_custom(func(s: Dictionary) -> bool: return s.def == id))
 			return
 
 
@@ -557,11 +557,12 @@ static func put_in_hand(hand: Node3D, was: Node3D, w: Dictionary) -> Node3D:
 func to_data() -> Dictionary:
 	return {
 		"pos": [global_position.x, global_position.y, global_position.z], "yaw": yaw.rotation.y, "hp": hp,
-		"first": first_person, "bag": bag.to_data(), "progress": progress.to_data(),
+		"first": first_person, "bag": bag.to_data(), "bar": bag.places.duplicate(), "progress": progress.to_data(),
 	}
 
 
 func from_data(d: Dictionary) -> void:
+	bag.choose(SaveGame.part(d, "bar", []))
 	bag.from_data(SaveGame.part(d, "bag", []))
 	progress.from_data(SaveGame.part(d, "progress", {}))
 	var p: Array = SaveGame.part(d, "pos", [])

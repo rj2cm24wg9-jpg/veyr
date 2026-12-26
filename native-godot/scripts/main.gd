@@ -583,6 +583,7 @@ func _begin_again() -> void:
 		return
 	Net.new_code()
 	coop._fallen.clear()
+	player.bag.choose([])
 	player.bag.from_data([])
 	player.progress.from_data({})
 	home.from_data({})

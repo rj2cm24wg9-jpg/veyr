@@ -137,7 +137,7 @@ func _make_plan() -> void:
 	_columns.clear()
 	_keep.clear()
 	var f := of_land()
-	for all: Dictionary in [land.crags, f.broken]:
+	for all: Dictionary in [land.opens, f.broken]:
 		for k: Vector2i in all:
 			if not _columns.has(k) and stream.shown.has(_leaf(k)):
 				_columns[k] = _ground_chunks(k)
@@ -177,7 +177,7 @@ func _ground_chunks(k: Vector2i) -> Array[Vector3i]:
 		most = maxf(most, v)
 	var low := floori((least - 1.0) / DeepRock.SPAN)
 	var high := floori((most + 1.0) / DeepRock.SPAN)
-	if land.crags.has(k):
+	if land.opens.has(k):
 		low -= 1 # one looks in at the mouth
 	for y in range(low - 1, low - 1 - DEEPER, -1):
 		if not field.edits.has(Vector3i(k.x, y, k.y)):

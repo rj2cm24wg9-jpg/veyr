@@ -1,18 +1,21 @@
 class_name LandField
 extends DeepField
-## The rock under a land and what was dug in it. It also knows where the ground itself is broken, for there the land's own
-## surface has to give way (LandSite).
+## The rock under a land and what was dug in it. It knows which ground nobody may break, and where the ground itself is
+## broken, for there the land's own surface has to give way (LandSite).
 
 const NEAR := 1.5 ## metres under the grass: digging that comes this near opens the ground
 
 var land: CaveLand
-var holds: Array[Vector4] = []
+var holds: LandHolds
 var broken: Dictionary[Vector2i, bool] = {} ## columns (CaveLand.column) that are dug open
+var walls: Dictionary[String, Dictionary] = {} ## caves an ore wall still shuts: id -> the wall's row in data/veins.json
+var shut: Dictionary[int, String] = {} ## layers no pick may touch yet -> why
+var _trees: Dictionary[Vector2i, Array] = {} ## WildsShape.TREE_CELL square -> its trees
 
 
-func _init(p_land: CaveLand, p_seed := 1234, p_holds: Array[Vector4] = []) -> void:
+func _init(p_land: CaveLand, p_seed := 1234, p_holds: LandHolds = null) -> void:
 	land = p_land
-	holds = p_holds
+	holds = p_holds if p_holds else LandHolds.new(CaveLand.MOUND)
 	super(p_seed)
 
 
@@ -27,6 +30,43 @@ func _begin(p_seed: int) -> void:
 
 func rock() -> LandRock:
 	return source
+
+
+func why(p: Vector3i, pick_tier: int) -> String:
+	var r := rock()
+	if r.is_side(p.x, p.z):
+		return LandHolds.LAND_ENDS
+	var at := Vector2(p.x, p.z) * DeepRock.CELL
+	var depth := r.depth_at(p)
+	var no := holds.why(at, depth)
+	if no == "" and depth < holds.stand and _rooted(at):
+		no = holds.roots
+	if no == "":
+		no = shut.get(DeepRock.layer_of(p.y), "")
+	for l in r.net.live if no == "" and not walls.is_empty() else []:
+		if walls.has(l.id) and pick_tier < int(walls[l.id].tier) and l.holds(Vector3(p) * DeepRock.CELL):
+			no = wall_words(walls[l.id])
+	return no
+
+
+## What the web game says to a pick that is not good enough for an ore wall.
+static func wall_words(wall: Dictionary) -> String:
+	return "Your pick skates off it. This wall wants %s or better." % wall.needs
+
+
+## Is a place over a tree's roots?
+func _rooted(at: Vector2) -> bool:
+	var lo := ((at - Vector2.ONE * 1.5) / WildsShape.TREE_CELL).floor()
+	var hi := ((at + Vector2.ONE * 1.5) / WildsShape.TREE_CELL).floor()
+	for z in range(int(lo.y), int(hi.y) + 1):
+		for x in range(int(lo.x), int(hi.x) + 1):
+			var c := Vector2i(x, z)
+			if not _trees.has(c):
+				_trees[c] = land.trees(c)
+			for t: Vector4 in _trees[c]:
+				if Vector2(t.x, t.z).distance_to(at) < 0.4 * t.w + 0.71:
+					return true
+	return false
 
 
 func _edit(p: Vector3i, density: int, material: int, out: Dictionary) -> void:
@@ -45,7 +85,7 @@ func apply(cells: Dictionary) -> bool:
 
 ## Is this column's ground drawn by the deep, not by the land?
 func is_open(c: Vector2i) -> bool:
-	return broken.has(c) or land.crags.has(c)
+	return broken.has(c) or land.opens.has(c)
 
 
 ## A changed point near the grass opens its column, and the next one if the hole's rim comes near it: at a corner of what

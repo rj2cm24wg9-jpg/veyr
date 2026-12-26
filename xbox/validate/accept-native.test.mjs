@@ -222,6 +222,7 @@ test("anything of an old journey that is lost is named", () => {
 
 test("the other save safeguards", () => {
   assert.match(save((r) => { r.path = "user://journeys/slot_1.json"; }), /same place: it looks in/);
+  for (const tall of [0, 0.4, 193.5]) assert.match(save((r) => { r.tall = tall; }), new RegExp(`^the hero can be seen: ${tall} m of a body$`)); // the last one is a body exported in centimetres
   assert.match(save((r) => { r.saving = false; }), /saving is off/);
   assert.match(save((r) => { r.version = null; }), /save version null/);
   assert.match(save((r) => { r.backup = null; }), /kept as a copy/);
@@ -237,14 +238,26 @@ test("the other save safeguards", () => {
 });
 
 test("started by itself the game opens the journey, obeys the controller and is heard", () => {
-  const start = (spoil = {}) => bad(checkStart({ scene: "res://scenes/main.tscn", xp: old.save.player.progress.xp, walked: 6.1, paused: true, standing: -38.9, steps: -11.3, ...spoil }, old)).join("\n");
+  const good = { scene: "res://scenes/main.tscn", xp: old.save.player.progress.xp, walked: 6.1, paused: true, resumed: true, driver: "PulseAudio", music: -25.4, air: -20.2, standing: -20.6, steps: -11.3, later: -20.4, ...BASELINE.village };
+  const ask = (spoil) => checkStart({ ...good, ...spoil }, old), start = (spoil) => bad(ask(spoil)).join("\n"), told = (spoil) => ask(spoil).filter((r) => r.info).map((r) => r.note).join();
   assert.equal(start(), "");
   assert.match(start({ scene: undefined }), /^started by itself, it opens the old journey: it is in no village/);
   assert.match(start({ xp: 0 }), /^started by itself, .*: the experience was 640, is 0$/);
   for (const walked of [0.4, undefined]) assert.match(start({ walked }), /^the controller moves the hero and opens the menu: the hero went 0(\.4)? m$/);
   assert.match(start({ paused: false }), /the Menu button does nothing/);
-  for (const standing of [-200, undefined]) assert.match(start({ standing }), /^the game is heard: no music, no wind, no fire$/);
+  for (const resumed of [false, undefined]) assert.match(start({ resumed }), /^the controller moves the hero and opens the menu: the game stands still when the menu is closed again$/);
+  for (const db of [-200, undefined]) assert.match(start({ music: db, air: db }), /^the game is heard: no music, no wind, no fire$/);
+  assert.match(start({ music: -85.4 }), /^the game is heard: no music$/); // a thousand times too quiet
+  assert.match(start({ air: -200 }), /^the game is heard: no wind, no fire$/);
+  assert.match(start({ standing: -200 }), /^the game is heard: the village is silent$/);
   assert.match(start({ steps: -200 }), /^the game is heard: the hero's steps are silent$/);
+  for (const later of [-111.2, undefined]) assert.match(start({ later }), /^the game is heard: it falls silent after a while$/);
+  assert.match(start({ driver: "Dummy" }), /^the game is heard: its settings choose the sound driver that plays nothing$/);
+  // a village with fewer in it may be meant so: it is told and refuses nothing
+  assert.equal(told(), "");
+  assert.match(told({ foes: 3 }), /^3 foes, there were 6$/);
+  assert.match(told({ foes: 0, people: 7 }), /^0 foes, there were 6; 7 people, there were 8$/);
+  assert.equal(start({ foes: 0, people: 0 }), "");
 });
 
 /** What two games say after a good visit: the host has dug four points, the guest two others at home. */
@@ -269,7 +282,7 @@ test("a guest is let in, sees the host's hill, and loses nothing of their own", 
   // an older game does not ask yet, and says so; one that asks must also wait for the answer
   assert.equal(visit((g, h) => { delete h.asked; }, false), "");
   assert.match(visit((g, h) => { h.unasked = 1; }, false), /^nobody comes in unasked: the guest was in before/);
-  for (const spoil of [(g) => { g.tall = 0; }, (g, h) => { h.tall = 0.4; }, (g) => { delete g.tall; }]) assert.match(visit(spoil), /^they can see each other: 0(\.4)? m of a body$/);
+  for (const spoil of [(g) => { g.tall = 0; }, (g, h) => { h.tall = 0.4; }, (g) => { delete g.tall; }, (g) => { g.tall = 193.5; }, (g, h) => { h.tall = 193.5; }]) assert.match(visit(spoil), /^they can see each other: (0|0\.4|193\.5) m of a body$/);
   assert.match(visit((g) => { g.hill = hill(2); }), /^both stand on the same hill/);
   assert.match(visit((g) => { g.visiting = false; }), /^both stand on the same hill/);
   assert.match(visit((g) => { g.saved = 1; }), /own world alone: it could not be saved there \(1\)/);
@@ -347,10 +360,14 @@ test("lostFrom says where", () => {
   assert.equal(lostFrom({ a: { b: 1 } }, {}), "a is gone");
 });
 
-test("a game that prints an error in a script or a shader is not let off because it still answered", async () => {
-  const dir = mkdtempSync(join(root, "godot-")), ask = (words, n) => { const f = join(dir, `g${n}`); writeFileSync(f, `#!/bin/sh\necho 'PROBE {"fine":1}'\necho "${words}" >&2\n`, { mode: 0o755 }); return probe(f, "x.pck", dir, { VEYR_PROBE: "keep" }); };
-  assert.deepEqual(await ask("WARNING: nothing much", 0), { fine: 1 });
-  for (const [i, words] of ["SCRIPT ERROR: Parse Error: x", "SHADER ERROR: Expected expression, found: 'OP_SHIFT_LEFT'.", "ERROR: Failed loading resource: res://art/heroes/suit_i.res."].entries()) await assert.rejects(ask(words, i + 1), (e) => e.message.includes(words));
+test("a game that says itself what is broken is not let off because it still answered", async () => {
+  const dir = mkdtempSync(join(root, "godot-")), ask = (words, n) => { const f = join(dir, `g${n}`); writeFileSync(f, `#!/bin/sh\necho 'PROBE {"fine":1}'\ncat >&2 <<'E'\n${words}\nE\n`, { mode: 0o755 }); return probe(f, "x.pck", dir, { VEYR_PROBE: "keep" }); };
+  const own = "ERROR: res://scripts/build/builder.gd does not load: the game goes on without it\n   at: push_error (core/variant/variant_utility.cpp:1024)";
+  for (const [i, words] of ["SCRIPT ERROR: Parse Error: x", "SHADER ERROR: Expected expression, found: 'OP_SHIFT_LEFT'.", "ERROR: Failed loading resource: res://art/heroes/suit_i.res.", "ERROR: Resource file not found: res://art/people/edda_coat.webp (expected type: unknown)", own].entries()) await assert.rejects(ask(words, i), (e) => e.message.includes(words.split("\n")[0]));
+  // any other error of the engine is told; what is still open when a game ends is no error of the game's
+  const ended = "WARNING: 24 ObjectDB instances were leaked at exit (run with `--verbose` for details).\nERROR: 12 resources still in use at exit (run with --verbose for details).\n   at: clear (core/io/resource.cpp:822)";
+  assert.deepEqual(await ask(`WARNING: nothing much\n${ended}`, 8), { fine: 1, errors: [] });
+  assert.deepEqual(await ask('ERROR: Condition "status < 0" is true.\n   at: init (x.cpp:1)\nERROR: Condition "status < 0" is true.', 9), { fine: 1, errors: ['ERROR: Condition "status < 0" is true.'] });
 });
 
 test("without the CI run and Godot the answer is never accepted", () => {

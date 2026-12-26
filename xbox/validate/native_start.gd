@@ -29,11 +29,26 @@ func _go() -> void:
 		_said.xp = m.player.progress.to_data().get("xp")
 		_peak.clear()
 		await _until(15, func() -> bool: return _loudest(["Master"]) > -40.0)
+		if _loudest(["Master"]) > -40.0: # one sound at the start is not yet a village
+			_peak.clear()
+			await _until(10, func() -> bool: return _loudest(["Music"]) > -60.0 and _loudest(["Ambience"]) > -60.0)
 		_said.standing = _loudest(["Master"])
+		_said.music = _loudest(["Music"])
+		_said.air = _loudest(["Ambience"])
+		_said.driver = ProjectSettings.get_setting("audio/driver/driver", "") # without a screen none is used, whatever the game wants
 		await _walk(m)
 		_press(JOY_BUTTON_START)
 		await _until(5, func() -> bool: return get_tree().paused)
 		_said.paused = get_tree().paused
+		_press(JOY_BUTTON_START)
+		await _until(5, func() -> bool: return not get_tree().paused)
+		_said.resumed = not get_tree().paused
+		_peak.clear()
+		await _until(5, func() -> bool: return _loudest(["Master"]) > -60.0)
+		_said.later = _loudest(["Master"])
+		var story: Node = m.get("story")
+		_said.people = story.people.size() if story else 0
+		_said.foes = get_tree().get_nodes_in_group("foes").size()
 	print("PROBE ", JSON.stringify(_said))
 	get_tree().quit()
 

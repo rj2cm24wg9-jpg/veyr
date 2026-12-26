@@ -200,7 +200,7 @@ function owned(player) {
 }
 
 /** A hero without a body still walks, saves and joins: only looking tells. `tall` is what there is of them to see, in metres. */
-const seen = (name, tall) => say(name, !(tall > 1.2) && `${tall ?? 0} m of a body`, `${tall} m tall`);
+const seen = (name, ...tall) => { const not = tall.map((m) => m ?? 0).find((m) => m <= 1.2 || m >= 4); return say(name, not !== undefined && `${not} m of a body`, `${Math.min(...tall)} m tall`); };
 
 export const without = (o, ...names) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !names.includes(k)));
 
@@ -227,12 +227,15 @@ export function checkSave(r, old, base = BASELINE) {
 }
 
 /** The game as it starts by itself, with an old journey in it: `r` is what native_start.gd says. Loudness is in dB, silence is -200. */
-export function checkStart(r, old) {
-  const xp = old.save.player.progress.xp;
+export function checkStart(r, old, base = BASELINE) {
+  const xp = old.save.player.progress.xp, quiet = (db) => !(db > -60), none = [quiet(r.music) && "no music", quiet(r.air) && "no wind, no fire"].filter(Boolean).join(", ");
+  const silent = r.driver === "Dummy" ? "its settings choose the sound driver that plays nothing" : none || (quiet(r.standing) ? "the village is silent" : quiet(r.steps) ? "the hero's steps are silent" : quiet(r.later) && "it falls silent after a while");
+  const fewer = Object.entries(base.village).filter(([who, n]) => r[who] < n).map(([who, n]) => `${r[who]} ${who}, there were ${n}`);
   return [
     say("started by itself, it opens the old journey", r.scene !== "res://scenes/main.tscn" ? `it is in ${r.scene ?? "no village"}` : r.xp !== xp && `the experience was ${xp}, is ${r.xp}`),
-    say("the controller moves the hero and opens the menu", !(r.walked > 2) ? `the hero went ${r.walked ?? 0} m` : r.paused !== true && "the Menu button does nothing"),
-    say("the game is heard", !(r.standing > -60) ? "no music, no wind, no fire" : !(r.steps > -60) && "the hero's steps are silent", `the village ${r.standing} dB, steps ${r.steps} dB`),
+    say("the controller moves the hero and opens the menu", !(r.walked > 2) ? `the hero went ${r.walked ?? 0} m` : r.paused !== true ? "the Menu button does nothing" : !r.resumed && "the game stands still when the menu is closed again"),
+    say("the game is heard", silent, `music ${r.music} dB, wind and fire ${r.air} dB, steps ${r.steps} dB`),
+    ...(fewer.length ? [aside("fewer in the village than before", fewer.join("; "))] : []),
   ];
 }
 
@@ -243,7 +246,7 @@ export function checkTogether(host, guest, newer = false) {
   if (bad.length) return out;
   if (!newer && !host.asked) out.push(aside("nobody asks the host", `whoever finds the world comes in, as in ${BASELINE.current.version}`));
   else out.push(say("nobody comes in unasked", !host.asked?.length ? "the host was not asked" : host.unasked && "the guest was in before the host said yes"));
-  out.push(seen("they can see each other", Math.min(host.tall ?? 0, guest.tall ?? 0)));
+  out.push(seen("they can see each other", host.tall, guest.tall));
   out.push(say("both stand on the same hill", !guest.visiting || !isDeepStrictEqual(guest.hill, host.hill) ? "the guest does not see the host's digging" : ""));
   const own = (d) => ({ dig: d?.dig, progress: d?.player?.progress }), place = (d) => d?.player?.pos ?? [];
   const lost = (d) => lostFrom(own(guest.home), own(d)) || (Math.hypot(place(d)[0] - place(guest.home)[0], place(d)[2] - place(guest.home)[2]) < 1 ? "" : `the place was ${place(guest.home)}, is ${place(d)}`);
@@ -282,15 +285,21 @@ export function checkRun(run, jobs, holds, version, base = BASELINE) {
 
 export const gh = (path, binary = false) => execFileSync("gh", ["api", `${REPO}/${path}`], { maxBuffer: 1 << 29, encoding: binary ? "buffer" : "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-/** Puts a run's package into a new folder, checked against the hash GitHub keeps of it. */
-export function download(id, dir, name = "Veyrmarch_xbox") {
-  if (existsSync(dir)) throw new Error(`${dir} is there already: give a new folder, so that nothing old is in it`);
+/** The files that a run left behind under this name, checked against the hash GitHub keeps of them. */
+export function left(id, name) {
   const { artifacts } = JSON.parse(gh(`actions/runs/${id}/artifacts?per_page=100`)), found = artifacts.filter((a) => a.name === name);
   if (found.length !== 1) throw new Error(`run ${id} has ${found.length} packages called ${name}: it is still running, or the job that makes it failed`);
   const zip = gh(`actions/artifacts/${found[0].id}/zip`, true);
   if (`sha256:${hash(zip)}` !== found[0].digest) throw new Error("the download is not what GitHub says it is");
+  return zipEntries(zip).filter((e) => !e.name.endsWith("/"));
+}
+
+/** Puts a run's package into a new folder. */
+export function download(id, dir, name = "Veyrmarch_xbox") {
+  if (existsSync(dir)) throw new Error(`${dir} is there already: give a new folder, so that nothing old is in it`);
+  const files = left(id, name);
   mkdirSync(dir, { recursive: true });
-  for (const e of zipEntries(zip)) if (!e.name.endsWith("/")) writeFileSync(join(dir, basename(e.name)), e.data());
+  for (const e of files) writeFileSync(join(dir, basename(e.name)), e.data());
 }
 
 function askRun(id) {
@@ -301,13 +310,16 @@ function askRun(id) {
   return { run, jobs, holds, tree: new Map(tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha])) };
 }
 
-/** Starts the packaged game without a screen, with a home folder of its own, and returns what the probe says. */
+/** A script or shader that does not work, something the game wanted and that is not in it, and whatever the game itself calls an error. */
+const BROKEN = /(SCRIPT|SHADER) ERROR: .*|ERROR: (Failed loading resource|Resource file not found): .*|ERROR: .*(?=\r?\n +at: push_error )/;
+
+/** Starts the packaged game without a screen, with a home folder of its own, and returns what the probe says, and what else the engine calls an error. */
 export function probe(godot, pck, home, env, how = ["-s", join(HERE, "native_probe.gd")]) {
   return new Promise((done, fail) => execFile(godot, ["--headless", "--main-pack", pck, ...how],
     { env: { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: home, ...env }, timeout: 120000, maxBuffer: 1 << 27, cwd: home }, (error, out, err) => {
-      const said = /^PROBE (.*)$/m.exec(out)?.[1], wrong = /(SCRIPT|SHADER) ERROR: .*|ERROR: Failed loading resource: .*/.exec(out + err)?.[0];
+      const said = /^PROBE (.*)$/m.exec(out)?.[1], wrong = BROKEN.exec(out + err)?.[0];
       if (!said || error || wrong) fail(new Error(`the game (${env.VEYR_PROBE}) ${wrong ?? (error?.killed ? "hung" : "stopped before it answered")}: ${plain((out + err).trim().split("\n").slice(-3).join(" | "))}`));
-      else done(JSON.parse(said));
+      else done({ ...JSON.parse(said), errors: [...new Set((out + err).match(/^ERROR: .*/gm) ?? [])].filter((e) => !/ at exit\b/.test(e)).map(plain) }); // what is still open when a game ends is no fault of the game's
     }));
 }
 
@@ -329,9 +341,12 @@ async function playIt(p, godot, newer) {
     const pck = join(work, "Veyrmarch.pck");
     writeFileSync(pck, p.get("Veyrmarch.pck"));
     const keep = home("keep"), host = home("host"), start = home("start"), door = join(work, "open"), port = String(20000 + 2 * (process.pid % 10000)); // and the one after it, so that two gates can run at once
-    // started without a script of ours the game begins with its own first scene; the engine reads override.cfg from beside the game file
+    // The engine reads override.cfg from beside the game file. A game that is told to keep its errors to itself must say them here;
+    // and started without a script of ours it begins with its own first scene
+    const aloud = "[application]\nrun/disable_stdout=false\nrun/disable_stderr=false\n";
+    writeFileSync(join(work, "override.cfg"), aloud);
     linkSync(pck, join(start, "Veyrmarch.pck"));
-    writeFileSync(join(start, "override.cfg"), `[autoload]\nNativeStart="*${join(HERE, "native_start.gd")}"\n`);
+    writeFileSync(join(start, "override.cfg"), `${aloud}[autoload]\nNativeStart="*${join(HERE, "native_start.gd")}"\n`);
     const [old] = [keep, host, start].map((h) => seed(h));
     const asked = await Promise.allSettled([
       probe(godot, pck, keep, { VEYR_PROBE: "keep" }),
@@ -339,11 +354,12 @@ async function playIt(p, godot, newer) {
       probe(godot, pck, home("join"), { VEYR_PROBE: "join", VEYR_NAME: "Bea", VEYR_PORT: port, VEYR_DOOR: door }),
       probe(godot, join(start, "Veyrmarch.pck"), start, { VEYR_PROBE: "start" }, []),
     ]);
-    const broke = (rs) => rs.find((r) => r.status === "rejected")?.reason.message;
+    const broke = (rs) => rs.find((r) => r.status === "rejected")?.reason.message, errors = [...new Set(asked.flatMap((r) => r.value?.errors ?? []))];
     return [
       ...(broke(asked.slice(3)) ? [say("started by itself, it opens the old journey", broke(asked.slice(3)))] : checkStart(asked[3].value, old)),
       ...(broke(asked.slice(0, 1)) ? [say(`a ${BASELINE.current.version} journey is kept`, broke(asked.slice(0, 1)))] : checkSave(asked[0].value, old)),
       ...(broke(asked.slice(1, 3)) ? [say("two games join each other", broke(asked.slice(1, 3)))] : checkTogether(asked[1].value, asked[2].value, newer)),
+      ...(errors.length ? [aside("errors of the engine", `${errors.length}: ${few(errors)}. Ask the lane that built it what they mean`)] : []),
     ];
   } finally {
     rmSync(work, { recursive: true, force: true });

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
-import { aside, BASELINE, download, few, gh, hash, lostFrom, lostSettings, notAllowed, options, probe, record, sameGodot, say, seed, show, showFiles, without } from "./accept-native.mjs";
+import { aside, BASELINE, download, few, gh, hash, left, lostFrom, lostSettings, notAllowed, options, probe, record, sameGodot, say, seed, show, showFiles, without } from "./accept-native.mjs";
 import { checkNative, openNative } from "./validate-native.mjs";
 import { nodeProblem, plain } from "./validate-package.mjs";
 
@@ -31,11 +31,13 @@ export function checkBack(p, accepted, { base = BASELINE, now = new Date() } = {
   return out;
 }
 
-/** The pipeline's run: it installs the accepted package over the older one on Windows, then this one over that, and looks at the journey each time. */
-export function checkBackRun(run, jobs) {
-  const job = "update and way back", end = jobs.find((j) => j.name === job)?.conclusion;
+/** The pipeline's run: it installs the accepted package over the older one on Windows, then this one over that, and looks at the journey each time.
+ *  `tried`: its own list of the files it tried; `msix`: the SHA-256 of the accepted package. A build that is run again keeps its number. */
+export function checkBackRun(run, jobs, tried, msix) {
+  const job = "update and way back", end = jobs.find((j) => j.name === job)?.conclusion, it = tried.split("\n").find((l) => /\.msix\s*$/.test(l));
   return [
     say("made by the two-console workflow", run.path !== ".github/workflows/xbox-two-consoles.yml" && `it is ${run.path}`, `run ${run.run_number}`),
+    say("it tried the accepted package", it?.split(/\s/)[0] !== msix && (it ? `it tried ${it}` : "it does not say what it tried")),
     say("it went both ways on Windows", end !== "success" && `"${job}" ended as ${end ?? "nothing"}`, "not on a console"),
   ];
 }
@@ -83,7 +85,7 @@ async function main(args) {
   console.log("-- its files");
   failed += show(checkBack(p, to));
   console.log("-- where it was made");
-  if (id) failed += show(checkBackRun(JSON.parse(gh(`actions/runs/${id}`)), JSON.parse(gh(`actions/runs/${id}/jobs?per_page=100`)).jobs)); else { not.push("--run"); console.log("SKIP no --run: nobody says that it was tried on Windows"); }
+  if (id) failed += show(checkBackRun(JSON.parse(gh(`actions/runs/${id}`)), JSON.parse(gh(`actions/runs/${id}/jobs?per_page=100`)).jobs, left(id, "ship").find((e) => e.name === "SHA256SUMS.txt")?.data().toString("utf8") ?? "", msix)); else { not.push("--run"); console.log("SKIP no --run: nobody says that it was tried on Windows"); }
   console.log("-- the journey, there and back, without a screen");
   if (godot) failed += show(await playBoth(to, p, godot)); else { not.push("--godot"); console.log("SKIP no --godot: no journey was opened"); }
   kept.over = { version: to.app.identity.Version, msix };

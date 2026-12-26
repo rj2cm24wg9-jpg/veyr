@@ -63,6 +63,7 @@ export function pckFiles(buf) {
   at += 4;
   for (let i = 0; i < count; i++) {
     const n = buf.readUInt32LE(at), name = buf.toString("utf8", at + 4, at + 4 + n).replace(/\0+$/, "").replace("res://", "");
+    if (out.has(name)) throw new Error(`the game file lists ${name} twice`);
     at += 4 + n;
     out.set(name, `${buf.readBigUInt64LE(at + 8)} ${buf.toString("hex", at + 16, at + 32)}`);
     places.set(name, [start + Number(buf.readBigUInt64LE(at)), Number(buf.readBigUInt64LE(at + 8))]);
@@ -88,7 +89,8 @@ export function openNative(dir) {
     return { file: f[0], data: readFileSync(join(dir, f[0])) };
   };
   const game = one(/^Veyrmarch.*\.msix$/i, "game packages"), cer = one(/\.cer$/i, "certificates"), dep = one(/^Microsoft\..*\.appx$/i, "dependencies");
-  const entries = zipEntries(game.data), get = (n) => entries.find((e) => e.name === n)?.data();
+  const entries = zipEntries(game.data), get = (n) => entries.find((e) => e.name === n)?.data(), again = entries.find((e, i) => entries.findIndex((x) => x.name.toLowerCase() === e.name.toLowerCase()) < i);
+  if (again) throw new Error(`the package lists ${again.name} twice`);
   return { dir, game, dep, entries, get, cert: new X509Certificate(cer.data), app: manifest(get("AppxManifest.xml").toString("utf8")),
     depApp: manifest(zipEntries(dep.data).find((e) => e.name === "AppxManifest.xml").data().toString("utf8")), pck: pckFiles(get("Veyrmarch.pck")) };
 }

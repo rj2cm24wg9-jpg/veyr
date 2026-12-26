@@ -37,12 +37,16 @@ test("it is signed by the certificate beside it, and changed by nobody after", (
   assert.match(back({ spoil: (f) => ({ ...f, [LOGO]: "changed after" }) }).join(), /block map/);
 });
 
-test("the pipeline's run: the right workflow, and the update and the way back passed on Windows", () => {
+test("the pipeline's run: the right workflow, this very package, and both ways passed on Windows", () => {
   const run = { path: ".github/workflows/xbox-two-consoles.yml", run_number: 6 }, job = (conclusion) => [{ name: "may it ship", conclusion: "failure" }, { name: "update and way back", conclusion }];
-  assert.deepEqual(bad(checkBackRun(run, job("success"))), []);
-  assert.match(bad(checkBackRun({ ...run, path: ".github/workflows/other.yml" }, job("success"))).join(), /made by the two-console workflow: it is .*other.yml/);
-  assert.match(bad(checkBackRun(run, job("failure"))).join(), /went both ways on Windows: "update and way back" ended as failure/);
-  assert.match(bad(checkBackRun(run, [])).join(), /ended as nothing/);
+  const mine = "a".repeat(64), list = (sum) => `${"c".repeat(64)}  Microsoft.VCLibs.x64.14.00.appx\n${sum}  Veyrmarch_0.2.40.0_x64.msix\n`, ask = (r, jobs, tried = list(mine)) => bad(checkBackRun(r, jobs, tried, mine)).join();
+  assert.equal(ask(run, job("success")), "");
+  assert.match(ask({ ...run, path: ".github/workflows/other.yml" }, job("success")), /made by the two-console workflow: it is .*other.yml/);
+  assert.match(ask(run, job("failure")), /went both ways on Windows: "update and way back" ended as failure/);
+  assert.match(ask(run, []), /ended as nothing/);
+  // a second try of the same build has the same number, and another certificate
+  assert.match(ask(run, job("success"), list("b".repeat(64))), /^it tried the accepted package: it tried b{64}  Veyrmarch_0\.2\.40\.0_x64\.msix$/);
+  assert.match(ask(run, job("success"), ""), /^it tried the accepted package: it does not say what it tried$/);
 });
 
 test("the journey must come back whole; what only the newer game knows is told", () => {

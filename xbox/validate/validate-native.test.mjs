@@ -35,6 +35,12 @@ test("held recordings are found by their path, not by their name alone", () => {
   assert.match(failures(ship({ game: [...SCRIPTS, imported("audio/sfx/gate_1.ogg")] }), { presets }).join(), /held: 1 of 2: audio\/sfx\/gate_1.ogg/);
   assert.match(failures(ship(), { presets: "nothing here" }).join(), /licence is held/);
 });
+test("no file is listed twice, neither in the package nor in the game", () => {
+  const twice = (o, from, to) => { const dir = ship(o), file = join(dir, "Veyrmarch_0.2.18.0_x64.msix"); writeFileSync(file, Buffer.from(readFileSync(file, "latin1").replaceAll(from, to), "latin1")); return () => openNative(dir); };
+  assert.throws(twice({ parts: { "Assets/A.png": "a", "Assets/B.png": "b" } }, "Assets/B.png", "Assets/A.png"), /^Error: the package lists Assets\/A\.png twice$/);
+  assert.throws(twice({ parts: { "Assets/A.png": "a", "Assets/B.png": "b" } }, "Assets/B.png", "assets/a.png"), /lists assets\/a\.png twice/); // one place on a console's disk
+  assert.throws(() => openNative(ship({ game: [...SCRIPTS, "scripts/a.gdc", ["scripts/a.gdc", "another"]] })), /^Error: the game file lists scripts\/a\.gdc twice$/);
+});
 test("a damaged or wrong folder is said in words, with a failing exit code", () => {
   const run = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL("./validate-native.mjs", import.meta.url)), ...a], { encoding: "utf8" });
   const empty = join(root, "empty"), cut = ship(); mkdirSync(empty);

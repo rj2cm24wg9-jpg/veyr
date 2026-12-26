@@ -38,8 +38,16 @@ void fragment() {
 	float phase = fract(TIME*0.72 + grain(floor(drop)));
 	float ripple = abs(length(fract(drop)-0.5) - phase*0.46);
 	pool += (1.0-smoothstep(0.003,0.003+seam,ripple))*(1.0-phase)*0.36;
+	// Intersect the reflected view ray with the four lamp heads. Folding the
+	// square along its diagonals gives the closest basket in one lookup.
+	vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
+	vec2 ray = p - eye.xz * (2.72 + wave * 0.17) / max(0.06, eye.y);
+	vec2 axes = mat2(vec2(0.965926, -0.258819), vec2(0.258819, 0.965926)) * ray;
+	vec2 miss = abs(axes) - vec2(7.63675);
+	float glint = 1.0 / (1.0 + 2.8 * dot(miss, miss));
 	vec3 pigment = mix(mix(slate,pool,water), vec3(0.82,0.53,0.26), inlay);
 	ALBEDO = OUTPUT_IS_SRGB ? pigment : pigment*pigment;
 	ROUGHNESS = mix(0.88,0.29,water);
 	EMISSION = ALBEDO * (water*0.23 + inlay*0.31);
+	EMISSION += vec3(1.0, 0.42, 0.09) * glint * water * (1.6 + 0.55 * wave);
 }

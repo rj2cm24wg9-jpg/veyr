@@ -139,8 +139,8 @@ func alone(m: Main, but: SliceFoe = null) -> void:
 
 func test_steps_follow_the_ground() -> void:
 	var m := await start()
-	alone(m)
-	_log.clear() # somebody may have set out before they were told to stand
+	await alone(m) # the last step of whoever was walking is still heard
+	_log.clear()
 	await frames(60)
 	same(count("step_"), 0, "standing still is silent")
 	for g: Array in [["step_dirt", Vector3(-1, 0.1, 12)], ["step_grass", Vector3(-12, 0.1, 20)], ["step_stone", m.world.ring + Vector3(0, 0.1, 6)]]:

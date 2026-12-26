@@ -690,7 +690,7 @@ func _name_place(here: Vector3) -> void:
 		return
 	var told := _regions.come(-here.x, -here.z, Time.get_ticks_msec())
 	if told:
-		hud.finished(told[0], told[1], "", Regions.LONG)
+		hud.place(told[0], told[1])
 
 
 ## Who and what is about, for the round map (web: Game.ts radar()).

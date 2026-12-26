@@ -2,7 +2,6 @@ class_name Regions
 ## The parts of the land and what they are called (web: world/layout.ts regionAt, Game.ts regionTitle). Places are the web's.
 
 const AGAIN := 90000 ## a name is not told again so soon, in milliseconds
-const LONG := 4.2
 
 var here := ""
 

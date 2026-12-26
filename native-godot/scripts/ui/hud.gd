@@ -58,6 +58,7 @@ var _banner := PanelContainer.new()
 var _banner_rows := VBoxContainer.new()
 var _banner_room := MarginContainer.new() ## keeps it off the words for sounds at the right
 var _banner_left := 0.0
+var _place := PlacePlate.new()
 var _prompt := Label.new()
 var _line := Label.new()
 var _who := Label.new()
@@ -174,6 +175,8 @@ func _ready() -> void:
 	_banner_room.visible = false
 	_banner_room.add_child(_banner)
 	top.add_child(_banner_room)
+	_place.add_theme_stylebox_override("panel", _box(0.6, 0.0, 0, PlacePlate.SIDE, 2))
+	_banner_room.add_child(_place)
 	var door := HBoxContainer.new()
 	door.add_theme_constant_override("separation", 10)
 	door.add_child(_door_who)
@@ -275,8 +278,9 @@ func _process(dt: float) -> void:
 	if screen == "":
 		_banner_left -= dt
 	_banner.visible = _banner_left > 0.0 and screen == "" and not _boss.visible
-	_banner_room.visible = _banner.visible
 	_banner.modulate.a = clampf(_banner_left, 0.0, 1.0)
+	_place.follow(not telling(), dt)
+	_banner_room.visible = _banner.visible or _place.visible
 	_mark.follow(player.camera, screen == "" and player.hp > 0.0)
 	_health.max_value = player.progress.max_hp()
 	_health.value = player.hp
@@ -286,7 +290,7 @@ func _process(dt: float) -> void:
 	_line_plate.modulate.a = minf(_line_left, 1.0)
 	_line_plate.visible = _line_left > 0.0 and _line.text != ""
 	_radar.follow(around.is_valid() and screen == "" and not _boss.visible, dt)
-	_mark.give_way([_line_plate, _banner])
+	_mark.give_way([_line_plate, _banner, _place])
 	if screen == "":
 		_worth_left = maxf(0.0, _worth_left - dt)
 	_worth.visible = _worth_left > 0.0
@@ -353,6 +357,7 @@ func _edges() -> void:
 		over = maxf(0.0, (view + fit.boss) / 2.0 + 8.0 - (view - size.x - SoundCaptions.widest()))
 	_banner.custom_minimum_size.x = fit.boss - over
 	_banner_room.add_theme_constant_override("margin_right", ceili(over))
+	_place.fit(fit.boss - over)
 	_mark.margin = size.x
 	# it ends, with the hour, over the words for sounds
 	var all := get_viewport().get_visible_rect().size
@@ -428,8 +433,9 @@ func _fit_chat() -> void:
 	_chat.offset_bottom = foot - _page.size.y
 	_chat.room = foot - _left.size.y - 12.0
 	# older lines step aside while something is told in the middle, and are back after it
-	var told := _banner.get_global_rect()
-	if _banner.is_visible_in_tree() and told.position.x < _page.global_position.x + _chat.size.x + 8.0:
+	var plate: Control = _banner if _banner.is_visible_in_tree() else _place
+	var told := plate.get_global_rect()
+	if plate.is_visible_in_tree() and told.position.x < _page.global_position.x + _chat.size.x + 8.0:
 		_chat.room = minf(_chat.room, foot - (told.end.y - _page.global_position.y) - 8.0)
 
 
@@ -553,8 +559,6 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 		c.queue_free()
 	var room := _banner.custom_minimum_size.x - PLATE_SIDE * 2.0
 	for r: Array in [[title, Ui.SERIF, Ui.TITLE, Ui.HEAD, BRIGHT], [pay, Ui.SANS, Ui.HUD, Ui.SMALL, BONE], [next, Ui.SANS, Ui.SMALL, Ui.SMALL, StepCard.DIM]]:
-		if r[0] == "":
-			continue
 		# rather smaller letters than one more line: the box has to stay over the hero's head
 		var letters: int = r[2]
 		while letters > r[3] and (r[1] as Font).get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > room:
@@ -570,6 +574,11 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 	_banner_left = seconds
 
 
+## The land we came into. Not over what is being told.
+func place(name_: String, words: String) -> void:
+	_place.tell(name_, words)
+
+
 ## Whether something stands in the middle that is still being read, or would not be seen there now.
 func telling() -> bool:
 	return _banner_left > 0.0 or screen != "" or _boss.visible
@@ -580,6 +589,7 @@ func hush(banner := false) -> void:
 	_line_left = 0.0
 	if banner:
 		_banner_left = 0.0
+		_place.hush()
 
 
 func quiet() -> bool:

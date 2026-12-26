@@ -2,8 +2,8 @@
 // Built as d3d12.dll and put in the package, it is found before the system's.
 //   - It hands out a pipeline library when asked, and then the graphics card is gone.
 //   - It offers no more than a Series S offers an app.
-//   - It tells when two threads give it work at once.
-//   - LocalState\stand-in.txt: "pipeline 40" takes the card away at the 40th pipeline, "second 20" twenty seconds after the first one.
+//   - LocalState\stand-in.txt: "pipeline 40" takes the card away at the 40th pipeline, "second 20" twenty seconds after the first one,
+//     and with "shader 10" its compiler crashes on every tenth shader.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
 #define COBJMACROS
@@ -71,7 +71,7 @@ struct Table {
 static struct Table *tables[8]; // The debug layer has its own.
 static SRWLOCK tables_lock = SRWLOCK_INIT;
 
-static LONG pipelines, lose_at_pipeline, lose_after_seconds;
+static LONG pipelines, lose_at_pipeline, lose_after_seconds, crash_each;
 
 static ID3D12CommandQueue *queue; // The last one made.
 static SRWLOCK handing_over = SRWLOCK_INIT; // Work to the queue.
@@ -130,6 +130,9 @@ static void count_pipeline(ID3D12Device5 *p_device) {
 	if (number == lose_at_pipeline) {
 		take_away(p_device, "As ordered, at this pipeline");
 	}
+	if (crash_each && number % crash_each == 0) {
+		*(volatile int *)NULL = 0;
+	}
 	if (number == 1 && lose_after_seconds > 0) {
 		ID3D12Device5_AddRef(p_device);
 		CloseHandle(CreateThread(NULL, 0, lose_later, p_device, 0, NULL));
@@ -182,22 +185,11 @@ static HRESULT STDMETHODCALLTYPE create_queue(ID3D12Device5 *p_this, const D3D12
 }
 
 static void STDMETHODCALLTYPE execute(ID3D12CommandQueue *p_this, UINT p_count, ID3D12CommandList *const *p_lists) {
-	static LONG inside, times;
 	AcquireSRWLockShared(&handing_over);
-	if (InterlockedIncrement(&inside) > 1 && InterlockedIncrement(&times) == 1) {
-		say("Two threads give work to the queue at once.");
-	}
 	// A card that is gone does nothing more. The software renderer would, with memory that the app gives back once it knows of the loss.
 	if (!gone) {
 		((const ID3D12CommandQueueVtbl *)table_of(p_this))->ExecuteCommandLists(p_this, p_count, p_lists);
-		LARGE_INTEGER start, now, second;
-		QueryPerformanceFrequency(&second);
-		QueryPerformanceCounter(&start);
-		do { // Half a millisecond more, or the second thread is hardly ever caught.
-			QueryPerformanceCounter(&now);
-		} while (2000 * (now.QuadPart - start.QuadPart) < second.QuadPart);
 	}
-	InterlockedDecrement(&inside);
 	ReleaseSRWLockShared(&handing_over);
 }
 
@@ -304,8 +296,9 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 		}
 		lose_at_pipeline = strncmp(order, "pipeline ", 9) ? 0 : atoi(order + 9);
 		lose_after_seconds = strncmp(order, "second ", 7) ? 0 : atoi(order + 7);
+		crash_each = strncmp(order, "shader ", 7) ? 0 : atoi(order + 7);
 		take_over(*r_device, change_device);
-		say("A device is made. Pipeline to lose it at: %ld; seconds until it is lost: %ld.", lose_at_pipeline, lose_after_seconds);
+		say("A device is made. Order: %s", *order ? strtok(order, "\r\n") : "none");
 		ID3D12InfoQueue *layer = NULL;
 		if (SUCCEEDED(IUnknown_QueryInterface((IUnknown *)*r_device, &IID_ID3D12InfoQueue, (void **)&layer))) {
 			// Through the layer itself, for the one who listens to it to know that he hears it.

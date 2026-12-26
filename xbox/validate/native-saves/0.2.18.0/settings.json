@@ -1,0 +1,10 @@
+{
+	"buttons": {},
+	"values": {
+		"hud_scale": 120,
+		"invert_y": true,
+		"voice_chat": false,
+		"vol_music": 35
+	},
+	"version": 1
+}

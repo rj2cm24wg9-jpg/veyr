@@ -61,15 +61,8 @@ of date, and Lane 6's to change.
 
 ## Before Lane 6's package replaces 0.2.18.0
 
-1. All jobs pass in its own run, `loses-the-card` and `refuses-shaders` too.
-2. This says "all checks passed". It fails today's 0.2.20.0 on the recordings and the missing scripts:
-
-```bash
-node xbox/validate/validate-native.mjs <new folder> --over <0.2.18.0 folder> --presets native-godot/export_presets.cfg
-```
-
-3. A 0.2.18.0 save opens in it with quests and bag intact.
-4. The Drive folder has the `.msix`, dependency, certificate, and guides with the new number and hashes. Keep 0.2.18.0 for going back.
+1. [The gate](ACCEPT_GODOT.md) says `ACCEPTED`. It checks the build, the files, the recordings, a 0.2.18.0 save and two games joining.
+2. The Drive folder has the `.msix`, dependency, certificate, and guides with the new number and hashes. Keep 0.2.18.0 for going back.
 
 ## Console checklist for Charlie
 

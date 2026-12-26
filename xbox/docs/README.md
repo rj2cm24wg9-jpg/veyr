@@ -7,6 +7,7 @@ Companion to the shell and pipeline work (`claude/xbox-dev-shell`, `claude/eager
 | File | For |
 | --- | --- |
 | [GODOT_0.2.20.0.md](GODOT_0.2.20.0.md) | **The Godot game, the primary one:** 0.2.20.0 against 0.2.18.0, and the console checklist |
+| [ACCEPT_GODOT.md](ACCEPT_GODOT.md) | **The gate for the next Godot package:** one command, and what passes |
 | [VALIDATION.md](VALIDATION.md) | The browser shell, now the fallback: what a package must pass, and the script that checks it |
 | [DEVICE_PORTAL.md](DEVICE_PORTAL.md) | Installing from an iPhone |
 | [TRIAGE.md](TRIAGE.md) | A failure on install or first launch: likely cause and what to send |

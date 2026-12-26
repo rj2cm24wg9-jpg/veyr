@@ -99,3 +99,23 @@ Read from the packages GitHub built, not from Drive. Nothing in Drive was looked
 0.2.18.0's `.msix`: 62,404,758 bytes, SHA-256 `f349e71a5b818e22bc0db06951844d0f57a7c6288cc8f7feb598f7bc951aeb29`.
 No Godot package is confirmed on a console. A console is expected to refuse a lower number over a higher one, so installing a
 held or older-game build with a higher number would also block the way back to 0.2.18.0.
+
+## The install candidate in Drive, checked 26 December 2026
+
+Folder "Ready to Install / Veyrmarch Godot 0.2.18.0 - READY TO INSTALL". Read only; nothing in Drive was changed.
+
+| Check | Result |
+| --- | --- |
+| `.msix` in Drive against `SHA256SUMS.txt` | **Not computed.** Drive's connector refuses files over 10 MB. Its size is the right one: 62,404,758 bytes |
+| GitHub's original (run 51847102125) against `SHA256SUMS.txt` | Match: `f349e71a5b818e22bc0db06951844d0f57a7c6288cc8f7feb598f7bc951aeb29` |
+| Certificate and VCLibs in Drive against `SHA256SUMS.txt` | Both match, downloaded and hashed; the same bytes as GitHub's |
+| Version, in the original | `Veyrmarch.Game` 0.2.18.0, x64 |
+| Signature, in the original | Holds, over all nine files; signed by the certificate in Drive, `6B53371072A1FDA9FE3283231271C7E5D00A0333` |
+| Dependency | VCLibs x64 14.0.33519.0 is in the folder; the package needs 14.0.30704.0 or newer |
+| Held parts, in the original | 0 of 61 recordings, 0 of 21 hero files |
+
+To close the first line, on a computer that has downloaded the `.msix` from Drive, compare with the hash above:
+
+```powershell
+Get-FileHash .\Veyrmarch_0.2.18.0_x64.msix -Algorithm SHA256
+```

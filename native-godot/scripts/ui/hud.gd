@@ -25,6 +25,7 @@ const LOST := "The controller was lost. Turn it on again to carry on."
 const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, "again": 6}
 ## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
 const LEGEND := 36.0 ## one line of buttons at the foot of a screen
+const BESIDE := 14 ## between a list and the card next to it
 const CHAT_ABOVE := 120.0
 const AT_ONCE := 1000 ## letters of a long page made in one frame: the first of them more than fill it
 
@@ -60,6 +61,7 @@ var _slots := Hotbar.new()
 var _panel := PanelContainer.new()
 var _title := Label.new()
 var _list := VBoxContainer.new()
+var _item := ItemCard.new() ## beside the list, in the bag
 var _line_left := 0.0
 var _prompt_row := HBoxContainer.new()
 var _legend := HFlowContainer.new()
@@ -233,7 +235,13 @@ func _ready() -> void:
 	scroll.follow_focus = true
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
-	inner.add_child(scroll)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", BESIDE)
+	body.add_child(scroll)
+	_item.visible = false
+	_item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(_item)
+	inner.add_child(body)
 	_legend.add_theme_constant_override("h_separation", 26)
 	_legend.add_theme_constant_override("v_separation", 6)
 	inner.add_child(_legend)
@@ -336,7 +344,12 @@ func _fit_list() -> void:
 	# buttons that need a second line take it from the list
 	var most := _list_room.y - maxf(0.0, _legend.size.y - LEGEND)
 	var tall := most if screen == "options" else clampf(_list.get_combined_minimum_size().y, 90.0, most)
-	_scroll.custom_minimum_size = Vector2(_list_room.x, tall)
+	var wide := _list_room.x
+	if _item.visible: # always as tall, so that nothing moves when another row is lit
+		wide = floorf(wide * 0.48)
+		tall = most
+		_item.custom_minimum_size.x = _list_room.x - wide - BESIDE
+	_scroll.custom_minimum_size = Vector2(wide, tall)
 
 
 ## LB and RB in a screen with pages.
@@ -617,6 +630,7 @@ func open(which: String) -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
+	_item.visible = which == "bag" and not player.bag.stacks.is_empty()
 	match which:
 		"bag":
 			_title.text = "Backpack   %d / %d" % [player.bag.load_used(), GameData.load_limit]
@@ -628,7 +642,10 @@ func open(which: String) -> void:
 						open("bag")
 						# still on the thing just used, not back at the top
 						_light(i), s.def)
-				MenuFocus.buttons(_list)[i].focus_entered.connect(_draw_legend, CONNECT_DEFERRED)
+				var row_ := MenuFocus.buttons(_list)[i]
+				row_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				row_.focus_entered.connect(func() -> void: _item.tell(s, player.bag.stacks))
+				row_.focus_entered.connect(_draw_legend, CONNECT_DEFERRED)
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
 		"craft":

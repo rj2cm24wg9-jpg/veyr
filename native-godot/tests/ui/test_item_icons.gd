@@ -118,3 +118,63 @@ func test_a_uses_what_is_lit_in_the_bag() -> void:
 	await frames(3)
 	check(p.bag.stacks.is_empty() and legend(m) == "Back", "the last thing leaves an empty bag: " + legend(m))
 	await stop(m)
+
+
+func test_the_card_tells_of_the_lit_thing() -> void:
+	var m := await start()
+	var p := m.player
+	p.bag.stacks.clear()
+	for id: String in ["wpn_stone_knife", "wpn_cookie_blade", "arm_stump_shield", "arm_iron_shield", "mat_wood"]:
+		p.bag.add(id, 1)
+	p.bag.equip(0)
+	p.bag.equip(3)
+	m.show_screen("bag")
+	await frames(3)
+	var card := m.hud._item
+	check(card.is_visible_in_tree() and card._name.text == "Stone Knife" and card._kind.text.ends_with("Equipped") and not card._than.visible, "the knife in hand is measured against nothing: " + said_in(card))
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	var gain := int(GameData.item("wpn_cookie_blade").damage - GameData.item("wpn_stone_knife").damage)
+	same([card._name.text, card._kind.text, card._than.text], ["Cookie's Blade", "Weapon · Damage 22", "+%d damage over your Stone Knife" % gain], "a better blade")
+	same(card._does.text, GameData.item("wpn_cookie_blade").passive, "and what it does")
+	same(card._than.get_theme_color("font_color"), Ui.BETTER, "better is green")
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	check(card._than.text.contains("against your Iron Heater Shield") and card._than.get_theme_color("font_color") == Ui.WORSE, "a worse shield is red: " + card._than.text)
+	await tap(JOY_BUTTON_DPAD_UP)
+	await tap(JOY_BUTTON_A)
+	await frames(3)
+	check(card._kind.text.ends_with("Equipped") and not card._than.visible, "taken in hand, the card follows: " + said_in(card))
+	m.show_screen("journal")
+	await frames(2)
+	check(not card.is_visible_in_tree(), "other pages have none")
+	p.bag.stacks.clear()
+	m.show_screen("bag")
+	await frames(2)
+	check(not card.is_visible_in_tree(), "nor an empty bag")
+	await stop(m)
+
+
+func test_no_item_makes_the_card_too_tall() -> void:
+	var m := await start()
+	var p := m.player
+	p.bag.stacks.clear()
+	p.bag.add("wpn_stone_knife", 1)
+	p.bag.add("arm_iron_shield", 1)
+	p.bag.equip(0)
+	p.bag.equip(1)
+	var was: Variant = Settings.value("hud_scale")
+	for size: int in [100, 140]:
+		Settings.put("hud_scale", size)
+		m.show_screen("bag")
+		await frames(4)
+		var panel := m.hud._panel.size
+		check(get_viewport().get_visible_rect().encloses(m.hud._panel.get_global_rect()), "%d%%: the bag is on the screen" % size)
+		var over: Array[String] = []
+		for id: String in GameData.table("items"):
+			var s := {"def": id, "count": 1, "equipped": false}
+			m.hud._item.tell(s, p.bag.stacks + [s] as Array[Dictionary])
+			await frames(2)
+			if m.hud._panel.size != panel:
+				over.append("%s %s" % [id, m.hud._panel.size - panel])
+		check(over.is_empty(), "%d%%: the panel keeps its size whatever is lit: %s" % [size, over])
+	Settings.put("hud_scale", was)
+	await stop(m)

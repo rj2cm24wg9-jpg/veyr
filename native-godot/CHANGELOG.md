@@ -17,6 +17,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Use things from the bag:** A on a bandage uses it, on food eats it; before, nothing happened. The button's word says what it
   will do: Use, Eat or Equip. A hero who is whole keeps it. Food heals only: hunger is not in the game yet.
 
+- **What a thing is:** beside the bag's list a card tells of the lit thing: its picture, how rare it is, damage or defence, what it
+  does, and in green or red whether it is better or worse than what you wear.
+
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,

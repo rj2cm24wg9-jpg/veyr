@@ -1,6 +1,6 @@
 ---
 name: blender-glb
-description: Use when creating, converting, decimating, re-pivoting or exporting a 3D model for Veyrmarch with headless Blender, or when a GLB has to pass the asset gate before it ships.
+description: Use when creating, converting, decimating, re-pivoting or exporting a 3D model for the Godot game of Veyrmarch with headless Blender, or when a model from the Drive library has to be made ready for it.
 ---
 
 # Blender to game-ready GLB
@@ -41,30 +41,31 @@ barrel.data.materials.append(mat)
 bpy.ops.export_scene.gltf(filepath="/tmp/barrel.glb", export_format="GLB", export_apply=True, export_yup=True)
 ```
 
-## Shipping an asset: the pipeline, not a one-off script
+## Into the Godot game
 
-Anything that lands in `web/public/models/` goes through `tools/asset-pipeline/` so that it is optimised
-(Meshopt, KTX2), validated and recorded:
+1. Look in Drive first ("VEYRMARCH — MASTER ASSET LIBRARY", the Meshy folders), then in `web/public/models`. Note maker, licence
+   and page before you change anything. The web game's files are packed (Meshopt, KTX2) and Godot does not read them: start from the
+   original in Drive.
+2. Make it ready with a script that stays in the repository, so that it can be made again: `native-godot/tools/models/gather.py`,
+   `tools/people/people.py` and `tools/places/places.py` show how. One mesh, one material where it can be, metres, feet on y = 0,
+   facing +Z.
+3. Export with plain pictures inside (WebP or PNG, 1,024 px, 2,048 at most) to `native-godot/art/<area>/<name>.glb`, run
+   `"$GODOT" --headless --path native-godot --import`, and commit the `.import` beside it.
+4. Add its record to `native-godot/data/models.json` and its row to `native-godot/ASSETS.md`. The game takes it with
+   `Models.mesh("<name>")`, the makers' page under Menu, Credits shows it, and `tests/models` fails if anything is missing.
 
-```sh
-cd tools/asset-pipeline && npm ci
-node pipeline.mjs specs/<name>.json          # about 13 minutes; run it in the background
-cd ../../web && npm run check:assets          # must end with 0 failures
-```
-
-The gate (`Docs/art/ASSET_GATE.md`) fails a model for any of these, so get them right in Blender:
+Limits, from `Docs/art/ASSET_GATE.md`; get them right in Blender:
 
 - **Name:** `region_family_name_variant`, lower case, for example `over_rock_boulder_namaqualand`.
 - **Triangles:** kit piece 1,500; hero prop 3,000; rock 5,000; tree 10,000; npc or creature 12,000;
   hero character 16,000; boss 35,000.
-- **Far models** (all trees) need `_lod1`, `_lod2` and `_impostor` files beside the base model.
-- **Pivot:** lowest point within 0.05 m of y=0. **Scale:** metres. **Textures:** KTX2, 2048 px at most.
-- **Licence:** a row in `Docs/art/ASSET_REGISTER.csv`. New sources are CC0 only (Poly Haven, ambientCG);
-  no paid packs, no generation credits.
-- Never add a line to `ASSET_GATE_EXCEPTIONS.json` to get a pass.
+- **Far models:** Godot makes its own simpler copies on import. Trees need a far picture (impostor) as well.
+- **Pivot:** lowest point within 0.05 m of y=0. **Scale:** metres. **Textures:** 2,048 px at most.
+- **Licence:** the record in `models.json`. Meshy models are CC BY 4.0 and named in the game. New sources are CC0 only (Poly Haven,
+  ambientCG); no paid packs, no generation credits.
 
 ## Before you say it works
 
 1. The script's JSON line shows the triangle count you expect.
-2. `npm run check:assets` passes with the file in place.
-3. You have seen it in the game (`playwright-gameplay-test`), at the right size, lit, standing on the ground.
+2. `tests/models` passes: `"$GODOT" --headless --fixed-fps 60 --path native-godot res://tests/models/model_tests.tscn`.
+3. You have seen it in the game (skill `godot`), at the right size, lit, standing on the ground, beside the web game's own.

@@ -1,0 +1,4 @@
+{
+"talents":{"TREES":{"might":{"name":"Might","sub":"Hit harder, finish faster"},"guard":{"name":"Guard","sub":"Stand where others fall"},"ember":{"name":"Ember","sub":"The breath that burns"},"way":{"name":"Wayfarer","sub":"Lungs, legs and luck"}},"TALENT_LEVEL_CAP":25,"BASE_CRIT":0.05,"CRIT_MUL":1.75},
+"mods":{"none":{"dmg":1,"crit":0.05,"opening":1,"hp":0,"blockCost":1,"riposte":0,"ember":1,"mana":0,"wildfire":0,"stam":0,"stamRegen":1,"rollCost":1,"killHeal":0},"full":{"dmg":1.15,"crit":0.2,"opening":1.45,"hp":36,"blockCost":0.55,"riposte":1.2000000000000002,"ember":1.6,"mana":24,"wildfire":3.5999999999999996,"stam":30,"stamRegen":1.24,"rollCost":0.55,"killHeal":12}}
+}

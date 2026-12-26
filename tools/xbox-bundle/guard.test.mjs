@@ -52,13 +52,14 @@ test("every body made anew says so with its licence and commit, and its held byt
   }
 });
 
-test("the skins of Corin and Isolde are held, though their clothes are made anew", () => {
-  for (const who of ["corin", "isolde"]) {
-    const path = `art/heroes/${who}_base.webp`;
-    assert.ok(real[0].remade[path], path);
-    assert.deepEqual(parts({ [made(path, "bptc.ctex")]: "x" }), [path]);
+test("the skins of Corin and Isolde pass painted anew, and their old bytes are held", () => {
+  const skins = real.find((h) => h.id === "hero-skins");
+  assert.equal(Object.keys(skins.files).length, 6);
+  for (const path of Object.keys(skins.files)) {
+    assert.deepEqual(parts({ [made(path, "bptc.ctex")]: "x" }), [], path);
+    assert.deepEqual(parts({ [made(path, "bptc.ctex")]: "x" }, [{ ...skins, remade: {} }]), [path]);
+    assert.ok(skins.files[path].length >= 2 && skins.files[path].every((m) => /^[0-9a-f]{32}$/.test(m)), path);
   }
-  assert.deepEqual(parts({ [made("art/heroes/hallam_base.webp", "bptc.ctex")]: "x" }), []);
 });
 
 test("a hold ends only with evidence", () => {

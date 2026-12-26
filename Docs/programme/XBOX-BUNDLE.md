@@ -152,4 +152,8 @@ What is written about them: the makers' pack pages ([skins01](https://static.mak
 files say nothing; the asset's own pages (nodes 1134 and 1136) answer 404. The same kind of page said CC0 of the held clothes, whose
 files said AGPL3, so it is not enough. **The way out: paint both with a MakeHuman system skin, whose files say CC0** (characters lane).
 
+**Painted anew in `6bb409aed` (11:25 UTC), checked here:** Corin and Isolde now have the MakeHuman team's `young_caucasian_male` and
+`young_caucasian_female`; both files, read in the makers' own pack, say "explicitly released as CC0". Corin's sheet looks almost as before
+because the held skin was itself that same picture, tinted. The guard passes the new sheets and refuses the six as they were.
+
 Package 1: main `1a765b4f7`, package 0.2.51.0: 1,223 files, all whole, nothing held, no `art/heroes`, 53,258,412 bytes (0.2.44.0: 52,437,264).

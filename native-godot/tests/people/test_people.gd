@@ -316,28 +316,41 @@ func test_marks_from_behind() -> void:
 		await frames(12)
 		check(marks._ages.is_empty(), "no trail for %s with '%s'" % [quiet[1], quiet[0]])
 	p.figure.stop()
+	var body := p.figure.person
+	body.hold("wpn_iron_sword", "arm_oak_shield")
+	body.guard(true) # Player says so while it runs; here it stands still
 	p.blocking = true
+	await frames(40)
+	var low := body.hand_r.global_position.y
 	p.block_time = 0.05
 	check(p.take_hit(10, ahead) == "parry", "a parry")
 	await frames(2)
 	check(marks._mark.visible and marks._mark.position == HeroMarks.SWORD, "glints over the sword")
+	p._answer = 0.5
+	await frames(20)
+	check(body.hand_r.global_position.y > low + 0.4, "and the sword is drawn back over the shoulder")
 	p._answer = 0.0
-	await frames(2)
+	await frames(30)
+	check(absf(body.hand_r.global_position.y - low) < 0.1, "and down again")
+	var shield := body.strap.global_position
 	check(not marks._mark.visible, "until it is answered")
 	p.block_time = 1.0
 	p.stamina = p.progress.max_stamina() * 0.3
 	await frames(2)
 	var some := marks._mark.mesh.get_faces().size()
 	p.stamina = p.progress.max_stamina() * 0.05
-	await frames(2)
+	await frames(20)
+	check(body.strap.global_position.y < shield.y - 0.03, "a tired guard sinks")
 	check(marks._mark.visible and marks._mark.mesh.get_faces().size() > some, "a tired guard cracks further and further")
 	check(p.take_hit(10, ahead) == "block", "the last breath")
 	await frames(2)
 	check(marks._broken > 0.0 and p.figure.act == &"guard_break", "it breaks, and they reel")
+	await frames(14)
+	check(body._pose.open > 0.9 and body.strap.global_position.distance_to(shield) > 0.25, "with the shield flung wide")
 	p.blocking = false
 	p.stamina = p.progress.max_stamina()
 	await frames(80)
-	check(not marks._mark.visible, "nothing of it stays")
+	check(not marks._mark.visible and not body._pose._braced(), "nothing of it stays")
 	p.set_first_person(true)
 	p.figure.play_for(&"light1", Player.SWING_TIME, Player.HIT_AT)
 	await frames(12)

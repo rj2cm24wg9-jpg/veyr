@@ -37,7 +37,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
 - **Fighting, seen from behind:** your blade leaves a fading streak of light where it cuts. A guard that runs out of breath cracks
   beside your shield arm, further and further, and bursts when it breaks. After a parry an amber glint hangs over your sword for as
-  long as the harder answer is there to take.
+  long as the harder answer is there to take. Your hero shows it too: the shield sinks as breath runs out, throws a parried blow
+  aside while the weapon goes back over the shoulder, and is flung wide when the guard breaks.
 - **First person:** you see your own hands, with the weapon and shield you carry and the sleeves and gauntlets you wear. They swing,
   raise the shield, take the blow on it and sink when you are out of breath. Before, there was nothing in front of you.
 - **First person:** a bow's string bends as you draw it, with the arrow on it. The shield glints gold while a blow would be parried,

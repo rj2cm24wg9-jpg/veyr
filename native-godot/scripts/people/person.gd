@@ -23,6 +23,8 @@ const HOLDS: Dictionary[String, StringName] = {
 	"sword": &"one", "dagger": &"one", "mace": &"one", "greatsword": &"two", "pick": &"pick", "axe": &"axe",
 	"staff": &"staff", "spear": &"spear", "bow": &"bow",
 }
+## held in both hands
+const BOTH: Array[StringName] = [&"two", &"staff", &"spear", &"bow"]
 ## moves that take the legs along even while walking
 const WHOLE: Array[StringName] = [&"dodge", &"dead"]
 const BOX := AABB(Vector3(-0.8, -0.1, -0.8), Vector3(1.6, 2.3, 1.6))
@@ -284,6 +286,8 @@ func _take(set_: StringName) -> void:
 	held = set_
 	_tree.add_animation_library(&"", _moves.holds[set_])
 	_pose.stance = _clip(&"guard")
+	_pose.drawn = _clip(&"heavy")
+	_pose.both = held in BOTH
 	_pose.move = null
 
 
@@ -299,6 +303,14 @@ func move(ahead: float, aside: float) -> void:
 
 func guard(on: bool) -> void:
 	_guarding = on
+
+
+## What a guard has gone through, every frame, 0 to 1 each: see PersonPose. Only our own hero shows it (HeroMarks).
+func brace(strain: float, sweep: float, answer: float, open: float) -> void:
+	_pose.strain = strain
+	_pose.sweep = sweep
+	_pose.answer = move_toward(_pose.answer, answer, 0.12)
+	_pose.open = open
 
 
 func ride(on: bool) -> void:

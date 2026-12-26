@@ -2,7 +2,7 @@ class_name HeroMarks
 extends Node3D
 ## What our own hero's weapon and shield show from behind, as in the browser game: the light a blade leaves in the air
 ## (engine/fx.ts, Trail), a crack that spreads over a tired guard, bursts when it breaks, and an amber glint for as long as a
-## parry's riposte is there to take (combat/stagger.ts). OwnHands shows the same in first person. It hangs from the hero's
+## parry's riposte is there to take (combat/stagger.ts), with the body's own part in each. OwnHands shows the same in first person. It hangs from the hero's
 ## figure and only reads: Player decides what a blow did.
 
 const CUTS: Array[StringName] = [&"light1", &"light2", &"light3", &"heavy", &"charge"]
@@ -165,6 +165,12 @@ func _show_guard() -> void:
 	var strain := clampf(1.0 - _player.stamina / _player.progress.max_stamina() / float(_rules.CRACKS), 0.0, 1.0) if _player.blocking else 0.0
 	var most: int = _rules.CRACK.size()
 	var grown := most if broke else ceili(sqrt(strain) * most)
+	var since := float(_times.RIPOSTE_WINDOW) - _player._answer if answer > 0.0 and not broke else 9.0
+	var reeled := 1.0 - _broken / float(_times.GUARD_BREAK_STAGGER)
+	_figure.person.brace(0.0 if broke else strain,
+		minf(1.0, since / 0.04) * (1.0 - smoothstep(0.14, 0.4, since)),
+		smoothstep(0.05, 0.2, since) if since < 9.0 else 0.0,
+		minf(1.0, reeled / 0.1) * (1.0 - smoothstep(0.55, 1.0, reeled)) if broke else 0.0)
 	_mark.visible = not _player.first_person and _player.hp > 0.0 and (grown > 0 or answer > 0.0)
 	if not _mark.visible:
 		return
@@ -179,9 +185,8 @@ func _show_guard() -> void:
 	_mark.position = SHIELD
 	_mark.scale = Vector3.ONE * 0.75
 	if broke:
-		var t := 1.0 - _broken / float(_times.GUARD_BREAK_STAGGER)
-		_mark.scale = Vector3.ONE * 0.78 * (1.0 + 0.3 * (1.0 - pow(1.0 - t, 3.0)))
-		_paint.albedo_color.a = 1.0 - smoothstep(0.5, 1.0, t)
+		_mark.scale = Vector3.ONE * 0.78 * (1.0 + 0.3 * (1.0 - pow(1.0 - reeled, 3.0)))
+		_paint.albedo_color.a = 1.0 - smoothstep(0.5, 1.0, reeled)
 
 
 ## The crack's first `n` slivers, soot under ember; for 0 the four-pointed glint, amber on soot.

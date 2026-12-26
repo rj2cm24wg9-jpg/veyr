@@ -1,0 +1,377 @@
+extends SceneTree
+## Alternate Painted Dusk wardrobe for the five PersonData rigs.
+## Use the native Godot art at b06a829fb (see Docs/art/RIGHTS_PEOPLE.md).
+## Preserve the source project's maker notices. Stage outside the project:
+## godot --headless --script /absolute/path/dusk.gd -- /empty/staging/art/heroes
+## Original patterns, locks and swatches. Only the retained anatomy and joints
+## are used for fitting. No new surface, texture lookup or runtime script.
+
+const PEOPLE := ["hallam","aldric","edric","corin","isolde"]
+const PAINT := ["353041","514252","74805a","958862","c88044","f5c877","32232a","653c2c",
+	"95543a","c9b18d","732f28","a44730","39313e","524553","787574","aaa5a0"]
+var target: String
+var data: Resource
+var skin: Resource
+var fit: Resource
+var scale_factor: float
+var bulk: float
+var part: int
+var section: int
+var swatches: Array[Vector2i]
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size()!=1 or not args[0].is_absolute_path() or not DirAccess.dir_exists_absolute(args[0]) or not DirAccess.get_files_at(args[0]).is_empty():
+		push_error("Supply an empty staging folder, outside the source art")
+		quit(1)
+		return
+	target=args[0]
+	for who in PEOPLE:
+		data=load("res://art/heroes/"+who+".res")
+		if not data:
+			quit(1)
+			return
+		skin=data.body
+		fit=data.body_fit
+		scale_factor=data.height/1.84
+		bulk=1.0 if who in ["edric","aldric"] else 0.93 if who=="hallam" else 0.85
+		# Extract only face, scalp, forearms, hands, eyes and neck.
+		trim(skin,fit,[0,1,2,3,4,5])
+		if not reserve_swatches():
+			push_error("No clear dye space on "+who)
+			quit(1)
+			return
+		for suffix in ["base","normal","orm"]:
+			if not atlas(who,suffix,skin):
+				quit(1)
+				return
+		if who=="aldric":
+			trim(data.hair,data.hair_fit,[50,52,53])
+			if not atlas(who,"hair",data.hair):
+				quit(1)
+				return
+			begin(0)
+			beard()
+		tailor()
+		fit_cuffs()
+		if ResourceSaver.save(data,target.path_join(who+".res"),ResourceSaver.FLAG_COMPRESS)!=OK:
+			quit(1)
+			return
+		print(who,"   ",skin.normal.size()," body vertices")
+	quit()
+
+func trim(m: Resource,f: Resource,keep: Array) -> void:
+	var sections:=PackedInt32Array()
+	var ids:=PackedInt32Array()
+	var source:=PackedInt32Array()
+	var index:=PackedInt32Array()
+	index.resize(m.normal.size())
+	index.fill(-1)
+	# Keep the face last so the new beard extends its contiguous vertex
+	# range. A closed visor hides both the face and its locks.
+	var order:=range(0,m.sections.size(),3)
+	if m==skin and m.sections[0]==0:
+		order.append(order.pop_front())
+	for i in order:
+		var id:int=m.sections[i]
+		var start:int=m.sections[i+1]
+		var size:int=m.sections[i+2]
+		if not keep.has(id):
+			m.faces.erase(id)
+			continue
+		sections.append_array([id,ids.size(),size])
+		for level in m.faces[id].size():
+			var faces:PackedInt32Array=m.faces[id][level]
+			for j in faces.size():
+				faces[j]+=ids.size()-start
+			m.faces[id][level]=faces
+		for j in size:
+			index[start+j]=ids.size()
+			ids.append(start+j)
+			for k in 4:
+				source.append(4*(start+j)+k)
+	m.sections=sections
+	for prop in ["normal","uv","bones","weights","kind","at","mark"]:
+		var obj:=f if prop in ["at","mark"] else m
+		if obj[prop].is_empty(): continue
+		var take:=ids if prop in ["normal","uv","at"] else source
+		var out=obj[prop].duplicate()
+		out.resize(take.size())
+		var src=obj[prop]
+		for j in take.size(): out[j]=src[take[j]]
+		obj[prop]=out
+	for key in f.ways.keys():
+		if not keep.has(int(str(key).get_slice(":",0))): f.ways.erase(key)
+		else:
+			var indices:PackedInt32Array=f.ways[key][0]
+			for j in indices.size(): indices[j]=index[indices[j]]
+			f.ways[key][0]=indices
+
+# Reserve whole tiles away from retained skin and eyes on each individual
+# atlas. All three maps share UVs. Include padding at the smallest map size.
+func reserve_swatches() -> bool:
+	swatches.clear()
+	var used:={}
+	for levels in skin.faces.values():
+		var idx:PackedInt32Array=levels[0]
+		for i in range(0,idx.size(),3):
+			var r:=Rect2(skin.uv[idx[i]],Vector2.ZERO)
+			for k in [1,2]: r=r.expand(skin.uv[idx[i+k]])
+			r=r.grow(8.0/1024)
+			for y in range(floori(r.position.y*16),ceili(r.end.y*16)):
+				for x in range(floori(r.position.x*16),ceili(r.end.x*16)):
+					used[Vector2i(x,y)]=true
+	for y in range(1,15):
+		for x in range(1,15):
+			if not used.has(Vector2i(x,y)): swatches.append(Vector2i(x,y))
+			if swatches.size()==PAINT.size(): return true
+	return false
+
+func pigment_uv(pigment:int,u:float,v:float) -> Vector2:
+	return (Vector2(swatches[pigment])+Vector2(.2+.6*u,.2+.6*v))/16.0
+
+func atlas(who:String,suffix:String,m:Resource) -> bool:
+	var file:=who+"_"+suffix+".webp"
+	var original:=Image.load_from_file(ProjectSettings.globalize_path("res://art/heroes/"+file))
+	var size:=original.get_size()
+	var image:=Image.create_empty(size.x,size.y,false,original.get_format())
+	var bounds:=Rect2i(Vector2i.ZERO,size)
+	for levels in m.faces.values():
+		var idx:PackedInt32Array=levels[0]
+		for i in range(0,idx.size(),3):
+			var r:=Rect2(m.uv[idx[i]]*Vector2(size),Vector2.ZERO)
+			for k in [1,2]: r=r.expand(m.uv[idx[i+k]]*Vector2(size))
+			var box:=Rect2i(r).grow(4).intersection(bounds)
+			image.blit_rect(original,box,box.position)
+	if suffix!="hair":
+		for i in PAINT.size():
+			var c:=Color(PAINT[i])
+			if suffix=="normal": c=Color("8080ff")
+			if suffix=="orm": c=Color("ff6500") if i in [4,5] else Color("ffdf00")
+			var tile:=Rect2i(swatches[i]*(size/16),size/16)
+			image.fill_rect(tile,c)
+			if suffix=="base":
+				# Broken twill highlights, baked into the existing colour map.
+				for y in tile.size.y:
+					for x in tile.size.x:
+						var thread:=.028*cos(.44*x+.7*y)+.04*sin(.22*y-.07*x)+.025*cos(.13*x)
+						image.set_pixelv(tile.position+Vector2i(x,y),Color(c.r*(1+thread),c.g*(1+thread),c.b*(1+thread)))
+	return image.save_webp(target.path_join(file),true)==OK
+
+func begin(id:int) -> void:
+	part=id
+	if not skin.faces.has(id):
+		skin.faces[id]=[]
+		for level in skin.steps.size()+1: skin.faces[id].append(PackedInt32Array())
+		skin.sections.append_array([id,skin.normal.size(),0])
+	section=skin.sections.size()-3
+	assert(skin.sections[section]==id and skin.sections[section+1]+skin.sections[section+2]==fit.at.size())
+
+# Cross sections ordered from hem to collar. Each row is centre, two radii,
+# joint, second joint, blend fraction and pigment. Pleats follow the warp.
+func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
+	var u:=Vector3.RIGHT.slide(axis).normalized()
+	var v:=u.cross(axis)
+	var first:int=fit.at.size()
+	# Split UVs at cloth/leather boundaries so triangles never sample
+	# intervening colours or adjacent parts of the character.
+	var rings:=[]
+	var strips:=[]
+	for j in rows.size()-1:
+		var paint:int=rows[j][6]
+		if j==0 or rows[j-1][6]!=paint: rings.append([j,paint])
+		strips.append(rings.size()-1)
+		rings.append([j+1,paint])
+	for ring:Array in rings:
+		var j:int=ring[0]
+		var row:Array=rows[j]
+		for i in n:
+			var a:=TAU*i/n
+			var pleat:=1.0+fold*cos(6*a+0.17*j)
+			var radial:Vector3=u*sin(a)*row[1]+v*cos(a)*row[2]
+			var p:Vector3=row[0]+pleat*radial
+			fit.at.append(p)
+			skin.normal.append(radial.normalized())
+			skin.uv.append(pigment_uv(ring[1],float(i)/n,float(j%2)))
+			skin.bones.append_array([row[3],row[4],0,0])
+			skin.weights.append_array([1.0-row[5],row[5],0.0,0.0])
+			skin.kind.append_array([0,0,0,0])
+			fit.mark.append_array([0,0,0,dye])
+	skin.sections[section+2]+=n*rings.size()
+	for level in skin.faces[part].size():
+		var stride:=2 if level>0 and n>=10 else 1
+		if level>=2 and n%4==0: stride=4
+		if level>=2 and n==6: stride=2
+		var faces:PackedInt32Array=skin.faces[part][level]
+		for j:int in strips:
+			for i in range(0,n,stride):
+				var a:=first+j*n+i
+				var b:=first+j*n+(i+stride)%n
+				faces.append_array([a,a+n,b,b,a+n,b+n])
+		skin.faces[part][level]=faces
+
+func torso(rows:Array,dye:=0,fold:=0.0) -> void:
+	var profile:=[]
+	for r in rows:
+		profile.append([Vector3(0,r[0],r[1])*scale_factor,r[2]*bulk,r[3]*bulk,r[4],r[5],r[6],r[7]])
+	weave(profile,24,dye,Vector3.UP,fold)
+
+func tube(a:Vector3,b:Vector3,rows:Array,j:int,k:int,dye:=0,n:=12) -> void:
+	var profile:=[]
+	for r in rows:
+		profile.append([a.lerp(b,r[0]),r[1]*bulk,r[2]*bulk,j,k,r[3],r[4]])
+	weave(profile,n,dye,(profile[-1][0]-profile[0][0]).normalized(),0.026)
+
+# A gauntlet replaces most of the forearm. Draw only the wrist end of
+# the sleeve in beneath it, keeping the elbow seam closed in mixed sets.
+func fit_cuffs() -> void:
+	var ids:=PackedInt32Array()
+	var tucked:=PackedVector3Array()
+	var marks:=PackedByteArray()
+	for s in range(0,skin.sections.size(),3):
+		if skin.sections[s]!=12: continue
+		var first:int=skin.sections[s+1]
+		for i in range(first,first+skin.sections[s+2]):
+			var arm:int=skin.bones[4*i]
+			var elbow:Vector3=data.rests[arm+1]
+			var wrist:Vector3=data.rests[arm+2]
+			var p:Vector3=fit.at[i]
+			var along:float=(p-elbow).dot(wrist-elbow)/elbow.distance_squared_to(wrist)
+			if along<=.14: continue
+			ids.append(i)
+			tucked.append(p.lerp(elbow.lerp(wrist,along),.55*smoothstep(.14,.47,along)))
+			marks.append_array([0,0,0,0])
+	for letter in ["l","i","s","h","g","b","z","v","o"]:
+		fit.ways[StringName("12:hands-"+letter)]=[ids,tucked,marks]
+
+func tailor() -> void:
+	var joint:PackedVector3Array=data.rests
+	begin(10)
+	torso([[.81,0,.295,.237,52,53,.5,6],[.826,0,.296,.237,52,53,.5,4],
+		[.841,0,.29,.232,52,53,.5,3],[.96,0,.266,.211,0,9,.1,2],
+		[1.14,0,.186,.148,0,9,.75,2],[1.21,0,.21,.172,9,10,.65,3],
+		[1.4,0,.235,.182,10,11,.9,2],[1.49,0,.248,.155,11,31,.06,2],
+		[1.54,0,.133,.112,11,31,.21,2]],3,.048)
+	# Carry the mantle ground colour round the shoulders.
+	var ground:=embroidery(3,2)
+	var light:=embroidery(3,3)
+	torso([[1.384,0,.286,.21,11,31,0,6],[1.397,0,.286,.212,11,31,0,4],
+		[1.407,0,.286,.213,11,31,0,ground],[1.481,0,.341,.198,11,31,.06,light],
+		[1.52,0,.31,.181,11,31,.13,ground],[1.551,0,.142,.118,11,31,.31,6],
+		[1.569,0,.117,.12,11,31,.48,9],[1.58,0,.078,.081,11,31,.5,9]],0,.038)
+	# Copper-bound leather baldric and a split, pleated back fall.
+	for side:float in [-1.0,1.0]:
+		var band:=[]
+		for r:Array in [[-.155,1.08,.133,9,0,.4],[-.085,1.19,.168,9,10,.52],[.025,1.323,.192,10,11,.56],[.12,1.424,.175,11,31,.02]]:
+			band.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*side*bulk),.034*bulk,.012*bulk,r[3],r[4],r[5],7])
+		weave(band,10)
+		for row:Array in band:
+			var c:Vector3=row[0]+Vector3.BACK*bulk*side*.013
+			tube(c,c+Vector3.BACK*side*.009,[[0,.009,.009,0,4],[1,.005,.005,0,5],[1.1,.001,.001,0,5]],row[3],row[3],0,6)
+	fall()
+	begin(13)
+	torso([[1.052,0,.216,.18,0,9,.45,4],[1.063,0,.217,.181,0,9,.48,6],
+		[1.121,0,.209,.169,0,9,.7,7],[1.13,0,.207,.168,0,9,.72,4]])
+	for h:float in [1.09,1.458]:
+		var brooch:=h>1.2
+		var x:=.11 if brooch else 0.0
+		var c:=Vector3(x*bulk,h*scale_factor,.165*bulk)
+		var bone:=11 if brooch else 9
+		tube(c,c+Vector3.BACK*.058,[[0,.042,.043,0,6],[.5,.048,.047,0,4],[.72,.042,.041,0,5],[.73,.031,.03,0,6],[1,.012,.012,0,5],[1,.001,.001,0,5]],bone,bone,0,8)
+	# Group both sides of each slot together for armour cuts.
+	for piece:int in [11,12,30,32,31,40,41]:
+		begin(piece)
+		for side:int in [0,1]:
+			var arm:=13+side*21
+			var leg:=1+side*4
+			var hand:=joint[arm+2]
+			var elbow:=joint[arm+1]
+			if piece==11:
+				tube(joint[arm],elbow,[[1.06,.082,.081,.6,7],[.94,.09,.09,.38,1],[.72,.096,.098,.04,0],[.63,.101,.102,0,4],[.59,.102,.105,0,2],[.32,.119,.117,0,2],[0,.118,.115,0,3],[-.18,.071,.071,0,2]],arm,arm+1,3)
+			if piece==12:
+				tube(elbow,hand,[[.79,.05,.05,1,6],[.75,.061,.061,1,4],[.7,.063,.063,1,7],[.51,.078,.077,1,7],[.48,.076,.076,1,4],[.41,.084,.083,1,1],[.3,.079,.08,1,0],[.16,.093,.093,.97,1],[-.14,.084,.083,.51,0]],arm,arm+1)
+			if piece==30:
+				tube(joint[leg],joint[leg+1],[[.92,.083,.087,.25,12],[.74,.096,.098,0,13],[.48,.098,.103,0,12],[.2,.089,.093,0,13],[-.15,.066,.076,0,12]],leg,leg+1)
+			if piece==32:
+				tube(joint[leg],joint[leg+1],[[1.19,.073,.074,1,12],[1.06,.086,.087,.79,13],[1,.085,.09,.52,12],[.95,.093,.092,.35,13],[.86,.089,.093,.2,12]],leg,leg+1)
+			var knee:=joint[leg+1]
+			var heel:=joint[leg+2]
+			if piece==31:
+				tube(knee,heel,[[.97,.06,.06,0,12],[.4,.079,.083,0,12],[.11,.075,.075,0,13]],leg+1,leg+2)
+			if piece==40:
+				tube(knee,heel,[[.95,.075,.076,.54,6],[.74,.069,.075,.1,7],[.7,.079,.085,0,8],[.61,.076,.083,0,6],[.37,.092,.1,0,7],[.31,.101,.106,0,4],[.27,.104,.112,0,7],[.21,.102,.109,0,8],[.2,.075,.075,0,6]],leg+1,leg+2)
+			if piece==41:
+				var foot:=[]
+				for r in [[.009,.073,.001,.001,6],[.01,.073,.084,.163,6],[.036,.073,.085,.163,6],[.043,.073,.084,.16,8],[.082,.071,.08,.157,7],[.105,.043,.073,.127,7],[.15,0,.071,.08,6],[.168,0,.06,.07,7]]:
+					foot.append([Vector3(heel.x,r[0],heel.z+r[1]*bulk),r[2]*bulk,r[3]*bulk,leg+2,leg+3,0, r[4]])
+				weave(foot,16)
+
+# The same seven rows cut five different hems. The player's view from
+# behind keeps the silhouette and woven device even with the coat dyed.
+func hem(x:float) -> float:
+	match data.who:
+		&"hallam": return .44*absf(x)
+		&"edric": return .35+.32*x
+		&"corin": return .32+.26*cos(PI*x)
+		&"isolde": return .12+.35*absf(x)+.24*maxf(0,1-5*absf(x))
+	return .21*x*x+.29*maxf(0,1-4*absf(x))
+
+func embroidery(row:int,edge:int) -> int:
+	if row==0 or edge==0: return 6
+	if row==1 or edge==1: return 4
+	var shade:=edge%2
+	match data.who:
+		&"hallam":
+			if edge==9-row or edge==11-row: return 5
+			return 12+shade
+		&"edric":
+			if edge==7 or edge==row+1: return 3
+			return 2 if shade else 6
+		&"corin":
+			if row==2 and shade: return 5
+			return 7+shade
+		&"isolde":
+			if edge==5+absi(4-row) or (row==4 and edge==7): return 5
+			return 12 if shade else 1
+	if edge==9-row and row<5: return 5
+	return 10+shade
+
+# Seven fitted rows. The hem swings with the rear skirt joint and the yoke
+# follows the spine. The stepped inlay is worked into the same surface.
+func fall() -> void:
+	var rows:=[[.792,.228,.277,53,0,.22],[.816,.233,.275,53,0,.25],
+		[.853,.238,.271,53,0,.28],[1.104,.225,.201,0,9,.62],
+		[1.284,.233,.202,10,11,.38],[1.406,.252,.215,11,31,.03],[1.496,.259,.184,11,31,.06]]
+	for j in rows.size()-1:
+		for i in 16:
+			var edge:=mini(i,15-i)
+			var pigment:=embroidery(j,edge)
+			var first:int=fit.at.size()
+			for k in [j,j+1]:
+				var r:Array=rows[k]
+				for h in [i,i+1]:
+					var x:float=(h-8)/8.0
+					var dz:=.014*cos(x*PI*4)
+					var z:float=-r[2]+x*x*.084+dz
+					var y:float=r[0]+maxf(0,1.12-r[0])*hem(x)
+					fit.at.append(Vector3(x*r[1]*bulk,y*scale_factor,z*bulk))
+					skin.normal.append(Vector3(x*.6-.48*sin(x*PI*4),0,-1).normalized())
+					skin.uv.append(pigment_uv(pigment,h-i,k-j))
+					skin.bones.append_array([r[3],r[4],0,0])
+					skin.weights.append_array([1.0-r[5],r[5],0,0])
+					skin.kind.append_array([0,0,0,0])
+					fit.mark.append_array([0,0,0,0])
+			for level in skin.faces[part].size():
+				skin.faces[part][level].append_array([first,first+1,first+2,first+1,first+3,first+2])
+			skin.sections[-1]+=4
+
+func beard() -> void:
+	# Swept cheek locks and a split moustache follow the head, not the neck.
+	for side in [-1.0,1.0]:
+		for i in 9:
+			var t:=i/8.0
+			var root:=Vector3(side*(.012+.063*t),1.628+.081*t*t,.148-.087*t*t)
+			var point:=Vector3(side*(.006+.072*t),1.49+.11*t+.012*sin(32*t),.183-.08*t*t)
+			tube(root,point,[[1,.001,.001,0,13],[.7,.014,.019,0,14],[.38,.022,.026,0,15 if i%3==0 else 14],[.15,.021,.022,0,14],[0,.009,.015,0,13]],32,32,4,8)
+		for i in 3:
+			tube(Vector3(0,1.663+i*.002,.155),Vector3(.064*side,1.614+i*.008,.154-i*.006),[[1,.001,.001,0,13],[.56,.014,.014,0,15],[.23,.015,.016,0,14],[0,.007,.007,0,14]],32,32,4,8)

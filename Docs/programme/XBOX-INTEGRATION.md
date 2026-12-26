@@ -3,18 +3,20 @@
 **Godot is the main game, Xbox first. The web game is backup and reference (Charlie, 25 December 2026).** The integration lane keeps this
 page: the order, the conflicts, the checks. It changes no game file, and it has merged and packaged nothing.
 
-Measured 26 December 2026, 11:07 UTC, with main at `6be351df8`. Branches move: compare the heads before relying on a line.
+Measured 26 December 2026, 11:10 UTC, with main at `1a765b4f7`. Branches move: compare the heads before relying on a line.
 
 ## Today: a package for two consoles
 
 - **Charlie's order this morning: sound, crash fixes, caves, then the controller fix.** One session merges, the crash session
   (`sleepy-gates-05ck02`), one piece at a time, stopping at the first failure. Everybody else only checks, and pushes nothing to main.
-- **Steps 1, 2 and 3 are in main.** The caves and the controller fix are left.
+- **Steps 1 to 4 are in main** (`1a765b4f7`). **The caves are on hold:** their lane is checking whether a player can dig too low in Mosshollow and not
+  get out. If they are not cleared in time, package 1 goes without them.
+- Without the caves, and with 4b and 4c, the whole suite passes: 10,723 checks, 0 failed.
 - **Package 1 as a whole passes:** all of it joined on a local copy with the commits below, no conflict, 11,019 checks, 0 failed. The bundling
   lane has cleared the same commits on licences: none of the 61 held recordings, no hero clothes.
 - **One red comes by chance and can stop the merging again:** `_rock`, below, about one first try in ten. Its cure is two numbers in a test.
 - **Package 2, the better game for two, is step 6, and it no longer waits for the clothes:** the character lane replaced them at 10:27 UTC.
-  Joined with package 1 it passes. **Nobody owns that one join yet**, see "The join for step 6".
+  Joined with package 1 it passes. The crash session makes that join too, see "The join for step 6".
 - On GitHub `godot` takes 2 to 3 minutes after each piece, and `xbox-native` with the signed package 5 to 9.
 - **0.2.33.0 and 0.2.40.0, both from main, are not to be installed:** the same game, silent at a normal start, and without step 3.
 
@@ -28,8 +30,8 @@ other sessions before; the table is the order.
 | 1 | Map: names four new web files | `inspiring-carson-3zu971` | `fede44fe4` | Nothing: main is green again | **In main:** `21fb6a4a8` |
 | 2 | Sound | `great-heisenberg-2wyst2` | `17f41b5ef` | Hearthfen is heard in a game started the normal way, birds and rain too | **In main:** `e2c7d6537` |
 | 3 | Crash fixes | `sleepy-gates-05ck02` | `ee32a1a61` | The light stays when the console refuses an effect; 2560 x 1440 on a Series X; the report page after a crash in play | **In main:** `6be351df8` |
-| 5 | Caves | `sharp-ritchie-gqzoaf` | `0319c5f81` | The hero walks into three caves and digs outside the village | **Next** |
-| 4 | Controller | `upbeat-darwin-ydseuf` | `24843df48` and `cb073ab5e` | A button still held when the controller or the game comes back does nothing until it is pressed again; LB + B heals and never dodges | **Ready:** pick these two commits, after the caves |
+| 5 | Caves | `sharp-ritchie-gqzoaf` | `0319c5f81` | The hero walks into three caves and digs outside the village | **On hold**, see above |
+| 4 | Controller | `upbeat-darwin-ydseuf` | `24843df48` and `cb073ab5e` | A button still held when the controller or the game comes back does nothing until it is pressed again; LB + B heals and never dodges | **In main:** `1a765b4f7` |
 | 4b | Saves | `tender-bell-dq359w` | `37a7de39a`, only this commit | A save that will not open for a moment is no longer lost; a save that fails says so and is tried again | **Offered for package 1** by its lane: it joins after the four and passes |
 | 4c | Digging for two | `inspiring-carson-3zu971` | `878032678`, only this commit | On a slow network the host no longer refuses a guest's swing, blow or ember | **Offered for package 1:** joins and passes, and it holds the cure for `_rock`. The merging session decides |
 | 7a | Quest panel, on main | `godot-quest-panels-main` | `c0f517f7b` | What to do now grows faint after twelve seconds; a finished quest no longer covers the hero | **Optional:** it joins after the four and passes |

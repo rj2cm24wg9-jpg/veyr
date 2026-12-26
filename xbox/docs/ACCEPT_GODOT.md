@@ -84,6 +84,7 @@ What it measures against is `xbox/validate/native-baseline.json`. Change it only
 | --- | --- |
 | **0.2.33.0**, run 51902626447, `main` | `REFUSED`, 2 failed: silent at a real start, and the check `loses-it-at-the-start` did not run. It is 0.2.18.0's game with sound, caves and the crash fixes: the host is not asked, no friend ring, the older hero. On Windows it passes the build lane's 160 two-console checks, the update over 0.2.18.0 and the way back (run 51904322206 of `xbox-two-consoles`, which also ran this gate and got the same answer) |
 | **0.2.24.0**, run 51874249152, Lane 6 | `REFUSED`, 2 failed: all 21 files with held clothes, and silent at a real start. On Windows it passes the build lane's 192 two-console checks and the update over 0.2.18.0 (run 51877636161 of `xbox-two-consoles`) |
+| 0.2.35.0, run 51904821865, the performance lane | `REFUSED`: built from an older Lane 6 game, with all 21 files with held clothes, and silent |
 | 0.2.20.0, 0.2.26.0, 0.2.27.0, 0.2.34.0 | `REFUSED`: the crash-fix branch alone. No multiplayer or quests, 61 of 61 held recordings. Opening a 0.2.18.0 save in one and saving **loses quests, marks, kills and owed things** (they stay in `slot_1.json.bak` until the next save) |
 | 0.2.18.0, run 51847102125 | `REFUSED` as its own successor: not newer, without the crash fixes, and silent. Saves, joining and visiting pass |
 | 0.2.24.0 with the 21 files taken out, a trial copy, never shared | `REFUSED`: the hero cannot be loaded and is invisible |

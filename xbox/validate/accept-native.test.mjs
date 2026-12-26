@@ -67,6 +67,12 @@ test("a game without Lane 6's newest work may lack what that brought, and nothin
   assert.equal(ask(FILES, false).some((r) => r.name.startsWith("an older game")), false);
 });
 
+test("a sound, picture or model that no game before had is named", () => {
+  const said = (...more) => checkFiles(openNative(next({ game: [...FILES, ...more] })), { newer: true }).find((r) => r.name === "new sounds, pictures or models")?.note ?? "";
+  assert.equal(said("scripts/new.gdc", "scripts/new.gd.remap", "scenes/new.tscn.remap", "data/new.json"), "");
+  for (const f of ["audio/sfx/new_1.ogg.import", "art/new.glb.import", "art/heroes/new.res", "art/new.webp.import", "scripts/ui/fonts/new.woff2.import"]) assert.match(said(note(f), data(f)), new RegExp(`^1 that 0.2.24.0 did not have: ${f}\\. Nobody here knows whose`));
+});
+
 test("the game file is whole, and nothing in it points at data that is not there", () => {
   assert.match(files({ game: [...FILES, ["scripts/new.gdc", "one thing", md5("another")]] }).join(), /^every file of the game is whole: 1 of \d+ are not: scripts\/new.gdc$/);
   const extra = (...more) => files({ game: [...FILES, ...more] }).join(), said = /^every model, picture and sound has its data: 1 of \d+ have none: art\/x.webp.import$/;
@@ -155,7 +161,8 @@ const visit = (spoil = () => {}, newer = true) => {
 test("two games must see each other", () => {
   assert.equal(visit(), "");
   for (const spoil of [(g) => { g.error = "there is no Net"; }, (g) => { g.roster = ["Bea"]; }, (g) => { g.friends = 0; }]) assert.match(visit(spoil), /^two games join each other: the guest: /);
-  assert.match(visit((g, h) => { h.friends = 0; }), /^two games join each other: the host: /);
+  assert.match(visit((g, h) => { h.friends = 0; }), /^two games join each other: the host: 2 here, 0 seen$/);
+  assert.match(visit((g) => { g.friends = 0; g.closed = "No world answered."; }), /^two games join each other: the guest: No world answered\.$/); // the game's own reason
   assert.match(bad(checkTogether({ error: "there is no Net" }, { error: "there is no Net" })).join(), /the host: there is no Net; the guest: there is no Net/);
 });
 

@@ -103,21 +103,30 @@ func _damaged(save: GDScript) -> void:
 
 
 func _host() -> void:
-	var m := await _together(func(net: Node) -> String: return net.open())
+	var m := await _together(func(net: Node) -> String:
+		var no: String = net.open()
+		if not no:
+			_put(OS.get_environment("VEYR_DOOR"), "open")
+		return no)
 	if m == null:
 		return
 	_said.hill = m.world.site.field.to_data()
 	_said.tall = await _tall(m.coop.friends.values()[0])
 	# the world stays open until the guest has gone home
 	var net := _node("Net")
-	var until := Time.get_ticks_msec() + 20000
+	var until := Time.get_ticks_msec() + 45000
 	while Time.get_ticks_msec() < until and net.roster.size() > 1:
 		await process_frame
 
 
 ## The guest has dug at home and visits somebody who has dug elsewhere: home must be as it was, also in a save made there.
 func _join() -> void:
-	var m := await _together(func(net: Node) -> String: return net.join("127.0.0.1"), [90000, 90001])
+	var m := await _together(func(net: Node) -> String:
+		# whoever asks for a world that is not open yet gives up after 9 seconds, and a busy computer may take longer to open it
+		var until := Time.get_ticks_msec() + 60000
+		while Time.get_ticks_msec() < until and not FileAccess.file_exists(OS.get_environment("VEYR_DOOR")):
+			await process_frame
+		return net.join("127.0.0.1"), [90000, 90001])
 	if m == null:
 		return
 	var until := Time.get_ticks_msec() + 10000
@@ -150,9 +159,9 @@ func _together(start: Callable, dug: Array = []) -> Node:
 		m.world.site.field.density[i] = 40
 		m.world.site.field.edits[i] = 40
 	_said.home = m.snapshot()
-	_said.error = start.call(net)
+	_said.error = await start.call(net)
 	var patience := OS.get_environment("VEYR_PATIENCE")
-	var until := Time.get_ticks_msec() + 1000 * (int(patience) if patience else 25)
+	var until := Time.get_ticks_msec() + 1000 * (int(patience) if patience else 40)
 	while Time.get_ticks_msec() < until and not _said.has("closed") and (net.roster.size() < 2 or m.coop.friends.is_empty()):
 		_answer(net)
 		await process_frame

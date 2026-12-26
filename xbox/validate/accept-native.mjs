@@ -25,6 +25,8 @@ const few = (list, n = 5) => `${list.slice(0, n).join(", ")}${list.length > n ? 
 const say = (name, problem, good = "") => ({ name, ok: !problem, note: plain(problem || good) });
 
 const aside = (name, note) => ({ name, ok: true, info: true, note });
+/** What somebody made and may have a licence for; an imported one is there as its note. */
+const ART = /\.(ogg|wav|mp3|opus|glb|gltf|obj|fbx|res|scn|mesh|png|jpe?g|webp|svg|exr|hdr|dds|ktx2?|woff2?|ttf|otf|ogv|webm)(\.import|\.remap)?$/i;
 
 /** What can be told from the files alone. `newer`: it is built from Lane 6's newest game, so all of that game must be in it. */
 export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false } = {}) {
@@ -49,7 +51,7 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   if (hash(p.dep.data) !== base.dependency) out.push(aside("dependency", `another file than ${base.current.version}'s: look on Windows that Microsoft signed it (Properties, Digital Signatures)`));
 
   const there = p.pck.files, may = Object.keys(base.gone); // a file, or a folder with a / at its end
-  const known = Object.entries(base.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))).filter((f) => !may.some((g) => f === g || (g.endsWith("/") && f.startsWith(g))));
+  const listed = Object.entries(base.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))), known = listed.filter((f) => !may.some((g) => f === g || (g.endsWith("/") && f.startsWith(g))));
   const none = known.filter((f) => !(Number(there.get(f)?.split(" ")[0]) > 0)), later = none.filter((f) => !newer && base.newest.added.includes(f)), lost = none.filter((f) => !later.includes(f));
   const part = (name, re) => { const all = known.filter((f) => re.test(f) && !later.includes(f)), no = lost.filter((f) => re.test(f)); out.push(say(name, no.length && `${no.length} of ${all.length} are missing or empty: ${few(no)}`, `all ${all.length} files`)); };
   const MP = /^scripts\/net\/|^data\/net_rules/, QUESTS = /^scripts\/story\/|^data\/(quest|dialogues|people|npc|second_bell)/;
@@ -58,6 +60,8 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   part(`everything else of ${(newer ? base.newest : base.current).version} is in it`, new RegExp(`^(?!${MP.source.replaceAll("^", "")}|${QUESTS.source.replaceAll("^", "")})`));
 
   if (later.length) out.push(aside(`an older game than ${base.newest.version}`, `${later.length} of its files are not in yet: ${few(later)}`));
+  const fresh = [...there.keys()].filter((f) => ART.test(f) && !f.startsWith(".godot/") && !listed.includes(f));
+  if (fresh.length) out.push(aside("new sounds, pictures or models", `${fresh.length} that ${base.newest.version} did not have: ${few(fresh)}. Nobody here knows whose they are: look for them in the asset register and the credits`));
 
   const torn = [...there].filter(([f, v]) => hash(p.pck.read(f), "md5") !== v.split(" ")[1]).map(([f]) => f);
   out.push(say("every file of the game is whole", torn.length && `${torn.length} of ${there.size} are not: ${few(torn)}`, `${there.size} files`));
@@ -150,7 +154,7 @@ export function checkStart(r, old) {
 
 /** Two copies of the packaged game: one opens the world of an old journey, one comes from a world of its own, saves there and goes home. */
 export function checkTogether(host, guest, newer = false) {
-  const bad = [["the host", host], ["the guest", guest]].filter(([, r]) => r.error || r.roster?.length !== 2 || !r.friends).map(([who, r]) => `${who}: ${r.error || `${r.roster?.length ?? 0} here, ${r.friends ?? 0} seen`}`);
+  const bad = [["the host", host], ["the guest", guest]].filter(([, r]) => r.error || r.roster?.length !== 2 || !r.friends).map(([who, r]) => `${who}: ${r.error || r.closed || `${r.roster?.length ?? 0} here, ${r.friends ?? 0} seen`}`);
   const out = [say("two games join each other", bad.join("; "), "on this computer, not on consoles")];
   if (bad.length) return out;
   if (!newer && !host.asked) out.push(aside("nobody asks the host", `whoever finds the world comes in, as in ${BASELINE.current.version}`));
@@ -215,7 +219,7 @@ async function playIt(p, godot, newer) {
   try {
     const pck = join(work, "Veyrmarch.pck");
     writeFileSync(pck, p.get("Veyrmarch.pck"));
-    const keep = home("keep"), host = home("host"), start = home("start"), port = String(20000 + 2 * (process.pid % 10000)); // and the one after it, so that two gates can run at once
+    const keep = home("keep"), host = home("host"), start = home("start"), door = join(work, "open"), port = String(20000 + 2 * (process.pid % 10000)); // and the one after it, so that two gates can run at once
     // started without a script of ours the game begins with its own first scene; the engine reads override.cfg from beside the game file
     linkSync(pck, join(start, "Veyrmarch.pck"));
     writeFileSync(join(start, "override.cfg"), `[autoload]\nNativeStart="*${join(HERE, "native_start.gd")}"\n`);
@@ -223,8 +227,8 @@ async function playIt(p, godot, newer) {
     const old = { save: json(join(OLD_SAVE, "saves", "slot_1.json")), settings: json(join(OLD_SAVE, "settings.json")), name: /^name="(.*)"$/m.exec(readFileSync(join(OLD_SAVE, "net.cfg"), "utf8"))[1] };
     const asked = await Promise.allSettled([
       probe(godot, pck, keep, { VEYR_PROBE: "keep" }),
-      probe(godot, pck, host, { VEYR_PROBE: "host", VEYR_NAME: "Ash", VEYR_PORT: port }),
-      probe(godot, pck, home("join"), { VEYR_PROBE: "join", VEYR_NAME: "Bea", VEYR_PORT: port }),
+      probe(godot, pck, host, { VEYR_PROBE: "host", VEYR_NAME: "Ash", VEYR_PORT: port, VEYR_DOOR: door }),
+      probe(godot, pck, home("join"), { VEYR_PROBE: "join", VEYR_NAME: "Bea", VEYR_PORT: port, VEYR_DOOR: door }),
       probe(godot, join(start, "Veyrmarch.pck"), start, { VEYR_PROBE: "start" }, []),
     ]);
     const broke = (rs) => rs.find((r) => r.status === "rejected")?.reason.message;

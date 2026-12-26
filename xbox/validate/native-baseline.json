@@ -140,7 +140,22 @@
  },
  "skins": {
   "why": "Charlie, 26 December 2026, as the asset bundling session passed it on: do not ship the skins of Corin and Isolde while their files state no licence; verify it in writing, replace them or leave them out",
-  "files": ["art/heroes/corin_base.webp", "art/heroes/isolde_base.webp"]
+  "files": {
+   "art/heroes/corin_base.webp": ["20c57d9a84d8fa76d53115800a1101f2", "701faeacefeb675cb36e96a7212ae401", "a9d5e387cbeb087c1009cefa1a1e6116"],
+   "art/heroes/corin_normal.webp": ["4dad0eff4e0ffe6f7f533a01ec8c7ef4", "e33cedd68fc7be08480e35cd3cff4088", "fb506025acff88ec4f57b22cc065f652"],
+   "art/heroes/corin_orm.webp": ["2694cfb0d8ff28f0f497cd30f83fe9e9", "e7fa4f9a2061d41365a63c496c8c2db5", "fc6adff78af35c2848463cb8637b8980"],
+   "art/heroes/isolde_base.webp": ["4cc4a037463a431abb632e49104c5bdd", "7f74589f6e809e5d855583c028c3f5b6", "fa229f4bc6bf249881efc55798551736"],
+   "art/heroes/isolde_normal.webp": ["74219393cfc829b0fa9de764320707f4", "ede3a8449639dcd1a69b971b19bf8897", "fa26bc7ef1b7d64bab17085435adc5c8"],
+   "art/heroes/isolde_orm.webp": ["0c028fe44432bff8698975a9e932adc9", "17f88a80e9922fcd1296864d2a4feba5", "94ba51d089a45a53723acc06d3772964"]
+  },
+  "remade": {
+   "art/heroes/corin_base.webp": "Skin of the MakeHuman team: young_caucasian_male, with the project's own tone (CC0, said in the skin's file). Commit 6bb409aed",
+   "art/heroes/corin_normal.webp": "Skin of the MakeHuman team: young_caucasian_male, with the project's own tone (CC0, said in the skin's file). Commit 6bb409aed",
+   "art/heroes/corin_orm.webp": "Skin of the MakeHuman team: young_caucasian_male, with the project's own tone (CC0, said in the skin's file). Commit 6bb409aed",
+   "art/heroes/isolde_base.webp": "Skin of the MakeHuman team: young_caucasian_female, with the project's own tone and freckles (CC0, said in the skin's file). Commit 6bb409aed",
+   "art/heroes/isolde_normal.webp": "Skin of the MakeHuman team: young_caucasian_female, with the project's own tone and freckles (CC0, said in the skin's file). Commit 6bb409aed",
+   "art/heroes/isolde_orm.webp": "Skin of the MakeHuman team: young_caucasian_female, with the project's own tone and freckles (CC0, said in the skin's file). Commit 6bb409aed"
+  }
  },
  "clothes": {
   "why": "Charlie, 26 December 2026: \"Hold those clothes\" (the heroes' tunic, trousers and boots and Aldric's beard, Docs/art/RIGHTS_PEOPLE.md)",

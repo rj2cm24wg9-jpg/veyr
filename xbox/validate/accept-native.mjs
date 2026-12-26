@@ -161,7 +161,7 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   const same = worn.filter((f) => !named.includes(f)).map((f) => [f, content.get(was[f]) ?? (remade[f] ? undefined : plainly.get(basename(f)))]).filter(([, at]) => at);
   const on = [...named, ...same.map(([f, at]) => `${f} as ${at}`)];
   out.push(say("none of the clothes that are held", on.length && `${on.length} of ${worn.length} files: ${few(on, 4)}. ${why}`, `none of ${worn.length} files`));
-  const skins = base.skins.files.filter((f) => !base.released[f]).map((f) => names.find((n) => basename(n).startsWith(basename(f)))).filter(Boolean);
+  const { files: painted, remade: anew } = base.skins, skins = Object.keys(painted).filter((f) => !base.released[f]).map((f) => painted[f].map((m) => content.get(m)).find(Boolean) ?? (anew[f] ? undefined : names.find((n) => basename(n).startsWith(basename(f))))).filter(Boolean);
   out.push(say("no skin whose licence nobody has stated", skins.length && `${few(skins)}. ${base.skins.why}`));
   return out;
 }

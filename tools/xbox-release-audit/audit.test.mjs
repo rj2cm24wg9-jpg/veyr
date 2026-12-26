@@ -596,6 +596,8 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     assert.equal(/This version does not say so/.test(issues), !known.told, said);
     for (const [t, words] of [[changes, /tries again after 15 seconds/], [issues, /Your journey could not be saved/]]) assert.equal(words.test(t), known.saves, said);
     assert.deepEqual([/Captions has three steps/, /Subtitles turns it off/].map((w) => w.test(changes)), [known.captions, !known.captions], said);
+    // no written sound is looked for before it is switched on
+    assert.equal(/Captions: All sounds\. It begins at Speech/.test(script), known.captions, said);
     assert.equal(/no longer refused by the host/.test(changes), known.late, said);
     assert.equal(/beside them holds the older game/.test(install) && /The way back \(folder/.test(issues), known.back, said);
     assert.equal(/may be added here later/.test(install) && /The way back to the older game is not ready yet/.test(issues), !known.back, said);

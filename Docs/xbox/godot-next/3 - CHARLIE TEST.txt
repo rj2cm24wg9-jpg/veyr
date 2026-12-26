@@ -58,6 +58,8 @@ PART 2. EACH CONSOLE ALONE (A is enough)
    Expect: 60 XP and 15 crowns, once. Did that one before? Take any other with a gold stone and write its name.
 
 8. SOUND. Stand still in the village, then walk on the road and on grass, swing, gather, and open the menu. Then follow the road past the noticeboard, through the village to the gap in the fence. Do not walk straight on from there: between the lamps ahead sits Cookie, the boss, and he wakes when you come near. Go half left: one goblin stands there by itself. Fight it. The two on the right are for step 11: these three come back only when the game is started anew.
+[captions][settings]   Before you go: Menu, Settings, RB to the page Interface, Captions: All sounds. It begins at Speech, and then no sound is written.
+[captions][not settings]   Before you go: Menu, Options, Screen, Captions: All sounds. It begins at Speech, and then no sound is written.
    Expect to hear: wind, the forge when you stand right beside its fire, and quiet music; your steps, different on road and grass; a swing and a hit; the menu's clicks; a goblin's shriek when it sees you, quietly, with the words "A shriek" at the right edge; other music in the fight; and in the field, faintly, a music box: that is Cookie.
 [not settings]   Menu, Options, RB to the page Sound: Music 0 must silence only the music. Put it back.
 [settings]   Menu, Settings, RB to the page Sound: Music 0 must silence only the music. Put it back.

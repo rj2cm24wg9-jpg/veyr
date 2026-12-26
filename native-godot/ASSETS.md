@@ -31,7 +31,7 @@ shows it in the game.
 | The bell with its cut rope, the old digging, wheel ruts, chalk hand and light | `art/places/second_bell.glb`, 19 to 1,190 triangles each | The web game's own shapes, written out by its code (`tools/story/second_bell.mjs`). Drive has no bell and nothing like the digging | The project's own | Web game's |
 | Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
-| Hills, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
+| Hills, the copper hill, the ground and its caves, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
 ## Pictures and letters
 

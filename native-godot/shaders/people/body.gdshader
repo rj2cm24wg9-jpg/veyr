@@ -27,7 +27,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 painted = texture(base, UV).rgb;
+	vec3 painted = as_light(texture(base, UV).rgb);
 	vec3 s = texture(orm, UV).rgb;
 	vec3 c = painted * dye * mix(vec3(1.0), tint[3], s.b);
 	// a quiet iris inside a dark ring, a white that is not paper, and the shade of the upper lid
@@ -40,14 +40,14 @@ void fragment() {
 	// the painters' reddest reds, round the eyes above all, look sore in warm light
 	vec3 calm = c * max(vec3(1.0), 0.37 * painted.r / max(painted.ggg, vec3(0.01)));
 	c.gb = mix(c.gb, calm.gb, 0.75 * kind.x);
-	ALBEDO = c;
+	ALBEDO = as_shown(c);
 	NORMAL = bumped(NORMAL, VERTEX, UV, texture(bumps, UV).rg);
 	ROUGHNESS = max(s.g, 0.3 * kind.y);
 	SPECULAR = mix(0.5, 0.3, kind.y);
 	AO = s.r;
 	// the bit of sky or window every wet eye mirrors, high on one side, as bright as the light about
 	glint = kind.y * (1.0 - smoothstep(0.05, 0.12, distance(across, vec2(-0.16, 0.1))));
-	EMISSION = vec3(0.02 * glint) + smart(c);
+	EMISSION = as_shown(vec3(0.02 * glint) + smart(c));
 }
 
 void light() {

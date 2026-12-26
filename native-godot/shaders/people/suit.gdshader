@@ -19,7 +19,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = texture(base, UV).rgb;
+	vec3 c = as_light(texture(base, UV).rgb);
 	vec3 s = texture(orm, UV).rgb;
 	plate = smoothstep(0.35, 0.75, s.b);
 	ROUGHNESS = mix(max(s.g, 0.68), clamp(s.g, 0.3, 0.7), plate);
@@ -29,10 +29,11 @@ void fragment() {
 	METALLIC = 0.85 * plate;
 	facing = mix(vec3(0.04), c, METALLIC);
 	// blackened steel and bronze a little brighter than the weak sky would show them
-	ALBEDO = c * (1.0 + 0.5 * plate * (1.0 - pale));
+	c *= 1.0 + 0.5 * plate * (1.0 - pale);
+	ALBEDO = as_shown(c);
 	NORMAL = bumped(NORMAL, VERTEX, UV, texture(bumps, UV).rg);
 	AO = s.r;
-	EMISSION = smart(ALBEDO);
+	EMISSION = as_shown(smart(c));
 }
 
 void light() {

@@ -22,14 +22,16 @@ void vertex() {
 
 void fragment() {
 	vec4 painted = texture(base, UV);
-	float strand = painted.g;
-	ALBEDO = painted.rgb * dye * (1.0 + 3.0 * kind.y);
+	vec3 grey = as_light(painted.rgb);
+	float strand = grey.g;
+	vec3 c = grey * dye * (1.0 + 3.0 * kind.y);
+	ALBEDO = as_shown(c);
 	// a loose edge of a sheet ends in strands; the lower lashes are few, fine and pale
 	ALPHA = min(painted.a - 0.25 * kind.y, 1.0 - kind.x + (strand - 0.22) * 0.9);
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(base, 0));
-	EMISSION = smart(ALBEDO);
+	EMISSION = as_shown(smart(c));
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.25; // the sky's reflection turns dark hair grey and blue
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;

@@ -42,7 +42,7 @@ const CREDITS: Array[Array] = [
 
 
 ## The six numbers a journey keeps for each of the five; build, hair and beard say who, the rest is theirs to change. A look
-## saved long before there were five is still one of them, and nothing new has to be kept (web/src/game/cast.ts).
+## saved long before there were five is still one of them, and nothing new has to be kept.
 const CAST: Dictionary[StringName, Dictionary] = {
 	&"hallam": {"body": 1, "hair": 0, "beard": 0, "skin": 1, "hairColor": 1, "coat": 0},
 	&"edric": {"body": 2, "hair": 2, "beard": 1, "skin": 0, "hairColor": 2, "coat": 1},

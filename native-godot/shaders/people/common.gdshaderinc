@@ -20,6 +20,24 @@ vec3 smart(vec3 colour) {
 #define FARTHEST 0.0
 #endif
 
+/** Colours are mixed and dyed as light. The Compatibility renderer hands pictures over, and takes ALBEDO and EMISSION back, as
+ *  the screen shows them instead: `as_light` what is read there, `as_shown` what is given back. Elsewhere both do nothing. */
+vec3 as_light(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+#else
+	return c;
+#endif
+}
+
+vec3 as_shown(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
+	return c;
+#endif
+}
+
 /** What lies over something else is drawn as if it were that much nearer, so the small slips between two layers that bend do
  *  not show: no thread of shirt in a joint of plate, no plate through a skirt. This is what the depth row of the projection
  *  is multiplied by; POSITION is left alone, for a shader that writes it anywhere casts no shadow. */

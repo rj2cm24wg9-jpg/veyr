@@ -12,6 +12,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.
+- **Xbox One:** clothes and hair have their true colours. They came out far too strong: a brown coat was orange, red hair glowed.
 - **Choose your hero:** a new journey asks who you are: Knight, Ranger, Veteran, Wanderer or Shieldmaiden. Left and right change the
   hero, skin, hair and coat, LB and RB turn them about, and you can write your name. Any of them can wear and wield everything. A
   journey you already have asks once too, and keeps all you own. Your friends see who you chose.

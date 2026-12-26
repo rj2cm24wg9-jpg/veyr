@@ -44,8 +44,9 @@ var _breath := ProgressBar.new()
 var _boss := ProgressBar.new()
 var _boss_name := Label.new()
 var _mana := ProgressBar.new()
+var _xp := XpRow.new()
 var _worth := Label.new()
-## Seconds left of showing level and crowns: when they change, not all the time. The bag, crafting and journal show them too.
+## Seconds left of showing the crowns: when they change, not all the time. The bag, crafting and journal show them too.
 var _worth_left := 0.0
 var _card := StepCard.new()
 var _mark := Waymark.new()
@@ -134,6 +135,9 @@ func _ready() -> void:
 	left.add_child(_health)
 	left.add_child(_breath)
 	left.add_child(_mana)
+	_xp.progress = player.progress
+	_xp.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(_xp)
 	_party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # as wide as the step below it: a name and a code have to fit
 	left.add_child(_party)
 	_make_party()
@@ -286,7 +290,7 @@ func _process(dt: float) -> void:
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
 		var news := _line_left > 0.0 and _who.text == ""
-		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and together() != "main" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
+		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and together() != "main" else (_line.text.get_slice("\n", 0) if news else (standing() if screen in ["bag", "craft", "journal"] else ""))
 		_fit_list()
 		if _opened != Engine.get_process_frames():
 			_write_on()
@@ -330,6 +334,7 @@ func _edges() -> void:
 	_worth.custom_minimum_size.x = fit.side
 	_card.custom_minimum_size.x = fit.side
 	_party.custom_minimum_size.x = fit.side
+	_xp.custom_minimum_size.x = minf(260.0, fit.side)
 	# the larger the text, the narrower that column, and a line of a friend's would be a tower of single words
 	_chat.custom_minimum_size.x = maxf(fit.side, minf(320.0, get_viewport().get_visible_rect().size.x * 0.42 - size.x))
 	_boss.custom_minimum_size.x = fit.boss
@@ -541,12 +546,15 @@ func objective(text: String) -> void:
 
 
 func _draw_worth() -> void:
-	var p := player.progress
-	var next: int = GameData.level_xp[p.level()] if p.level() < GameData.level_xp.size() else 0
 	var was := _worth.text
-	_worth.text = "Level %d   %s   %d crowns" % [p.level(), "%d / %d XP" % [p.xp, next] if next else "%d XP" % p.xp, p.crowns]
+	_worth.text = "%d crowns" % player.progress.crowns
 	if was and was != _worth.text:
 		_worth_left = 6.0
+
+
+## How the hero stands, for the pages.
+func standing() -> String:
+	return "Level %d   %s   %s" % [player.progress.level(), XpRow.counted(player.progress), _worth.text]
 
 
 ## Something of its own at the right of the picture.

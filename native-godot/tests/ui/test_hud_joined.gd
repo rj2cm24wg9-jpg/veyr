@@ -123,7 +123,7 @@ func _seen(c: Control) -> bool:
 	return alpha > 0.05
 
 
-## Every bar in sight, as (what it reads, what it reads when full): health first, then breath.
+## Every bar in sight, as (what it reads, what it reads when full): health first, then breath, then the level.
 func bars(m: Main) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for kind: String in ["ProgressBar", "TextureProgressBar"]:
@@ -296,19 +296,19 @@ func test_what_is_earned_is_counted() -> void:
 			return false
 		return true, 30.0), "a goblin falls to the trigger")
 	await hold("attack", false)
-	check(p.progress.xp == int(GameData.foes.goblin.xp) and counts(m, p.progress.xp, "XP"), "its experience is on the screen: %d, %s" % [p.progress.xp, words(m)])
+	check(p.progress.xp == int(GameData.foes.goblin.xp) and counts(m, XpRow.span(p.progress).x, "XP"), "its experience is on the screen: %d, %s" % [p.progress.xp, words(m)])
 	p.progress.gain(int(GameData.level_xp[1]))
 	p.progress.crowns += 7
 	p.progress.changed.emit()
 	await frames(2)
-	check(p.progress.level() == 2 and counts(m, 2, "Level") and counts(m, p.progress.xp, "XP") and counts(m, 7, "crowns"), "so are a level and crowns: " + words(m))
+	check(p.progress.level() == 2 and counts(m, 2, "Level") and counts(m, XpRow.span(p.progress).x, "XP") and counts(m, 7, "crowns"), "so are a level and crowns: " + words(m))
 	check(p.progress.max_hp() > 100.0 and await soon(func() -> bool: return reads(m, p.hp, p.progress.max_hp())), "and the health bar is longer: %s" % [bars(m)])
 	var breath: float = p.progress.max_stamina()
 	check(breath > 100.0 and bars(m).any(func(b: Vector2) -> bool: return absf(b.y - breath) < POINT), "and so is breath's: %s" % [bars(m)])
 	m._first_loop_done()
 	await frames(3)
 	check(words(m).contains("First notice done") and words(m).contains(FirstLoop.data().PAY), "a notice answered is told with its pay: " + words(m))
-	check(p.progress.crowns > 7 and counts(m, p.progress.xp, "XP") and counts(m, p.progress.crowns, "crowns"), "which is counted: " + words(m))
+	check(p.progress.crowns > 7 and counts(m, XpRow.span(p.progress).x, "XP") and counts(m, p.progress.crowns, "crowns"), "which is counted: " + words(m))
 	check(await until(func() -> bool: return not words(m).contains("First notice done"), 12.0), "and makes way again")
 	await stop(m)
 
@@ -402,12 +402,14 @@ func test_the_boss_has_a_bar() -> void:
 	check(m.boss.hp == m.boss.max_hp and await soon(func() -> bool: return reads(m, m.boss.max_hp, m.boss.max_hp)), "the next fight begins with a whole bar: %s" % [bars(m)])
 	p.global_position = p.home # out of its reach, so that only its end is looked at
 	var was := words(m)
+	var had := p.progress.xp
 	m.boss.take_hit(99999, p.global_position)
 	await frames(3)
 	var about := Array(news(m, was).split("\n")).filter(func(line: String) -> bool: return line.contains("Cookie") and not line.contains("Cookie's")) # not what it carried
 	check(not about.is_empty(), "its end is told: " + news(m, was))
 	check(await soon(func() -> bool: return bars(m).size() == before), "with no bar left: %s" % [bars(m)])
-	check(counts(m, int(GameData.bosses.cookie.xp), "XP") and counts(m, int(GameData.bosses.cookie.crowns), "crowns"), "what it paid is counted: " + words(m))
+	same(p.progress.xp, had + int(GameData.bosses.cookie.xp), "what it pays")
+	check(counts(m, XpRow.span(p.progress).x, "XP") and counts(m, int(GameData.bosses.cookie.crowns), "crowns"), "what it paid is counted: " + words(m))
 	check(slot(m, GameData.item("wpn_cookie_blade").name) != null, "and what it carried is in the hotbar")
 	m.hud.say("Dusk.") # or the news, which an open page shows too, would be taken for the journal
 	await use("journal")
@@ -612,7 +614,7 @@ func test_a_kept_journey_comes_back_on_the_screen() -> void:
 	m = await start()
 	var now := m.player.progress
 	check(now.xp == 130 and await soon(func() -> bool: return reads(m, 61.0, now.max_hp())), "health: %s" % [bars(m)])
-	check(counts(m, now.level(), "Level") and counts(m, 130, "XP") and counts(m, 23, "crowns"), "level, experience and crowns: " + words(m))
+	check(counts(m, now.level(), "Level") and counts(m, 30, "XP") and counts(m, 23, "crowns"), "level, experience and crowns: " + words(m))
 	check(said_in(slot(m, "Copper")).contains("4"), "the bag: " + words(m))
 	check(words(m).contains("Speak to Tanic"), "the step: " + words(m))
 	Main.saving = false
@@ -631,7 +633,7 @@ func test_the_deep_has_the_same_hud() -> void:
 		OS.delay_msec(1)
 	check(p.is_physics_processing(), "the rock is ready")
 	check(reads(m, 100.0, 100.0) and slot(m, "Stone Pick") != null, "bars and hotbar: %s" % [bars(m)])
-	same(bars(m).size(), 2, "health and breath, and no bar for a boss nobody has met")
+	same(bars(m).size(), 3, "health, breath and the way to the next level, and no bar for a boss nobody has met")
 	var layer: String = DeepRock.LAYERS[m.site.layer_at(p.global_position)].name
 	var down := roundi((m as Delve).site.depth_of(p.global_position))
 	check(words(m).contains(layer) and counts(m, down, " m"), "where the hero is, %d m down: %s" % [down, words(m)])

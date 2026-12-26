@@ -3,10 +3,14 @@
 Godot is the primary game and the Xbox comes first; the browser game is only the backup. This gate only reads. It does not say which build goes to
 the console: packages come from `main`, where the lanes meet, or from the branch that integration prep names. Lane 6 no longer packages.
 
-**On 26 Dec 2026 one package passes: 0.2.49.0**, from `main` `6be351df8`, CI run 51937857239. It may go to Charlie's console test; it has not run on a
-console yet. Its `.msix` has SHA-256 `57dd623b28a75f9d3dec8b3071753b98b8885f9e216c13cd925f88c133be10c6`.
+**On 26 Dec 2026 two packages pass, both from `main`.** They may go to Charlie's console test; neither has run on a console yet.
 
-It has the map, the sound and the crash fixes. It does not have Lane 6's newest game (raising a downed friend, seeing what friends are at), the
+| Package | CI run | SHA-256 of the `.msix` |
+| --- | --- | --- |
+| **0.2.51.0**, the newer: also the controller fix `2412851df` | 51939016906 | `0eaf9d694b32faf66212367a9d112275c193cc5fdce51f1efbace0da1c255545` |
+| 0.2.49.0 | 51937857239 | `57dd623b28a75f9d3dec8b3071753b98b8885f9e216c13cd925f88c133be10c6` |
+
+They have the map, the sound and the crash fixes. They do not have Lane 6's newest game (raising a downed friend, seeing what friends are at), the
 heroes' new clothes, or the two save fixes of `37a7de39a`. Every other package tried so far is refused: the table below says why.
 
 ## Run it
@@ -101,6 +105,7 @@ What it measures against is `xbox/validate/native-baseline.json`. Change it only
 
 | Package | Answer |
 | --- | --- |
+| **0.2.51.0**, run 51939016906, `main` `1a765b4f7` | **`ACCEPTED`**. All 12 CI jobs passed. Heard: music -36 dB, wind and fire -41 dB, steps -11 dB |
 | **0.2.49.0**, run 51937857239, `main` `6be351df8` | **`ACCEPTED`**. All 12 CI jobs passed. Heard: music -41 dB, wind and fire -44 dB, steps -11 dB. The job `may it ship` of `xbox-two-consoles` run 51938728693 refused the same file only because it ran before the console checks had finished |
 | **0.2.47.0**, run 51935992774, `main` `e2c7d6537` | `REFUSED`, 1 failed: three console checks were cancelled, and `loses-it-at-the-start` is not on `main` yet. Everything else passes, sound too: music -41 dB, wind and fire -45 dB, steps -10 dB. The 44 new recordings are all in `native-godot/audio/CREDITS.md`, and the 24 pages it names offer them as CC0 |
 | 0.2.46.0, run 51934424611, Lane 6 | `REFUSED`, 3 failed: held clothes, silent, and the console check `refuses-shaders`. There the engine crashed while it drew a letter's outline; the same engine file passed that check in 0.2.39.0 and 0.2.42.0. The crash lane has it |

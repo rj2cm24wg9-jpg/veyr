@@ -115,7 +115,13 @@ func meet(m: Main, id: String) -> bool:
 	for i in 12:
 		if prompt(m) == "Talk · " + GameData.npc(id).name:
 			return true
-		await walk(m, who.global_position, 1.4)
+		if i == 0:
+			await walk(m, who.global_position, 1.4)
+			continue
+		# a neighbour between them waits for the hero to move: step round to another side, as a player would
+		await walk(m, who.global_position + Vector3(0, 0, 1.3).rotated(Vector3.UP, i * 2.1), 0.5)
+		m.player.face((who.global_position - m.player.global_position) * Vector3(1, 0, 1))
+		await frames(6)
 	return false
 
 

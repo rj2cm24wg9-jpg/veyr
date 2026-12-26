@@ -17,7 +17,7 @@ started on an Xbox; Charlie's word on this one is awaited.
 ## Package 2: the list before it goes to Drive
 
 It holds the save fix, the co-op fix, the cave, the captions and the new hero clothes, and with them lane 6's menus, the host who is asked and the
-friend who can be pulled up (`6a901f0e`, waiting for `main`). It cannot play together with 0.2.51.0: both consoles change at once. Until every line is true, 0.2.51.0 stays the one to install and
+friend who can be pulled up (`main` at `6a901f0e`, xbox-native run 51948360801, 0.2.68.0 by its number; building at 12:35 UTC). It cannot play together with 0.2.51.0: both consoles change at once. Until every line is true, 0.2.51.0 stays the one to install and
 nothing of package 2 is put into Drive.
 
 1. All five pieces are in `main`, and one xbox-native run of `main` built that very commit with every job green.
@@ -33,8 +33,8 @@ nothing of package 2 is put into Drive.
 Then a **new** folder in Ready to Install, first named "... NOT COMPLETE YET". In it: the `.msix`, its own `.cer`, the VCLibs `.appx`,
 `1 - INSTALL.txt`, `2 - TWO CONSOLE TEST.txt`, `3 - CHARLIE TEST.txt`, `4 - REPORT.txt`, `5 - PLAY WITH A FRIEND.txt`, `ASSETS.txt`, `CHANGELOG.txt`,
 `KNOWN ISSUES.txt`, `LICENCES.txt` and `SHA256SUMS.txt`: 13 files. **The Drive connector refuses files over about 7 MB**, so the `.msix` goes to
-Charlie in the chat and is added by hand. Only when Drive lists all 13 with the right sizes is the folder named READY TO INSTALL, and only then is
-0.2.51.0's marked as replaced. The way back follows in a folder of its own, when it is accepted too;
+Charlie in the chat and is added by hand. Only when Drive lists all 13 with the right sizes is the folder named READY TO INSTALL. The folder of
+0.2.51.0 stays as it is, name included, until Charlie says otherwise. The way back follows in a folder of its own, when it is accepted too;
 it is then the game of 0.2.51.0 (`"OLDER=0.2.51.0"`).
 
 These may not go to Drive:

@@ -296,6 +296,9 @@ func test_what_is_earned_is_counted() -> void:
 	var m := await start()
 	var p: VillageHero = m.player
 	var f := goblin(m)
+	var fell: Array[String] = [] # the camp stands close: a swing may reach a second one, and each pays once
+	var count := func(x: Foe, _us: bool) -> void: fell.append(x.kind)
+	Foes.slain.connect(count)
 	JourneyAid.give("wpn_stone_knife")
 	check(JourneyAid.wear("wpn_stone_knife"), "a knife in hand")
 	for i in 60: # held, the trigger gathers a heavy blow
@@ -308,7 +311,8 @@ func test_what_is_earned_is_counted() -> void:
 		await frames(20)
 	check(not f.alive, "a goblin falls to the trigger")
 	await frames(3)
-	check(p.progress.xp == int(GameData.foes.goblin.xp) and counts(m, p.progress.xp, "XP"), "its experience is on the screen: %d, %s" % [p.progress.xp, words(m).replace("\n", " | ")])
+	Foes.slain.disconnect(count)
+	check(fell.all(func(k: String) -> bool: return k == "goblin") and p.progress.xp == int(GameData.foes.goblin.xp) * fell.size() and counts(m, p.progress.xp, "XP"), "its experience is on the screen: %d, %s" % [p.progress.xp, words(m).replace("\n", " | ")])
 	JourneyAid.learn(int(GameData.level_xp[1]))
 	JourneyAid.give("coin_crown", 7)
 	await frames(2)

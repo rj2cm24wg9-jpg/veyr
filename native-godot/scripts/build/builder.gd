@@ -24,6 +24,9 @@ var removing := false
 var status := ""
 var view := HomeView.new()
 var panel := BuildPanel.new()
+## What the homestead has become (Home.ledger), and how many pieces are not known yet.
+var stands: Dictionary = {}
+var unknown := 0
 
 var _piece: Dictionary = {}
 var _pointed: Dictionary = {} ## tests say what is aimed at
@@ -50,6 +53,7 @@ func _ready() -> void:
 	_village()
 	_on_home()
 	main.home.learn(main.player.bag) # quietly: it was all known before
+	unknown = Home.kinds().size() - known().size()
 	_stale = false
 
 
@@ -73,6 +77,7 @@ func _on_home() -> void:
 	_shown = not Net.shared()
 	_stale = true
 	_spot = ""
+	stands = main.home.ledger()
 	view.refresh(main.home.plot.pieces if _shown else [])
 	var bed: Dictionary = main.home.bed() if _shown else {}
 	main.player.home = main.world.spawn + Vector3(0, 0.1, 0) if bed.is_empty() else view.where(bed).origin + Vector3(0, 0.6, 0)
@@ -80,6 +85,7 @@ func _on_home() -> void:
 
 func _learn() -> void:
 	var fresh := main.home.learn(main.player.bag)
+	unknown = Home.kinds().size() - known().size()
 	if fresh.is_empty() or not main.hud.quiet():
 		return
 	if fresh.size() == 1:
@@ -481,12 +487,16 @@ func place() -> void:
 		return
 	var said := "%s placed." % Home.pieces()[_piece.kind].name
 	var why := ""
+	var was: int = stands.tier
 	if removing:
 		said = "Piece salvaged. Half of each cost returned, rounded down."
 		why = main.home.salvage(_piece, main.player.bag)
 		_pointed = {}
 	else:
 		why = main.home.place(_piece, main.player.bag, view.samples(_piece))
+	var now: int = stands.tier
+	if why == "" and now > was:
+		said = GameData.table("settlement").tiers[now].rise
 	main.hud.say(why if why else said)
 	Sound.play(&"deny" if why else &"craft")
 	if why == "":

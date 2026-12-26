@@ -93,7 +93,7 @@ func trim(m: Resource,f: Resource,keep: Array) -> void:
 # empty top strip for enamel, cloth, copper and leather, including roughness.
 func atlas(who:String,suffix:String,m:Resource) -> bool:
 	var file:=who+"_"+suffix+".webp"
-	var original:=Image.load_from_file("res://art/heroes/"+file)
+	var original:=Image.load_from_file(ProjectSettings.globalize_path("res://art/heroes/"+file))
 	var size:=original.get_size()
 	var image:=Image.create_empty(size.x,size.y,false,original.get_format())
 	var bounds:=Rect2i(Vector2i.ZERO,size)
@@ -163,7 +163,7 @@ func tube(a:Vector3,b:Vector3,rows:Array,j:int,k:int,dye:=0,n:=12) -> void:
 	var profile:=[]
 	for r in rows:
 		profile.append([a.lerp(b,r[0]),r[1]*bulk,r[2]*bulk,j,k,r[3],r[4]])
-	weave(profile,n,dye,(b-a).normalized(),0.026)
+	weave(profile,n,dye,(profile[-1][0]-profile[0][0]).normalized(),0.026)
 
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests
@@ -178,6 +178,16 @@ func tailor() -> void:
 		[1.407,0,.261,.206,11,31,0,10],[1.481,0,.306,.183,11,31,.06,11],
 		[1.52,0,.266,.167,11,31,.13,10],[1.551,0,.142,.118,11,31,.31,6],
 		[1.569,0,.117,.12,11,31,.48,9],[1.58,0,.078,.081,11,31,.5,9]],0,.038)
+	# Copper-bound leather baldric and a split, pleated back fall.
+	for side:float in [-1.0,1.0]:
+		var band:=[]
+		for r:Array in [[-.155,1.08,.133,9,0,.4],[-.085,1.19,.168,9,10,.52],[.025,1.323,.192,10,11,.56],[.12,1.424,.175,11,31,.02]]:
+			band.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*side*bulk),.034*bulk,.012*bulk,r[3],r[4],r[5],7])
+		weave(band,10)
+		for row:Array in band:
+			var c:Vector3=row[0]+Vector3.BACK*bulk*side*.013
+			tube(c,c+Vector3.BACK*side*.009,[[0,.009,.009,0,4],[1,.005,.005,0,5],[1.1,.001,.001,0,5]],row[3],row[3],0,6)
+	fall()
 	begin(13)
 	torso([[1.052,0,.216,.18,0,9,.45,4],[1.063,0,.217,.181,0,9,.48,6],
 		[1.121,0,.209,.169,0,9,.7,7],[1.13,0,.207,.168,0,9,.72,4]])
@@ -211,6 +221,38 @@ func tailor() -> void:
 		for r in [[.009,.073,.001,.001,6],[.01,.073,.084,.163,6],[.036,.073,.085,.163,6],[.043,.073,.084,.16,8],[.082,.071,.08,.157,7],[.105,.043,.073,.127,7],[.15,0,.071,.08,6],[.168,0,.06,.07,7]]:
 			foot.append([Vector3(heel.x,r[0],heel.z+r[1]*bulk),r[2]*bulk,r[3]*bulk,leg+2,leg+3,0, r[4]])
 		weave(foot,16,7)
+
+# Five fitted rows. The hem swings with the rear skirt joint and the yoke
+# follows the spine. The stepped inlay is worked into the same surface.
+func fall() -> void:
+	var rows:=[[.792,.201,.245,53,0,.22],[.816,.206,.24,53,0,.25],
+		[.853,.21,.238,53,0,.28],[1.104,.225,.201,0,9,.62],
+		[1.284,.233,.202,10,11,.38],[1.406,.252,.215,11,31,.03],[1.496,.259,.184,11,31,.06]]
+	for j in rows.size()-1:
+		for i in 16:
+			var edge:=mini(i,15-i)
+			var pigment:=10 if edge%2==0 else 11
+			if j==0 or edge==0: pigment=6
+			elif j==1 or edge==1: pigment=4
+			elif (j==2 and edge==7) or (j==3 and edge==6) or (j==4 and edge==5): pigment=5
+			var first:int=fit.at.size()
+			for k in [j,j+1]:
+				var r:Array=rows[k]
+				for h in [i,i+1]:
+					var x:float=(h-8)/8.0
+					var dz:=.014*cos(x*PI*4)
+					var z:float=-r[2]+x*x*.084+dz
+					var y:float=r[0]+maxf(0,1.12-r[0])*(.21*x*x+.29*maxf(0,1.0-4*absf(x)))
+					fit.at.append(Vector3(x*r[1]*bulk,y*scale_factor,z*bulk))
+					skin.normal.append(Vector3(x*.6-.48*sin(x*PI*4),0,-1).normalized())
+					skin.uv.append(Vector2((pigment+.43+.14*(h-i))/16.0,.11+.02*(k-j)))
+					skin.bones.append_array([r[3],r[4],0,0])
+					skin.weights.append_array([1.0-r[5],r[5],0,0])
+					skin.kind.append_array([0,0,0,0])
+					fit.mark.append_array([0,0,0,0])
+			for level in skin.faces[part].size():
+				skin.faces[part][level].append_array([first,first+1,first+2,first+1,first+3,first+2])
+			skin.sections[-1]+=4
 
 func beard() -> void:
 	# Swept cheek locks and a split moustache follow the head, not the neck.

@@ -6,11 +6,14 @@ extends DeepSite
 ## asked to leave the column out; and in the frame it does, the rock's surface shows. It is given back when the stream
 ## itself no longer draws that square finely, for then the whole ground is there again.
 
+signal replaced ## all of the rock is another now: a save's, a friend's, a new journey's
+
 const BESIDE := [2, 1] ## chunks drawn round a hero on the grass by open ground: sideways, up and down
 const DEEPER := 3 ## how many chunks under the ground a pit is drawn from afar
 
 var land: CaveLand
 var stream: LandStream
+var apart := AABB() ## what stands in the land with rock of its own: the copper hill
 var _columns: Dictionary[Vector2i, Array] = {} ## open columns the stream draws finely -> the chunks that must be drawn there
 var _own: Dictionary[Vector3i, bool] = {} ## chunks drawn with the ground as theirs
 var _left_out: Dictionary[Vector2i, bool] = {} ## columns the stream was asked to leave out
@@ -48,6 +51,26 @@ func use(p_field: DeepField) -> void:
 	_grow.clear()
 	_broken = 0
 	_stale = true
+	replaced.emit()
+
+
+func to_data() -> Dictionary:
+	return field.to_data()
+
+
+## Becomes the land of a save. A journey that has none gets one nobody has touched. False if it could not be laid: then it
+## is whole.
+func from_data(d: Dictionary) -> bool:
+	var f := of_land()
+	var good := true
+	if not d.is_empty():
+		good = f.from_data(d)
+	elif f.untouched():
+		return true
+	else:
+		f.start_anew(randi())
+	use(f)
+	return good
 
 
 static func _column(c: Vector3i) -> Vector2i:
@@ -61,7 +84,7 @@ static func _leaf(k: Vector2i) -> Vector3i:
 
 ## Is a place under the ground, in a cave or a pit?
 func is_below(where: Vector3) -> bool:
-	return where.y < land.height(where.x, where.z) - 0.6
+	return where.y < land.height(where.x, where.z) - 0.6 and not apart.has_point(where)
 
 
 ## Above the ground there is always something to stand on.
@@ -101,7 +124,7 @@ func follow(where: Vector3) -> void:
 		_order_for = preset
 		_order = _offsets(VIEW[preset][0], VIEW[preset][1])
 		_stale = true
-	var below := where.y < land.height(where.x, where.z) - 2.5
+	var below := where.y < land.height(where.x, where.z) - 2.5 and not apart.has_point(where)
 	if c != _centre or below != _below or _stale:
 		_centre = c
 		_below = below
@@ -137,7 +160,7 @@ func _make_plan() -> void:
 	_columns.clear()
 	_keep.clear()
 	var f := of_land()
-	for all: Dictionary in [land.crags, f.broken]:
+	for all: Dictionary in [land.opens, f.broken]:
 		for k: Vector2i in all:
 			if not _columns.has(k) and stream.shown.has(_leaf(k)):
 				_columns[k] = _ground_chunks(k)
@@ -177,7 +200,7 @@ func _ground_chunks(k: Vector2i) -> Array[Vector3i]:
 		most = maxf(most, v)
 	var low := floori((least - 1.0) / DeepRock.SPAN)
 	var high := floori((most + 1.0) / DeepRock.SPAN)
-	if land.crags.has(k):
+	if land.opens.has(k):
 		low -= 1 # one looks in at the mouth
 	for y in range(low - 1, low - 1 - DEEPER, -1):
 		if not field.edits.has(Vector3i(k.x, y, k.y)):

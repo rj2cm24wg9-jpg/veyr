@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/caves/cave_net_tests.gd" id="1"]
+
+[node name="CaveNetTests" type="Node"]
+script = ExtResource("1")

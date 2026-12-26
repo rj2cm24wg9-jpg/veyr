@@ -1,5 +1,8 @@
 # Console result: 0.1.N.0, attempt 1
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
 Copy to `results/<version>-attempt-<n>.md`, one file per install attempt. **Do not write results into
 `versions/<version>.md`:** that file must stay identical to the copy in Drive, or the release audit fails.
 A blank or "didn't check" answer is **unknown**, never a pass.

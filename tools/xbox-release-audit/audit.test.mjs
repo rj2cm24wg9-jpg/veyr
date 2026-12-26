@@ -420,7 +420,7 @@ test("the hotfix pages stay NOT ready, keep 0.1.6.0, and promise no more than th
   const flat = (file) => repo(file).replace(/\s+/g, " ");
   const install = flat("hotfix-install-template.md"), decide = flat("hotfix-decision.md"), capture = flat("hotfix-capture.md");
   // delete this line only in the change that fills the template for a real fix
-  assert.match(install, /NOT READY\. There is no new package\. Do not install anything from this page/);
+  assert.match(install, /NOT READY\. There is no new package of the browser app\. Do not install anything from this page/);
   for (const text of [install, decide]) assert.match(text, /0\.1\.6\.0/);
   assert.match(install, /Do not uninstall it/);
   assert.match(install, /deletes the package's saves/);
@@ -496,4 +496,25 @@ test("undoing the web change names a target without it, and SOFTWARE no longer e
   assert.match(flat("release-checklist.md"), /Only after Charlie approves this package/);
   assert.doesNotMatch(repo("release-checklist.md"), /^RUN=\d/m);
   assert.match(flat("hotfix-decision.md"), /Capabilities unchanged: `internetClient` only/);
+});
+
+test("the old browser app's pages say so, and nothing here moves or replaces the Godot game", () => {
+  const flat = (file) => repo(file).replace(/\n> /g, " ").replace(/\s+/g, " ");
+  for (const file of ["README.md", "install-iphone.md", "update-reinstall.md", "troubleshooting.md", ...UPLOADS.map((u) => `drive-upload/${u.file}`).filter((f) => f.endsWith(".md"))]) {
+    const top = flat(file).slice(0, 600);
+    assert.match(top, /for the old browser app \(0\.1\.x\) only/, file);
+    assert.match(top, /does not update or remove the browser app\. Keep both/, file);
+  }
+  for (const file of ["hotfix-capture.md", "hotfix-decision.md", "hotfix-install-template.md", "update-over-0.1.6.0.md", "safe-startup-release.md", "release-checklist.md", "release-audit.md", "install-result-template.md", "drive-upload/README.md", `drive-upload/${POST_INSTALL}`])
+    assert.match(flat(file).slice(0, 400), /Old browser app \(`Veyrmarch\.Shell`, 0\.1\.x\) only/, file);
+  assert.doesNotMatch(flat("release-checklist.md"), /Move whatever is in/);
+  assert.match(flat("release-checklist.md"), /Never move, rename or trash a Godot file or folder/);
+  // the audit still fails on it, but never tells anyone to move it
+  const f = files();
+  f.set("Veyrmarch_0.2.18.0_x64.msix", Buffer.from("godot"));
+  const r = run(f), stray = r.results.find((x) => x.text.includes("0.2.18.0"));
+  assert.equal(r.verdict, "FAIL");
+  assert.match(stray.action, /different app\. Leave it where it is/);
+  // and the two apps cannot be taken for one another
+  assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });

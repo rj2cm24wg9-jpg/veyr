@@ -1,5 +1,8 @@
 # Safe Startup: release gate and rollback
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
 **The fix is merged and deployed, and passes the gate locally.** Pull request #289, commit `42561bd2`; production is
 READY on `04e2e5fe`, which includes it (checked 25 December, 17:45 UTC). **Not yet retested on the console.** Nothing here
 says why the console is slow.

@@ -1,5 +1,8 @@
 # Hotfix diagnostic capture (0.1.6.0, Series X)
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
 About ten minutes. Nothing is installed or removed. Do not uninstall Veyrmarch. Write `unknown` for anything you cannot
 get; a photo is better than memory.
 

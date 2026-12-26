@@ -1,5 +1,9 @@
 # Troubleshooting
 
+> **This page is for the old browser app (0.1.x) only.** The main game is now **Veyrmarch Godot** (0.2.x). It is a separate
+> app with its own saves, and has its own install, rollback and known-issues pages beside it in Ready to Install: follow
+> those, not this page. Installing it does not update or remove the browser app. Keep both.
+
 Before uninstalling anything, read "Back up before uninstalling" in Update and reinstall.
 
 ## If the install or the first launch fails

@@ -1,5 +1,8 @@
 # After the install: verify, record, and if needed back out (0.1.6.0)
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `../godot-package.md`.
+
 For use once the Series X install has been tried. It does not ask for a new install. Nothing here has been run on a
 console. Written by hand: it is **not** one of the five Drive replacements, so do not upload it with them.
 

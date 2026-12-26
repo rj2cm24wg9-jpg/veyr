@@ -1,6 +1,9 @@
 # Updating over 0.1.6.0: signing and identity risk
 
-No newer package exists. Nothing here has been tried on a console.
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
+No newer package of this app exists. A Godot package (0.2.x) is **not** an update to it. Nothing here has been tried on a console.
 
 ## What decides whether it is an update
 

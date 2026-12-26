@@ -40,6 +40,9 @@ const ownerOnly = (permissions, owner) =>
 function strayAction(name, version) {
   if (KEY_FILE.test(name)) return "This looks like a key or secret file. Do not share it; report it now.";
   const other = /(?:Veyrmarch_|Version info )(\d+\.\d+\.\d+\.\d+)/.exec(name)?.[1];
+  // the Godot game is another app (Veyrmarch.Game) and another session's upload: never advise moving it
+  if (other && /^0\.1\./.test(version) && !/^0\.1\./.test(other))
+    return `It belongs to Veyrmarch Godot ${other}, a different app. Leave it where it is; this record does not cover it.`;
   if (other && other !== version) {
     const newer = other.localeCompare(version, "en", { numeric: true }) > 0;
     return newer

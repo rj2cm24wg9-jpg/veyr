@@ -1,6 +1,9 @@
 # Hotfix: install or update instructions
 
-> **NOT READY. There is no new package. Do not install anything from this page.**
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
+> **NOT READY. There is no new package of the browser app. Do not install anything from this page.**
 > The web change needs no install: follow the retest in `safe-startup-release.md`.
 
 Ready only when every blank is filled, the unused path is deleted and the line above is removed. Which path:

@@ -1,7 +1,11 @@
 # Hotfix decision: web fix or new package?
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
 For 0.1.6.0 on Series X (main menu appears, not playable). **The cause is not established.** A web change
-that may help is live (`safe-startup-release.md`) and has not been retested on the console. No new package exists.
+that may help is live (`safe-startup-release.md`) and has not been retested on the console. No new package of it exists or
+is planned: new work goes into the Godot game.
 
 ## What a web fix can and cannot reach
 

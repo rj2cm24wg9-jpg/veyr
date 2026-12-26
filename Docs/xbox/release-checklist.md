@@ -1,5 +1,8 @@
 # Release checklist: from build run to Ready to Install
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
 A package goes into Drive only when **every** gate passes. If one fails, upload nothing and record why.
 
 ## Gates
@@ -44,8 +47,9 @@ openssl x509 -inform der -in ship/*.cer -noout -fingerprint -sha1 -subject -endd
 
 Only after Charlie approves this package. Moving 0.1.6.0 deletes nothing: all its files stay together for rollback.
 
-1. Move whatever is in **Ready to Install** (except the blank template) to **Previous Versions**, including files in
-   any subfolder. The 0.1.6.0 package files are in one the owner made, "Veyrmarch Xbox "; the connector can move the
+1. Move **only the old browser-app files** (0.1.x) from **Ready to Install** to **Previous Versions**, including those in a
+   subfolder. **Never move, rename or trash a Godot file or folder (0.2.x)**: the Godot packaging session (lane 6) is the
+   only one that uploads or changes those. The 0.1.6.0 package files are in one the owner made, "Veyrmarch Xbox "; the connector can move the
    files but not remove that folder, so ask the owner to.
 2. Upload every file from `ship`, unchanged, plus the filled-in version info, named `Version info 0.1.N.0.txt`, not converted
    to a Google Doc.

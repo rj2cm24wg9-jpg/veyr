@@ -1,5 +1,9 @@
 # Start here: first install on Xbox Series X, from an iPhone
 
+> **This page is for the old browser app (0.1.x) only.** The main game is now **Veyrmarch Godot** (0.2.x). It is a separate
+> app with its own saves, and has its own install, rollback and known-issues pages beside it in Ready to Install: follow
+> those, not this page. Installing it does not update or remove the browser app. Keep both.
+
 Package **0.1.6.0** is in Drive, **Veyrmarch / Xbox Development / Ready to Install**. It passed the package checks and
 started on a Windows build machine. **On a Series X it reaches the main menu but is not playable** (very slow, loads without end,
 menu not responding; 25 December). Do not reinstall or uninstall it. **If it is already installed:** the game

@@ -1,5 +1,8 @@
 # Release audit: is Ready to Install still what was recorded?
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `godot-package.md`.
+
 Run it before installing, and after anything new goes into the folder. It only reads. It checks the file list, sizes,
 SHA-256, the certificate thumbprint and who can see the files. It does not check that the package works on an Xbox,
 and does not replace the gates in `release-checklist.md`.
@@ -68,6 +71,7 @@ A subfolder is an entry with `"type": "folder"` (its sharing is checked too), an
 | Record saved with Windows line endings | Treated as the same record |
 | Record says the run did not succeed, or names another version's package | **FAIL** or refused |
 | A newer or older version's file is in the folder | **FAIL**, saying which way round it is |
+| Godot files (0.2.x) are in the folder, as they are since 25 December | **FAIL**, because this record does not cover them. Leave them where they are. To check the browser app alone, use `--files` on its own subfolder plus its `.cer`, `INSTALL.txt` and version info |
 | A new record repeats an older record's package or certificate SHA-256 | **FAIL** (compared with the other files in `versions/`) |
 | The signing certificate has expired, or the record gives no readable date | **FAIL**, or **INCOMPLETE**; under 90 days left is a `note` |
 | `--template <text of the Drive template>` shows missing fields | a `note`; the verdict is unchanged |

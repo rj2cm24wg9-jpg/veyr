@@ -1,12 +1,18 @@
 # Replacing the stale Drive documents: ordered checklist
 
+> **Old browser app (`Veyrmarch.Shell`, 0.1.x) only.** Godot is the primary game, Xbox first; the web game is the backup.
+> The Godot package (`Veyrmarch.Game`, 0.2.x) is a different app: see `../godot-package.md`.
+
 ## The owner's one decision
 
 | Reply | What happens | What is left in Drive |
 | --- | --- | --- |
-| **replace** (recommended) | Upload the five below, one at a time; each old copy goes to the trash only after its replacement is checked | Current guides and template |
+| **replace** | Upload the five below, one at a time; each old copy goes to the trash only after its replacement is checked | Current guides and template |
 | **trash** | The five old copies go to the trash, nothing is uploaded | Only the Device Portal and controller guides; no "Start here" |
-| **leave** | Nothing changes. Use the guides in the repository | Five stale documents, one saying no package is ready |
+| **leave** (recommended while the Godot game is being proven) | Nothing changes. Use the guides in the repository | Five stale documents, one saying no package is ready |
+
+The prepared texts are about the backup app, and say so at the top. The Godot folder has its own guides, so nothing is
+blocked by waiting. The one risk of leaving them: the old "0 - Start here" in Drive says no package is ready.
 
 Either trash can be undone from Drive's trash for 30 days. None of the three touches a package file.
 

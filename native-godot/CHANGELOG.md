@@ -36,7 +36,19 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. Free recordings play in their
   place, chosen to sound like them: birds and wind are heard again, and swings, wounds, parries, the anvil and the quest horn are
   real sounds instead of made ones. Crickets, rain and the stream are ready for the night, the weather and the river.
+- **Picture:** on a Series X the game is drawn at 2560 x 1440 again, as in the web game.
+- **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
+- **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
+- **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
 - **Speed:** the picture's size and detail follow the console's own frame time.
+- **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
+  again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
+  only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
+- **The Xbox menu:** the press that closes it no longer dodges or chooses in the game, and a direction held as it opens no longer
+  runs on through the page. Not proven on a console yet.
+- **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
+  healing, and step the hotbar as well.
+- **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
 
 ## 0.2.9.0 and before
 

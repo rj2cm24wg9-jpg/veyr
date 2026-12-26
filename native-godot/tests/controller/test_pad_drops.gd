@@ -60,6 +60,10 @@ func test_fighting() -> void:
 	p.global_position = foe.global_position + Vector3(0, 0.1, 1.6)
 	p.face(Vector3.FORWARD)
 	foe.set_physics_process(false) # it stands for it: this is about the hand, not the foe
+	for i in 600: # out in the forest the ground comes first, and holds the hero until it is there
+		await frames(1)
+		if i > 3 and _m.world.wilds.is_settled and p.is_physics_processing() and p.is_on_floor():
+			break
 	await tap(JOY_BUTTON_A)
 	check(p.lock_on != null, "A holds the foe in sight")
 	var hp := foe.hp

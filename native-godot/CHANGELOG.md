@@ -30,8 +30,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
   turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
 - **Hearthfen:** twelve people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the first made knife.
-  Words, order and pay are the web game's: "Talk · Old Penn", "New quest: ...", "Quest complete · 60 XP · 15 crowns". Two quests
-  send you to other places than there, because the creek and the forest paths are not here yet.
+  Words, order and pay are the web game's: "Talk · Old Penn", "New quest: ...", "Quest complete · 60 XP · 15 crowns". The
+  Journal sends you there in the web game's words too: over the creek, by the west fork, by the east fork.
 - **The first hearth** has its rune stone in the forest. X reads what they carved on it.
 - **X goes to what you look at:** between two people it is the one you face. In first person you look at a thing to use it.
 - **Tanic** gives the ember with all of his words, and the game says what to do next: "Show Tanic your knife."
@@ -39,8 +39,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **The Second Bell** plays as in the web game. The bell with the cut rope rings by itself, once for whoever stands by it, and
   the miner's wife takes the second bowl off the table when the mine goes quiet. The first copper you break is answered by three knocks,
   the creek bank slips, and one light leads on: the old digging, the ring in the wheel ruts, the lid of his tin, his stool.
-- **Copper rocks** stand north of the village, where the creek will run, for whoever carries a pick. The water and the footbridge that
-  the words name are not here yet, and the day stands still, so the bell's three daily tolls do not come yet either.
+- **Copper rocks** stand by the creek north of the village, for whoever carries a pick. The day stands still, so the bell's three
+  daily tolls do not come yet.
 - **At the bell and the well:** look at the cut rope, then toss a pebble at the bell; a drink gives 15 health.
 - **The Journal** says where to look next.
 - **The noticeboard** is read when you stand up to it and look at it.

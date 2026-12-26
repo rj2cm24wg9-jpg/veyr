@@ -271,6 +271,8 @@ static func _back(w: PackedVector3Array) -> PackedVector3Array:
 func wall(l: CaveNet.Live) -> void:
 	var front := hero.global_position
 	hold("wpn_stone_pick")
+	if hero.bag.count_of("wpn_prospector_pick"):
+		hero.bag.take("wpn_prospector_pick", 1) # the Bramble Grotto's: as good as the one this wall wants
 	var into := Vector3(l.mouth.into.x, 0, l.mouth.into.y)
 	await follow(PackedVector3Array([front, l.mouth.frame() * Vector3(0, 0, 6)]))
 	var in_ := l.mouth.from_world(hero.global_position).z
@@ -291,6 +293,7 @@ func wall(l: CaveNet.Live) -> void:
 	hero.bag.take("mat_stone", hero.bag.count_of("mat_stone"))
 	hero.bag.add("wpn_copper_pick", 1, true)
 	var sum := land.of_land().sum
+	var had := [hero.bag.count_of("mat_dusk_quartz"), hero.bag.count_of("mat_copper")]
 	var heard: Array = []
 	var ear := func(where: Vector3, _r: float, t: int) -> void: heard.append([where, t])
 	site.swung.connect(ear)
@@ -301,7 +304,7 @@ func wall(l: CaveNet.Live) -> void:
 	ok("a Copper Pick in the pack brings it down", not land.of_land().walls.has(l.id) and land.of_land().sum != sum)
 	ok("and is in the hand now", hero.bag.equipped("main").id == "wpn_copper_pick", hero.bag.equipped("main"))
 	ok("a friend would hear of it", heard.size() == 1 and heard[0][1] == 3, heard)
-	ok("its ore is the hero's", hero.bag.count_of("mat_dusk_quartz") == 2 and hero.bag.count_of("mat_copper") >= 3, hero.bag.to_data())
+	ok("its ore is the hero's", hero.bag.count_of("mat_dusk_quartz") == had[0] + 2 and hero.bag.count_of("mat_copper") >= had[1] + 3, hero.bag.to_data())
 	ok("nothing is left to break", main._near().get("label", "") != "Break the ore wall")
 	for i in 40:
 		await step()

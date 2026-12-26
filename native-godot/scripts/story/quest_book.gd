@@ -7,11 +7,6 @@ extends RefCounted
 ## Those whose people, places and foes are here, in the live game's order. The rest wait: Sera's wolves for a wolf, Cookie's
 ## road for his castle.
 const HERE: Array[String] = ["q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber"]
-## Where the native land differs from the words of the live one.
-const WHERE := {
-	"q_first_hearth": ["In the forest, past the north stakes", "Deep in the forest. Look from outside the standing stones"],
-	"q_stilt_camp": ["In the forest, past the north stakes", "At the stilt camp in the forest"],
-}
 
 
 static func def(id: String) -> Dictionary:
@@ -138,8 +133,7 @@ static func card(p: Progress, bag: Inventory, id: String) -> Dictionary:
 	if s.is_empty():
 		return {}
 	var at := _s(p, id)
-	var where: Array = WHERE.get(id, [])
-	var out := {"name": def(id).name, "title": s.text, "where": where[at] if at < where.size() else s.sub, "step": at + 1, "of": def(id).steps.size()}
+	var out := {"name": def(id).name, "title": s.text, "where": s.sub, "step": at + 1, "of": def(id).steps.size()}
 	var n := count(p, bag, id)
 	if not n.is_empty():
 		out.needs = [{"id": id, "name": GameData.item(s.item).name if s.k == "give" else str(s.kind).capitalize() + "s", "have": n[0], "n": n[1]}]

@@ -229,10 +229,12 @@ func tailor() -> void:
 		[1.14,0,.186,.148,0,9,.75,2],[1.21,0,.21,.172,9,10,.65,3],
 		[1.4,0,.235,.182,10,11,.9,2],[1.49,0,.248,.155,11,31,.06,2],
 		[1.54,0,.133,.112,11,31,.21,2]],3,.048)
-	# Asymmetric fastening under the layered rust mantle.
+	# Carry the mantle ground colour round the shoulders.
+	var ground:=embroidery(3,2)
+	var light:=embroidery(3,3)
 	torso([[1.384,0,.258,.203,11,31,0,6],[1.397,0,.26,.205,11,31,0,4],
-		[1.407,0,.261,.206,11,31,0,10],[1.481,0,.306,.183,11,31,.06,11],
-		[1.52,0,.266,.167,11,31,.13,10],[1.551,0,.142,.118,11,31,.31,6],
+		[1.407,0,.261,.206,11,31,0,ground],[1.481,0,.306,.183,11,31,.06,light],
+		[1.52,0,.266,.167,11,31,.13,ground],[1.551,0,.142,.118,11,31,.31,6],
 		[1.569,0,.117,.12,11,31,.48,9],[1.58,0,.078,.081,11,31,.5,9]],0,.038)
 	# Copper-bound leather baldric and a split, pleated back fall.
 	for side:float in [-1.0,1.0]:
@@ -281,6 +283,36 @@ func tailor() -> void:
 					foot.append([Vector3(heel.x,r[0],heel.z+r[1]*bulk),r[2]*bulk,r[3]*bulk,leg+2,leg+3,0, r[4]])
 				weave(foot,16)
 
+# The same seven rows cut five different hems. The player's view from
+# behind keeps the silhouette and woven device even with the coat dyed.
+func hem(x:float) -> float:
+	match data.who:
+		&"hallam": return .44*absf(x)
+		&"edric": return .35+.32*x
+		&"corin": return .32+.26*cos(PI*x)
+		&"isolde": return .12+.35*absf(x)+.24*maxf(0,1-5*absf(x))
+	return .21*x*x+.29*maxf(0,1-4*absf(x))
+
+func embroidery(row:int,edge:int) -> int:
+	if row==0 or edge==0: return 6
+	if row==1 or edge==1: return 4
+	var shade:=edge%2
+	match data.who:
+		&"hallam":
+			if edge==9-row or edge==11-row: return 5
+			return 12+shade
+		&"edric":
+			if edge==7 or edge==row+1: return 3
+			return 2 if shade else 6
+		&"corin":
+			if row==2 and shade: return 5
+			return 7+shade
+		&"isolde":
+			if edge==5+absi(4-row) or (row==4 and edge==7): return 5
+			return 12 if shade else 1
+	if edge==9-row and row<5: return 5
+	return 10+shade
+
 # Seven fitted rows. The hem swings with the rear skirt joint and the yoke
 # follows the spine. The stepped inlay is worked into the same surface.
 func fall() -> void:
@@ -290,10 +322,7 @@ func fall() -> void:
 	for j in rows.size()-1:
 		for i in 16:
 			var edge:=mini(i,15-i)
-			var pigment:=10 if edge%2==0 else 11
-			if j==0 or edge==0: pigment=6
-			elif j==1 or edge==1: pigment=4
-			elif (j==2 and edge==7) or (j==3 and edge==6) or (j==4 and edge==5): pigment=5
+			var pigment:=embroidery(j,edge)
 			var first:int=fit.at.size()
 			for k in [j,j+1]:
 				var r:Array=rows[k]
@@ -301,7 +330,7 @@ func fall() -> void:
 					var x:float=(h-8)/8.0
 					var dz:=.014*cos(x*PI*4)
 					var z:float=-r[2]+x*x*.084+dz
-					var y:float=r[0]+maxf(0,1.12-r[0])*(.21*x*x+.29*maxf(0,1.0-4*absf(x)))
+					var y:float=r[0]+maxf(0,1.12-r[0])*hem(x)
 					fit.at.append(Vector3(x*r[1]*bulk,y*scale_factor,z*bulk))
 					skin.normal.append(Vector3(x*.6-.48*sin(x*PI*4),0,-1).normalized())
 					skin.uv.append(pigment_uv(pigment,h-i,k-j))

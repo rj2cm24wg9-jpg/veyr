@@ -47,6 +47,7 @@ func _init(p_under: WildsShape = null, p_bounds := Rect2(), like: CaveLand = nul
 		mouths = like.mouths
 		opens = like.opens
 		return
+	OreSeam.know()
 	under = p_under if p_under else WildsShape.new()
 	bounds = p_bounds if p_bounds.has_area() else ends(under)
 	for c: Dictionary in GameData.table("caves").values():

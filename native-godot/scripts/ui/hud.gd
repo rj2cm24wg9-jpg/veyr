@@ -29,6 +29,8 @@ const CHAT_ABOVE := 120.0
 const AT_ONCE := 1000 ## letters of a long page made in one frame: the first of them more than fill it
 
 var player: Player
+## What the map is to show (Main.chart).
+var chart: Callable
 var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
@@ -373,6 +375,8 @@ func page_takes(a: String) -> bool:
 	for c in _list.get_children():
 		if c is TogetherPage:
 			return (c as TogetherPage).takes(a)
+		if c is MenuPage:
+			return (c as MenuPage).takes(a)
 	return false
 
 
@@ -502,9 +506,23 @@ func step(card: Dictionary) -> void:
 	_card.tell(card)
 
 
+## The signs of a fight lie under everything else on the HUD.
+func add_sign(s: FightSigns) -> void:
+	s.camera = player.camera
+	s.over = _slots.get_parent()
+	var root := _safe.get_parent()
+	root.add_child(s)
+	root.move_child(s, 0)
+
+
 ## The place the step is about, or null.
 func mark(at: Variant) -> void:
 	_mark.at = at
+
+
+## Where that mark is, or null.
+func goal() -> Variant:
+	return _mark.at
 
 
 ## Something finished: what it was, what it paid, what is next.
@@ -730,6 +748,17 @@ func open(which: String) -> void:
 				_shade.color.a = 0.0 if Settings.PAGES[options.page] == "Picture" else 0.55)
 			options.told.connect(func(text: String) -> void: say(text, 6.0))
 			_list.add_child(options)
+		"gear", "map":
+			var page: MenuPage = GearScreen.make(player) if which == "gear" else MapScreen.make(chart, Vector2(_list_room.x, _list_room.y - LEGEND))
+			page.turned.connect(func() -> void:
+				_title.text = page.title()
+				_scroll.scroll_vertical = 0
+				_draw_legend())
+			page.drawn.connect(func(anew: bool) -> void:
+				_scroll.follow_focus = not anew
+				_bring = 0 if anew else 3)
+			_title.text = page.title()
+			_list.add_child(page)
 		"together", "talk":
 			var page := TogetherPage.make("main" if which == "together" else "talk", Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
 			page.at_door = which == "together" and from == "" and not Net.asking.is_empty()
@@ -743,7 +772,7 @@ func open(which: String) -> void:
 				_scroll.follow_focus = not anew
 				_bring = 3)
 			_list.add_child(page)
-	if not which in ["options", "together", "talk", "craft", "chest"]:
+	if not which in ["options", "together", "talk", "craft", "chest", "gear", "map"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():
@@ -792,6 +821,8 @@ func _draw_legend() -> void:
 			says = (c as CraftPage).hints()
 		elif c is ChestPage:
 			says = (c as ChestPage).hints()
+		elif c is MenuPage:
+			says = (c as MenuPage).hints()
 	# a button and its word stay together when there are too many for one line
 	for s: Array in says:
 		var pair := HBoxContainer.new()

@@ -4,6 +4,7 @@ extends Node
 ## the rock's own business (scripts/mining).
 
 const SUM_EVERY := 5.0 ## seconds between two looks at whether a guest's ground is the host's
+const KNEE := 0.4 ## how far over the feet it must be open. A floor drawn a little higher than the feet is no trouble
 const FILLED := "The ground has closed since you were last here."
 
 var main: Main
@@ -24,6 +25,7 @@ func _ready() -> void:
 			hero.global_position = hero.home
 		main.hud.say(FILLED)
 	land = site.land
+	_free(hero)
 	land.stream.until = func() -> bool: return land.ready_at(hero.global_position)
 	hero.lowest = -DeepRock.DEPTH * DeepRock.CELL - 20.0
 	hero.mined.connect(_on_mined)
@@ -39,6 +41,16 @@ func _ready() -> void:
 	site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void: _swung_at = Time.get_ticks_msec())
 	Net.got.connect(_on_got)
 	_gates()
+
+
+## The land may have been lower where a journey was saved than it is in this version. Nobody is left shut in the ground: who
+## stands in whole rock is put on top of it. Holes, caves and tunnels are open, and whoever is in one stays there.
+func _free(hero: Player) -> void:
+	var at := hero.global_position
+	if not site.in_land(at) or not land.of_land().solid_at(land.to_local(at + Vector3.UP * KNEE)):
+		return
+	var top := land.of_land().top_of(at.x, at.z)
+	hero.global_position.y = (top if is_finite(top) else land.land.height(at.x, at.z)) + 0.1
 
 
 func _physics_process(dt: float) -> void:

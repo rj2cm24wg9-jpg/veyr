@@ -1,0 +1,45 @@
+# Starts the package again and again and counts how often it crashes. Windows PowerShell 5.1, on a throw-away machine.
+#   -Strict  every piece of memory gets a page of its own, so the first step beside it is a crash in the very function that takes it
+#   -Fresh   every start is the first one: no shaders and no journey kept
+#   -Busy    other work on all processors, for another order of the threads
+param([Parameter(Mandatory)][string]$Folder, [int]$Minutes = 18, [string]$Arguments, [switch]$Strict, [switch]$Fresh, [switch]$Busy)
+$ErrorActionPreference = 'Stop'
+foreach ($store in 'TrustedPeople', 'Root') { Import-Certificate -FilePath (Get-ChildItem "$Folder\*.cer").FullName -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null }
+Add-AppxPackage -Path (Get-ChildItem "$Folder\Veyrmarch_*.msix").FullName -DependencyPath (Get-ChildItem "$Folder\Microsoft.VCLibs*.appx").FullName
+$family = (Get-AppxPackage Veyrmarch.Game).PackageFamilyName
+$home_ = "$env:LOCALAPPDATA\Packages\$family"
+$state = "$home_\LocalState"
+if ($Strict) {
+  $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Veyrmarch.exe'
+  New-Item $key -Force | Out-Null
+  Set-ItemProperty $key GlobalFlag 0x02000000 -Type DWord
+  Set-ItemProperty $key PageHeapFlags 3 -Type DWord
+}
+if ($Busy) { 1..[Environment]::ProcessorCount | ForEach-Object { Start-Process powershell -ArgumentList '-Command', 'while (1) {}' -WindowStyle Hidden } }
+New-Item -ItemType Directory -Force proof, $state | Out-Null
+$until = (Get-Date).AddMinutes($Minutes)
+$starts = 0; $crashes = 0; $never = 0
+while ((Get-Date) -lt $until) {
+  $starts++
+  if ($Fresh) { foreach ($part in 'LocalState', 'LocalCache', 'TempState', 'AC') { Get-ChildItem "$home_\$part" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue } }
+  Remove-Item "$state\last-start.txt", "$state\logs\*" -Force -ErrorAction SilentlyContinue
+  if ($Arguments) { Set-Content "$state\engine-arguments.txt" $Arguments }
+  $from = Get-Date
+  Start-Process "shell:AppsFolder\$family!App"
+  $ran = $false
+  for ($i = 0; $i -lt 400; $i++) {
+    Start-Sleep 1
+    $ran = [bool]((Get-Content "$state\logs\start.log" -ErrorAction SilentlyContinue) -match '  Running\.$')
+    if ($ran) { Start-Sleep 4; break }
+    if ((Test-Path "$state\logs\crash.txt") -or (-not (Get-Process Veyrmarch -ErrorAction SilentlyContinue) -and $i -gt 5) -or (Get-Date) -gt $until.AddMinutes(4)) { Start-Sleep 2; break }
+  }
+  $crashed = Test-Path "$state\logs\crash.txt"
+  '{0,3}  {1,4:n0} s  {2}' -f $starts, ((Get-Date) - $from).TotalSeconds, $(if ($crashed) { 'CRASH' } elseif ($ran) { 'ran' } else { 'neither' })
+  Get-Process Veyrmarch -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep 1
+  if ($crashed) { $crashes++; Copy-Item "$state\logs\crash.txt" "proof\crash-$starts.txt"; Get-Content "$state\logs\crash.txt" | Select-Object -First 14 }
+  elseif (-not $ran) { $never++ }
+  if (-not $ran -or $crashed -or $starts -eq 1) { Copy-Item "$state\logs\start.log" "proof\start-$starts.txt" -ErrorAction SilentlyContinue }
+}
+"---- $starts starts, $crashes crashes, $never neither ran nor crashed"
+if ($crashes -or $never) { exit 1 }

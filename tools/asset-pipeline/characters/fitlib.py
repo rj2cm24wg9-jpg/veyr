@@ -55,7 +55,8 @@ def kdtree(P):
 
 
 def unit(v):
-    return v / max(np.linalg.norm(v), 1e-12)
+    """One direction, or a list of them, each to length one."""
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
 # ---------------------------------------------------------------- posing one skeleton into another
@@ -274,8 +275,9 @@ class Glb:
         self.j["images"].append({"bufferView": self.view(data), "mimeType": "image/png", "name": name}); self.j["textures"].append({"sampler": 0, "source": len(self.j["images"]) - 1})
         return len(self.j["textures"]) - 1
 
-    def material(self, name, base=None, normal=None, orm=None, **kw):
+    def material(self, name, base=None, normal=None, orm=None, metal=None, **kw):
         m = {"name": name, "pbrMetallicRoughness": {}}; p = m["pbrMetallicRoughness"]
+        if metal is not None: p["metallicFactor"] = metal
         if base is not None: p["baseColorTexture"] = {"index": base}
         if orm is not None: p["metallicRoughnessTexture"] = {"index": orm}; m["occlusionTexture"] = {"index": orm}
         else: p["metallicFactor"] = 0; p["roughnessFactor"] = kw.pop("rough", 0.8)
@@ -379,6 +381,13 @@ def hemmed(F, P, box, X, it=14):
     return (old + s)[w]
 
 
+def level(F, P, box, to, X, it=14):
+    """A ragged hem comes down to one line: the open edges inside a box that end higher than `to` go there, and the cloth above follows. `P` finds edges and box; the points moved are `X`."""
+    w, at, E, rim = rims(F, P); lo, hi = np.array(box, float).T; e = np.unique(rim); e = e[((P[at][e] >= lo) & (P[at][e] <= hi)).all(1)]; d = np.zeros(len(at)); down = np.minimum(to - P[at][e][:, 2], 0); d[e] = down
+    for _ in range(it): d = smooth(d, E, 1); d[e] = down
+    X = X.copy(); X[:, 2] += d[w]; return X
+
+
 def swap_sides(bones):
     """Joint index → the same joint on the other side."""
     n = [str(b) for b in bones]; i = {b: k for k, b in enumerate(n)}
@@ -428,12 +437,12 @@ def grow(on, pairs, n):
     return on
 
 
-def shown_skin(D, pid):
-    """The skin everyday clothes leave bare: head, neck and collar, and forearms with hands. Also how far along the forearm."""
+def shown_skin(D, pid, deep=.12):
+    """The skin everyday clothes leave bare: head, neck and collar (as `deep` below the neck as the collar is open), and forearms with hands. Also how far along the forearm."""
     bones = [str(b) for b in D["bones"]]; V = D["V_" + pid].astype(float); W = D["W"].astype(float); jr = body_joints(bones, D["H_" + pid], D["T_" + pid]); b = lambda *n: W[:, [i for i, x in enumerate(bones) if any(x.endswith(k) for k in n)]].sum(1)
     hand = W[:, [i for i, x in enumerate(bones) if "Hand" in x]].sum(1); tf = np.zeros(len(V))
     for d, m in (("L", V[:, 0] > 0), ("R", V[:, 0] <= 0)): ax = jr["wrist" + d] - jr["elbow" + d]; tf[m] = ((V[m] - jr["elbow" + d]) @ ax) / (ax @ ax)
-    collar = (V[:, 2] > jr["neck"][2] - .12) & (np.abs(V[:, 0]) < .13) & (b("Arm", "Shoulder") < .75)
+    collar = (V[:, 2] > jr["neck"][2] - deep) & (np.abs(V[:, 0]) < .13) & (b("Arm", "Shoulder") < .75)
     return D["body"] & ((b("Neck", "Head") > .1) | collar), D["body"] & (b("ForeArm") + hand > .6) & (tf > .3), hand, tf
 
 

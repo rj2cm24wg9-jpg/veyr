@@ -46,6 +46,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
   healing, and step the hotbar as well.
 - **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
+- **The five people** each wear clothes of their own: a quilted coat, a hooded tunic, a leather jerkin, a waistcoat, a laced tunic with a
+  sash. The menu's Credits page names whose work they are.
 
 ## 0.2.29.0 (26 December 2026)
 

@@ -26,19 +26,6 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   menu) sets it aside if you want a new one.
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
-- **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
-  graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this
-  version starts there. Not proven on a console yet.
-- **Start:** on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
-- **Start:** a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
-- **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
-- **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
-  Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
-- **A cave** to walk into: Moss Hollow, behind a wall of ore that wants a Copper Pick, with a hoard and a rune stone in it and names
-  and warnings as you go in. Fernhollow Burrow and the Bramble Grotto are made as well but cannot be reached yet: they open with
-  Hearthfen's real land.
-- **Things to gather** are real models: a mossy fallen log, split flint, nettles.
-- **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
   lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
   turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
@@ -57,8 +44,6 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **At the bell and the well:** look at the cut rope, then toss a pebble at the bell; a drink gives 15 health.
 - **The Journal** says where to look next.
 - **The noticeboard** is read when you stand up to it and look at it.
-- **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
-  left, the hotbar below, controller buttons drawn on every page.
 - **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
   rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
   key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,

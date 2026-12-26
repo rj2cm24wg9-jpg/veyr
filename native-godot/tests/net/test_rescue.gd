@@ -119,6 +119,7 @@ func test_struck_down_behind_a_screen_is_said() -> void:
 	var r := m.coop.rescue
 	for which: String in ["bag", "craft", "journal", "options", "together"]:
 		m.player.hp = 100.0
+		tell(m, HERE + Vector3(0, 0, -1.5)) # a friend who is silent for six real seconds is gone, and a slow machine takes those
 		m.show_screen(which)
 		await frames(10)
 		m.player.take_hit(100000, HERE)

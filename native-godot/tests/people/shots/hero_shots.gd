@@ -3,10 +3,12 @@ extends Node3D
 ##   godot --path native-godot --resolution 1280x720 res://tests/people/shots/hero_shots.tscn -- <absolute folder> <shots.json>
 ## A shot: {file, at: [x, z], face: [x, z], who, wear: [item ids], do: [button names to hold], act: swing|dodge|gather|hurt|parry|fall, breath: 0 to 1,
 ## wait: seconds, first: true, cam: {yaw, dist, eye, look, fov}}. Without cam it is what the player sees; yaw is in degrees round
-## the hero, 0 from behind. What a shot leaves out stays as the one before it had it.
+## the hero, 0 from behind. friend: {at, yaw, look, wear, flags}: a friend as their console tells of them (Friend). What a shot leaves out stays as the one before it had it.
 
 var _main: Main
 var _cam := Camera3D.new()
+var _friend: Friend
+var _word := PackedFloat32Array() ## their last, said again and again: whoever is silent is away
 
 
 func _ready() -> void:
@@ -69,6 +71,8 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 			p.block_time = 0.0
 			p.take_hit(3, p.global_position + p.forward() * 2.0)
 		"fall": p.take_hit(9999, p.global_position + p.forward() * 2.0)
+	if s.has("friend"):
+		await _tell(s["friend"])
 	await _pass(float(s.get("wait", 0.0)))
 	if s.has("cam"):
 		var c: Dictionary = s["cam"]
@@ -101,3 +105,25 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 func _pass(seconds: float) -> void:
 	for i in ceili(seconds * 60.0):
 		await get_tree().physics_frame
+
+
+func _tell(f: Dictionary) -> void:
+	if not _friend:
+		_friend = Friend.new()
+		_friend.who = "Bea"
+		_main.add_child(_friend)
+	var bag := Inventory.new()
+	for id: String in f["wear"]:
+		bag.add(id, 1)
+		bag.equip(bag.stacks.size() - 1)
+	_friend.wear(Friend.dress_of(f.get("look", {}), bag))
+	while not _friend.figure.ready_to_show():
+		await get_tree().process_frame
+	for flags: int in [0, int(f["flags"])]:
+		_word = PackedFloat32Array([f["at"][0], 0.0, f["at"][1], deg_to_rad(f["yaw"]), 80.0, 100.0, flags, 0.0])
+		await _pass(0.3)
+
+
+func _process(_dt: float) -> void:
+	if _word:
+		_friend.hear(_word)

@@ -3,7 +3,8 @@ extends Node3D
 ## What our own hero's weapon and shield show from behind, as in the browser game: the light a blade leaves in the air
 ## (engine/fx.ts, Trail), a crack that spreads over a tired guard, bursts when it breaks, and an amber glint for as long as a
 ## parry's riposte is there to take (combat/stagger.ts), with the body's own part in each. OwnHands shows the same in first person. It hangs from the hero's
-## figure and only reads: Player decides what a blow did.
+## figure and only reads: Player decides what a blow did. A friend's guard cracks and breaks before our eyes as well, which it
+## does not in the browser game (Charlie, 26 Dec 2026): Friend tells `strain` and `breaks` as it hears them.
 
 const CUTS: Array[StringName] = [&"light1", &"light2", &"light3", &"heavy", &"charge"]
 ## Trail in engine/fx.ts and updateTrail in Game.ts
@@ -17,7 +18,10 @@ const SWORD := Vector3(-0.55, 1.75, 0)
 
 static var _marks: Dictionary[int, ArrayMesh] = {}
 
-var _player: Player
+## how near a guard is to breaking, 0 sound to 1
+var strain := 0.0
+
+var _player: Player ## null for a friend's hero
 var _figure: HeroFigure
 var _air := MeshInstance3D.new()
 var _ribbon := ImmediateMesh.new()
@@ -38,10 +42,10 @@ var _rules: Dictionary = GameData.table("guard").blocking
 var _times: Dictionary = GameData.table("combat").riposte
 
 
-func _init(player: Player) -> void:
+func _init(figure: HeroFigure, player: Player = null) -> void:
 	name = "HeroMarks"
 	_player = player
-	_figure = player.figure
+	_figure = figure
 	_air.mesh = _ribbon
 	_air.top_level = true
 	_air.material_override = _glow()
@@ -51,20 +55,36 @@ func _init(player: Player) -> void:
 		m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		m.hide()
 		add_child(m)
-	player.hurt.connect(_met)
+	if player:
+		player.hurt.connect(_met)
 
 
 func _met(_n: int, how: String) -> void:
 	if how == "parry":
 		_broken = 0.0
 	elif how == "block" and _player.stamina <= 0.01 * _player.progress.max_stamina():
-		_broken = _times.GUARD_BREAK_STAGGER
-		if not _player.first_person:
-			_figure.play_for(&"guard_break", _broken)
+		breaks(not _player.first_person)
+
+
+## The guard is gone: `reel`, and they stagger.
+func breaks(reel := true) -> void:
+	_broken = _times.GUARD_BREAK_STAGGER
+	if reel:
+		_figure.play_for(&"guard_break", _broken)
+
+
+func broken() -> bool:
+	return _broken > 0.0
+
+
+## It lies on the ground, or stands up again: whatever was, is over.
+func forget() -> void:
+	_broken = 0.0
+	strain = 0.0
 
 
 func _process(dt: float) -> void:
-	if _on != _figure.person.skeleton:
+	if _player and _on != _figure.person.skeleton:
 		_on = _figure.person.skeleton
 		# the hand is where it will be drawn only once the bones have moved
 		_on.skeleton_updated.connect(_sweep)
@@ -161,8 +181,9 @@ static func _glow() -> StandardMaterial3D:
 
 func _show_guard() -> void:
 	var broke := _broken > 0.0
-	var answer := _player._answer / float(_times.RIPOSTE_WINDOW)
-	var strain := clampf(1.0 - _player.stamina / _player.progress.max_stamina() / float(_rules.CRACKS), 0.0, 1.0) if _player.blocking else 0.0
+	var answer := _player._answer / float(_times.RIPOSTE_WINDOW) if _player else 0.0
+	if _player:
+		strain = clampf(1.0 - _player.stamina / _player.progress.max_stamina() / float(_rules.CRACKS), 0.0, 1.0) if _player.blocking else 0.0
 	var most: int = _rules.CRACK.size()
 	var grown := most if broke else ceili(sqrt(strain) * most)
 	var since := float(_times.RIPOSTE_WINDOW) - _player._answer if answer > 0.0 and not broke else 9.0
@@ -171,7 +192,7 @@ func _show_guard() -> void:
 		minf(1.0, since / 0.04) * (1.0 - smoothstep(0.14, 0.4, since)),
 		smoothstep(0.05, 0.2, since) if since < 9.0 else 0.0,
 		minf(1.0, reeled / 0.1) * (1.0 - smoothstep(0.55, 1.0, reeled)) if broke else 0.0)
-	_mark.visible = not _player.first_person and _player.hp > 0.0 and (grown > 0 or answer > 0.0)
+	_mark.visible = (not _player or not _player.first_person and _player.hp > 0.0) and (grown > 0 or answer > 0.0)
 	if not _mark.visible:
 		return
 	_paint.albedo_color.a = 1.0

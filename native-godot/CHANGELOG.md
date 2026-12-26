@@ -39,6 +39,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   beside your shield arm, further and further, and bursts when it breaks. After a parry an amber glint hangs over your sword for as
   long as the harder answer is there to take. Your hero shows it too: the shield sinks as breath runs out, throws a parried blow
   aside while the weapon goes back over the shoulder, and is flung wide when the guard breaks.
+- **Playing together:** you see a friend's guard crack and break on their hero, so you know when they need you.
 - **Your other weapon** hangs on your back: the best one on the hotbar that is not in your hand, or else your first tool. Press Y and
   sword and pick change places.
 - **First person:** you see your own hands, with the weapon and shield you carry and the sleeves and gauntlets you wear. They swing,

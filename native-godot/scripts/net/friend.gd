@@ -8,7 +8,10 @@ signal struck(friend: Friend, foe: SliceFoe, damage: int)
 
 ## What a hero's report holds: place, facing, health, the most it can be, flags, the swing under way.
 const REPORT := 8
-enum { BLOCKING = 1, DODGING = 2, HANDS = 4 }
+enum { BLOCKING = 1, DODGING = 2, HANDS = 4, BROKEN = 8 }
+## Above the flags, in the same number: how near their guard is to breaking, in so many steps.
+const STRAIN := 16
+const STEPS := 10
 ## A kept look, in the order it is sent in (PersonLook); -1 where nothing was chosen.
 const LOOK: Array[String] = ["body", "hair", "beard", "skin", "hairColor", "coat"]
 ## Seconds without a word after which they are away: not drawn, and the party says so.
@@ -35,6 +38,7 @@ var heard := PackedFloat32Array()
 var dress: Array = []
 var trail := NetTrail.new()
 var figure: HeroFigure
+var marks: HeroMarks
 
 var _body := Node3D.new()
 var _name := Label3D.new()
@@ -74,6 +78,8 @@ func _ready() -> void:
 	figure = HeroFigure.new()
 	figure.rotation.y = PI # a person looks along +Z, a hero walks along its own -Z
 	_body.add_child(figure)
+	marks = HeroMarks.new(figure)
+	figure.add_child(marks)
 	_body.add_child(_ring)
 	for l: Label3D in [_name, _tag]:
 		l.position.y = 2.35
@@ -108,6 +114,7 @@ func fares() -> String:
 
 static func report(p: Player) -> PackedFloat32Array:
 	var f := (BLOCKING if p.blocking else 0) | (DODGING if p.dodging() else 0) | (HANDS if p.hands else 0)
+	f |= (BROKEN if p.marks.broken() else 0) | ceili(p.marks.strain * STEPS) * STRAIN
 	var at := p.global_position
 	return PackedFloat32Array([at.x, at.y, at.z, p.body.rotation.y, p.hp, p.progress.max_hp(), f, p.swing_left()])
 
@@ -160,7 +167,9 @@ func hear(r: PackedFloat32Array) -> void:
 	var dodged := int(r[6]) & DODGING and not flags & DODGING
 	var reached := int(r[6]) & HANDS and not flags & HANDS
 	var let_go := flags & HANDS and not int(r[6]) & HANDS
+	var broke := int(r[6]) & BROKEN and not flags & BROKEN
 	flags = int(r[6])
+	marks.strain = clampi(flags / STRAIN, 0, STEPS) / float(STEPS) if alive() else 0.0
 	if _bare != (alive() and flags & HANDS > 0):
 		_bare = not _bare
 		_take_up()
@@ -170,6 +179,7 @@ func hear(r: PackedFloat32Array) -> void:
 		if not _lies: # and somebody who was down before we came lies there too
 			figure.die()
 			_lies = true
+			marks.forget()
 			_fell_at = trail.last
 	elif _lies:
 		figure.renew()
@@ -191,6 +201,9 @@ func hear(r: PackedFloat32Array) -> void:
 			_at_work("Mining")
 		else:
 			fights()
+	elif broke:
+		figure.flash()
+		marks.breaks()
 	elif had > hp:
 		figure.flash()
 		if _swing <= 0.0 and not flags & BLOCKING:

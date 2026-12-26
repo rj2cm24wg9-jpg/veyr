@@ -10,6 +10,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   than the full picture needs, so there the game draws with Godot's simpler renderer: the same world, with plainer light and shadows.
   The first start takes longer. Xbox Series X|S keep the picture they had. Not yet seen on a console.
 
+- **A rare crash at the start** is gone: now and then the game closed while it drew its first words, on any console.
+- **Xbox One:** your own light and the lamps now reach the ground and the fences. A tunnel you dig is still very dark there.
+
 - **Pictures of your things:** the hotbar, the bag, chests and crafting show each item's own picture, the same drawings as in the
   web game. The hotbar is smaller and hides less of the ground: gold is in your hand, green can be used up. It holds
   weapons, tools, food and bandages; armour, wood and ore stay in the bag.

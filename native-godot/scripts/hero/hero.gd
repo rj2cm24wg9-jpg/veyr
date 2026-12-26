@@ -125,7 +125,9 @@ func _ready() -> void:
 	Game.changed.connect(_on_changed)
 	Settings.changed.connect(func(what: String) -> void:
 		if what == "preset":
-			camera.far = Settings.preset().far)
+			camera.far = Settings.preset().far
+		elif what == "fov" and first_person: # at once, for a menu holds the game still meanwhile
+			camera.fov = Settings.value("fov"))
 	Pad.action.connect(_on_action)
 	_light_up()
 	_make_body()
@@ -479,10 +481,7 @@ func jump() -> void:
 
 ## Throws the ember, if one is carried and there is breath for it.
 func cast_ember() -> bool:
-	if not Game.flag("ember"):
-		Game.say("You carry no ember. Tanic has one to give.")
-		return false
-	if action != "" or dead or downed:
+	if not Game.flag("ember") or action != "" or dead or downed:
 		return false
 	var cast := _ember()
 	if mana < float(cast["cost"]):

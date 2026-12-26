@@ -37,7 +37,7 @@ const FILLED_IN := "The hill has filled in since you were last here."
 const TALK_REACH := 2.4
 const BOARD_REACH := 2.6
 const GATHER_REACH := 2.2
-## By hand, so that wood and flint can never crowd the ore out of a pack. Neither this nor "You already carry one." is the web
+## By hand, so that wood and flint can never crowd the ore out of a pack. Neither this nor "You already have one." is the web
 ## game's: both go when things can be dropped and sold here (GB-GODOT-01, slice 4).
 const GATHER_MOST := 10
 
@@ -502,8 +502,9 @@ func _close_on(n: GatherNode) -> void:
 
 func _on_crafted(r: Dictionary) -> void:
 	# what is worn does not stack: spare ones would fill the pack and leave no room for what a boss gives
-	var spare: bool = GameData.item(r.out).slot != "none" and player.bag.count_of(r.out) > 0
-	var why: String = "You already carry one." if spare else player.bag.craft(r)
+	var out := GameData.item(r.out)
+	var spare: bool = out.slot != "none" and player.bag.count_of(r.out) > 0
+	var why: String = "You already have one." if spare else player.bag.craft(r)
 	if why:
 		hud.say(why)
 		Sound.play(&"deny")
@@ -511,7 +512,12 @@ func _on_crafted(r: Dictionary) -> void:
 	Sound.play(&"craft")
 	_save_soon = true
 	show_screen("")
-	hud.say("%s made." % r.name, 5.0)
+	hud.say("%s crafted%s" % [out.name, " and equipped" if out.slot == "main" and out.moveset != "pick" else ""], 5.0)
+	if r.out == "wpn_stone_knife":
+		Sound.play(&"quest")
+		create_tween().tween_callback(func() -> void:
+			if _lines.is_empty():
+				hud.say("Show Tanic your knife.", 5.0)).set_delay(1.8)
 
 
 func _tanic() -> void:
@@ -618,7 +624,8 @@ func _on_fell(f: SliceFoe) -> void:
 	# bosses are beaten in their order: a friend's further on is not ours yet
 	if player.progress.next_boss() == f.boss_id and Game.at_once("felled", {"boss": f.boss_id}).get("granted", false):
 		story.hand_over(GameData.bosses[f.boss_id].rewards)
-	hud.say("%s has fallen." % GameData.bosses[f.boss_id].name, 6.0)
+	var told: Dictionary = GameData.table("game_screens").Game.REWARD_TEXT.get(f.boss_id, {})
+	hud.say("%s\n%s" % [told.title, told.sub] if told else "%s has fallen." % GameData.bosses[f.boss_id].name, 9.0)
 	if saving:
 		keep()
 	if not coop.visiting: # there the host calls the next

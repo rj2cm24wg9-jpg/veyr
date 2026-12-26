@@ -131,7 +131,9 @@ func test_a_death_on_the_way_keeps_what_was_gathered() -> void:
 func test_the_ember_burns() -> void:
 	var m := await start()
 	var p: VillageHero = m.player
-	check(not p.cast_ember() and m.hud._line.text.contains("Tanic"), "no ember before Tanic gives one")
+	var said := m.hud._line.text
+	check(not p.cast_ember(), "no ember before Tanic gives one")
+	same(m.hud._line.text, said, "and not a word of it, as in the web game")
 	check(JourneyAid.past_tanic(), "Tanic has given it")
 	p.mana = p.progress.max_mana()
 	var goblin: SliceFoe = get_tree().get_nodes_in_group("foes").filter(func(f: SliceFoe) -> bool: return f.boss_id == "")[0]

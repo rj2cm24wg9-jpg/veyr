@@ -38,19 +38,17 @@ func equip(index: int) -> bool:
 	return not Game.at_once("equip", {"uid": stacks[index].uid}).has("error")
 
 
-## What was made is worn at once, except a pick, as in the web game.
+## What was made is worn at once, except a pick, as in the web game. "" when it was made, otherwise why not, in its words.
 func craft(r: Dictionary) -> String:
-	for i: Dictionary in r.inputs:
-		if count_of(i.id) < int(i.n):
-			return "Not enough %s." % str(GameData.item(i.id).name).to_lower()
 	if r.station != "hand":
 		Game.beat() # a station is measured from the last beat
 	var no := str(Game.at_once("craft", {"recipe": r.id, "station": r.station}).get("error", ""))
-	if no == "station":
-		return "Stand at the bench or the forge for that."
-	if no == "You already have one" or no.begins_with("You can carry only") or no.contains("full"):
-		return "No room for that in your pack."
-	return no
+	match no:
+		"station":
+			return "That needs a %s." % str(GameData.table("station_rules").zones.STATION_NAMES[r.station]).to_lower()
+		"materials":
+			return "Missing materials."
+	return no if no == "" or no.ends_with(".") else no + "."
 
 
 func add(_def: String, _n: int = 1, _past_load := false) -> int:

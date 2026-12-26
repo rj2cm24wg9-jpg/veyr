@@ -67,7 +67,7 @@ func add(def: String, n: int = 1, past_load := false) -> int:
 func craft(r: Dictionary) -> String:
 	for i: Dictionary in r.inputs:
 		if count_of(i.id) < int(i.n):
-			return "Not enough %s." % str(GameData.item(i.id).name).to_lower()
+			return "Missing materials."
 	var before := to_data()
 	for i: Dictionary in r.inputs:
 		take(i.id, int(i.n))

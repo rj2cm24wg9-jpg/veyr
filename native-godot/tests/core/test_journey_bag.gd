@@ -138,7 +138,7 @@ func test_a_station_is_stood_at() -> void:
 	go(Vector2(60, -10))
 	told = [0, 0]
 	var was := bag.to_data()
-	same(bag.craft(benches[0]), "Stand at the bench or the forge for that.", "far from it")
+	same(bag.craft(benches[0]), "That needs a workbench.", "far from it")
 	same([bag.to_data(), told[0]], [was, 0], "nothing taken")
 	var at: Dictionary = Game.realm.content.stations_by_kind["bench"].filter(func(s: Dictionary) -> bool: return s.zone == "over")[0]
 	go(Vector2(at.x, at.z))
@@ -148,9 +148,11 @@ func test_a_station_is_stood_at() -> void:
 	for i in 4:
 		same(bag.craft(GameData.recipe("recipe_bandage")), "", "a bandage")
 	was = bag.to_data()
-	var old := Inventory.new()
-	old.from_data(was)
-	same([bag.craft(GameData.recipe("recipe_bandage")), bag.to_data()], [old.craft(GameData.recipe("recipe_bandage")), was], "the fifth is refused in the old words, and its fibre kept")
+	same([bag.craft(GameData.recipe("recipe_bandage")), bag.to_data()], ["You can carry only 4 healing items.", was], "the fifth is refused in the web's words, and its fibre kept")
+	var late := GameData.rows("recipes").filter(func(r: Dictionary) -> bool: return int(r.get("level", 1)) == 3)
+	same(bag.craft(late[0]), "You need to be level 3 to craft that.", "what is too early is told before what is missing")
+	JourneyAid.empty()
+	same(bag.craft(GameData.recipe("recipe_stone_knife")), "Missing materials.", "with nothing to make it of")
 	end()
 
 

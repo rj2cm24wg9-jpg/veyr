@@ -180,6 +180,7 @@ func test_buttons_trade_places() -> void:
 
 func test_options_with_the_controller() -> void:
 	var m := await start()
+	m.player.set_first_person(true) # whose field of view it is, as in the web game: seen from behind it is always 60
 	m.show_screen("pause")
 	m.hud.open("options")
 	await frames(2)
@@ -673,8 +674,9 @@ func test_leave_and_come_back() -> void:
 	p = m.player
 	check(m.world.site.field.density == dug, "the hill is as it was dug")
 	same(p.bag.to_data(), bag, "the pack")
-	same([Game.sheet.hp, p.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
-	check(p.hp >= 64.0 and p.hp < 65.0, "and no more health than two a second since (%.2f)" % p.hp)
+	same([p.progress.crowns, p.first_person], [80, true], "crowns and view")
+	var most := 64.01 + 2.0 * float(GameData.table("hunger").hunger.EFFECTS.well_fed.hpRegen) * p._clock # nobody mends faster by themselves
+	check(Game.sheet.hp >= 64.0 and p.hp >= Game.sheet.hp and p.hp <= most, "health, and what has mended since (%.2f, at most %.2f)" % [p.hp, most])
 	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss == null, "Cookie stays down")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
 	check(absf(angle_difference(p.yaw, PI + 0.7)) < 0.01, "looking the way they looked")

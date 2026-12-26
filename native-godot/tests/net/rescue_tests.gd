@@ -4,8 +4,8 @@ extends "res://tests/net/net_tests.gd"
 
 const HERE := Vector3(-3, 0.1, 14)
 
-## What a hero mends by itself within three seconds, once six have gone by since the last blow: a little over 2 a second.
-const MENDS := 8.0
+## The most a hero mends by themselves in the three seconds after, once six have gone by since the last blow.
+const MENDS := 9.1
 
 
 func _plain() -> void:

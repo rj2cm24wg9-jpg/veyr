@@ -588,7 +588,7 @@ func test_a_real_goblin_comes() -> void:
 func test_throws_the_ember() -> void:
 	await _open([["wpn_stone_knife", 1]])
 	check(not hero.cast_ember(), "no ember yet")
-	same(heard[-1], "You carry no ember. Tanic has one to give.", "and who has one")
+	same(heard, [] as Array[String], "and nothing is said of it, as in the web game")
 	check(not Game.at_once("char_flag", {"flag": "ember"}).has("error"), "Tanic gives one to who has an edge")
 	await frames(2)
 	same([Game.flag("ember"), hero.max_mana], [true, 30.0], "an ember, and the breath for it")

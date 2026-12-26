@@ -356,3 +356,36 @@ func test_marks_from_behind() -> void:
 	await frames(12)
 	check(marks._ages.is_empty(), "OwnHands has first person")
 	p.queue_free()
+
+
+## The weapon that is put away hangs on the back; which one is as in the browser game (hotbar.test.ts).
+func test_the_other_weapon_is_on_the_back() -> void:
+	for c: Array in [
+		[["wpn_iron_axe", "wpn_iron_sword"], "wpn_fists", "wpn_iron_sword"],
+		[["wpn_iron_sword", "wpn_fists", "wpn_steel_sword"], "wpn_iron_sword", "wpn_steel_sword"],
+		[["wpn_iron_axe", "wpn_iron_pick"], "wpn_fists", "wpn_iron_axe"],
+		[["wpn_iron_sword", "wpn_iron_mace"], "", "wpn_iron_sword"],
+		[["cons_bandage", "arm_oak_shield"], "wpn_iron_sword", ""],
+	]:
+		check(HeroFigure.on_back(c[0], c[1]) == c[2], "%s beside %s" % [c[2], c[1]])
+	var p: Player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+	add_child(p)
+	p.set_physics_process(false)
+	var body := p.figure.person
+	p.bag.stacks.clear()
+	for id: String in ["wpn_iron_pick", "wpn_iron_sword"]:
+		p.bag.add(id, 1)
+	p.bag.equip(0)
+	check(body._main == "wpn_iron_pick" and body._away == "wpn_iron_sword", "a pick in hand, the sword on the back")
+	await frames(5)
+	var at := p.figure.to_local(body._away_thing.global_position)
+	check(at.distance_to(Person.STOWED) < 0.15, "behind the right shoulder: %s" % at)
+	p.swap()
+	check(body._main == "wpn_iron_sword" and body._away == "wpn_iron_pick", "and the other way round")
+	p.figure.be({"who": "hallam"})
+	check(is_instance_valid(body._away_thing) and body._away_thing.name == "wpn_iron_pick", "it stays with whoever they become")
+	p.bag.stacks.clear()
+	p.bag.add("wpn_iron_sword", 1)
+	p.bag.equip(0)
+	check(body._away == "" and body._away_thing == null, "nothing there with one weapon")
+	p.queue_free()

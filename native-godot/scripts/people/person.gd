@@ -27,6 +27,9 @@ const HOLDS: Dictionary[String, StringName] = {
 const BOTH: Array[StringName] = [&"two", &"staff", &"spear", &"bow"]
 ## moves that take the legs along even while walking
 const WHOLE: Array[StringName] = [&"dodge", &"dead"]
+## where a weapon that is put away hangs, on someone who stands (STOW in the browser game's Game.ts)
+const STOWED := Vector3(-0.18, 1.62, -0.22)
+const ASLANT := -2.6
 const BOX := AABB(Vector3(-0.8, -0.1, -0.8), Vector3(1.6, 2.3, 1.6))
 const LYING := AABB(Vector3(-2.1, -0.3, -2.1), Vector3(4.2, 2.6, 4.2))
 const BODY_SHADER := preload("res://shaders/people/body.gdshader")
@@ -135,7 +138,13 @@ func _stand() -> void:
 	hand_r = _socket("GripR")
 	hand_l = _socket("GripL")
 	strap = _socket("Shield")
-	var had := [_main, _off]
+	_back = Node3D.new()
+	_back.position = STOWED - _data.rests[_data.joints.find("Spine2")]
+	_back.rotation.z = ASLANT
+	_socket("Spine2").add_child(_back)
+	var had := [_main, _off, _away]
+	_away = ""
+	_away_thing = null
 	_main = ""
 	_off = ""
 	_main_thing = null
@@ -158,6 +167,7 @@ func _stand() -> void:
 	held = &""
 	_take(&"bare")
 	hold(had[0], had[1])
+	stow(had[2])
 	_tree.active = true
 
 
@@ -256,8 +266,18 @@ func hold(main: String, off: String) -> void:
 		_off_thing = _hang(_off_thing, strap, off)
 
 
+## The weapon carried on the back, as an item id; "" for none.
+func stow(item: String) -> void:
+	if item != _away:
+		_away = item
+		_away_thing = _hang(_away_thing, _back, item)
+
+
 var _main := ""
 var _off := ""
+var _away := ""
+var _back: Node3D
+var _away_thing: Held
 var _main_thing: Held
 var _off_thing: Held
 

@@ -98,3 +98,20 @@ func renew() -> void:
 
 func ready_to_show() -> bool:
 	return not person.busy()
+
+
+## Which of the things on the hotbar hangs on the back: the best other weapon, the first of equals, or else the first tool
+## (stowedWeaponId in the browser game's hotbar.ts). `bar`: item ids.
+static func on_back(bar: Array, in_hand: String) -> String:
+	var tool := ""
+	var best := ""
+	for id: String in bar:
+		var d := GameData.item(id)
+		if d.get("slot", "") != "main" or id == in_hand or id == "wpn_fists":
+			continue
+		if d.family in ["pick", "axe"]:
+			if tool == "":
+				tool = id
+		elif best == "" or d.tier > GameData.item(best).tier:
+			best = id
+	return best if best != "" else tool

@@ -526,6 +526,8 @@ func _spend(n: float, wait: float) -> void:
 func _dress() -> void:
 	if not hands: # else as soon as they are free
 		figure.dress(bag.equipped)
+		var bar := bag.stacks.slice(0, Inventory.HOTBAR).map(func(s: Dictionary) -> String: return s.def)
+		figure.person.stow(HeroFigure.on_back(bar, figure.main_held))
 
 
 ## Puts a weapon's plain shape in a friend's hand in place of what was there, and returns it.

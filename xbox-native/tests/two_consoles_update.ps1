@@ -64,10 +64,9 @@ function Lost([string]$Folder, [switch]$JourneyOnly) {
   $gone = @($was.Keys | Where-Object { $is[$_] -lt $was[$_] }) + @('xp', 'crowns' | Where-Object { $q.$_ -lt $p.$_ })
   foreach ($list in 'flags', 'marks', 'sb') { $gone += @($p.$list | Where-Object { $q.$list -notcontains $_ }) }
   $gone += @($p.kills.PSObject.Properties | Where-Object { $q.kills.($_.Name) -lt $_.Value } | ForEach-Object { "kills of $($_.Name)" })
-  foreach ($part in 'quests', 'dig') {
-    $x, $y = if ($part -eq 'dig') { $a.dig, $b.dig } else { $p.quests, $q.quests }
-    if (($x | ConvertTo-Json -Depth 9 -Compress) -ne ($y | ConvertTo-Json -Depth 9 -Compress)) { $gone += $part }
-  }
+  if (($p.quests | ConvertTo-Json -Depth 9 -Compress) -ne ($q.quests | ConvertTo-Json -Depth 9 -Compress)) { $gone += 'quests' }
+  # every part of the digging that was there, to the letter. A newer game may add one: since the caves, `deep` is the rock under the land
+  $gone += @($a.dig.PSObject.Properties | Where-Object { (ConvertTo-Json $_.Value -Depth 9 -Compress) -ne (ConvertTo-Json $b.dig.($_.Name) -Depth 9 -Compress) } | ForEach-Object { "dig: $($_.Name)" })
   if (-not $JourneyOnly) {
     $x, $y = $Seed, $Folder | ForEach-Object { try { (Get-Content "$_\settings.json" -Raw | ConvertFrom-Json).values } catch { } }
     $gone += @($x.PSObject.Properties | Where-Object { $y.($_.Name) -ne $_.Value } | ForEach-Object { "setting $($_.Name)" })

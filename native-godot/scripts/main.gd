@@ -435,7 +435,7 @@ func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
 
 ## What a boss says is read on every console.
 func _listen(b: BossFoe) -> void:
-	b.said.connect(func(line: String) -> void: hud.say(line, 5.0, str(GameData.bosses[b.boss_id].name)))
+	b.said.connect(func(line: String) -> void: hud.say(line, 5.0, b.boss_id.capitalize()))
 
 
 func _boss_calls(b: BossFoe, kind: String, at: Vector3) -> void:

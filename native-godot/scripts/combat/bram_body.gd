@@ -106,7 +106,10 @@ func glow(c: Color) -> void:
 
 ## A frame of him: how fast he walks, the hold he is going to, and how quickly he gets there.
 func live(dt: float, pace: float, to: Array, quick: float, kneel := 0.0) -> void:
-	_folk.live(dt, pace)
+	if pace > 0.05:
+		_folk.act("Walk", pace / (Folk.STRIDE * _folk.scale.x))
+	else:
+		_folk.act("Idle")
 	_folk._clips.advance(dt)
 	var k := 1.0 - exp(-quick * dt)
 	for i in _at.size():

@@ -6,7 +6,7 @@ func _to_bram() -> Main:
 	var m := await start()
 	m.player.progress.defeat("cookie")
 	m._call_foes()
-	await frames(2)
+	await frames(60) # a new level may make whole again, a moment later
 	return m
 
 
@@ -77,7 +77,10 @@ func test_every_blow_is_shown_first() -> void:
 	var p := m.player
 	# what it is, how far off we stand, how long it is shown, what it costs unguarded (the web's numbers by 1.15)
 	for row: Array in [[Bram.WIND, 2.0, 0.8, 18], [Bram.CHARGE_TELL, 6.0, 0.9, 25], [Bram.LEAP_TELL, 5.0, 0.8 + 0.45, 32]]:
+		m.boss.global_position = m.world.glade + GameData.from_web(-3, 7)
 		var b: Bram = await _face_him(m, row[1])
+		# open ground behind the columns: a charge ends against whatever is solid
+		p.global_position = b.global_position + GameData.from_web(1, 0) * float(row[1]) + Vector3(0, 0.1, 0)
 		b._look = (p.global_position - b.global_position).normalized()
 		b._aim_at = p.global_position
 		b._go(row[0], b._long(row[0]))

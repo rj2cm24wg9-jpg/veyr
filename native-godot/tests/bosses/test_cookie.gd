@@ -12,8 +12,10 @@ func face_him(m: Main, at: Vector3) -> BossFoe:
 	m.player.global_position = b.global_position + at
 	m.player.face(-at)
 	await frames(3)
-	while m.player.progress.level() < 3: # one below that is let off lightly
-		m.player.progress.gain(100)
+	if m.player.progress.level() < 3: # one below that is let off lightly
+		while m.player.progress.level() < 3:
+			m.player.progress.gain(100)
+		await frames(60) # a new level may make whole again, a moment later
 	b._cool = 99.0 # it does nothing of its own accord
 	b._call_in = 99.0
 	return b

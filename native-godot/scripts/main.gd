@@ -5,9 +5,9 @@ extends Node3D
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
 const SYSTEMS: Array[String] = [
+	"res://scripts/story/second_bell.gd",
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
-	"res://scripts/story/second_bell.gd",
 ]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
@@ -63,7 +63,6 @@ var _speaker := ""
 var _spoken_at := Vector3.ZERO
 var _then := Callable()
 var _yes := ""
-var _since_mark := 0.0
 var _save_soon := false
 var _steps := 0 ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
 

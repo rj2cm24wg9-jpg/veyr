@@ -216,66 +216,6 @@
 		"lane": 4
 	},
 	{
-		"file": "res://art/caves/spider.glb",
-		"name": "Fantasy Creatures: spider",
-		"maker": "Daniel Gruginski (algumacoisaqq)",
-		"licence": "CC0-1.0",
-		"source": "web/public/models/shared_mob_spider_a.glb, from the Drive vault (fantasy_spider.glb); https://algumacoisaqq.itch.io/fantasy-creatures-wolf-giant-rat-spider-wasp-centipede",
-		"changes": "seven of its clips kept, turned to look along -Z, picture 512 (tools/models/caves.py)",
-		"kind": "character",
-		"triangles": 5012,
-		"used": "the cave spiders of the Bramble Grotto",
-		"lane": 3
-	},
-	{
-		"file": "res://art/caves/bat.glb",
-		"name": "Fantasy Creatures: bat",
-		"maker": "Daniel Gruginski (algumacoisaqq)",
-		"licence": "CC0-1.0",
-		"source": "web/public/models/shared_mob_bat_a.glb, from the Drive vault (fantasy_bat.glb); https://algumacoisaqq.itch.io/fantasy-creatures-wolf-giant-rat-spider-wasp-centipede",
-		"changes": "six of its clips kept, wings and body one surface, turned to look along -Z, picture 512 (tools/models/caves.py)",
-		"kind": "character",
-		"triangles": 5080,
-		"used": "the bats of Fernhollow Burrow and the Bramble Grotto",
-		"lane": 3
-	},
-	{
-		"file": "res://art/caves/chest.glb",
-		"name": "Woodland Overgrown Chest",
-		"maker": "Meshy Community (author unknown)",
-		"licence": "CC-BY-4.0",
-		"source": "web/public/models/shared_prop_chest_woodland.glb, from the Meshy library in Drive (24-containers-props); meshy.ai",
-		"changes": "cut into box and lid with a hinge, a floor inside, 0.9 m wide, picture 512 (tools/models/caves.py)",
-		"kind": "prop",
-		"triangles": 1505,
-		"used": "the hoards of the caves",
-		"lane": 3
-	},
-	{
-		"file": "res://art/caves/lantern.glb",
-		"name": "Rustic Lantern",
-		"maker": "Meshy Community (author unknown)",
-		"licence": "CC-BY-4.0",
-		"source": "web/public/models/shared_prop_lantern_rustic.glb, from the Meshy library in Drive (22-furniture-interior); meshy.ai",
-		"changes": "0.45 m high, picture 512 (tools/models/caves.py)",
-		"kind": "prop",
-		"triangles": 624,
-		"used": "the lamps of the caves",
-		"lane": 3
-	},
-	{
-		"file": "res://art/caves/cave_kit.glb",
-		"name": "Cave kit: crystals, glow-caps, stalagmites, stalactites, a column, rubble",
-		"maker": "Veyrmarch",
-		"licence": "project",
-		"source": "web/public/models/shared_cave_crystals_a.glb and shared_cave_speleothems_a.glb (web/scripts/cave01/make_cave_kit.py)",
-		"changes": "one file of ten shapes, each on its own foot (tools/models/caves.py)",
-		"kind": "set",
-		"triangles": 1150,
-		"used": "what grows in the caves",
-		"lane": 3
-	},
-	{
 		"file": "res://art/gather/over_rock_copper_a.glb",
 		"name": "Golden Ore Cluster",
 		"maker": "Meshy library (author unknown)",
@@ -354,5 +294,65 @@
 		"triangles": 2827,
 		"used": "the bell, its frame and cut rope, the cloth and cup, the wheel ruts, the chalk hand, the old digging, the light",
 		"lane": 4
+	},
+	{
+		"file": "res://art/caves/spider.glb",
+		"name": "Fantasy Creatures: spider",
+		"maker": "Daniel Gruginski (algumacoisaqq)",
+		"licence": "CC0-1.0",
+		"source": "web/public/models/shared_mob_spider_a.glb, from the Drive vault (fantasy_spider.glb); https://algumacoisaqq.itch.io/fantasy-creatures-wolf-giant-rat-spider-wasp-centipede",
+		"changes": "seven of its clips kept, turned to look along -Z, picture 512 (tools/models/caves.py)",
+		"kind": "character",
+		"triangles": 5012,
+		"used": "the cave spiders of the Bramble Grotto",
+		"lane": 3
+	},
+	{
+		"file": "res://art/caves/bat.glb",
+		"name": "Fantasy Creatures: bat",
+		"maker": "Daniel Gruginski (algumacoisaqq)",
+		"licence": "CC0-1.0",
+		"source": "web/public/models/shared_mob_bat_a.glb, from the Drive vault (fantasy_bat.glb); https://algumacoisaqq.itch.io/fantasy-creatures-wolf-giant-rat-spider-wasp-centipede",
+		"changes": "six of its clips kept, wings and body one surface, turned to look along -Z, picture 512 (tools/models/caves.py)",
+		"kind": "character",
+		"triangles": 5080,
+		"used": "the bats of Fernhollow Burrow and the Bramble Grotto",
+		"lane": 3
+	},
+	{
+		"file": "res://art/caves/chest.glb",
+		"name": "Woodland Overgrown Chest",
+		"maker": "Meshy Community (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "web/public/models/shared_prop_chest_woodland.glb, from the Meshy library in Drive (24-containers-props); meshy.ai",
+		"changes": "cut into box and lid with a hinge, a floor inside, 0.9 m wide, picture 512 (tools/models/caves.py)",
+		"kind": "prop",
+		"triangles": 1505,
+		"used": "the hoards of the caves",
+		"lane": 3
+	},
+	{
+		"file": "res://art/caves/lantern.glb",
+		"name": "Rustic Lantern",
+		"maker": "Meshy Community (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "web/public/models/shared_prop_lantern_rustic.glb, from the Meshy library in Drive (22-furniture-interior); meshy.ai",
+		"changes": "0.45 m high, picture 512 (tools/models/caves.py)",
+		"kind": "prop",
+		"triangles": 624,
+		"used": "the lamps of the caves",
+		"lane": 3
+	},
+	{
+		"file": "res://art/caves/cave_kit.glb",
+		"name": "Cave kit: crystals, glow-caps, stalagmites, stalactites, a column, rubble",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/public/models/shared_cave_crystals_a.glb and shared_cave_speleothems_a.glb (web/scripts/cave01/make_cave_kit.py)",
+		"changes": "one file of ten shapes, each on its own foot (tools/models/caves.py)",
+		"kind": "set",
+		"triangles": 1150,
+		"used": "what grows in the caves",
+		"lane": 3
 	}
 ]

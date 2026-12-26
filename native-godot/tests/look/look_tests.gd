@@ -296,7 +296,8 @@ func test_the_wood_is_a_few_draws() -> void:
 	var foot := Node3D.new()
 	add_child(foot)
 	w.wilds.focus = foot
-	for v: Array in [["the village gate", 1.5, -26.0, 25], ["the edge of the wood", 1.5, 44.0, 30], ["the deep wood", -48.0, 30.0, 30], ["the hills", -46.0, 140.0, 25]]:
+	# a view may ask for 350 draws in all; the village alone takes about 200, and in the deep wood there is no village
+	for v: Array in [["the village gate", 1.5, -26.0, 30], ["the edge of the wood", 1.5, 44.0, 40], ["the deep wood", -48.0, 30.0, 40], ["the hills", -46.0, 140.0, 30]]:
 		foot.position = GameData.from_web(v[1], v[2])
 		await frames(4)
 		while not w.wilds.is_settled:

@@ -15,15 +15,21 @@ shows it in the game.
 | Nettles that give fibre | `art/gather/over_plant_nettle_a.glb`, 2,938 triangles | Drive: "Nettle Plant", Rob Tuytel and Rico Cilliers, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
 | Hearthfen's ten people | `art/people/` 9 bodies, 4,062 to 10,000 triangles | Drive and the web game: 5 by Meshy, 4 by Mint; rigged and given clips in Blender (`tools/people`) | CC BY 4.0, credited in the game; CC0 1.0 | From Drive. The four by Mint stand in Mint's own free library (github.com/mintdotgg/free-3d-models, `catalog.json`), which Mint releases under CC0 (mint.gg/3d-model-licenses) |
 | The stilt camp's fire and shelters, the shrine and hearth stones, Penn's hives | `art/places/` 4, 382 to 2,600 triangles | Drive: Meshy (2), Poly Haven (1); the project's own (1); finished in Blender (`tools/places`) | CC BY 4.0, credited in the game; CC0 1.0; the project's own | From Drive |
-| Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
+| Hearthfen: houses, bell, forge, market, board, lamps, fences, palisade | `art/world/village.glb`, 66,686 triangles | the web game's own builders, run by `tools/look` | the project's own | It is the same village. Of the Drive models looked at (smithy, bakery, tower, stable, carts, workbench, anvil, grindstone, lantern) none is a thing the web game has at that place, or it is cruder close by; anvil, lantern, crates and cart are still to be compared in the game |
+| The bridge, huts on stilts, the ring of stones, the cairn | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
 | Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
-| Hills, trees, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
+| Trees | `art/world/trees.glb`, 17 shapes in 3 steps, 61,312 triangles | the web game's own growers, run by `tools/look` | the project's own | The web game's trees: leaves in sprays, real limbs. Drive's one tree over 10 MB ("Solitary Pine") was not opened |
+| Bushes, boulders, logs, stumps, ferns, flowers, mushrooms | `art/world/floor.glb`, 13,278 triangles, `art/world/beds.glb`, 20,061 triangles | as the trees | the project's own | As the trees |
+| Hills, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
 ## Pictures and letters
 
 | What | Name and place | Source | Licence |
 | --- | --- | --- | --- |
+| Walls, roofs, wood, cloth, iron, bark, the ground and its rock | `art/look/fabric_*`, `ground_*`, `wood_*` | 22 scans, 19 from Poly Haven and 3 from ambientCG, graded and packed by `tools/look/scans.py`; each is named in `CREDITS.md` | CC0 1.0 |
+| Leaves, ferns, clouds, the plan of Hearthfen, the colours, roads and growth of the land | `art/look/leaves.webp`, `fern.webp`, `clouds.png`, `hearthfen_plan.png`, `over_*.png` | drawn by the web game's own code (`tools/look`) | the project's own |
+| The painted signs | `art/look/signs.png` | drawn by the web game's own code in Cinzel and Alegreya Sans | the project's own; the letters SIL OFL 1.1 |
 | Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
 | App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |
 | Letters | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |

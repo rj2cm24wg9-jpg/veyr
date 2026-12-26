@@ -55,6 +55,7 @@ var _solid_jobs: Dictionary = {}
 var _queue: Array[Vector3i] = []
 var _from := Vector2.INF
 var _last := 0
+var _paint := Look.land() ## a land that is dug into (scripts/mining/land_stream.gd) paints its own squares with it too
 
 
 func _init() -> void:
@@ -160,7 +161,7 @@ func _place(j: Job) -> Node3D:
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, j.arrays)
 		n.mesh = m
-		n.material_override = Look.land()
+		n.material_override = _paint
 	if not j.trees.is_empty():
 		var square := Vector2i(j.key.x, j.key.y) / TerrainLod.LEAF
 		n.add_child(Woods.stand(square, Woods.places(j.trees)) if near else Woods.far(square, j.trees))

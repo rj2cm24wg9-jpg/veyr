@@ -68,7 +68,9 @@ export function pckFiles(buf) {
     places.set(name, [start + Number(buf.readBigUInt64LE(at)), Number(buf.readBigUInt64LE(at + 8))]);
     at += 36;
   }
-  return { engine, files: out, read: (name) => { const [from, size] = places.get(name) ?? [0, 0]; return buf.subarray(from, from + size); } };
+  return { engine, files: out, read: (name) => { const [from, size] = places.get(name) ?? [0, 0]; return buf.subarray(from, from + size); },
+    /** The first file that has these bytes in it, or "". */
+    holder: (bytes) => { for (let at = buf.indexOf(bytes); at >= 0; at = buf.indexOf(bytes, at + 1)) for (const [name, [from, size]] of places) if (at >= from && at + bytes.length <= from + size) return name; return ""; } };
 }
 
 /** Files that export_presets.cfg keeps out of the package. An imported one goes by its name and the MD5 of its path. */

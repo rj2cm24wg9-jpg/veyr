@@ -3,12 +3,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { BASELINE, checkFiles, checkRun, checkSave, checkSource, checkStart, checkTogether, lostFrom, record } from "./accept-native.mjs";
+import { BASELINE, checkFiles, checkRun, checkSave, checkSource, checkStart, checkTogether, lostFrom, probe, record } from "./accept-native.mjs";
 import { md5, pck, root, ship } from "./native-fixtures.mjs";
 import { openNative } from "./validate-native.mjs";
 
@@ -25,7 +25,9 @@ const sounds = (spoil = () => {}) => {
   spoil(j);
   return ["audio/data/audio.json", JSON.stringify(j)];
 };
-const FILES = Object.entries(BASELINE.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))).filter((f) => !f.startsWith("art/heroes/")).flatMap((f) => (/\.(import|remap)$/.test(f) ? [note(f), data(f)] : f === "audio/data/audio.json" ? [sounds()] : [f]));
+/** What of the game's settings the console is told by: "xbox" is what the export says it is made for. */
+const settings = (features = "xbox") => { const text = Buffer.from(features), pad = Buffer.alloc((4 - (text.length % 4)) % 4), n = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; }; return ["project.binary", Buffer.concat([Buffer.from("ECFG_custom_features"), n(8 + text.length + pad.length), n(4), n(text.length), text, pad, Buffer.from("application/config/name")])]; };
+const FILES = Object.entries(BASELINE.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))).filter((f) => !f.startsWith("art/heroes/")).flatMap((f) => (/\.(import|remap)$/.test(f) ? [note(f), data(f)] : f === "audio/data/audio.json" ? [sounds()] : f === "project.binary" ? [settings()] : [f]));
 const exe = (text = "", machine = 0x8664) => { const b = Buffer.alloc(70); b.write("MZ"); b.writeUInt32LE(64, 60); b.writeUInt16LE(machine, 68); return Buffer.concat([b, Buffer.from(text)]); };
 const FIXED = BASELINE.crashFixes.join("\0");
 /** A package as the next one should be; the tests spoil one thing each. */
@@ -51,6 +53,19 @@ test("entry point, Windows version, machine and engine", () => {
   assert.match(files({ parts: { "veyrmarch_engine.dll": exe() } }).join(), /crash fixes: it never says/);
   const p = openNative(next()), engine = record(p).inside["veyrmarch_engine.dll"].sha256;
   assert.match(bad(checkFiles(p, { base: { ...BASELINE, current: { ...BASELINE.current, engine } } })).join(), /it is the engine of 0.2.18.0/);
+});
+
+test("nothing lies in the package beside the app, its engine, its pictures and its game", () => {
+  assert.deepEqual(files({ parts: { "Assets/StoreLogo.png": "a picture" } }), []);
+  const said = files({ parts: { "audio/the-forgotten-kingdom.ogg": "OggS", "Veyrmarch_old.pck": "GDPC", "d3d12.dll": exe() } }).join("\n");
+  assert.equal(said, "nothing else lies in the package: 3 that nobody asked for: audio/the-forgotten-kingdom.ogg, Veyrmarch_old.pck, d3d12.dll");
+  for (const f of ["Assets/more/StoreLogo.png", "Assets/run.exe", "Veyrmarch.pck.bak", "scripts/AppxManifest.xml", "readme.txt"]) assert.match(files({ parts: { [f]: "x" } }).join(), /^nothing else lies in the package: 1 that nobody asked for: /, f);
+});
+
+test("the game was exported for the Xbox", () => {
+  const game = (...x) => files({ game: [...FILES.filter((f) => f[0] !== "project.binary"), ...x] }).join();
+  for (const features of ["xbox", "xbox,quick", "quick, xbox"]) assert.equal(game(settings(features)), "", features);
+  for (const x of [settings(""), settings("xbox360"), settings("quick"), ["project.binary", "ECFG and nothing about it"]]) assert.match(game(x), /^the game knows that it is on an Xbox: /);
 });
 
 test("a file changed after signing is caught", () => {
@@ -79,6 +94,17 @@ test("a game without Lane 6's newest work may lack what that brought, and nothin
   assert.match(bad(ask(old, true)).join(), new RegExp(`multiplayer is in it: ${added.filter((f) => f.startsWith("scripts/net/")).length} of .*friend_ring.*everything else of ${version} is in it: ${added.filter((f) => !f.startsWith("scripts/net/")).length} of`));
   for (const f of ["scripts/net/coop.gdc", "scripts/main.gdc", "data/people.json"]) assert.match(bad(ask(old.filter((x) => x !== f), false)).join(), new RegExp(`1 of \\d+ are missing or empty: ${f}`));
   assert.equal(ask(FILES, false).some((r) => r.name.startsWith("an older game")), false);
+});
+
+test("the heroes may be missing altogether while their clothes are held, but not in part", () => {
+  const all = BASELINE.files["art/heroes"].map((f) => `art/heroes/${f}`), held = Object.keys(BASELINE.clothes.files), kept = all.filter((f) => !held.includes(f.replace(/\.import$/, "")));
+  const add = (list) => files({ game: [...FILES, ...list.flatMap((f) => (f.endsWith(".import") ? [note(f), data(f)] : [f]))] }).join();
+  assert.equal(all.length - kept.length, 21);
+  assert.equal(add(kept), "");
+  const suits = kept.filter((f) => !/suit_i\.res$/.test(f));
+  assert.equal(kept.length - suits.length, 1);
+  assert.match(add(suits), new RegExp(`^everything else of ${BASELINE.newest.version} is in it: 1 of \\d+ are missing or empty: art/heroes/suit_i\\.res$`));
+  assert.match(add([kept[0]]), new RegExp(`: ${kept.length - 1} of \\d+ are missing or empty: art/heroes/`));
 });
 
 test("a sound, picture or model that no game before had is named", () => {
@@ -112,6 +138,13 @@ test("the game file is whole, and nothing in it points at data that is not there
   assert.match(extra(note("art/x.webp.import"), [data("art/x.webp.import"), ""]), said);
   assert.match(extra(["art/x.webp.import", "[remap]\nvalid=false\n"]), said);
   assert.match(extra(["art/x.webp.import", `path.s3tc="res://${data("art/x.webp.import")}"\npath.bptc="res://.godot/gone.ctex"`], data("art/x.webp.import")), said);
+  // a console's graphics card knows neither of the two kinds that phones have
+  const kinds = (...k) => extra(["art/x.webp.import", k.map((x) => `path.${x}="res://.godot/x.${x}.ctex"`).join("\n")], ...k.map((x) => `.godot/x.${x}.ctex`));
+  assert.equal(kinds("bptc"), ""); assert.equal(kinds("s3tc", "etc2"), ""); assert.match(kinds("etc2"), said); assert.match(kinds("etc2", "astc"), said);
+  // a table of words says no path: what was made of it lies beside it
+  const words = ["text/words.csv.import", '[remap]\n\nimporter="csv_translation"\ntype="Translation"\n'], none = /^every model, picture and sound has its data: 1 of \d+ have none: text\/words.csv.import$/;
+  assert.equal(extra(words, "text/words.en.translation", "text/words.de.translation"), "");
+  assert.match(extra(words, "text/other.en.translation"), none); assert.match(extra(words, "text/words.en.translation", ["text/words.de.translation", ""]), none);
 });
 
 test("each of the 61 held recordings is caught, also under another name, until it is released", () => {
@@ -119,9 +152,17 @@ test("each of the 61 held recordings is caught, also under another name, until i
   assert.equal(held.length, 61);
   for (const f of held) assert.ok(BASELINE.held[f], f);
   assert.match(files({ game: [...FILES, ...held.map(imported)] }).join(), /licence is held: 61 of 61/);
-  const [one] = held, renamed = ["audio/new_name.oggvorbisstr", "a recording"], base = { ...BASELINE, held: { ...BASELINE.held, [one]: md5("a recording").toString("hex") } };
-  assert.match(files({ game: [...FILES, renamed] }, base).join(), /under another name: 1: .* as audio\/new_name/);
-  assert.deepEqual(files({ game: [...FILES, imported(one), renamed] }, { ...base, released: { [one]: "Charlie" } }), []);
+  // Godot writes the place of a sound into it, so a recording that was moved is another file: a few of its own bytes tell
+  assert.deepEqual(Object.keys(BASELINE.heldBytes), held);
+  assert.equal(new Set(Object.values(BASELINE.heldBytes)).size, 61);
+  for (const [f, b] of Object.entries(BASELINE.heldBytes)) { assert.match(b, /^[0-9a-f]{64}$/, f); assert.ok(new Set(b.match(/../g)).size > 15, `${f} is told by bytes that others may have too`); }
+  const [one, two] = held, inside = (f) => Buffer.concat([Buffer.from("RSRC another name "), Buffer.from(BASELINE.heldBytes[f], "hex"), Buffer.from(" more")]), renamed = ["audio/new_name.oggvorbisstr", inside(one)];
+  assert.match(files({ game: [...FILES, renamed] }).join(), /^no held recording under another name: 1: audio\/amb\/amb_crypt\.ogg in audio\/new_name\.oggvorbisstr$/);
+  assert.match(files({ game: [...FILES, ["audio/steps.tres", Buffer.concat([inside(one), inside(two)])]] }).join(), /^no held recording under another name: 2: .* in audio\/steps\.tres, .* in audio\/steps\.tres$/);
+  const released = (list) => ({ ...BASELINE, released: Object.fromEntries(list.map((f) => [f, "Charlie"])) });
+  assert.deepEqual(files({ game: [...FILES, imported(one), renamed] }, released([one])), []);
+  assert.match(files({ game: [...FILES, imported(one), renamed] }, released(held.slice(1))).join(), /licence is held: 1 of 1/);
+  assert.deepEqual(files({ game: [...FILES, ...held.map(imported)] }, released(held)), []); // the day the last one is released
 });
 
 test("a key, a password or a personal address is found wherever it lies, and never printed", () => {
@@ -243,19 +284,23 @@ test("a guest is let in, sees the host's hill, and loses nothing of their own", 
 });
 
 test("the clothes that Charlie holds are caught, on any of the bodies, until they are replaced or released", () => {
-  const worn = Object.keys(BASELINE.clothes.files), said = /^none of the clothes that are held: (\d+) of 21 files: .*"Hold those clothes"/, of = (extra, base) => files({ game: [...FILES, ...extra] }, base).join();
+  const worn = Object.keys(BASELINE.clothes.files), said = /^none of the clothes that are held: (\d+) of 21 files: .*"Hold those clothes"/, all = (extra, base) => files({ game: [...FILES, ...extra] }, base), of = (extra, base) => all(extra, base).filter((x) => x.startsWith("none of the clothes")).join();
   assert.equal(worn.length, 21);
   assert.deepEqual(["aldric", "corin", "edric", "hallam", "isolde"].filter((n) => !worn.includes(`art/heroes/${n}.res`)), []);
   for (const f of worn) assert.equal(said.exec(of([f.endsWith(".res") ? f : imported(f)]))?.[1], "1", f);
   assert.equal(said.exec(of(worn.map((f) => (f.endsWith(".res") ? f : imported(f)))))[1], "21");
-  assert.equal(of(["art/heroes/suit_l.res", "art/heroes/aldric_moves.res", "art/people/aldric.res"]), "");
+  const others = BASELINE.files["art/heroes"].map((f) => `art/heroes/${f}`).filter((f) => !worn.includes(f.replace(/\.import$/, ""))).flatMap((f) => (f.endsWith(".import") ? [note(f), data(f)] : [f]));
+  assert.deepEqual(all([...others, "art/people/someone.res"]), []);
+  // saved again in another folder a body is another file, and still wears the same: its name tells
+  assert.match(of(["art/people/aldric.res"]), /1 of 21 files: art\/heroes\/aldric\.res as art\/people\/aldric\.res\. /);
+  assert.match(of([note("art/people/corin_base.webp.import"), data("art/people/corin_base.webp.import")]), /1 of 21 files: art\/heroes\/corin_base\.webp as art\/people\/corin_base\.webp\.import\. /);
   const base = (more, clothes) => ({ ...BASELINE, ...more, clothes: { ...BASELINE.clothes, files: { ...BASELINE.clothes.files, "art/heroes/aldric.res": md5("the old tunic").toString("hex") }, ...clothes } });
   assert.match(of([["art/people/someone.res", "the old tunic"]], base()), /1 of 21 files: art\/heroes\/aldric.res as art\/people\/someone.res/);
-  assert.equal(of([["art/heroes/aldric.res", "the old tunic"]], base({ released: { "art/heroes/aldric.res": "Charlie" } })), "");
+  assert.deepEqual(all([["art/heroes/aldric.res", "the old tunic"], ...others], base({ released: { "art/heroes/aldric.res": "Charlie" } })), []);
   // dressed anew under the old name: refused until it is written down, and never with the old bytes
   const remade = base({}, { remade: { "art/heroes/aldric.res": "three CC0 garments, commit abc" } });
   assert.match(of([["art/heroes/aldric.res", "a new tunic"]], base()), said);
-  assert.equal(of([["art/heroes/aldric.res", "a new tunic"]], remade), "");
+  assert.deepEqual(all([["art/heroes/aldric.res", "a new tunic"], ...others], remade), []);
   assert.match(of([["art/heroes/aldric.res", "the old tunic"]], remade), said);
 });
 
@@ -300,6 +345,12 @@ test("lostFrom says where", () => {
   assert.equal(lostFrom({ a: [1, 2] }, { a: [1, 2, 3], b: 1 }), "");
   assert.equal(lostFrom({ a: [1, 2] }, { a: [2, 1] }), "a.0 was 1, is 2");
   assert.equal(lostFrom({ a: { b: 1 } }, {}), "a is gone");
+});
+
+test("a game that prints an error in a script or a shader is not let off because it still answered", async () => {
+  const dir = mkdtempSync(join(root, "godot-")), ask = (words, n) => { const f = join(dir, `g${n}`); writeFileSync(f, `#!/bin/sh\necho 'PROBE {"fine":1}'\necho "${words}" >&2\n`, { mode: 0o755 }); return probe(f, "x.pck", dir, { VEYR_PROBE: "keep" }); };
+  assert.deepEqual(await ask("WARNING: nothing much", 0), { fine: 1 });
+  for (const [i, words] of ["SCRIPT ERROR: Parse Error: x", "SHADER ERROR: Expected expression, found: 'OP_SHIFT_LEFT'.", "ERROR: Failed loading resource: res://art/heroes/suit_i.res."].entries()) await assert.rejects(ask(words, i + 1), (e) => e.message.includes(words));
 });
 
 test("without the CI run and Godot the answer is never accepted", () => {

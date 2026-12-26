@@ -78,10 +78,21 @@ function soundsOf(pck, full) {
   return { asked, plays };
 }
 
+/** The recordings that are held, in the words of export_presets.cfg; "" when none is held any more. */
+export const notAllowed = (base) => { const held = Object.keys(base.held).filter((f) => !base.released[f]); return held.length ? `exclude_filter="${held.join(",")}"` : ""; };
+
+/** All that the package workflow puts into a package. */
+const PACKED = /^(Veyrmarch\.(exe|pck)|veyrmarch_engine\.dll|Assets\/[\w.-]+\.png|AppxManifest\.xml|AppxBlockMap\.xml|\[Content_Types\]\.xml|AppxSignature\.p7x|AppxMetadata\/CodeIntegrity\.cat)$/;
+
+/** What the game was exported for. Godot keeps it in the game's settings: the name, a length, a kind (4 is a text), the text's length, the text. */
+function madeFor(pck) {
+  const d = pck.read("project.binary"), at = d.indexOf("_custom_features") + 16;
+  return at < 16 || at + 12 > d.length || d.readUInt32LE(at + 4) !== 4 ? [] : d.toString("utf8", at + 12, at + 12 + d.readUInt32LE(at + 8)).split(",").map((x) => x.trim());
+}
+
 /** What can be told from the files alone. `newer`: it is built from Lane 6's newest game, so all of that game must be in it. */
 export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false } = {}) {
-  const held = Object.keys(base.held).filter((f) => !base.released[f]);
-  const presets = `exclude_filter="${held.join(",")}"`, out = checkNative(p, { presets, now });
+  const presets = notAllowed(base), out = checkNative(p, { presets, now });
   const id = p.app.identity, app = p.app.applications[0] ?? {}, family = p.app.families[0] ?? {};
   const pck = p.get("Veyrmarch.pck") ?? Buffer.alloc(0), engine = p.get("veyrmarch_engine.dll") ?? Buffer.alloc(0);
 
@@ -89,6 +100,10 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   out.push(say("made for the console's Windows", p.app.families.length === 1 && family.Name === "Windows.Universal" && versionAtLeast("10.0.17763.0", family.MinVersion) ? "" : `${family.Name} ${family.MinVersion}`, `${family.Name} from ${family.MinVersion}`));
   const wrong = ["Veyrmarch.exe", "veyrmarch_engine.dll"].filter((f) => machine(p.get(f)) !== 0x8664);
   out.push(say("app and engine are x64", wrong.length && `${wrong.join(", ")} is not`));
+
+  const beside = p.entries.map((e) => e.name).filter((f) => !PACKED.test(f));
+  out.push(say("nothing else lies in the package", beside.length && `${beside.length} that nobody asked for: ${few(beside)}`));
+  out.push(say("the game knows that it is on an Xbox", madeFor(p.pck).includes("xbox") ? "" : "it was exported without the feature xbox, so a Series S would get the graphics of a Series X"));
 
   const barred = base.rejected.find((r) => r.version === id.Version || r.msix === hash(p.game.data) || r.pck === hash(pck));
   out.push(say(`newer than ${base.current.version}`, versionAtLeast(base.current.version, id.Version) && `it is ${id.Version}`, id.Version));
@@ -100,11 +115,13 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   out.push(say("the dependency is whole", map));
   if (hash(p.dep.data) !== base.dependency) out.push(aside("dependency", `another file than ${base.current.version}'s: look on Windows that Microsoft signed it (Properties, Digital Signatures)`));
 
-  const there = p.pck.files, may = Object.keys(base.gone); // a file, or a folder with a / at its end
+  const there = p.pck.files, names = [...there.keys()], worn = Object.keys(base.clothes.files).filter((f) => !base.released[f]);
+  // a file, or a folder with a / at its end: that one may be missing whole, and not in part
+  const may = Object.keys(base.gone).filter((g) => !g.endsWith("/") || !names.some((f) => f.startsWith(g))), off = (f) => worn.includes(f.replace(/\.(import|remap)$/, "")) || may.some((g) => f === g || (g.endsWith("/") && f.startsWith(g)));
   const listed = Object.entries(base.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))), full = (f) => Number(there.get(f)?.split(" ")[0]) > 0;
   // another recording may take a sound's place: then the game's own list of sounds no longer names the older one
   const { asked, plays } = soundsOf(p.pck, full), other = listed.filter((f) => /^audio\/.*\.ogg\.import$/.test(f) && !full(f) && !asked.has(f));
-  const known = listed.filter((f) => !other.includes(f) && !may.some((g) => f === g || (g.endsWith("/") && f.startsWith(g))));
+  const known = listed.filter((f) => !other.includes(f) && !off(f));
   const none = known.filter((f) => !full(f)), later = none.filter((f) => !newer && base.newest.added.includes(f)), lost = none.filter((f) => !later.includes(f));
   const part = (name, re) => { const all = known.filter((f) => re.test(f) && !later.includes(f)), no = lost.filter((f) => re.test(f)); out.push(say(name, no.length && `${no.length} of ${all.length} are missing or empty: ${few(no)}`, `all ${all.length} files`)); };
   const MP = /^scripts\/net\/|^data\/net_rules/, QUESTS = /^scripts\/story\/|^data\/(quest|dialogues|people|npc|second_bell)/;
@@ -118,28 +135,32 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   if (other.length) out.push(aside("other recordings than before", `${other.length} of the older ones are out, and its list of sounds has others in their place: ${few(other)}`));
 
   if (later.length) out.push(aside(`an older game than ${base.newest.version}`, `${later.length} of its files are not in yet: ${few(later)}`));
-  const fresh = [...there.keys()].filter((f) => ART.test(f) && !f.startsWith(".godot/") && !listed.includes(f));
+  const fresh = names.filter((f) => ART.test(f) && !f.startsWith(".godot/") && !listed.includes(f));
   if (fresh.length) out.push(aside("new sounds, pictures or models", `${fresh.length} that ${base.newest.version} did not have: ${few(fresh)}. Nobody here knows whose they are: look for them in the asset register and the credits`));
 
   const torn = [...there].filter(([f, v]) => hash(p.pck.read(f), "md5") !== v.split(" ")[1]).map(([f]) => f);
   out.push(say("every file of the game is whole", torn.length && `${torn.length} of ${there.size} are not: ${few(torn)}`, `${there.size} files`));
   // a model, picture or sound is a short note that says where its data lies; without the data the game has a hole and says nothing
-  const targets = (f) => [...p.pck.read(f).toString("utf8").matchAll(/^path(?:\.\w+)?="res:\/\/([^"]+)"/gm)].map((m) => m[1]);
-  const notes = [...there.keys()].filter((f) => /\.(import|remap)$/.test(f)), bare = notes.filter((f) => { const to = targets(f); return !to.length || to.some((t) => !p.pck.read(t).length); });
+  // a table of words is the exception: what was made of it lies beside it, one file a language
+  const targets = (f) => { const text = p.pck.read(f).toString("utf8"); return /^importer="csv_translation"/m.test(text) ? names.filter((t) => t.startsWith(f.replace(/csv\.import$/, "")) && t.endsWith(".translation")) : [...text.matchAll(/^path(?:\.\w+)?="res:\/\/([^"]+)"/gm)].map((m) => m[1]); };
+  const phones = /\.(etc2|astc)\.ctex$/; // two kinds of picture that a console's graphics card cannot read
+  const notes = names.filter((f) => /\.(import|remap)$/.test(f)), bare = notes.filter((f) => { const to = targets(f); return to.some((t) => !p.pck.read(t).length) || to.every((t) => phones.test(t)); });
   out.push(say("every model, picture and sound has its data", bare.length && `${bare.length} of ${notes.length} have none: ${few(bare)}`, `${notes.length} of them`));
 
   const open = privateIn(p);
   out.push(say("no key, password or personal address", few(open)));
 
-  const content = new Map([...there].map(([f, v]) => [v.split(" ")[1], f]));
-  const own = new Set(heldIn(there, presets).found), again = held.filter((f) => content.has(base.held[f]) && !own.has(f));
-  out.push(say("no held recording under another name", again.length && `${again.length}: ${few(again.map((f) => `${f} as ${content.get(base.held[f])}`), 2)}`));
+  // Godot writes the place of a sound into the file it makes of it, so a recording that was moved is another file: 32 of its own bytes tell
+  const own = new Set(heldIn(there, presets).found), again = Object.keys(base.held).filter((f) => !base.released[f] && !own.has(f)).map((f) => [f, p.pck.holder(Buffer.from(base.heldBytes[f], "hex"))]).filter(([, at]) => at);
+  out.push(say("no held recording under another name", again.length && `${again.length}: ${few(again.map(([f, at]) => `${f} in ${at}`), 2)}`));
 
-  // clothes are part of a body and its pictures. A body dressed anew may come back under its old name once `remade` says so; the old one may not
-  const { files: worn, remade, why } = base.clothes, bodies = Object.keys(worn).filter((f) => !base.released[f]);
-  const named = heldIn(there, `exclude_filter="${bodies.join(",")}"`).found.filter((f) => !remade[f]), same = bodies.filter((f) => !named.includes(f) && content.has(worn[f]));
-  const on = [...named, ...same.map((f) => `${f} as ${content.get(worn[f])}`)];
-  out.push(say("none of the clothes that are held", on.length && `${on.length} of ${bodies.length} files: ${few(on, 4)}. ${why}`, `none of ${bodies.length} files`));
+  // Clothes are part of a body and its pictures. A body that was made smaller or moved wears the same, so its name counts in any folder.
+  // One that was dressed anew may come back under that name once `remade` says so; the old one may not
+  const { files: was, remade, why } = base.clothes, content = new Map([...there].map(([f, v]) => [v.split(" ")[1], f])), plainly = new Map(names.filter((f) => !f.startsWith(".godot/")).map((f) => [basename(f).replace(/\.(import|remap)$/, ""), f]));
+  const named = heldIn(there, `exclude_filter="${worn.join(",")}"`).found.filter((f) => !remade[f]);
+  const same = worn.filter((f) => !named.includes(f)).map((f) => [f, content.get(was[f]) ?? (remade[f] ? undefined : plainly.get(basename(f)))]).filter(([, at]) => at);
+  const on = [...named, ...same.map(([f, at]) => `${f} as ${at}`)];
+  out.push(say("none of the clothes that are held", on.length && `${on.length} of ${worn.length} files: ${few(on, 4)}. ${why}`, `none of ${worn.length} files`));
   return out;
 }
 
@@ -284,7 +305,7 @@ function askRun(id) {
 export function probe(godot, pck, home, env, how = ["-s", join(HERE, "native_probe.gd")]) {
   return new Promise((done, fail) => execFile(godot, ["--headless", "--main-pack", pck, ...how],
     { env: { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: home, ...env }, timeout: 120000, maxBuffer: 1 << 27, cwd: home }, (error, out, err) => {
-      const said = /^PROBE (.*)$/m.exec(out)?.[1], wrong = /SCRIPT ERROR: .*|ERROR: Failed loading resource: .*/.exec(out + err)?.[0];
+      const said = /^PROBE (.*)$/m.exec(out)?.[1], wrong = /(SCRIPT|SHADER) ERROR: .*|ERROR: Failed loading resource: .*/.exec(out + err)?.[0];
       if (!said || error || wrong) fail(new Error(`the game (${env.VEYR_PROBE}) ${wrong ?? (error?.killed ? "hung" : "stopped before it answered")}: ${plain((out + err).trim().split("\n").slice(-3).join(" | "))}`));
       else done(JSON.parse(said));
     }));

@@ -10,13 +10,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
-import { aside, BASELINE, download, few, gh, hash, lostFrom, lostSettings, options, probe, record, sameGodot, say, seed, show, showFiles, without } from "./accept-native.mjs";
+import { aside, BASELINE, download, few, gh, hash, lostFrom, lostSettings, notAllowed, options, probe, record, sameGodot, say, seed, show, showFiles, without } from "./accept-native.mjs";
 import { checkNative, openNative } from "./validate-native.mjs";
 import { nodeProblem, plain } from "./validate-package.mjs";
 
 /** Its files: the older game, and round it what the accepted package has, under the next number and signed. */
 export function checkBack(p, accepted, { base = BASELINE, now = new Date() } = {}) {
-  const held = Object.keys(base.held).filter((f) => !base.released[f]), out = checkNative(p, { presets: `exclude_filter="${held.join(",")}"`, now });
+  const out = checkNative(p, { presets: notAllowed(base), now });
   const is = p.app.identity.Version, over = accepted.app.identity.Version, [a, b, c, d] = over.split(".").map(Number);
   out.push(say("its number is just above the accepted one's", is !== `${a}.${b}.${c}.${d + 1}` && `it is ${is}, and ${over} was accepted`, `${is} goes over ${over}`));
   const older = { "Veyrmarch.exe": base.current.app, "veyrmarch_engine.dll": base.current.engine, "Veyrmarch.pck": base.current.pck };

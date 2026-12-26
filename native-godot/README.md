@@ -87,6 +87,8 @@ top left says the step, what is still wanted and where; the gold mark stands ove
 5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper rocks north of the village and Cookie.
 
 Falling wakes the hero in Hearthfen with everything still carried; with a friend about, the friend can pull them up first.
+The game opens on the title (`scripts/ui/title.gd`): go on, one of four journeys, a new one with a name, settings. Tests and pictures open
+`scenes/main.tscn` themselves. **Menu, Save and leave to the title** leads back.
 **Menu, Start again** sets the journey aside and starts from the first step, with the ground whole and every foe standing. A journey
 saved before the loop existed keeps its place: one that had already heard the knocks or beaten Cookie counts it as done. Rules: `scripts/play/first_loop.gd`. Played from end to end by
 controller events in `tests/loop/loop_tests.tscn`.

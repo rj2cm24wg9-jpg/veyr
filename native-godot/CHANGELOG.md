@@ -7,6 +7,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 Both consoles need this version: it does not play together with any earlier package. Going back to an earlier package opens the journey as
 that package left it: what was earned since is kept, but only this version and later ones read it.
 
+- **A title.** The game opens on it: go on with the last journey, choose one of four, begin a new one with a name of your own, or change
+  the settings. Menu, Save and leave to the title brings you back. The journey you have stands there, under the name Walker.
 - **The hero** in Hearthfen is the browser game's now. RT strikes a one-two-three that grows harder, held it winds up a heavy blow, and
   each weapon has its own reach and speed. A blow met at the last moment opens the foe for a riposte, a stab in the back counts more,
   and a guard without breath breaks. Health mends by itself once nobody has hit you for six seconds, and running costs breath only in

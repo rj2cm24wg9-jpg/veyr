@@ -53,6 +53,8 @@ const GATHER_MOST := 10
 ## Tests turn this off, and save only where they say.
 static var saving := true
 static var slot := 0
+## What the title was told to call who wakes in an empty place.
+static var newcomer := ""
 static var _told := false
 
 ## File name without .gd -> the system's node. One with a `near(here) -> Dictionary` is asked what X would do there.
@@ -142,6 +144,7 @@ func _ready() -> void:
 	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
+	hud.leaving.connect(_to_title)
 	hud.crafted.connect(_craft)
 	hud.story = story
 	hud.home = home
@@ -177,6 +180,18 @@ func _exit_tree() -> void:
 	_put_away()
 
 
+## Writes the journey and goes back to the title. When it cannot be written the player is told, and stays.
+func _to_title() -> void:
+	if Game.keeps and save() != OK:
+		show_screen("")
+		hud.say("The journey could not be saved, so you are still here.")
+		return
+	Net.leave()
+	show_screen("")
+	get_tree().paused = false
+	get_tree().change_scene_to_file(Title.SCENE)
+
+
 ## Closes the journey without writing it: what is worth keeping has been written before.
 func _put_away() -> void:
 	Game.keeps = false
@@ -205,9 +220,9 @@ func _open_journey() -> void:
 			_shut = true
 			Game.keeps = false
 		&"empty":
-			if _take_up_old():
+			if slot == 0 and _take_up_old(): # a place chosen for somebody new is theirs
 				return
-			if SaveGame.is_shut(OldJourney.SLOT):
+			if slot == 0 and SaveGame.is_shut(OldJourney.SLOT):
 				_shut = true # a journey begun and kept now would stand before the old one for ever
 				Game.keeps = false
 	_new_journey()
@@ -232,7 +247,8 @@ func _take_up_old() -> bool:
 
 
 func _new_journey() -> void:
-	var wrong := Game.begin(slot, NAMELESS, {}, aid())
+	var wrong := Game.begin(slot, newcomer if newcomer else NAMELESS, {}, aid())
+	newcomer = ""
 	if wrong:
 		push_error("no journey could be begun: " + wrong)
 
@@ -776,6 +792,7 @@ func _begin_again() -> void:
 	if saving and (not _shut and save() != OK or Game.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
+	newcomer = Game.sheet.get("name", "") # the same one, from nothing
 	Net.new_code()
 	coop._fallen.clear()
 	_shut = false

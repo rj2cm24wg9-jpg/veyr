@@ -9,6 +9,8 @@ extends CanvasLayer
 signal resumed
 signal saved
 signal restarted
+## Back to the title.
+signal leaving
 signal crafted(recipe: Dictionary, times: int)
 
 const FOOD := {"well_fed": Color("7b9847"), "satisfied": Color("6f8a40"), "hungry": Color("b8792c"), "starving": Color("a93a2f")}
@@ -23,7 +25,7 @@ const READ_ON := 1100.0
 const HAIL := 3.6
 const LOST := "The controller was lost. Turn it on again to carry on."
 ## A screen opened from the pause menu, and the row there that leads to it. B goes back to that row.
-const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, "again": 6}
+const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, "again": 7}
 ## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
 const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
@@ -765,6 +767,7 @@ func open(which: String) -> void:
 			_button("Controls", open.bind("controls"))
 			_button("Play together", open.bind("together"))
 			_button("Credits", open.bind("credits"))
+			_button("Save and leave to the title", leaving.emit)
 			_button("Start again", open.bind("again"))
 		"controls":
 			_title.text = "Controls"

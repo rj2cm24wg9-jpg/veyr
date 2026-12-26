@@ -43,7 +43,7 @@ func _ready() -> void:
 	layer = 90 # over the HUD and its flashes, under the frame rate
 	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_face.draw.connect(_paint)
+	_face.draw.connect(paint.bind(_face))
 	add_child(_face)
 	var words := VBoxContainer.new()
 	words.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -129,15 +129,15 @@ func _rehearse() -> void:
 
 
 ## Dusk over a ridge of pines, the same every time.
-func _paint() -> void:
-	var s := _face.size
+static func paint(face: Control) -> void:
+	var s := face.size
 	var low := s.y * 0.78
 	# painted over: the smooth round edge that the button pictures in the menus use
-	_face.draw_circle(s * 0.5, 4.0, SKY[0], true, -1.0, true)
+	face.draw_circle(s * 0.5, 4.0, SKY[0], true, -1.0, true)
 	for i in SKY.size() - 1:
 		var top := low * i / (SKY.size() - 1)
 		var end := low * (i + 1) / (SKY.size() - 1)
-		_face.draw_polygon([Vector2(0, top), Vector2(s.x, top), Vector2(s.x, end), Vector2(0, end)], [SKY[i], SKY[i], SKY[i + 1], SKY[i + 1]])
+		face.draw_polygon([Vector2(0, top), Vector2(s.x, top), Vector2(s.x, end), Vector2(0, end)], [SKY[i], SKY[i], SKY[i + 1], SKY[i + 1]])
 	for ridge: Array in [[0.70, 0.045, Color("6d3f58"), 0.055, 1.7], [0.78, 0.035, Color("1c1526"), 0.10, 0.6]]:
 		var line := PackedVector2Array()
 		for i in 65:
@@ -145,7 +145,7 @@ func _paint() -> void:
 			line.append(Vector2(t * s.x, _height(ridge, t) * s.y))
 		var land := line.duplicate()
 		land.append_array([s, Vector2(0, s.y)])
-		_face.draw_colored_polygon(land, ridge[2])
+		face.draw_colored_polygon(land, ridge[2])
 		for i in 34:
 			var t := fposmod(i * 0.6180 + ridge[4], 1.0)
 			var tall: float = ridge[3] * (0.55 + 0.45 * fposmod(i * 0.387, 1.0)) * s.y
@@ -153,8 +153,8 @@ func _paint() -> void:
 			for k in 3:
 				var up := foot - Vector2(0, tall * (0.12 + 0.26 * k))
 				var wide := tall * (0.26 - 0.06 * k)
-				_face.draw_colored_polygon([up + Vector2(-wide, 0), up + Vector2(wide, 0), up - Vector2(0, tall * 0.42)], ridge[2])
+				face.draw_colored_polygon([up + Vector2(-wide, 0), up + Vector2(wide, 0), up - Vector2(0, tall * 0.42)], ridge[2])
 
 
-func _height(ridge: Array, t: float) -> float:
+static func _height(ridge: Array, t: float) -> float:
 	return ridge[0] + ridge[1] * (sin(t * 7.0 + ridge[4]) + 0.5 * sin(t * 17.0 + ridge[4] * 3.0))

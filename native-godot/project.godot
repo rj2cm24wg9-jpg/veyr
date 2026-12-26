@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Veyrmarch Native"
 config/description="Veyrmarch, the primary game, for Xbox first. The browser game in web/ is the backup and the reference."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.8")
 config/icon="res://icon.svg"
 config/use_custom_user_dir=true

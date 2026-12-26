@@ -28,7 +28,7 @@ func fill(c: Vector3i, around: Array) -> DeepWindow:
 	else:
 		# rock right up, so no surface is found where the ground ends
 		for i in material.size():
-			if material[i] >= DeepRock.HELD_SKY:
+			if material[i] == DeepRock.SKY:
 				density[i] = 255
 				material[i] = DeepRock.BEDROCK
 	return self
@@ -36,7 +36,7 @@ func fill(c: Vector3i, around: Array) -> DeepWindow:
 
 ## Ground nobody has changed, against the open air. A stone somebody laid is never that.
 func skin(solid: Vector3i, open: Vector3i) -> bool:
-	return material[index(open)] >= DeepRock.HELD_SKY and material[index(solid)] != DeepRock.RUBBLE
+	return material[index(open)] == DeepRock.SKY and material[index(solid)] != DeepRock.RUBBLE
 
 
 ## As DeepWindow draws it, and `skin`: the arrays of the ground's own surface, where there is any.
@@ -76,7 +76,7 @@ func _untouched(v: Vector3) -> bool:
 	var p := Vector3i((v / CELL).floor())
 	for o in DigMesher.CORNERS:
 		var i := index(p + o)
-		if density[i] < SURFACE and material[i] < DeepRock.HELD_SKY:
+		if density[i] < SURFACE and material[i] != DeepRock.SKY:
 			return false
 	return true
 

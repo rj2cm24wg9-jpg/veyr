@@ -314,6 +314,8 @@ Model created with Meshy – CC BY 4.0 License
 - `native-godot/art/people/wren.glb`: Forest Apprentice, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/fire.glb`: Fire Pit, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/hide.glb`: Common Dwelling Tent, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/caves/chest.glb`: Woodland Overgrown Chest, Meshy Community (author unknown). Changed for Veyrmarch.
+- `native-godot/art/caves/lantern.glb`: Rustic Lantern, Meshy Community (author unknown). Changed for Veyrmarch.
 
 Not required by the licence (CC0 1.0); credited anyway:
 
@@ -324,3 +326,4 @@ Not required by the licence (CC0 1.0); credited anyway:
 - `native-godot/art/people/bramble.glb`: Medieval Town Guard by Mint.
 - `native-godot/art/people/sera.glb`: Elf Archer Character by Mint.
 - `native-godot/art/places/stone.glb`: Namaqualand Boulder 03 by Greg Zaal and Rico Cilliers, Poly Haven.
+- `native-godot/art/caves/spider.glb` and `bat.glb`: [Fantasy Creatures](https://algumacoisaqq.itch.io/fantasy-creatures-wolf-giant-rat-spider-wasp-centipede) by Daniel Gruginski (algumacoisaqq).

@@ -118,7 +118,7 @@ func start(names: Array) -> Array[Console]:
 		c.name = n
 		c.folder = "user://net_test_%d_%s" % [OS.get_process_id(), n]
 		_sweep(c.folder)
-		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/net/net_tests.tscn", "--",
+		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), scene(), "--",
 			"console", "name=" + n, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()]
 		c.pid = OS.create_process(OS.get_executable_path(), args, false)
 		# one after another, so that each line is known to be the right one
@@ -132,6 +132,11 @@ func start(names: Array) -> Array[Console]:
 		_all.append(c)
 		out.append(c)
 	return out
+
+
+## What a console is started with.
+func scene() -> String:
+	return "res://tests/net/net_tests.tscn"
 
 
 func _sweep(folder: String) -> void:

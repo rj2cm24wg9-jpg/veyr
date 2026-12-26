@@ -12,7 +12,7 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
 - **In main at 11:40 UTC:** steps 1 to 4, the saves, digging for two and the caves (`a6a594aad`).
 - **Newest order, 11:19 UTC, as the merging session reports it.** Package 1 is 0.2.51.0, main at `1a765b4f7`, steps 1 to 4. Package 2: 4b, 4c,
   the caves, the captions, then step 6 with the clothes. Package 3: 5b, 7, 5e, 8, then what else is finished.
-- **Where each lane stands, in the order of the notes (26 December, 12:10 UTC).** Main is `a6a594aad`; package 2 is `6a901f0ed`.
+- **Where each lane stands, in the order of the notes (26 December, 12:15 UTC).** Main is `bf0d05fc9`; package 2 is `6a901f0ed`, green on GitHub.
 
   | Lane | Newest | Where |
   | --- | --- | --- |
@@ -22,11 +22,13 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
   | Combat that reads | `be230214b` | Package 3, not tried here |
   | Cookie, Bram | `edfa873b6`, `cd5db0c86` | They clash; Cookie's session joins them. Package 3 |
   | Saves | `3b0796c4c` | First fix in main, the second in package 2 |
-  | Captions | `19941f9d7` | Package 2, whole |
+  | Captions | `19941f9d7` | In main: `bf0d05fc9` |
   | Playing together, the heroes | `bb63735ae`, `6bb409aed` | Package 2. `6fd0c354e` and the weapon models `da9b2f07e`: package 3 |
   | Speed | `ed877bc8a` | Digging in package 2. The first friend's arrival follows as one commit in package 3 |
   | The web game's hero, `loving-bohr-rwn9zy` | `f2cf14340` | **Kept out** until its two save faults are fixed (saves session, 12:09 UTC) |
 
+- **Package 3's order (merging session):** `176f101ea`, building, weapon models, dark caves, Cookie with Bram, menu pages. With building in,
+  `hud.gd` keeps both sides in `open()` and ends `pin()` with `Plate.dress(part)`, else `test_hud_cost` fails.
 - **Package 1, 0.2.51.0, is complete in Drive** (11:45 UTC).
 - **Package 2 is `6a901f0ed`** on `sleepy-gates-05ck02`: main, captions, speed, the second save fix, step 6 with the clothes. 14,532 checks here,
   0 failed.

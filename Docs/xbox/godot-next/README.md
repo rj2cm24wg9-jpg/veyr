@@ -17,15 +17,16 @@ started on an Xbox; Charlie's word on this one is awaited.
 ## Package 2: the list before it goes to Drive
 
 It holds the save fix, the co-op fix, the cave, the captions and the new hero clothes, and with them lane 6's menus, the host who is asked and the
-friend who can be pulled up (`main` at `6a901f0e`, xbox-native run 51948360801, 0.2.68.0 by its number; building at 12:35 UTC). It cannot play together with 0.2.51.0: both consoles change at once. Until every line is true, 0.2.51.0 stays the one to install and
+friend who can be pulled up (`main` at `6a901f0e`, **0.2.61.0**, xbox-native run 51943408572 of that very commit; 0.2.68.0 from the same commit goes to nobody). It cannot play together with 0.2.51.0: both consoles change at once. Until every line is true, 0.2.51.0 stays the one to install and
 nothing of package 2 is put into Drive.
 
-1. All five pieces are in `main`, and one xbox-native run of `main` built that very commit with every job green.
+1. All five pieces are in `main`, and one xbox-native run built `main`'s very commit with every job green.
 2. The validation session says ACCEPTED for its `.msix`, by SHA-256.
 3. The bundling session's guard finds nothing held in it.
 4. (Read at `6a901f0e`: `Docs/art/RIGHTS_PEOPLE.md` and `PersonLook.CREDITS` say all of it.) The character session says in writing that the skins of Corin and Isolde are cleared, that the old clothes and beard are gone, and that the maker
    of every garment is named in the game. Charlie: no skins whose files state no licence.
-5. The two-console run on Windows is green for this package: playing together, the update over 0.2.51.0 with the journey kept, "may it ship".
+5. The two-console run on Windows is green for this package: playing together, the update over 0.2.51.0 with the journey kept, "may it ship"
+   (run 51948524966).
 6. The texts name the version that update was really tried from (`"TRIED OVER=..."`). The pipeline session tries the final package 2 over 0.2.51.0; its
    earlier run 51944154428, for 0.2.58.0, goes over 0.2.18.0 only.
 7. The texts are filled in by the tool with exit 0, with `--after 0.2.51.0`, and read once as a whole.

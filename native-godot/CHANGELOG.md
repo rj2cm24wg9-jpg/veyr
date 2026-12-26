@@ -31,6 +31,14 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
   free recordings play in their place.
 - **Speed:** the picture's size and detail follow the console's own frame time.
+- **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
+  again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
+  only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
+- **The Xbox menu:** the press that closes it no longer dodges or chooses in the game, and a direction held as it opens no longer
+  runs on through the page. Not proven on a console yet.
+- **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
+  healing, and step the hotbar as well.
+- **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
 
 ## 0.2.9.0 and before
 

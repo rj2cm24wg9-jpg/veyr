@@ -62,7 +62,7 @@ func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
 	Settings.file = "user://test_controller_%d.json" % OS.get_process_id()
-	Settings.reset("Screen") # the player's own text size was read as the engine started
+	Settings.reset("Interface") # the player's own text size was read as the engine started
 	Settings.read()
 	Settings.changed.emit("buttons")
 	# with no screen the window is square, and everything fits a square
@@ -73,7 +73,9 @@ func _ready() -> void:
 	_curves()
 	_fits_a_television()
 	await _sticks_and_triggers()
+	await _runs()
 	await _prompts()
+	await _the_settings()
 	await _menus()
 	await _remap_in_the_options()
 	await _every_screen_by_controller()
@@ -107,6 +109,9 @@ func _layouts() -> void:
 		for code in 120:
 			var next := PadLayout.trade(t, now, a, code)
 			var may := not a in ["pause", "gear", "hotPrevious"] and code % 100 < 16 and not code % 100 in [4, 8, 9]
+			# what is held down cannot live behind LB, neither by choice nor by losing its button to something that does
+			var held := ["attack", "block", "sprint"]
+			may = may and not (a in held and code >= 100) and not (now[a] >= 100 and now.find_key(code) in held)
 			if next.is_empty() == may:
 				bad += 1
 			elif may and (next[a] != code or next.values().size() != t.size() or PadLayout.codes(t, PadLayout.changes(t, next)) != next):
@@ -116,6 +121,13 @@ func _layouts() -> void:
 	same([Pad.label("ember"), Pad.label("lock")], ["A", "LB + X"], "and target lock takes its place there")
 	Settings.reset("Controller")
 	same(Pad.label("ember"), "LB + X", "the page's reset puts it back")
+	# in the web game's own words (web/src/input/pad.ts)
+	same(Pad.move("attack", 103), t.attack.label + " is held down, so it cannot share LB.", "a held action does not go behind LB")
+	same(Pad.move("ember", 7), t.attack.label + " is held down, so it cannot move to LB + X.", "nor is it pushed there")
+	same(Pad.move("attack", 9), "That button cannot be used.", "Menu stays Menu")
+	same(PadLayout.changes(t, Pad._codes), {}, "and none of that moved anything")
+	same(Pad.move("interact", 5), "%s is now RB. %s moved to X." % [t.interact.label, t.hotNext.label], "a trade says what went where")
+	Settings.reset("Controller")
 
 
 func _kept_layouts() -> void:
@@ -192,6 +204,65 @@ func _sticks_and_triggers() -> void:
 	Settings.reset("Controller")
 
 
+## L3 is pressed once to run, and running ends with the stick; or it is held, if the player likes that better.
+func _runs() -> void:
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	await press(JOY_BUTTON_LEFT_STICK)
+	ok(Pad.held("sprint"), "one press of L3 runs on")
+	await press(JOY_BUTTON_LEFT_STICK)
+	ok(not Pad.held("sprint"), "a second one walks")
+	await press(JOY_BUTTON_LEFT_STICK)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	ok(not Pad.held("sprint"), "and the stick let go ends it")
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	ok(not Pad.held("sprint"), "for good")
+	Settings.put("hold_sprint", true)
+	_hold(JOY_BUTTON_LEFT_STICK, true)
+	await frames(2)
+	ok(Pad.held("sprint"), "held to run")
+	_hold(JOY_BUTTON_LEFT_STICK, false)
+	await frames(2)
+	ok(not Pad.held("sprint"), "and let go to walk")
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	Settings.reset("Controller")
+
+
+## A setting does something, or has no row; and what is chosen for the sound is what is heard.
+func _the_settings() -> void:
+	var m := await _start()
+	for id: String in Settings.LOUD:
+		same(snappedf(Sound.volume(Settings.LOUD[id]), 0.01), snappedf(Settings.part(id), 0.01), id + " as the game begins")
+	Settings.put("vol_music", 30)
+	same(snappedf(Sound.volume("music"), 0.01), 0.3, "quieter music is quieter")
+	Settings.reset("Sound")
+	same(snappedf(Sound.volume("music"), 0.01), 0.6, "and back")
+	m.show_screen("options")
+	var page := m.hud._list.get_child(0) as SettingsPage
+	var seen: Array[String] = []
+	for p in Settings.PAGES.size():
+		await frames(1)
+		for b in MenuFocus.buttons(page):
+			seen.append(b.text.strip_edges())
+		page.turn(1)
+	# the sticks changed over for play: in here the left one still only chooses, and the right one reads on
+	Settings.put("swap_sticks", true)
+	await axis(JOY_AXIS_LEFT_Y, 1.0)
+	await frames(15)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	await frames(2)
+	ok(m.hud._scroll.get_global_rect().encloses(lit().get_global_rect()), "the lit row stays in sight", [m.hud._scroll.get_global_rect(), lit().get_global_rect()])
+	var at := m.hud._scroll.scroll_vertical
+	await axis(JOY_AXIS_RIGHT_Y, 1.0)
+	await frames(4)
+	await axis(JOY_AXIS_RIGHT_Y, 0.0)
+	ok(m.hud._scroll.scroll_vertical > at, "the right stick reads on")
+	Settings.put("swap_sticks", false)
+	for id: String in Settings.ALL:
+		ok(seen.has(Settings.ALL[id].label) != Settings.ALL[id].has("waits"), "a row for %s only if it does something" % id)
+	m.queue_free()
+	await frames(3)
+
+
 func _prompts() -> void:
 	var g := PadGlyph.of("interact")
 	add_child(g)
@@ -245,12 +316,14 @@ func _menus() -> void:
 	await press(JOY_BUTTON_A)
 	same(m.hud.screen, "options", "A chooses, though it is the dodge button in play")
 	await press(JOY_BUTTON_RIGHT_SHOULDER)
-	ok(m.hud._frame.visible, "the edge marks show on the Screen page")
+	ok(not m.hud._frame.visible and m.hud._shade.color.a == 0.0, "the picture is chosen by looking at it")
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	ok(m.hud._frame.visible, "the edge marks show on the Interface page")
 	await press(JOY_BUTTON_LEFT_SHOULDER)
 	ok(not m.hud._frame.visible, "and only there")
 	await press(JOY_BUTTON_B)
 	same(m.hud.screen, "pause", "B goes back")
-	same((lit() as Button).text, "Options", "to the row it came from")
+	same((lit() as Button).text, "Settings", "to the row it came from")
 	await press(JOY_BUTTON_B)
 	same(m.hud.screen, "", "and out")
 	ok(not Pad.menu and not m.player.dodging(), "with nothing left over for play")
@@ -288,7 +361,7 @@ func _menus() -> void:
 				var inside := view.grow_individual(-view.size.x * safe / 100.0, -view.size.y * safe / 100.0, -view.size.x * safe / 100.0, -view.size.y * safe / 100.0).grow(2.0)
 				ok(inside.encloses(m.hud._panel.get_global_rect()), "%s is inside the safe area at %d%%, %d%%" % [which, size, safe], [inside, m.hud._panel.get_global_rect()])
 			m.show_screen("")
-	Settings.reset("Screen")
+	Settings.reset("Interface")
 	Settings.reset("Controller")
 	m.queue_free()
 	await frames(3)
@@ -299,7 +372,7 @@ func _remap_in_the_options() -> void:
 	var m := await _start()
 	m.show_screen("options")
 	var page := m.hud._list.get_child(0) as SettingsPage
-	page.turn(2)
+	same(Settings.PAGES[page.page], "Controller", "the controller comes first")
 	await frames(2)
 	var first := -1
 	var rows := MenuFocus.buttons(page)
@@ -314,16 +387,21 @@ func _remap_in_the_options() -> void:
 		await get_tree().create_timer(0.4).timeout
 		await press(take[0][0])
 		same(Pad.label("attack"), take[1], "attack after pressing " + str(take[0]))
-		ok(m.hud.screen == "options" and page.page == 2 and page._waiting == "", "and the press did nothing else")
+		ok(m.hud.screen == "options" and page.page == 0 and page._waiting == "", "and the press did nothing else")
 		same(lit(), MenuFocus.buttons(page)[first], "the same row is lit")
-	# LB held, then Y
-	await press(JOY_BUTTON_A)
-	await get_tree().create_timer(0.4).timeout
-	Pad.button(4, true)
-	Pad.button(3, true)
-	Pad.button(3, false)
-	Pad.button(4, false)
-	same(Pad.label("attack"), "LB + Y", "LB and a button")
+	# LB held, then Y: not for what is held down, and the page says why; for anything else, yes
+	var movable := GameData.pad.keys().filter(func(a: String) -> bool: return PadLayout.may_move(a, GameData.pad))
+	for take: Array in [["attack", "B", GameData.pad.attack.label + " is held down, so it cannot share LB."], ["interact", "LB + Y", "%s is now LB + Y. %s moved to X." % [GameData.pad.interact.label, GameData.pad.build.label]]]:
+		MenuFocus.buttons(page)[first + movable.find(take[0])].grab_focus()
+		await press(JOY_BUTTON_A)
+		await get_tree().create_timer(0.4).timeout
+		Pad.button(4, true)
+		Pad.button(3, true)
+		Pad.button(3, false)
+		Pad.button(4, false)
+		await frames(2)
+		same(Pad.label(take[0]), take[1], "LB and a button, for " + take[0])
+		same(m.hud._notice.text, take[2], "and what came of it is written above")
 	# nobody answers
 	await press(JOY_BUTTON_A)
 	await get_tree().create_timer(SettingsPage.PATIENCE + 1.0).timeout
@@ -334,7 +412,7 @@ func _remap_in_the_options() -> void:
 	m.show_screen("")
 	await frames(3)
 	Pad.button(5, true)
-	same(Pad.label("attack"), "LB + Y", "a closed page takes no press from play")
+	same([Pad.label("attack"), Pad.label("interact")], ["B", "LB + Y"], "a closed page takes no press from play")
 	ok(not Pad._listener.is_valid(), "and listens no more")
 	Pad.button(5, false)
 	Settings.reset("Controller")
@@ -354,7 +432,7 @@ func _every_screen_by_controller() -> void:
 	var m := await _start()
 	await press(JOY_BUTTON_START)
 	var names: Array = MenuFocus.buttons(m.hud._list).map(func(b: Button) -> String: return b.text)
-	same(names, ["Return to Hearthfen", "Save", "Options", "Controls", "Play together", "Credits", "Begin again"], "the pause menu")
+	same(names, ["Return", "Save", "Settings", "Controls", "Play together", "Credits", "Start again"], "the pause menu")
 	for leads: Array in [[2, "options"], [3, "controls"], [4, "together"], [5, "credits"], [6, "again"]]:
 		for i: int in leads[0]:
 			await press(JOY_BUTTON_DPAD_DOWN)
@@ -382,7 +460,7 @@ func _every_screen_by_controller() -> void:
 		for part: Dictionary in Models._parts(r):
 			for told: String in [part.name, part.maker, Models.LICENCES[part.licence]]:
 				ok(told in words, "the credits name " + told)
-	for told: String in ["Kenney", "cynicmusic", "Juan Linietsky", "ENet", "Lee Salzman", "Permission is hereby granted"]:
+	for told: String in ["Kenney", "cynicmusic", "Juan Linietsky", "The Cinzel Project Authors", "The Alegreya Sans Project Authors", "ENet", "Lee Salzman", "Permission is hereby granted"]:
 		ok(told in words, "the credits name " + told)
 	await press(JOY_BUTTON_START)
 	same(m.hud.screen, "", "Menu leaves from any depth")
@@ -391,7 +469,7 @@ func _every_screen_by_controller() -> void:
 	await press(JOY_BUTTON_START)
 	await press(JOY_BUTTON_DPAD_UP)
 	await press(JOY_BUTTON_A)
-	same([m.hud.screen, (lit() as Button).text], ["again", "Keep this journey"], "Begin again asks")
+	same([m.hud.screen, (lit() as Button).text], ["again", "Keep this journey"], "Start again asks")
 	await press(JOY_BUTTON_A)
 	ok(m.hud.screen == "pause" and m.player.bag.count_of("mat_copper") == 5, "A twice loses nothing")
 	await press(JOY_BUTTON_A)
@@ -419,7 +497,6 @@ func _every_screen_by_controller() -> void:
 func _held_and_pushed() -> void:
 	var m := await _start()
 	m.show_screen("options")
-	(m.hud._list.get_child(0) as SettingsPage).turn(2)
 	await frames(2)
 	for v: float in [0.55, 0.7, 0.85, 1.0, 0.9, 1.0]: # all in one frame, then over several
 		var e := InputEventJoypadMotion.new()
@@ -462,6 +539,7 @@ func _held_and_pushed() -> void:
 	# held on a switch or a list of names, it is still one step
 	m.show_screen("options")
 	var page := m.hud._list.get_child(0) as SettingsPage
+	page.turn(1)
 	await frames(3)
 	same(Settings.value("preset"), "auto", "the graphics row to begin with")
 	_hold(JOY_BUTTON_DPAD_RIGHT, true)
@@ -471,7 +549,7 @@ func _held_and_pushed() -> void:
 	same(Settings.value("preset"), "performance", "a held D-pad moves the presets once")
 	Settings.reset("Picture")
 	# a held answer to "press a button" moves nothing
-	page.turn(2)
+	page.turn(-1)
 	await frames(2)
 	var rows := MenuFocus.buttons(page)
 	var at := rows.size() - 4
@@ -505,7 +583,7 @@ func _held_and_pushed() -> void:
 		var view := get_viewport().get_visible_rect()
 		ok(view.grow_individual(-view.size.x * 0.05, -view.size.y * 0.05, -view.size.x * 0.05, -view.size.y * 0.05).grow(2.0).encloses(m.hud._panel.get_global_rect()), "a menu with news at %d%%" % size, m.hud._panel.get_global_rect())
 		m.show_screen("")
-	Settings.reset("Screen")
+	Settings.reset("Interface")
 	m.queue_free()
 	await frames(3)
 
@@ -525,9 +603,9 @@ func _two_controllers() -> void:
 	Pad._device = 1
 	Pad._on_connection(1, false)
 	await frames(2)
-	same([told[0], m.hud.screen, m.hud._notice.text], [1, "pause", "The controller is not connected."], "it going away pauses and says so")
+	same([told[0], m.hud.screen, m.hud._notice.text], [1, "pause", Hud.LOST], "it going away pauses and says so")
 	await frames(600)
-	same(m.hud._notice.text, "The controller is not connected.", "for as long as it is away")
+	same(m.hud._notice.text, "The controller was lost. Turn it on again to carry on.", "for as long as it is away")
 	ok(m.hud._panel.get_global_rect().encloses(m.hud._notice.get_global_rect()), "in the open screen, not under it")
 	Pad._on_connection(1, true)
 	await frames(2)
@@ -620,7 +698,7 @@ func _reads_from_a_sofa() -> void:
 			m.show_screen("")
 			await frames(2)
 	await _screen(Vector2i(1920, 1080))
-	Settings.reset("Screen")
+	Settings.reset("Interface")
 	Settings.reset("Picture")
 	m.queue_free()
 	await frames(3)

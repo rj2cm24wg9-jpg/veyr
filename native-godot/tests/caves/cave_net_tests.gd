@@ -14,7 +14,7 @@ class CaveConsole:
 		return {"arrived": main.coop.arrived, "visiting": main.coop.visiting, "state": Net.state, "sum": f.sum, "edits": f.edits.size(), "walls": f.walls.size(),
 			"ready": main.world.site.land.ready_at(main.player.global_position) and main.world.wilds.is_settled, "quartz": main.player.bag.count_of("mat_dusk_quartz"), "pos": main.player.global_position}
 
-	func hold(id: String) -> void:
+	func grip(id: String) -> void:
 		var bag := main.player.bag
 		if bag.count_of(id) == 0:
 			bag.add(id, 1, true)
@@ -86,7 +86,7 @@ func _play() -> void:
 	var bea := two[1]
 	var is_ready := func(d: Dictionary) -> bool: return d.ready
 	for c in two:
-		c.ask(["hold", "wpn_stone_pick"])
+		c.ask(["grip", "wpn_stone_pick"])
 		c.ask(["go", PIT + Vector3(0 if c == ash else 3, 0, 0)])
 		settle(c, c.name + " stands on the grass", is_ready)
 		c.ask(["delve", 3 if c == ash else 1, 0.0])
@@ -94,6 +94,7 @@ func _play() -> void:
 	ok(land(ash).edits > 0 and home.edits > 0 and home.sum != land(ash).sum, "each has dug at home", [land(ash), home])
 	ash.ask(["open"])
 	same(bea.ask(["join", "127.0.0.1:%d" % _port]), "", "knocks")
+	let_in(ash, "Bea")
 	settle(bea, "and arrives", func(d: Dictionary) -> bool: return d.arrived)
 	same(land(bea).sum, land(ash).sum, "in the host's own ground, holes and all")
 	for c in two:
@@ -109,7 +110,7 @@ func _play() -> void:
 	bea.ask(["lose"])
 	ok(land(bea).sum != land(ash).sum, "a lost swing leaves two grounds")
 	settle(bea, "and they are mended", func(d: Dictionary) -> bool: return d.sum == land(ash).sum)
-	bea.ask(["hold", "wpn_copper_pick"])
+	bea.ask(["grip", "wpn_copper_pick"])
 	bea.ask(["at_wall"])
 	settle(bea, "the guest stands before Moss Hollow", is_ready)
 	OS.delay_msec(500)

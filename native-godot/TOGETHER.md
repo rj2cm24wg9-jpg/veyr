@@ -76,12 +76,13 @@ About half an hour. Write down pass or fail for each step; at the first fail, re
 
 6. Walk, sprint and turn on each. Expect: the other hero follows smoothly, with the name above it, a ring at
    its feet, and at the left the world's name, its code and their health.
-7. B: change between sword and pick. Expect: A sees it in B's hand. B: put on or take off a piece of armour if you have one.
+7. B: change between weapon and pick (Y). A new hero has only the pick: make the Stone Knife first. Expect: A sees it in B's hand. B: put on or take off a piece of armour if you have one.
    Expect: A sees that too.
 
 **Fight**
 
-8. Go to the goblins together. Both hit the same one. Expect: one health bar for both, it falls once, both get the experience.
+8. Go to the goblins together. Both hit the same one. Expect: it falls once, both get the
+   experience. Goblins have no health bar, and those that fell come back only when the host's game is started again.
 9. B: let a goblin hit. Expect: only B loses health, and A sees B's health drop. B: dodge one, parry one. Expect: no loss.
 10. Cookie together. Expect: more health than alone, the fall and the reward on both.
 
@@ -121,9 +122,10 @@ About half an hour. Write down pass or fail for each step; at the first fail, re
 22. B knocks again, A lets them in. A: Close my world, twice. Expect: B reads "The host has gone. Your character is safe." and
     stands at home.
 23. A opens the world once more. Expect: the same code as in step 4. Restart both games. Expect: both journeys load; B's hill is B's.
-24. Change places: B opens, A joins, steps 5 to 16 once more.
+24. Change places: B opens, A joins, steps 5 to 16 once more, without step 10: whoever has beaten Cookie does not meet her again.
 
-Send back: which steps failed, a photo of Connection details on **both** televisions, and both `start.log` files.
+Send back: which steps failed, a photo of Connection details on **both** televisions, and from both consoles
+`start.log` and `start-1.log`: step 23 starts the games again, and what came before is then in the second.
 
 ## When two consoles do not meet
 

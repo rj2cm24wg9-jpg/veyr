@@ -59,7 +59,7 @@ func test_every_word_belongs_to_a_sound() -> void:
 
 
 func test_three_steps() -> void:
-	Settings.reset("Screen")
+	Settings.reset(Settings.ALL.captions.page)
 	same(Settings.text("captions"), "Speech", "a new player reads what is said")
 	Settings.put("captions", "all")
 	await _hear(["shriek"])
@@ -77,7 +77,7 @@ func test_who_turned_subtitles_off_keeps_them_off() -> void:
 		f.close()
 		Settings.read()
 		same(Settings.value("captions"), old[1], "from an older package")
-	Settings.reset("Screen")
+	Settings.reset(Settings.ALL.captions.page)
 
 
 func test_a_spoken_line_is_written_from_speech_on() -> void:
@@ -105,7 +105,7 @@ func test_captions_never_cover_speech() -> void:
 			for r in _words._rows:
 				check(r.left > 0.0 and not r.plate.get_global_rect().intersects(speech), "%d%% text, %d%% edge" % [size, edge])
 			_done()
-	Settings.reset("Screen")
+	Settings.reset(Settings.ALL.captions.page)
 	await stop(m)
 
 

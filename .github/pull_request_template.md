@@ -1,14 +1,24 @@
 ## What changed
 
-## Backlog tasks
+What a player sees or does differently. Godot, Xbox first.
+
+## Tickets
 
 ## How it was checked
 
-## Saves and database
+- [ ] `native-godot/tests/run.sh` passes (say what was new)
+- [ ] Seen running: pictures attached for anything visible
+- [ ] Playable with a controller only; readable on a television
 
-- [ ] No save field renamed or removed
-- [ ] No change to `web/server/schema.sql`, or the change is additive and listed above
+On a console: not tried / tried on (model, package version) with this result:
 
-## Release
+## Migration
 
-If this pull request is to be deployed to production, copy `Docs/ops/RELEASE_CHECKLIST.md` here and fill it in.
+- [ ] The rows in `native-godot/MIGRATION.md` say what is true now
+- [ ] Lines under **Next** in `native-godot/CHANGELOG.md`; new assets in `native-godot/ASSETS.md`
+
+## Saves and ids
+
+- [ ] No save field renamed or removed; a save from the last package still loads
+- [ ] No item, quest or save id renamed, removed or reused
+- [ ] No change to `web/` and its database

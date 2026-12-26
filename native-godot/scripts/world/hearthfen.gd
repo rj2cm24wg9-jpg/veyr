@@ -102,10 +102,33 @@ func _approach() -> void:
 	paint.vertex_color_use_as_albedo = true
 	approach.material_override = paint
 	add_child(approach)
+	_lantern_pools(approach)
 	# Keep both roads at the original height and width. Tile along the road,
 	# so the moss stays on the verges and the sun still casts across the stones.
 	_lane(approach, GameData.from_web(1, 14), 3.2, 100.0, 0.0)
 	_lane(approach, GameData.from_web(17, 0.5), 3.0, 28.0, PI / 2)
+
+
+# The two lamps are part of the painted rail. A single additive pass over
+# the flat verge avoids extra lights on the entire village floor.
+func _lantern_pools(approach: Node3D) -> void:
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(4.6, 4.6)
+	var amber := ShaderMaterial.new()
+	amber.shader = preload("res://art/dusk/lantern_pool.gdshader")
+	ground.material = amber
+	var pools := MultiMesh.new()
+	pools.transform_format = MultiMesh.TRANSFORM_3D
+	pools.mesh = ground
+	pools.instance_count = 2
+	# Just above the 4 cm paving where the verges meet the road.
+	pools.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(-2.4, 0.05, 0)))
+	pools.set_instance_transform(1, Transform3D(Basis.IDENTITY, Vector3(2.85, 0.05, 3.2)))
+	var glow := MultiMeshInstance3D.new()
+	glow.multimesh = pools
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.visibility_range_end = 22.0
+	approach.add_child(glow)
 
 
 func _lane(parent: Node3D, at: Vector3, width: float, length: float, turn: float) -> void:

@@ -11,7 +11,14 @@ const BOARD_AT := Vector2(-2.1, -15.3)
 const BOARD_TURN := -0.5
 
 var site: DigSite
-var wilds: TerrainStream
+## Give it another before it enters the tree, and the land is drawn by that one.
+var wilds: TerrainStream:
+	set(to):
+		if wilds:
+			wilds.free()
+		wilds = to
+## Where one can walk, in this world's x and z.
+var bounds := WildsShape.BOUNDS.grow(-LandMarks.EDGE)
 var bell: Vector3
 var wife: Vector3
 var spawn: Vector3
@@ -52,6 +59,28 @@ func ground(web: Vector2) -> Vector3:
 	var at := GameData.from_web(web.x, web.y)
 	at.y = wilds.shape.height(at.x, at.z)
 	return at
+
+
+func height_at(x: float, z: float) -> float:
+	return wilds.shape.height(x, z)
+
+
+## 0 to 1; over 0.3 it slows a step. The ford's stones carry one over it.
+func water_at(x: float, z: float) -> float:
+	return minf(0.25 if _on_ford(x, z) else 1.0, wilds.shape.water(x, z))
+
+
+## What a step sounds of, as in the live game.
+func surface_at(x: float, z: float) -> StringName:
+	if GameData.table("over_land").decks.any(func(k: Array) -> bool: return -x >= k[0] and -x <= k[1] and -z >= k[2] and -z <= k[3]):
+		return &"wood"
+	if _on_ford(x, z):
+		return &"stone"
+	return &"dirt" if wilds.shape.path(x, z) > 0.3 else &"grass"
+
+
+static func _on_ford(x: float, z: float) -> bool:
+	return GameData.table("over_land").ford.any(func(s: Array) -> bool: return Vector2(-x - s[0], -z - s[1]).length() < s[2])
 
 
 func _ready() -> void:

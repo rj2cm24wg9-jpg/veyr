@@ -68,6 +68,18 @@ func test_the_land_is_the_live_games() -> void:
 	same(h.call(4, -12), 0.0, "the village is level")
 	check(shape.water(-82, -40) > 0.9 and shape.water(18, -41) > 0.9 and shape.water(0, 0) == 0.0, "the river and the creek run where they do")
 	check(shape.path(-1.5, 24) > 0.9 and shape.path(-100, 0) > 0.9 and shape.path(-60, -90) == 0.0, "and the roads")
+	var w := Hearthfen.new()
+	var under := func(x: float, z: float) -> StringName: return w.surface_at(-x, -z)
+	same([under.call(5, 46), under.call(82, 0), under.call(-14.33, 37.8), under.call(100, 0), under.call(60, 90)], [&"wood", &"wood", &"stone", &"dirt", &"grass"], "a step sounds of planks, stones, road and grass")
+	check(w.water_at(18, -41) > 0.9 and w.water_at(14.33, -37.8) <= 0.25, "the creek slows a step, and its ford does not")
+	same(w.height_at(-60, -90), h.call(60, 90), "the world tells how high it is")
+	var other := TerrainStream.new()
+	w.wilds = other
+	check(w.wilds == other and w.get_child_count() == 0, "and takes another land in its place before it is shown")
+	w.wilds = null
+	for n in w.nodes:
+		n.free()
+	w.free()
 	var count := [0, 0, 0, 0, 0]
 	for x in range(-8, 4):
 		for z in range(-7, 3):

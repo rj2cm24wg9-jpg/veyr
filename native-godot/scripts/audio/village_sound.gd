@@ -28,8 +28,12 @@ const PICKS: Array[float] = [3.4, 4.3, 5.2, 6.1]
 const KNOCKS: Array[float] = [1.7, 2.7, 3.7]
 ## The pages of The Second Bell that the web game opens to be read. The rest are only noted in the Journal.
 const READ: Array[String] = ["bowl", "lunch", "hand"]
-## The two roads, on the web's map: hearthfen.gd draws them there.
+## The two roads and the Kingsbridge, on the web's map, for a land that cannot say itself what a step falls on.
 const ROADS: Array[Rect2] = [Rect2(-0.6, -36.0, 3.2, 100.0), Rect2(3.0, -1.0, 28.0, 3.0)]
+const BRIDGE := Rect2(69.5, -2.4, 25.0, 4.8)
+## The river runs along this line of the web's map, and is heard so far from it.
+const RIVER := 82.0
+const RIVER_CARRIES := 18.0
 const RING := 11.0
 ## Seconds the game is given to sound its own reward before it is done for it.
 const PATIENCE := 0.3
@@ -89,7 +93,8 @@ func _ready() -> void:
 			_dug.append([r, where]))
 		main.world.site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void:
 			_dug.pop_back()) # said right after: that one was ours, which HeroSound hears
-		Sound.set_fires([GameData.from_web(10.5, 7.5) + Vector3(0, 1.1, 0), main.world.lookout + Vector3(1.8, 2.5, 0)])
+		Sound.set_fires(PackedVector3Array(GameData.table("hearthfen_anchors").fires.map(func(f: Array) -> Vector3:
+			return GameData.from_web(f[0], f[2]) + Vector3(0, f[1], 0))))
 
 
 func _exit_tree() -> void:
@@ -97,6 +102,7 @@ func _exit_tree() -> void:
 	Sound.box(0.0)
 	Sound.duck(false)
 	Sound.set_fires([])
+	Sound.water(0.0)
 	Sound.ambience("", HOUR)
 	Sound.silence()
 
@@ -145,6 +151,8 @@ func _air() -> void:
 		Sound.ambience("mine", HOUR, {"precip": 0.0, "wind": 0.0}, true)
 		return
 	Sound.ambience("over", HOUR, null, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
+	if main.world.has_method(&"water_at"):
+		Sound.water(float(main.world.call(&"water_at", at.x, at.z)) * 2.0 + (0.6 if absf(-at.x - RIVER) < RIVER_CARRIES else 0.0))
 
 
 ## Whether rock closes over the hero's head: a tunnel shuts the wind out and rings a little.
@@ -172,10 +180,11 @@ static func ground(world: Hearthfen, at: Vector3) -> String:
 		return "dirt" if field.material_near(p) == DigField.SOIL else "stone"
 	if at.distance_to(world.ring) < RING:
 		return "stone"
+	if world.has_method(&"surface_at"):
+		return world.call(&"surface_at", at.x, at.z)
 	var out := Vector2(-at.x, -at.z)
-	var over := (out - QuestPlaces.BRIDGE).abs()
-	if over.x < 11.2 and over.y < 2.6: # the Kingsbridge, and the planks where it broke
-		return "wood" if over.x < 3.5 else "stone"
+	if BRIDGE.has_point(out):
+		return "wood"
 	for road in ROADS:
 		if road.has_point(out):
 			return "dirt"

@@ -309,7 +309,7 @@ func test_cookie_and_his_music_box() -> void:
 	await put(m.player, m.world.ring + Vector3(0, 0.1, 25), Vector3.FORWARD)
 	await frames(120)
 	check(count("box_") > 2, "the music box, from the wood's edge")
-	var here: Vector3 = all("box_")[0][1]
+	var here: Vector3 = all("box_")[-1][1]
 	check(Sound.ear().distance_to(here) < 2.1 and (here - Sound.ear()).normalized().dot(Sound.ear().direction_to(b.global_position)) > 0.95, "from his side")
 	var calm := Sound.beds.box_level
 	await put(m.player, m.world.ring + Vector3(0, 0.1, 10), Vector3.FORWARD)
@@ -318,7 +318,8 @@ func test_cookie_and_his_music_box() -> void:
 	check(await until("squeak"), "and the beak squeaks")
 	check(all("squeak")[0][2] - all("clack")[0][2] > 0.35, "with time to move")
 	check(count("clack") > 3, "it ticks quickly: %d" % count("clack"))
-	same([count("swing_"), count("step_") - count("step_stone")], [0, 0], "a toy neither swings an arm nor walks on grass")
+	same(count("swing_"), 0, "a toy has no arm to swing")
+	check(all("step_").all(func(e: Array) -> bool: return (e[1] as Vector3).distance_to(b.global_position) > 1.5), "nor feet that are heard")
 	check(Sound.beds.box_level > calm, "the box is louder in the ring")
 	same(Sound._boss, "cookie", "the boss's own music")
 	b.set_physics_process(false)
@@ -464,7 +465,7 @@ func test_picks_far_down_after_the_bell() -> void:
 
 func test_the_planks_of_the_kingsbridge() -> void:
 	var m := await start()
-	for g: Array in [[82.0, 0.0, "wood"], [87.0, 1.0, "stone"], [77.0, -2.0, "stone"], [82.0, 4.0, "grass"], [70.0, 0.0, "grass"]]:
+	for g: Array in [[82.0, 0.0, "wood"], [88.0, 1.0, "wood"], [71.0, -2.0, "wood"], [82.0, 9.0, "grass"]]:
 		same(VillageSound.ground(m.world, GameData.from_web(g[0], g[1])), g[2], "at %s, %s" % [g[0], g[1]])
 	await stop(m)
 

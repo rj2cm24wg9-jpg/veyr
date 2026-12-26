@@ -317,7 +317,11 @@ test("the clothes that Charlie holds are caught, on any of the bodies, until the
   assert.match(of([["art/heroes/aldric.res", "the old tunic"]], remade), said);
   // the characters lane replaced them all on 26 December 2026
   assert.deepEqual(Object.keys(BASELINE.clothes.remade).sort(), worn.toSorted());
-  assert.equal(of(worn.map((f) => (f.endsWith(".res") ? f : imported(f))), BASELINE), "");
+  const dressed = all(worn.map((f) => (f.endsWith(".res") ? f : imported(f))), BASELINE);
+  assert.deepEqual(dressed.filter((x) => x.startsWith("none of the clothes")), []);
+  // new clothes on the old skin: two of the pictures stay out, wherever they lie, until the skin is replaced or its licence stated
+  assert.match(dressed.find((x) => x.startsWith("no skin")), /^no skin whose licence nobody has stated: .*corin_base.*isolde_base.*Charlie/);
+  assert.match(all([note("art/people/isolde_base.webp.import"), data("art/people/isolde_base.webp.import")], BASELINE).join(), /no skin whose licence nobody has stated: art\/people\/isolde_base/);
   const page = (credits) => save((r) => { r.credits = credits; }), words = BASELINE.clothes.credit.join(" / ");
   assert.equal(page(words), "");
   assert.match(page(words.replace("The Wayfarer", "")), /^the credits page names the makers of the heroes' clothes: not there: The Wayfarer$/);

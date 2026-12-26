@@ -138,6 +138,10 @@
   "audio/sfx/thud_2.ogg": "5834cf71cd52b061f8b604d5d0afe0368e549d36dc1c773be1f7314cf33a04dc",
   "audio/sfx/ui_1.ogg": "ce95b8c9a6a198780d40b832d83000cf1a6d624e023605beb031f424981eaa90"
  },
+ "skins": {
+  "why": "Charlie, 26 December 2026, as the asset bundling session passed it on: do not ship the skins of Corin and Isolde while their files state no licence; verify it in writing, replace them or leave them out",
+  "files": ["art/heroes/corin_base.webp", "art/heroes/isolde_base.webp"]
+ },
  "clothes": {
   "why": "Charlie, 26 December 2026: \"Hold those clothes\" (the heroes' tunic, trousers and boots and Aldric's beard, Docs/art/RIGHTS_PEOPLE.md)",
   "files": {

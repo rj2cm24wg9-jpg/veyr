@@ -25,6 +25,7 @@ const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 45.0
 ## A step forward is written at once, but not more often than this.
 const SAVE_REST := 10.0
+const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 3.2
@@ -183,7 +184,17 @@ func _may_save() -> bool:
 func save() -> Error:
 	_since_save = 0.0
 	_save_soon = false
-	return SaveGame.write(slot, snapshot())
+	return _saved(SaveGame.write(slot, snapshot()))
+
+
+## Whoever asked for the save, the player reads it when it failed.
+func _saved(err: Error) -> Error:
+	if err != OK:
+		_since_save = AUTOSAVE - SAVE_AGAIN
+	var word := SaveGame.word(err)
+	if word:
+		hud.say(word, 8.0)
+	return err
 
 
 ## A quest taken, a step done, a beat of the story, a boss beaten: worth keeping before the clock comes round.
@@ -492,7 +503,7 @@ func wake(after := 2.5) -> void:
 func _begin_again() -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
-	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
+	if saving and (not SaveGame.is_shut(slot) and save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	Net.new_code()

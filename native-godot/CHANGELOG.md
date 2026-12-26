@@ -21,6 +21,31 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
   beaten him the game no longer leads to an empty ring.
 - **Another version:** the host is told too when a console with another version wants to come in.
+- **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
+  the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
+  menu) sets it aside if you want a new one.
+- **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
+  damaged save says that it was mended from its last good copy, and the damaged file is kept.
+- **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
+  rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
+  key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,
+  the picks and the three knocks from under the hill, and music for a calm and for a fight.
+- **Sound:** in a game started the normal way most of the village stayed silent (0.2.29.0). It is heard now.
+- **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. Free recordings play in their
+  place, chosen to sound like them: birds and wind are heard again, and swings, wounds, parries, the anvil and the quest horn are
+  real sounds instead of made ones. Crickets, rain and the stream are ready for the night, the weather and the river.
+- **Picture:** on a Series X the game is drawn at 2560 x 1440 again, as in the web game.
+- **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
+- **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
+- **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
+- **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
+  again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
+  only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
+- **The Xbox menu:** the press that closes it no longer dodges or chooses in the game, and a direction held as it opens no longer
+  runs on through the page. Not proven on a console yet.
+- **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
+  healing, and step the hotbar as well.
+- **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
 
 ## 0.2.29.0 (26 December 2026)
 

@@ -17,6 +17,8 @@ class Track:
 	var title: String
 	var gain := 1.0
 	var duration := 0.0
+	## seconds it takes to die away at its end, for a recording that breaks off
+	var outro := 0.0
 
 
 class MusicCue:
@@ -81,8 +83,7 @@ var _now := 0.0
 var _met_at := 0.0
 
 
-## `there` answers whether a file is in the package. A cue with none of its pieces gives way to the next that fits, and
-## where none does the synthesised theme plays.
+## `there` answers whether a file is in the package. Where a cue has none of its pieces the synthesised theme plays.
 func setup(table: Dictionary, there: Callable) -> void:
 	var list: Dictionary = table.tracks
 	for id: String in list:
@@ -94,6 +95,7 @@ func setup(table: Dictionary, there: Callable) -> void:
 		t.title = d.title
 		t.gain = float(d.gain)
 		t.duration = float(d.duration)
+		t.outro = float(d.outro_fade)
 		tracks[id] = t
 	for d: Dictionary in table.cues:
 		var c := MusicCue.new()
@@ -112,8 +114,7 @@ func setup(table: Dictionary, there: Callable) -> void:
 		c.hold = float(d.get("holdSec", 0.0))
 		c.gap = float(d.get("gapSec", 0.0))
 		c.playlist = PackedStringArray((d.playlist as Array).filter(func(id: String) -> bool: return tracks.has(id)))
-		if not c.playlist.is_empty():
-			music_cues.append(c)
+		music_cues.append(c)
 	for i in DECKS:
 		var deck := Deck.new()
 		deck.player = AudioStreamPlayer.new()
@@ -174,7 +175,7 @@ func _pick(mode: String, indoors: bool, boss: String, combat: float) -> MusicCue
 				continue
 		elif c.id == active:
 			_met_at = _now
-		return c
+		return null if c.playlist.is_empty() else c
 	return null
 
 
@@ -298,11 +299,14 @@ func _run_decks(delta: float) -> void:
 			d.loading = false
 			if state != ResourceLoader.THREAD_LOAD_LOADED:
 				push_warning("music did not load: " + tracks[d.track].path)
-				_release(d)
+				_give_up(d)
 				continue
 			d.player.stream = ResourceLoader.load_threaded_get(tracks[d.track].path)
 			d.player.volume_db = linear_to_db(maxf(d.level, 0.00001))
 			d.player.play(d.start_at)
+		var left := tracks[d.track].duration - d.player.get_playback_position()
+		if d.playing and d.to > 0.0 and left < tracks[d.track].outro:
+			_ramp(d, 0.0, left)
 		if d.at < d.span:
 			d.at = minf(d.span, d.at + delta)
 			d.level = lerpf(d.from, d.to, d.at / d.span)
@@ -311,6 +315,23 @@ func _run_decks(delta: float) -> void:
 			d.park_after -= delta
 			if d.park_after < 0.0:
 				d.player.stream_paused = true
+
+
+## A recording that will not play is not asked for again, and what comes after it takes its place (web: soundtrack/director.ts).
+func _give_up(d: Deck) -> void:
+	var id := d.track
+	_release(d)
+	for c in music_cues:
+		var at := c.playlist.find(id)
+		if at >= 0:
+			c.playlist.remove_at(at)
+	_places.erase(id)
+	if _parked == id:
+		_parked = ""
+	if track == id:
+		track = ""
+		_cur_cue = ""
+		active = ""
 
 
 func _finished(d: Deck) -> void:

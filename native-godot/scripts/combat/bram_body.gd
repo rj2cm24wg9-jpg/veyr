@@ -6,6 +6,7 @@ extends Node3D
 
 const TALL := 2.1 ## web/src/game/play/bosses/bram.ts BRAM_TALL
 const WOOD := Color("4a3a28")
+const GRIP := 0.08 ## how much of the handle stands out below his right fist; the model begins at its foot
 ## Where the right hand is, which way the maul points, lean, twist, how much the left hand helps, how low he crouches.
 const CARRY := [Vector3(-0.3, 1.12, 0.3), Vector3(-0.15, 0.62, -0.77), 0.06, 0.0, 0.0, 0.0]
 const LIFT := [
@@ -58,7 +59,7 @@ func _ready() -> void:
 	maul.material_override = _paint("bram_maul", 0.85)
 	maul.visibility_range_end = Folk.SEEN
 	maul.scale = Vector3.ONE * 0.72
-	maul.position.y = 0.3 # held a little under the middle
+	maul.position.y = -GRIP
 	_maul.add_child(maul)
 	_bones.add_child(_maul)
 
@@ -120,7 +121,7 @@ func live(dt: float, pace: float, to: Array, quick: float, kneel := 0.0) -> void
 	_turn("chest", Quaternion(Vector3.UP, _at[3] * 0.5) * Quaternion(Vector3.RIGHT, _at[2] * 0.5))
 	_turn("head", Quaternion(Vector3.RIGHT, 0.5 * kneel - _at[2] * 0.6 * (1.0 - kneel)))
 	_reach("upperarm.r", "lowerarm.r", "hand.r", _at[0], Vector3(-0.7, -0.6, -0.4), 1.0)
-	_reach("upperarm.l", "lowerarm.l", "hand.l", _at[0] + maul * 0.3, Vector3(0.7, -0.6, -0.4), _at[4])
+	_reach("upperarm.l", "lowerarm.l", "hand.l", _at[0] + maul * 0.2, Vector3(0.7, -0.6, -0.4), _at[4])
 	var low: float = _at[5]
 	if low > 0.02: # the feet stay on the ground
 		var one := smoothstep(0.2, 0.42, low)

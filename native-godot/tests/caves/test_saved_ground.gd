@@ -4,21 +4,19 @@ extends Suite
 
 const GRASS := Vector2(-40, -100) ## open ground, nothing dug
 const PIT := Vector2(-152, 20)
+const PATIENCE := 30.0 ## seconds by the clock: headless frames say nothing of how far the threads that draw the rock are
 
 
-## One frame of play. Headless ones take no time at all, and the threads that draw the rock need some.
-func _step() -> void:
-	OS.delay_msec(3)
-	await frames(1)
+func _until(holds: Callable) -> void:
+	var end := Time.get_ticks_msec() + int(PATIENCE * 1000.0)
+	while not holds.call() and Time.get_ticks_msec() < end:
+		OS.delay_msec(3)
+		await frames(1)
 
 
 func _settled(m: Main) -> void:
-	for i in 900:
-		await _step()
-		if m.world.site.land.ready_at(m.player.global_position) and m.world.wilds.is_settled:
-			return
-		if i > 240 and not m.player.is_physics_processing():
-			return
+	await frames(1)
+	await _until(func() -> bool: return m.world.site.land.ready_at(m.player.global_position) and m.world.wilds.is_settled)
 
 
 func _height(m: Main, at: Vector2) -> float:
@@ -60,10 +58,8 @@ func test_who_stood_in_their_own_pit_still_does() -> void:
 	await _settled(m)
 	for i in 5:
 		m.world.site.dig_at(Vector3(PIT.x, _height(m, PIT) - i * 0.6, PIT.y), 1.0, 9)
-	for i in 3000: # the hole has to be drawn before anybody falls into it
-		await _step()
-		if m.player.global_position.y < _height(m, PIT) - 1.0 and m.player.is_on_floor():
-			break
+	# the hole has to be drawn before anybody falls into it
+	await _until(func() -> bool: return m.player.global_position.y < _height(m, PIT) - 1.0 and m.player.is_on_floor())
 	await frames(60)
 	var deep := m.player.global_position.y
 	check(deep < _height(m, PIT) - 1.0, "the hero is down in the pit")

@@ -6,6 +6,12 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **Xbox One:** the game no longer stops at the start with "Direct3D 12 could not be started". An Xbox One has an older kind of shader
+  than the full picture needs, so there the game draws with Godot's simpler renderer: the same world, with plainer light and shadows.
+  The first start takes longer. Xbox Series X|S keep the picture they had. Not yet seen on a console.
+
+- **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
+  when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
   marked Better, Worse or Same with the reason, and press A to put it on.
 - **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.
@@ -23,6 +29,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
 - **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
   and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
+- **Sound:** the game could stop without a word right after a long hitch, while a sound was being mixed. It no longer does.
 - **Your journey:** if the land is higher in a new version where you saved, you stand on top of it. Before, you could be shut in the
   ground with no way out.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and

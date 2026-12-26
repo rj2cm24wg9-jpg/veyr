@@ -14,6 +14,7 @@ var _clock := 0.0
 func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
+	Settings.put("captions", "all") # a new player starts with Speech
 	var only := OS.get_cmdline_user_args()
 	Sound.heard.connect(func(cue: StringName, at: Variant) -> void:
 		_log.append([String(cue), at, _clock]))
@@ -139,6 +140,7 @@ func alone(m: Main, but: SliceFoe = null) -> void:
 func test_steps_follow_the_ground() -> void:
 	var m := await start()
 	alone(m)
+	_log.clear() # somebody may have set out before they were told to stand
 	await frames(60)
 	same(count("step_"), 0, "standing still is silent")
 	for g: Array in [["step_dirt", Vector3(-1, 0.1, 12)], ["step_grass", Vector3(-12, 0.1, 20)], ["step_stone", m.world.ring + Vector3(0, 0.1, 6)]]:
@@ -161,8 +163,11 @@ func test_the_people_of_hearthfen_are_heard_on_their_rounds() -> void:
 	var m := await start()
 	alone(m)
 	var who: Villager = m.story.people.bramble # goes up and down the road
+	who._set_out(0) # at their first stop, and resting there until they are sent
+	who._wait = INF
+	who._put(GameData.from_web(who._stops[0].x, who._stops[0].z))
 	who.set_physics_process(true)
-	await put(m.player, who.global_position + Vector3(0, 0.1, -Villager.STOP - 3.0), Vector3.FORWARD)
+	await put(m.player, who.global_position + Vector3(0, 0.1, -Villager.IDLE_LOOKS - 3.2), Vector3.FORWARD)
 	_log.clear()
 	await frames(60)
 	same(count("step_"), 0, "standing still is silent")
@@ -180,7 +185,7 @@ func test_the_people_of_hearthfen_are_heard_on_their_rounds() -> void:
 	check(absf(steps.size() - far / 0.8) <= 1.0, "%d steps in %.1f m" % [steps.size(), far])
 	same(count("step_dirt"), steps.size(), "all of them on the road")
 	check(steps.all(func(e: Array) -> bool: return ears.any(func(p: Vector3) -> bool: return p.distance_to(e[1]) < 0.1)), "from where they walk")
-	await put(m.player, at + Vector3(0, 0.1, -2.0), Vector3.FORWARD)
+	await put(m.player, at + Vector3(0, 0.1, 0.3 - Villager.IN_THE_WAY), Vector3.FORWARD) # they stop only for whoever is in their way
 	_log.clear()
 	await frames(90)
 	same(count("step_"), 0, "and not while they stand and look at us")
@@ -504,7 +509,7 @@ func test_the_bell_with_no_rope() -> void:
 	check(await until("second_bell", 30), "it rings")
 	var at: Vector3 = all("second_bell")[0][1]
 	check(at.x > m.player.global_position.x + 1.5, "from where it hangs")
-	check(_captions().shown().has("A bell, to the right"), "and is written: %s" % [_captions().shown()])
+	check(_captions().shown().has("[the second bell, right]"), "and is written: %s" % [_captions().shown()])
 	await frames(120)
 	same(count("second_bell"), 1, "once")
 	_log.clear()
@@ -699,8 +704,8 @@ func test_menus_and_volumes() -> void:
 	Settings.put("vol_effects", 50)
 	await frames(8)
 	same(count("ui"), 0, "a slider is heard by what it moves")
-	check(absf(db_to_linear(AudioServer.get_bus_volume_db(music)) - 0.35) < 0.01, "the music goes down with its slider")
-	check(absf(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Effects"))) - 0.4) < 0.01, "and the effects")
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(music)) - 0.4) < 0.01, "the music goes down with its slider, as far as the slider says (web)")
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Effects"))) - 0.5) < 0.01, "and the effects")
 	check(absf(AudioServer.get_bus_volume_db(ambience) - before) < 0.2, "the surroundings keep their own")
 	Settings.put("vol_master", 0)
 	await frames(4)
@@ -756,7 +761,7 @@ func test_words_for_what_is_heard() -> void:
 	Sound.play(&"roar", here + Vector3(0, 0, 9))
 	Sound.play(&"wail", here + Vector3(0, 0, -9))
 	await frames(3)
-	same(words.shown(), ["A howl, to the right", "A roar, behind you", "A wail"] as Array[String], "what, and from where")
+	same(words.shown(), ["[a howl, right]", "[a roar, behind]", "[a wail]"] as Array[String], "what, and from where")
 	Sound.play(&"howl", here + Vector3(-9, 0, 0))
 	await frames(3)
 	same(words.shown().size(), 3, "the same again is not news")
@@ -768,13 +773,13 @@ func test_words_for_what_is_heard() -> void:
 	var view := get_viewport().get_visible_rect().size
 	check(plate.get_global_rect().end.x <= view.x * 0.951 and plate.get_global_rect().position.x > view.x * 0.6, "inside the television's edge, at the right")
 	check(words._rows[0].label.get_theme_font_size("font_size") * 1080.0 / 720.0 >= 26.0, "large enough to read from a sofa")
-	Settings.put("subtitles", false)
+	Settings.put("captions", "speech")
 	await frames(3)
 	same(words.shown().size(), 0, "off is off")
 	Sound.play(&"gurgle", here + Vector3(-9, 0, 0))
 	await frames(3)
 	same(words.shown().size(), 0, "and stays off")
-	Settings.put("subtitles", true)
+	Settings.put("captions", "all")
 	await stop(m)
 
 
@@ -804,7 +809,9 @@ func test_a_friend_is_heard_from_where_they_are() -> void:
 	same(count("swing_light"), 1, "one swing")
 	check((all("swing_light")[0][1] as Vector3).distance_to(at) < 1.5, "from where they stand")
 	await frames(30)
-	f.hold("wpn_stone_pick")
+	var dress := Friend.dress_of({}, m.player.bag)
+	dress[2] = "wpn_stone_pick"
+	f.wear(dress)
 	tell(f, at, 100.0, 0, 0.4)
 	await frames(3)
 	same([count("swing_light"), count("swing_heavy")], [1, 1], "the pick swings heavier")
@@ -823,7 +830,7 @@ func test_a_friend_is_heard_from_where_they_are() -> void:
 	await frames(3)
 	same([count("death"), count("hurt")], [1, 2], "their fall, and waking is no wound")
 	same(count("step_"), 0, "all that without a step")
-	f.trail.clear()
+	f.set_physics_process(false) # we walk them, not their reports: without any they are not there to be heard
 	for i in 60:
 		f.global_position = at + Vector3(0, 0, i * -0.07)
 		await frames(1)

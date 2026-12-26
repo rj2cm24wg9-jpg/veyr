@@ -14,7 +14,7 @@ func _ready() -> void:
 	Engine.max_fps = 0
 	SaveGame.folder = SAVES
 	Settings.file = SAVES + "_settings.json" # never the player's own, nor that of the tests beside this one
-	Settings.reset("Screen")
+	Settings.reset("Interface")
 	Settings.read()
 	await get_tree().process_frame
 	for m: Dictionary in get_script().get_script_method_list():
@@ -107,6 +107,22 @@ func walk(m: Main, to: Vector3, near := 1.9) -> bool:
 	axis(JOY_AXIS_LEFT_Y, 0.0)
 	await frames(12)
 	return ok
+
+
+## Walks up to somebody, who may be walking too, until X would speak with them and not with a neighbour.
+func meet(m: Main, id: String) -> bool:
+	var who: Villager = m.story.people[id]
+	for i in 12:
+		if prompt(m) == "Talk · " + GameData.npc(id).name:
+			return true
+		if i == 0:
+			await walk(m, who.global_position, 1.4)
+			continue
+		# a neighbour between them waits for the hero to move: step round to another side, as a player would
+		await walk(m, who.global_position + Vector3(0, 0, 1.3).rotated(Vector3.UP, i * 2.1), 0.5)
+		m.player.face((who.global_position - m.player.global_position) * Vector3(1, 0, 1))
+		await frames(6)
+	return false
 
 
 func prompt(m: Main) -> String:

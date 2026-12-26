@@ -12,7 +12,7 @@ var xp := 0
 var crowns := 0
 var flags: Array[String] = []
 var beats: Array[String] = []
-## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard.
+## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard; a rune stone is its id.
 var marks: Array[String] = []
 ## Every other quest: id -> {s, b, done} (see QuestBook); which one is followed, "" for the road; who has been beaten;
 ## and what is earned but found no room in the pack yet, id -> how many.
@@ -119,12 +119,17 @@ func live(beat: String) -> bool:
 	return true
 
 
-## The Journal, newest first.
+## The Journal, newest first, each with where to look next until that has been followed.
 func journal() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for e: Dictionary in GameData.story.entries:
 		if beats.has(e.id):
-			out.push_front(e)
+			var told := e.duplicate()
+			var lead: Dictionary = GameData.story.leads.get(e.id, {})
+			if lead and not beats.has(lead.until) and not flags.has(lead.until):
+				told.lead = lead.text
+				told.text += "\n" + lead.text
+			out.push_front(told)
 	return out
 
 
@@ -134,17 +139,17 @@ func to_data() -> Dictionary:
 
 
 func from_data(d: Dictionary) -> void:
-	xp = maxi(0, int(d.get("xp", 0)))
-	crowns = maxi(0, int(d.get("crowns", 0)))
-	flags.assign(d.get("flags", []))
-	beats.assign(d.get("sb", []))
+	xp = maxi(0, int(SaveGame.part(d, "xp", 0)))
+	crowns = maxi(0, int(SaveGame.part(d, "crowns", 0)))
+	flags.assign(SaveGame.part(d, "flags", []))
+	beats.assign(SaveGame.part(d, "sb", []))
 	# a journey from before the first loop was here, already past where it stands, is not sent back to the start
 	var past := not d.has("marks") and (not flags.is_empty() or beats.has("knocks"))
-	marks.assign(["read", "talked", "ember"] if past else d.get("marks", []))
+	marks.assign(["read", "talked", "ember"] if past else SaveGame.part(d, "marks", []))
 	quests = _read(d.get("quests"), func(q: Variant) -> Variant: return {"s": int(q.get("s", 0)), "b": int(q.get("b", 0)), "done": bool(q.get("done", false))} if q is Dictionary else null)
 	kills = _read(d.get("kills"), _whole)
 	owed = _read(d.get("owed"), _whole)
-	follow = str(d.get("follow", ""))
+	follow = SaveGame.part(d, "follow", "")
 	changed.emit()
 
 

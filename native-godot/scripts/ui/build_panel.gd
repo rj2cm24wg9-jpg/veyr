@@ -18,7 +18,7 @@ func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size.x = WIDE
-	add_theme_stylebox_override("panel", Hud._box(0.82, 0.35, 1, 12, 8))
+	add_theme_stylebox_override("panel", Plate.of(Hud._box(0.82, 0.35, 1, 12, 8)))
 	z_index = 1 # over the marks of the quest
 	var all := VBoxContainer.new()
 	all.add_theme_constant_override("separation", 6)

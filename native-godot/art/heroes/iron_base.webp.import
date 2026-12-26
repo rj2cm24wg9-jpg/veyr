@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmp0a3rdf7t3g"
-path.s3tc="res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.s3tc.ctex"
-path.etc2="res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.etc2.ctex"
+uid="uid://dx36rli2ack0u"
+path.bptc="res://.godot/imported/iron_base.webp-849ef7a93b88ae355a84963c295b4e80.bptc.ctex"
+path.astc="res://.godot/imported/iron_base.webp-849ef7a93b88ae355a84963c295b4e80.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,13 +12,13 @@ metadata={
 
 [deps]
 
-source_file="res://art/people/mabry_shine.webp"
-dest_files=["res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.s3tc.ctex", "res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.etc2.ctex"]
+source_file="res://art/heroes/iron_base.webp"
+dest_files=["res://.godot/imported/iron_base.webp-849ef7a93b88ae355a84963c295b4e80.bptc.ctex", "res://.godot/imported/iron_base.webp-849ef7a93b88ae355a84963c295b4e80.astc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -36,7 +36,7 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
-process/fix_alpha_border=true
+process/fix_alpha_border=false
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false

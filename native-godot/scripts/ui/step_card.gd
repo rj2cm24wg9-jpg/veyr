@@ -1,12 +1,16 @@
 class_name StepCard
 extends PanelContainer
 ## What to do now, and where: the step, how far along, what is still wanted, and the button when one press does it.
+## Once it is read it steps back, so that the picture is the world's again. Anything new, or closing a screen, has it back.
 
-const DONE := Color("a8c070")
-const DIM := Color("b9b0a4")
+const DONE := Ui.BETTER
+const DIM := Ui.DUST
+const READ := 12.0 ## seconds in full
+const RESTS := 0.55 ## and then this much of it
 
 var _rows := VBoxContainer.new()
 var _shown: Dictionary = {}
+var _left := READ
 
 
 func _ready() -> void:
@@ -15,6 +19,25 @@ func _ready() -> void:
 	_rows.add_theme_constant_override("separation", 0)
 	add_child(_rows)
 	visible = false
+	visibility_changed.connect(func() -> void:
+		if is_visible_in_tree():
+			_wake())
+
+
+func _wake() -> void:
+	_left = READ
+	set_process(true)
+
+
+func _process(dt: float) -> void:
+	# put away while somebody speaks, or behind the picture at the start, it cannot be read: its time waits
+	var game := find_parent("Main*")
+	if modulate.a < 1.0 or game and game.has_node(^"Curtain"):
+		return
+	_left -= dt
+	_rows.modulate.a = move_toward(_rows.modulate.a, 1.0 if _left > 0.0 else RESTS, dt * 3.0)
+	self_modulate.a = _rows.modulate.a
+	set_process(_left > 0.0 or not is_equal_approx(_rows.modulate.a, RESTS))
 
 
 ## As FirstLoop.card gives it. Only `title` is needed; {} takes the card away.
@@ -22,6 +45,7 @@ func tell(card: Dictionary) -> void:
 	if card == _shown:
 		return
 	_shown = card.duplicate(true)
+	_wake()
 	visible = not card.is_empty()
 	for c in _rows.get_children():
 		_rows.remove_child(c)
@@ -39,7 +63,7 @@ func tell(card: Dictionary) -> void:
 			pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			pip.color = Hud.GOLD if i < int(card.step) else Color(Hud.GOLD, 0.25)
 			row.add_child(pip)
-	_say(card.title, 22, Hud.BONE)
+	_say(card.title, Ui.HEAD, Hud.BONE)
 	if card.get("where", ""):
 		_say(card.where, HudLayout.TEXT, DIM)
 	for n: Dictionary in card.get("needs", []):

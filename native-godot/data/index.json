@@ -80,7 +80,7 @@
 "rules":{"source":["web/src/game/rules.ts","web/src/game/content.ts"],"rows":7},
 "seam_work":{"source":["web/src/game/world/seam-line.ts","web/src/game/world/seam-low.ts","web/src/game/world/seam-memory.ts","web/src/game/world/seam-prospect.ts","web/src/game/world/seam-ride.ts","web/src/game/world/seam-state.ts","web/src/game/world/seam-tub.ts","web/src/game/world/seam-wound.ts","web/src/game/world/seam-sound.ts"],"rows":49},
 "seams":{"source":["web/src/game/data/mining.ts"],"rows":183,"x":"local"},
-"second_bell":{"source":["web/src/game/data/second-bell.ts"],"rows":16,"x":"local"},
+"second_bell":{"source":["web/src/game/data/second-bell.ts","web/src/game/world/overworld.ts"],"rows":19,"x":"local"},
 "set_bonus":{"source":["web/src/game/data/items.ts"],"rows":2},
 "settlement":{"source":["web/src/game/systems/settlement.ts"],"rows":2},
 "shift_story":{"source":["web/src/game/play/bosses/shift-story.ts","web/src/game/play/bosses/shift-below.register.ts","web/src/game/play/bosses/shift-kit.ts"],"rows":16},

@@ -41,6 +41,9 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- The letters and colours of the design: Cinzel for titles and names, Alegreya Sans for the rest.
 [settings]- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
 
+[late]PLAYING TOGETHER
+[late]- On a slow home network a guest's swing, blow or ember is no longer refused by the host. Before, the rock you had just dug could jump back.
+[late]
 [told]YOUR JOURNEY
 [told]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
 [saves]- If the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut, nothing is written over it, and you are told.
@@ -95,6 +98,10 @@ WHAT WAS JOINED FOR THIS PACKAGE (branch {BRANCH}, commit {COMMIT})
 - The console's other stops (crash lane, 3e27787f and later)
 - What is heard in Hearthfen (sound lane), with the change that lets it be heard when the game is really started (927ffb40)
 [free]- The free recordings that stand in for the held ones (sound lane, 30702cf2)
+[pad]- The controller that comes back (controller lane, 2412851d)
+[saves]- The save that is told and tried again (37a7de39)
+[late]- The guest's blows on a slow network (87803267)
+[caves]- The three caves and digging in the land (mining lane)
 [people]- The five people and their armour (lane 2, b8d7c250)
 [settings]- Playing together, settings and saves as in the web game and the design notes (lane 6, 7d83db1a)
 [down]- Down, not dead, while a friend is about (lane 6, f6d10090)

@@ -51,6 +51,7 @@ export function facts({ at, names, size }) {
     pad: names.some((n) => n.startsWith("scripts/input/pad_hold.")),
     told: saves.includes("This journey was mended from its last good copy"),
     saves: saves.includes("could not be opened, and nothing of it is lost"),
+    late: at("native-godot/scripts/net/coop.gd").includes("func stand_here("),
     report,
     large: size > 125_000_000,
   };

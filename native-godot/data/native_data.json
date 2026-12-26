@@ -23,6 +23,11 @@
    "run": 3.0, "aggro": 14, "leash": 22, "radius": 0.9, "height": 2.4,
    "attack": { "name": "peck", "range": 3.2, "active": 0.2, "recover": 0.9, "dmg": 16, "cooldown": 1.2 },
    "source": "peck tell, reach and half-angle come from cookieFight.ts; run, dmg, recover and cooldown are native values"
+  },
+  "bram": {
+   "run": 3.2, "aggro": 10, "leash": 30, "radius": 0.7, "height": 2.1,
+   "attack": { "name": "maul", "range": 3.4, "active": 0.3, "recover": 0.6, "half": 1.05, "size": 3.1, "dmg": 16, "tell": 0.8, "cooldown": 0.55 },
+   "source": "web/src/game/play/bosses/bram.ts; his whole fight is scripts/combat/bram.gd, these are for whoever asks how big he is"
   }
  },
  "pad": {

@@ -61,6 +61,9 @@ func _process(dt: float) -> void:
 	_wounds(dt, mouth)
 	if foe.kind == "cookie":
 		_cookie(dt, mouth)
+	elif foe.kind == "bram": # his blows sound from combat/bram.gd; here are his steps
+		if foe.alive():
+			_feet.go(at, foe.state != SliceFoe.STRIKE, 1.0)
 	else:
 		if foe.state != _state:
 			_goblin(at, mouth)

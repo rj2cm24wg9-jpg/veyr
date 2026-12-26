@@ -1,7 +1,7 @@
 class_name SliceFoe
 extends CharacterBody3D
 ## One fighter with one honest blow: it closes in, shows the blow for `tell` seconds, strikes where it was aiming, then
-## stands open. Goblins and Cookie both run on this; only their numbers and shape differ.
+## stands open. Goblins and Cookie both run on this; only their numbers and shape differ. Bram (bram.gd) has moves of his own.
 
 signal fell(foe: SliceFoe)
 ## A puppet was struck: its host has to say what that did.
@@ -36,7 +36,7 @@ var _mark: MeshInstance3D
 
 
 static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") -> SliceFoe:
-	var f := SliceFoe.new()
+	var f := Bram.new() if p_kind == "bram" else SliceFoe.new()
 	f.kind = p_kind
 	f.boss_id = p_boss
 	f.target = p_target
@@ -63,10 +63,7 @@ func _ready() -> void:
 	add_child(shape)
 	_body = Node3D.new()
 	add_child(_body)
-	if kind == "cookie":
-		_cookie()
-	else:
-		_goblin()
+	_build()
 	# where the blow will fall, on the ground
 	_mark = MeshInstance3D.new()
 	_mark.mesh = _fan(float(_hit.size), float(_hit.half))
@@ -79,6 +76,13 @@ func _ready() -> void:
 	_mark.material_override = paint
 	_mark.visible = false
 	add_child(_mark)
+
+
+func _build() -> void:
+	if kind == "cookie":
+		_cookie()
+	else:
+		_goblin()
 
 
 func alive() -> bool:

@@ -21,7 +21,7 @@ const NOT_YET := {
 	"zone builder": {"path": "res://scripts/world/zone_scene.gd", "ticket": "GB-GODOT-10", "lane": 1},
 }
 ## The bosses that have a fight here. The rest keep their place in the order.
-const BUILT := {"cookie": "cookie"}
+const BUILT := {"cookie": "cookie", "bram": "bram"}
 const AUTOSAVE := 60.0
 const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
@@ -420,7 +420,7 @@ func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
 func _call_boss() -> void:
 	var id := player.progress.next_boss()
 	if BUILT.has(id):
-		boss = _spawn(BUILT[id], world.ring, id)
+		boss = _spawn(BUILT[id], world.glade if id == "bram" else world.ring, id)
 
 
 ## Everyone who can be fought, in their places.
@@ -435,6 +435,8 @@ func _call_foes() -> void:
 
 
 func _on_fell(f: SliceFoe) -> void:
+	if f.boss_id == "" and f.kind == "called":
+		return
 	if f.boss_id == "":
 		player.progress.gain(int(GameData.foes[f.kind].xp))
 		story.fell(f)
@@ -502,6 +504,8 @@ func _road() -> Dictionary:
 		return {"title": "Take a pick to the copper hill", "where": "At the end of the quarry road"}
 	if not p.flags.has("cookie"):
 		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
+	if p.next_boss() == "bram":
+		return {"title": "Find the Warden of the Giant Forest", "where": "At the ruined shrine, north of Hearthfen"}
 	if p.next_boss():
 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
 	return {}
@@ -527,6 +531,8 @@ func _point() -> void:
 				at = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
 			elif not player.progress.flags.has("cookie"):
 				at = world.ring
+			elif player.progress.next_boss() == "bram":
+				at = world.glade
 	hud.mark(at)
 
 

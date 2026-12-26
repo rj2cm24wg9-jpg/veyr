@@ -4,6 +4,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Bram, Warden of the Giant Forest,** can be fought: the second boss, at the ruined shrine in the forest, once Cookie has fallen.
+  The card and the mark lead there. He swings his maul in runs of two, then three, then four, charges, and from half his health leaps;
+  roots come up under whoever stands close, and goblins answer him. Every blow lies red on the ground before it lands. Leave his
+  grove and he begins again. He gives his Thorn Maul and his Heartwood, once. With friends he has more health and all of you are paid.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.

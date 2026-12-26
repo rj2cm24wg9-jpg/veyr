@@ -505,7 +505,7 @@ func test_the_bell_with_no_rope() -> void:
 	check(await until("second_bell", 30), "it rings")
 	var at: Vector3 = all("second_bell")[0][1]
 	check(at.x > m.player.global_position.x + 1.5, "from where it hangs")
-	check(_captions().shown().has("A bell, to the right"), "and is written: %s" % [_captions().shown()])
+	check(_captions().shown().has("[the second bell, right]"), "and is written: %s" % [_captions().shown()])
 	await frames(120)
 	same(count("second_bell"), 1, "once")
 	_log.clear()

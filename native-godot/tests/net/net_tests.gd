@@ -353,10 +353,11 @@ func _rock(ash: Console, bea: Console) -> void:
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
 	for x: Console in [ash, bea]:
 		x.ask(["swap"])
-	ash.ask(["stand", hill + Vector3(12.5, 0.2, -1), Vector3.LEFT])
+	# on the slope, which is 1.2 m high here: any lower is inside the hill, and they would fall while they dig
+	ash.ask(["stand", hill + Vector3(12.5, 1.4, -1), Vector3.LEFT])
 	OS.delay_msec(200)
 	var was: int = ash.see().rock
-	bea.ask(["stand_and_dig", hill + Vector3(12.5, 0.2, 1), Vector3.LEFT, 5, 1.0])
+	bea.ask(["stand_and_dig", hill + Vector3(12.5, 1.4, 1), Vector3.LEFT, 5, 1.0])
 	var s := bea.see()
 	ok(s.rock != was, "a guest's swing is seen at once by the guest")
 	until(ash, "and then by the host", func(d: Dictionary) -> bool: return d.rock == s.rock)

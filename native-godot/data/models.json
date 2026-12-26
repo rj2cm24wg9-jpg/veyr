@@ -12,30 +12,6 @@
 		"lane": 1
 	},
 	{
-		"file": "res://art/gather/over_rock_flint_a.glb",
-		"name": "Rock 09",
-		"maker": "Jenelle van Heerden, Poly Haven",
-		"licence": "CC0-1.0",
-		"source": "Drive: polyhaven_rock_09.glb, 1ulTtCu_vQq_NJzWUw8gmXE2MxQUxD2Zp; polyhaven.com/a/rock_09",
-		"changes": "12,416 to 420 triangles, six laid out as split flint, coloured blue-grey (tools/models/gather.py)",
-		"kind": "rock",
-		"triangles": 2520,
-		"used": "every heap of flint",
-		"lane": 1
-	},
-	{
-		"file": "res://art/gather/over_plant_nettle_a.glb",
-		"name": "Nettle Plant",
-		"maker": "Rob Tuytel and Rico Cilliers, Poly Haven",
-		"licence": "CC0-1.0",
-		"source": "Drive: polyhaven_nettle_plant.glb, 1n8w95F3x6IdLGDyQdqbo8vjJvu1QXnlx; polyhaven.com/a/nettle_plant",
-		"changes": "four of its six plants, thinned, set in a clump of six a metre high (tools/models/gather.py)",
-		"kind": "prop",
-		"triangles": 2938,
-		"used": "every plant that gives fibre",
-		"lane": 1
-	},
-	{
 		"file": "res://art/held/arm_gi_shield.res",
 		"name": "Grave Iron Ward",
 		"maker": "Veyrmarch",
@@ -382,5 +358,29 @@
 		"triangles": 7548,
 		"used": "every other weapon, tool and shield, in the hand",
 		"lane": 2
+	},
+	{
+		"file": "res://art/gather/over_rock_flint_a.glb",
+		"name": "Rock 09",
+		"maker": "Jenelle van Heerden, Poly Haven",
+		"licence": "CC0-1.0",
+		"source": "Drive: polyhaven_rock_09.glb, 1ulTtCu_vQq_NJzWUw8gmXE2MxQUxD2Zp; polyhaven.com/a/rock_09",
+		"changes": "12,416 to 420 triangles, six laid out as split flint, coloured blue-grey (tools/models/gather.py)",
+		"kind": "rock",
+		"triangles": 2520,
+		"used": "every heap of flint",
+		"lane": 1
+	},
+	{
+		"file": "res://art/gather/over_plant_nettle_a.glb",
+		"name": "Nettle Plant",
+		"maker": "Rob Tuytel and Rico Cilliers, Poly Haven",
+		"licence": "CC0-1.0",
+		"source": "Drive: polyhaven_nettle_plant.glb, 1n8w95F3x6IdLGDyQdqbo8vjJvu1QXnlx; polyhaven.com/a/nettle_plant",
+		"changes": "four of its six plants, thinned, set in a clump of six a metre high (tools/models/gather.py)",
+		"kind": "prop",
+		"triangles": 2938,
+		"used": "every plant that gives fibre",
+		"lane": 1
 	}
 ]

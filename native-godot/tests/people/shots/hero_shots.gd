@@ -74,6 +74,8 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 		"fall": p.take_hit(9999, p.global_position + p.forward() * 2.0)
 	if s.has("friend"):
 		await _tell(s["friend"])
+	for id: String in s.get("set", {}):
+		Settings.put(id, s["set"][id])
 	if s.has("screen"): # with what is pressed in it
 		_main.show_screen(s["screen"])
 		for b: int in s.get("press", []):

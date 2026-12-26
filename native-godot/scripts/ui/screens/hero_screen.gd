@@ -18,6 +18,7 @@ signal chosen(look: Dictionary)
 var look := {}
 var _room: Vector2
 var _figure: HeroFigure
+var _picture: Control
 var _facing := 0.35
 var _rows := {} ## the changing rows by name
 var _board: PadBoard
@@ -37,7 +38,8 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_sides)
 	_sides.add_theme_constant_override("separation", 18)
-	_sides.add_child(_stage())
+	_picture = _stage()
+	_sides.add_child(_picture)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
@@ -85,6 +87,10 @@ func takes(a: String) -> bool:
 func _process(dt: float) -> void:
 	if _pushed and not Input.is_action_pressed(_pushed):
 		_pushed = ""
+	# with large text the rows scroll: the hero stays in sight, head to foot
+	var scroll := get_parent().get_parent() as ScrollContainer
+	if scroll:
+		_picture.position.y = clampf(scroll.scroll_vertical, 0.0, maxf(0.0, _sides.size.y - _picture.size.y))
 	_figure.rotation.y = lerpf(_figure.rotation.y, _facing, 1.0 - exp(-10.0 * dt))
 
 
@@ -181,6 +187,7 @@ func _stage() -> Control:
 	var box := SubViewportContainer.new()
 	box.stretch = true
 	box.custom_minimum_size = Vector2(floorf(_room.x * PICTURE), minf(_room.y, 420.0))
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var view := SubViewport.new()
 	view.own_world_3d = true

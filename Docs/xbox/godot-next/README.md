@@ -1,16 +1,17 @@
 # Drafts for the Godot package that replaces 0.2.18.0
 
 **Nothing here is released, and nothing goes to Drive yet.** Godot is the primary game, Xbox first. Lane 6 (branch
-`claude/sharp-archimedes-g0u5b1`) is the only packager. This folder holds three texts for its next package, to be filled in
-when lane 6 hands over a validated one: `1 - INSTALL.txt`, `CHANGELOG.txt`, `KNOWN ISSUES.txt`.
+`claude/sharp-archimedes-g0u5b1`) is the only packager. This folder holds five texts for its next package, to be filled in
+when lane 6 hands over a validated one: `1 - INSTALL.txt`, `CHANGELOG.txt`, `KNOWN ISSUES.txt`, and Charlie's test pack,
+`3 - CHARLIE TEST.txt` with the form to send back, `4 - REPORT.txt`. (`2 - TWO CONSOLE TEST.txt` is lane 6's own, longer one.)
 
-## Where it stands (26 December 2026, 00:31 UTC)
+## Where it stands (26 December 2026, 00:47 UTC)
 
 - Lane 6 is at `76bb0eea` (0.2.18.0). `3e27787f` from the crash lane is **not merged** there. A trial merge has no conflict.
 - **0.2.20.0 (run 51848283493) is not the replacement.** It proves the fix: all seven jobs passed. But it was built on the crash
   branch, without 39 of lane 6's commits. It has no play together, and not the villagers or
-  their quests, and it **contains the ElevenLabs
-  recordings held for the owner's licence decision**, which lane 6's export leaves out. Its number is higher than 0.2.18.0,
+  their quests, and it **contains the ElevenLabs recordings held for the owner's licence decision**, which lane 6's export
+  leaves out. Its number is higher than 0.2.18.0,
   so once installed the console is expected to refuse 0.2.18.0 over it.
 - The replacement is lane 6's own build after the merge. Run numbers are shared, so it will be **0.2.21.0 or higher**.
 
@@ -30,12 +31,29 @@ Blanks are in braces. Fill them from the handed-over files, never from memory:
 ```bash
 openssl x509 -inform der -in Veyrmarch_*.cer -noout -fingerprint -sha1
 sha256sum *
+stat -c '%s %n' *
 ```
 
-Then delete the DRAFT line of each text. This must print nothing:
+`{DRIVE FOLDER}` and `{SIZE}` are filled in last, from **reading Drive itself**: list the folder, compare the size, and compare
+the SHA-256 of the file downloaded from Drive. A session's word that it uploaded something is not enough.
+
+That the held recordings are out is read from the package itself, with the commit it was built from. It cannot be heard, and a
+console's `start.log` does not name the sounds it loads. This must print `0`, then `1` or more:
 
 ```bash
-grep -nE '\{|DRAFT' "1 - INSTALL.txt" CHANGELOG.txt "KNOWN ISSUES.txt"
+unzip -p Veyrmarch_*.msix Veyrmarch.pck > game.pck
+git show COMMIT:native-godot/export_presets.cfg | grep -oE 'audio/[^,"]+\.ogg' | sort -u > held.txt
+grep -aoFf held.txt game.pck | wc -l
+grep -aoF audio/synth/wind.ogg game.pck | wc -l
+```
+
+`held.txt` must have 61 lines unless the owner has released some. Read this way on 26 December, 0.2.18.0 holds none of the 61.
+
+Then delete the DRAFT line of each text, and in the same change the test that says the drafts must stay drafts
+(`tools/xbox-release-audit/audit.test.mjs`). This must print nothing:
+
+```bash
+grep -nE '\{|DRAFT' *.txt
 ```
 
 ## The other files of the folder are lane 6's
@@ -46,5 +64,12 @@ grep -nE '\{|DRAFT' "1 - INSTALL.txt" CHANGELOG.txt "KNOWN ISSUES.txt"
 ## Drive
 
 Upload only after the hand-over, into a **new** folder in Ready to Install. Upload the game file first and check its size and
-checksum, so that no "missing file" note is needed. Move, rename, replace and delete nothing that is there. The 0.2.18.0 folder is
-complete; the note in it that says the game file is missing is out of date and stays. Deleting anything needs Charlie.
+checksum, so that no "missing file" note is needed. Move, rename, replace and delete nothing that is there. The 0.2.18.0 game
+file is in its folder: Drive was read on 26 December at 00:49 UTC and lists it with 62,404,758 bytes, the size of the build's
+own file. (Its checksum was not computed from Drive in that reading.) The folder's name and the note in it that say the game
+file is missing are out of date; both stay. Deleting anything needs Charlie.
+
+## When Charlie's report comes back
+
+Copy it to `../results/godot-<version>-attempt-<n>.md`, word for word; blank means unknown. Nothing is called fixed or
+playable before that.

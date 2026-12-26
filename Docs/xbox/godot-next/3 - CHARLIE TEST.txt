@@ -1,0 +1,96 @@
+DRAFT - NOT A RELEASE. No package exists for this text yet. Delete this line only when every blank in braces is filled.
+
+CHARLIE'S TEST: VEYRMARCH GODOT {VERSION}, TWO XBOX CONSOLES
+
+Allow an hour. Write the answers in "4 - REPORT.txt": its numbers are the step numbers here. A step you skip is "not tried",
+never a pass. If something fails, write it down and go on with the next step, unless it says stop.
+Only one console? Do steps 1 to 8, 14 and 15.
+
+THE PACKAGE
+- Version: {VERSION} (always 0.2.21.0 or higher)
+- Folder in Drive: {DRIVE FOLDER}
+- Game file: Veyrmarch_{VERSION}_x64.msix, {SIZE} bytes
+- SHA-256: {SHA256}
+If the folder, the name or the size is different, stop and say so. A phone cannot check the SHA-256; that is done before you start.
+
+"A" and "B" below are the two consoles. Both need Developer Mode, a controller, and the same home network.
+
+
+PART 1. SAVES AND UPDATE (on both consoles)
+
+1. COPY THE SAVES. Skip this if Veyrmarch Godot was never on that console.
+   Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, Veyrmarch Godot, LocalState, saves.
+   Download slot_1.json and slot_1.json.bak. Keep A's and B's apart, for example in two folders.
+   No saves folder: write "no save". You see it but cannot download it: stop, do not update that console.
+
+2. UPDATE. Follow "1 - INSTALL.txt". Install over 0.2.18.0. DO NOT UNINSTALL it.
+   Expect: it says it is done; View details shows {VERSION}; App type is Game.
+   Refused? Photograph the message with its code and stop on that console.
+
+3. START. Expect: a title picture, then Hearthfen, with your old journey if you had one: same place in the story, same things in
+   the bag. Not your journey? Quit, do not play on, and say so. You have the copy.
+
+
+PART 2. EACH CONSOLE ALONE (A is enough)
+
+4. PLAY FIVE MINUTES. Menu, Options, Picture, Show frame rate: On. Walk through Hearthfen and out to the forest, turning the camera.
+   Photograph the numbers once in the village and once outside.
+
+5. CONTROLLER. Try each: left stick moves, right stick looks, RT attacks, LT blocks, A locks on to a foe, B dodges, X talks and
+   gathers, Y changes sword and pick, LB and RB move along the hotbar, D-pad up bag, down crafting, left journal, Menu pauses.
+   View, D-pad right and the steed only say that they are not in the game yet. That is right.
+   Turn the controller off. Expect: the pause menu comes up. Turn it on: it answers again.
+
+6. SCREEN. Expect: nothing cut off at any edge. Health and stamina and the step card at the left, the hotbar at the bottom.
+   Menu, Options, Screen, Text and HUD size: 140 %. Expect: all words can still be read and nothing lies over anything else.
+   Put it back to what you like.
+
+7. A VILLAGE QUEST. Someone with a gold stone over the head has work. Good first one: Old Penn, "Smoke and Bees". X hears him out
+   and agrees. Gather 4 fibre (nettles by the paths), then talk to him again under the ember stone.
+   Expect: 60 XP and 15 crowns, once. Did that one before? Take any other with a gold stone and write its name.
+
+8. SOUND. Expect to hear: steps, a swing, a hit, gathering, a menu click. No music or wind in the village is right for now.
+   Some recordings are left out on purpose until their licence is settled, and simpler sounds play in their place. You need not
+   judge which is which: that is checked on the package before you get it. Write what is silent, too loud or ugly.
+
+
+PART 3. TOGETHER (the full version is "2 - TWO CONSOLE TEST.txt")
+
+First on each: Menu, Play together, Your name. "Ash" on A, "Bea" on B.
+
+9. HOST AND JOIN. A: Menu, Play together, Open my world to friends. B: Menu, Play together. Expect: "Ash's world" within about ten
+   seconds. Choose it. Expect: B stands in Hearthfen beside A.
+   Not found? B: Join by address, and type the address that A's page shows. Write which way worked.
+
+10. SEE EACH OTHER. Walk, sprint (press the left stick) and dodge on both. Expect: the other hero follows smoothly, with name and health.
+
+11. FIGHT AND DIG. Fight one goblin together. Expect: one health bar, it falls once, both are paid.
+    Dig the hill together. Expect: the same hole on both televisions.
+
+12. WRITE. A: hold LB and press D-pad up, choose "Hello!". Expect: it shows on both. There is no voice chat.
+
+13. LEAVE AND RETURN. B: Xbox button, Home, wait 20 seconds, back into the game. Expect: B joins again by itself.
+    Then B: Menu, Play together, Go back to my own world. Expect: B's own place, and what B earned is still there.
+
+
+PART 4. LAST
+
+14. PUT A SAVE BACK. Only on A, only if steps 1 to 3 went well, and only if you want to. It has never been tried on a console.
+    a. Menu, Save. Expect "Saved." Quit fully. Download slot_1.json and slot_1.json.bak again, into a NEW folder.
+    b. Start, gather one thing, Menu, Save, quit fully.
+    c. Upload both files from the new folder into LocalState, saves, over the ones there.
+       Will the portal not replace a file? Stop here and say so. Delete nothing.
+    d. Start. Expect: the journey as it was in a, without the thing you gathered in b.
+
+15. FETCH THE LOGS from both consoles, also when all went well. Device Portal, File explorer, Veyrmarch Godot, LocalState:
+    last-start.txt, and in the folder logs: start.log, and crash.txt if it is there.
+    Send them with the report, here only: start.log can hold your home network's addresses.
+
+
+IF IT FREEZES, CLOSES OR DOES NOT START, at any step
+1. Write the time, the console and what you were doing. Photograph the screen.
+2. Frozen? Wait one minute. If it moves again, write that. If not: Xbox button, Menu on the game's tile, Quit.
+3. BEFORE you start it again, fetch the files of step 15. The next start puts new ones in their place.
+4. Start it again holding View and Menu while it opens. Photograph the report page; Y turns to its other pages.
+5. Start and try the same thing once more. Write whether it happened again. No third time.
+Do not try to make it crash. Do not uninstall, reset the app, add a certificate or change a network or security setting.

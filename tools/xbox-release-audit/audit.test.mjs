@@ -542,3 +542,33 @@ test("the drafts for the next Godot package cannot pass for a release and promis
   assert.match(notes, /0\.2\.20\.0 \(run 51848283493\) is not the replacement/);
   assert.match(notes, /Move, rename, replace and delete nothing/);
 });
+
+test("Charlie's test pack stays a draft until lane 6's package exists, and its report has a field for every step", () => {
+  const pack = ["3 - CHARLIE TEST.txt", "4 - REPORT.txt"], raw = Object.fromEntries(pack.map((n) => [n, repo(`godot-next/${n}`).replace(/\r\n/g, "\n")]));
+  // delete this loop only in the change that fills the blanks from lane 6's verified package
+  for (const n of ["1 - INSTALL.txt", "CHANGELOG.txt", "KNOWN ISSUES.txt", ...pack]) {
+    const text = repo(`godot-next/${n}`);
+    assert.match(text, /^DRAFT - NOT A RELEASE\. No package exists for this text yet\./, n);
+    assert.ok(text.includes("{VERSION}"), n);
+  }
+  const blanks = (n) => [...new Set(raw[n].match(/\{[^}]+\}/g))].sort();
+  assert.deepEqual(blanks(pack[0]), ["{DRIVE FOLDER}", "{SHA256}", "{SIZE}", "{VERSION}"]);
+  assert.deepEqual(blanks(pack[1]), ["{SIZE}", "{VERSION}"]);
+  const script = raw[pack[0]].replace(/\s+/g, " ");
+  // every step has an answer to send back, and no answer is for a step that is not there
+  const steps = [...raw[pack[0]].split("IF IT FREEZES")[0].matchAll(/^(\d+)\. [A-Z][A-Z ]+[.A-Z]/gm)].map((m) => Number(m[1]));
+  const asked = [...new Set([...raw[pack[1]].matchAll(/^(\d+) .*:$/gm)].map((m) => Number(m[1])))];
+  assert.deepEqual(steps, Array.from({ length: 15 }, (_, i) => i + 1));
+  assert.deepEqual(asked, steps);
+  // saves are copied before the update, logs before the next start, and nothing asks for a risky step
+  assert.ok(script.indexOf("COPY THE SAVES") < script.indexOf("2. UPDATE"));
+  assert.match(script, /DO NOT UNINSTALL/);
+  assert.match(script, /BEFORE you start it again, fetch the files of step 15/);
+  assert.match(script, /Do not uninstall, reset the app, add a certificate or change a network or security setting/);
+  assert.match(script, /left out on purpose until their licence is settled/);
+  assert.match(script, /always 0\.2\.21\.0 or higher/);
+  assert.match(raw[pack[1]], /Never send the Device Portal password/);
+  for (const field of ["Clock time:", "Step number:", "Words on the screen or report page, exactly:", "Files fetched BEFORE starting again (yes / no):", "Same thing again on the second try:"])
+    assert.ok(raw[pack[1]].includes(`\n${field}`), field);
+  assert.match(repo("godot-next/README.md").replace(/\s+/g, " "), /A session's word that it uploaded something is not enough/);
+});

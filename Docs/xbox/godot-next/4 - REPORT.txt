@@ -1,0 +1,87 @@
+DRAFT - NOT A RELEASE. No package exists for this text yet. Delete this line only when every blank in braces is filled.
+
+REPORT: VEYRMARCH GODOT {VERSION}
+
+Copy this, fill in after each colon, send it back with the photos and files. Numbers are the steps in "3 - CHARLIE TEST.txt".
+Answer yes, no or not tried, and add words where it failed. Copy messages exactly, with the code.
+Never send the Device Portal password.
+
+GENERAL
+Date and time started:
+Console A (Series X / Series S / One):
+Console B (Series X / Series S / One / none):
+System version A (Dev Home):
+System version B (Dev Home):
+Television (4K / 1080p):
+Consoles on cable or Wi-Fi:
+Size of the .msix in Drive (should be {SIZE} bytes):
+
+PART 1. SAVES AND UPDATE
+1 A saves copied (yes / no save / no):
+1 B saves copied (yes / no save / no):
+2 A version before (none / 0.2.18.0 / other):
+2 B version before (none / 0.2.18.0 / other):
+2 A update went through:
+2 B update went through:
+2 Message and code if refused:
+2 A version shown now:
+2 B version shown now:
+2 App type is Game on both:
+3 A reached Hearthfen:
+3 B reached Hearthfen:
+3 Seconds from start to Hearthfen, A:
+3 A old journey still there (yes / no / had none):
+3 B old journey still there (yes / no / had none):
+
+PART 2. ALONE
+4 Five minutes without a freeze or crash:
+4 Frames a second in the village:
+4 Frames a second outside:
+4 "slowest 1%" outside:
+4 How it felt (smooth / some stutter / hard to play / not playable):
+5 Buttons that did nothing or did the wrong thing:
+5 Controller off and on again worked:
+6 Anything cut off or on top of something else:
+6 Readable at 140 %:
+7 Quest tried:
+7 Quest finished:
+7 XP and crowns paid, once:
+8 Sounds heard (steps / swing / hit / gathering / menu):
+8 Silent, too loud or ugly:
+
+PART 3. TOGETHER
+9 B found A's world by itself:
+9 B joined by address (yes / no / not needed):
+9 Message if it failed:
+10 The other hero moved smoothly:
+11 Goblin: one health bar, fell once, both paid:
+11 Same hole on both:
+12 Message arrived on both:
+13 B came back by itself:
+13 B kept what it earned:
+
+PART 4. LAST
+14 Save put back (yes / no / not tried):
+14 The journey was as in step a:
+15 A files sent (last-start.txt / start.log / crash.txt):
+15 B files sent (last-start.txt / start.log / crash.txt):
+
+FREEZE OR CRASH (copy this block for each one)
+Console (A / B):
+Clock time:
+Step number:
+What happened (froze / closed by itself / report page / did not start):
+What you were doing in the ten seconds before:
+Alone, hosting or visiting:
+Minutes since the game was started:
+Frozen: did it move again within a minute:
+Sound went on (yes / no):
+Words on the screen or report page, exactly:
+Files fetched BEFORE starting again (yes / no):
+Same thing again on the second try:
+Photo or video names:
+
+IN ONE WORD
+Would you play on with this version (yes / no):
+The worst thing:
+The best thing:

@@ -37,7 +37,7 @@ it on its own: look here when the engine is updated.
   the engine (`GI::init`), so no scene may use them. If it crashes on another shader, the log names that one and the game goes on without
   it. Without a shader that works something out, only an effect is missing; without the one that draws the land, the land is black.
   An effect that leaves its own picture black must be left out then, as ambient shadows (`ssao_is_usable`) and FSR (`is_usable`) are:
-  TAA, FSR 2 and contact shadows are not, and the game uses none of them. Look at this before you turn one on.
+  TAA and FSR 2 are not, and the game uses neither. Look at this before you turn on one of them or an effect that is new here.
 - **The window says 1920 × 1080 even on a 4K television,** as several ports found. So the television's mode decides how large the picture
   is (`picture_uwp.h`), up to what the web game gives a console: 2560 × 1440 on a Series X, 1920 × 1080 on the others. At 3840 × 2160 a
   game used more of the card's memory than it was given, and stood still; above that the card is taken away. The console stretches it.

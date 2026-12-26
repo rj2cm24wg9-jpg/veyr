@@ -71,6 +71,7 @@ var _yaw := 0.0
 var _stride := 0.0
 var _phase := 0.0
 var _acts := 0
+var _edge: EmberEdge
 var _at := 0.0 ## seconds into what the hands are doing
 
 
@@ -185,6 +186,11 @@ func _equip() -> void:
 		_main = _figure.main_held
 		_family = str(GameData.item(_main).get("family", "")) if _main else ""
 		_put(_weapon, _main)
+		if _edge:
+			_edge.queue_free()
+		_edge = EmberEdge.of(_main, true)
+		if _edge:
+			_weapon.add_child(_edge)
 		_unstring()
 		_weapon.reparent(left if _family == "bow" else right, false)
 	if _figure.off_held != _off:
@@ -234,13 +240,17 @@ func _unstring() -> void:
 		n.material_override = made[3]
 
 
+static func bring_near(m: BaseMaterial3D) -> void:
+	m.use_fov_override = true
+	m.fov_override = ANGLE
+	m.use_z_clip_scale = true
+	m.z_clip_scale = NEARER
+
+
 static func _nearer(m: Material) -> Material:
 	if not _near.has(m):
 		var own: BaseMaterial3D = m.duplicate()
-		own.use_fov_override = true
-		own.fov_override = ANGLE
-		own.use_z_clip_scale = true
-		own.z_clip_scale = NEARER
+		bring_near(own)
 		_near[m] = own
 	return _near[m]
 
@@ -281,6 +291,8 @@ func pose(dt: float) -> void:
 	var tool := _family in ["axe", "pick"]
 	var swing := act in [&"light1", &"light2", &"heavy", &"mine"]
 	var cut := swing and not bow
+	if _edge:
+		_edge.swing(cut and act != &"mine" and _at < _figure.act_lands + EmberEdge.LINGERS, dt)
 	if swing or act == &"dodge": # the answer has been given
 		_open = 0.0
 	var nocked := bow and swing and t < peak

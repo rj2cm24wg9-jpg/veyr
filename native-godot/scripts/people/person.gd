@@ -277,6 +277,8 @@ var _main := ""
 var _off := ""
 var _away := ""
 var _back: Node3D
+## the moves that swing what the hand holds
+const CUTS: Array[StringName] = [&"light1", &"light2", &"light3", &"heavy"]
 var _away_thing: Held
 var _main_thing: Held
 var _off_thing: Held
@@ -349,6 +351,7 @@ func act(name_: StringName, seconds: float, lands := -1.0) -> void:
 	_pose.at = 0.0
 	_pose.whole = WHOLE.has(name_)
 	_stays = name_ == &"dead"
+	_cuts = name_ in CUTS
 	var main := float(a.get_meta(&"seconds", a.length)) if not _stays else a.length
 	seconds = main if seconds <= 0.0 else maxf(seconds, 0.05)
 	_acted = 0.0
@@ -366,6 +369,7 @@ var _lands := 0.5
 var _ends := 1.0 ## the same two in the move's own time
 var _falls := 0.5
 var _stays := false
+var _cuts := false
 
 
 ## Where in the move they are: its blow falls when the rules say so, and a little of the way back follows its end.
@@ -426,6 +430,8 @@ func _process(dt: float) -> void:
 		_pose.at = _in_move()
 		if _pose.at >= _pose.move.length and not _stays:
 			_pose.move = null
+	if _main_thing != null and _main_thing.edge != null:
+		_main_thing.edge.swing(_cuts and _pose.move != null and _acted < _lands + EmberEdge.LINGERS, dt)
 	_sat = move_toward(_sat, 1.0 if _riding else 0.0, dt / 0.25)
 	_tree.set(&"parameters/gait/blend_position", _place_of(speed))
 	_tree.set(&"parameters/pace/scale", (speed / clampf(speed, SPEEDS[0], SPEEDS[-1])) * (-1.0 if back else 1.0))

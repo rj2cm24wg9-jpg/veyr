@@ -7,6 +7,8 @@ const FOLDER := "res://art/held/"
 ## Two things of one shape, as the browser game has it (MESHY18 in web/src/game/engine/meshy18.ts).
 const SAME: Dictionary[String, String] = {"arm_home_bronze_shield": "arm_stump_shield"}
 
+var edge: EmberEdge ## what glows of it when it is swung, null for nearly everything
+
 static var _plain: Dictionary[String, Mesh] = {}
 
 
@@ -21,6 +23,9 @@ static func make(item: Dictionary) -> Held:
 		var n := MeshInstance3D.new()
 		n.mesh = mesh
 		it.add_child(n)
+		it.edge = EmberEdge.of(it.name)
+		if it.edge:
+			it.add_child(it.edge)
 		return it
 	# something nobody has drawn yet
 	if item.get("slot", "") == "off":

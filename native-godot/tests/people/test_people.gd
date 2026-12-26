@@ -458,3 +458,33 @@ func test_feet_do_not_slide() -> void:
 		check(n > 20 and slid / n < speed * 0.25, "at %.1f m/s" % speed)
 	f.queue_free()
 
+
+## "The edge glows when it is swung": cold at rest, hot at the blow, cold again; no other weapon, and not on the back.
+func test_the_emberite_edge() -> void:
+	var f := HeroFigure.new({"who": "hallam"})
+	add_child(f)
+	f.person.wait_dressed()
+	f.hold(&"hand_r", EmberEdge.OF)
+	await frames(2)
+	var edge := f.person.in_hand().edge
+	check(edge != null and not edge.visible, "cold in a resting hand")
+	f.play_for(&"light1", 0.4, 0.2)
+	await frames(12)
+	check(edge.visible and edge.heat == 1.0, "hot when the blow falls")
+	await frames(50)
+	check(not edge.visible, "and cold again")
+	f.play_for(&"dodge", 0.4)
+	await frames(6)
+	check(not edge.visible, "a roll is no swing")
+	f.hold(&"hand_r", "wpn_steel_greatsword")
+	await frames(2)
+	check(f.person.in_hand().edge == null, "steel stays steel")
+	f.free()
+	var p: Player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+	var own := _own(p, [EmberEdge.OF])
+	await frames(30)
+	check(own._edge != null and not own._edge.visible, "cold in our own hands")
+	p.figure.play_for(&"light1", 0.4, 0.2)
+	await frames(12)
+	check(own._edge.visible, "and hot in the swing")
+	p.free()

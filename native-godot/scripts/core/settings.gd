@@ -16,7 +16,7 @@ const ALL := {
 	"show_speed": {"page": "Picture", "label": "Show frame rate", "default": false},
 	"hud_scale": {"page": "Screen", "label": "Text and HUD size", "default": 100, "min": 80, "max": 140, "step": 10, "unit": "%"},
 	"safe_area": {"page": "Screen", "label": "Edge of the television", "default": 5, "min": 0, "max": 10, "step": 1, "unit": "%"},
-	"subtitles": {"page": "Screen", "label": "Subtitles", "default": true},
+	"captions": {"page": "Screen", "label": "Captions", "default": "speech", "of": {"off": "Off", "speech": "Speech", "all": "All sounds"}},
 	"look_speed": {"page": "Controller", "label": "Camera speed", "default": 100, "min": 30, "max": 250, "step": 10, "unit": "%"},
 	"aim_speed": {"page": "Controller", "label": "Camera speed while aiming or blocking", "default": 60, "min": 20, "max": 120, "step": 10, "unit": "%"},
 	"invert_y": {"page": "Controller", "label": "Invert up and down", "default": false},
@@ -160,6 +160,9 @@ func read() -> void:
 			var v: Variant = _fit(id, kept.values[id])
 			if v != null:
 				_values[id] = v
+	# earlier packages kept a switch called subtitles; whoever turned it off still wants none
+	if not _values.has("captions") and kept.get("values", {}).get("subtitles") == false:
+		_values.captions = "off"
 	if kept.get("buttons") is Dictionary:
 		for a: String in kept.buttons:
 			if kept.buttons[a] is int or kept.buttons[a] is float:

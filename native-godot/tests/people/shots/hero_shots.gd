@@ -55,9 +55,9 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 	match s.get("act", ""):
 		"swing":
 			p.controls = true
-			Input.action_press("attack")
+			Pad.send("attack", true)
 			await _pass(0.03)
-			Input.action_release("attack")
+			Pad.send("attack", false)
 		"dodge": p.dodge()
 		"gather": p.reach_down()
 		"hurt": p.take_hit(3, p.global_position + p.forward() * 2.0)

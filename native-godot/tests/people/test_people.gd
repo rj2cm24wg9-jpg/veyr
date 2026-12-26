@@ -163,3 +163,45 @@ func _fewest(b: PersonBuild) -> int:
 			least = mini(least, part[1][step].size())
 		n += least
 	return n / 3
+
+
+## In first person: our own two hands, what is equipped in them, and nothing of it otherwise.
+func test_own_hands() -> void:
+	var p: Player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+	add_child(p)
+	p.set_physics_process(false)
+	var own: OwnHands = p.camera.get_node("OwnHands")
+	p.give_starter()
+	await frames(2)
+	check(not own.visible, "no hands in the air in third person")
+	p.set_first_person(true)
+	await frames(30)
+	check(own.visible, "hands in first person")
+	var shapes := {}
+	for n: MeshInstance3D in own.find_children("*", "MeshInstance3D", true, false):
+		if n.mesh and n.is_visible_in_tree():
+			shapes[n.mesh] = true
+			for i in n.mesh.get_surface_count():
+				var m := n.get_active_material(i) as BaseMaterial3D
+				check(m.use_fov_override and m.use_z_clip_scale, "no wall cuts it, and no chosen view bends it")
+	check(shapes.has(Held.shape("wpn_stone_knife")) and shapes.has(Held.shape("arm_stump_shield")), "the knife and the shield we carry")
+	check(not (Held.shape("wpn_stone_knife").surface_get_material(0) as BaseMaterial3D).use_fov_override, "a friend's knife is left as it was")
+	var low := own.left.position
+	p.blocking = true
+	await frames(40)
+	check(own.left.position.distance_to(low) > 0.1, "the shield comes up")
+	p.blocking = false
+	await frames(40)
+	var still := own.right.position
+	p.figure.play_for(&"light1", 0.5, 0.2)
+	await frames(12)
+	check(own.right.position.z < still.z - 0.1, "a blow goes out")
+	await frames(40)
+	check(own.right.position.distance_to(still) < 0.05, "and comes back")
+	p.figure.hold(&"main", &"")
+	await frames(2)
+	check(own.visible, "empty hands are still hands")
+	p.hp = 0.0
+	await frames(2)
+	check(not own.visible, "none when we lie there")
+	p.queue_free()

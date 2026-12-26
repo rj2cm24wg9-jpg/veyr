@@ -24,6 +24,12 @@ const OWN: Dictionary[StringName, Vector3i] = {
 	&"hallam": Vector3i(1, 1, 0), &"edric": Vector3i(0, 2, 1), &"aldric": Vector3i(1, 5, 5), &"corin": Vector3i(2, 0, 2), &"isolde": Vector3i(0, 4, 3),
 }
 
+## the middle of what is painted on their hands, and of the sleeves that no coat's colour goes over (art/heroes/*_base.webp)
+const HANDS: Dictionary[StringName, Color] = {
+	&"hallam": Color("cc9e85"), &"edric": Color("d9a286"), &"aldric": Color("e2b291"), &"corin": Color("ca8660"), &"isolde": Color("cf9b7c"),
+}
+const SLEEVES: Dictionary[StringName, Color] = {&"aldric": Color("6b4033"), &"corin": Color("8c857c"), &"isolde": Color("bcb3a6")}
+
 ## Whose work the five and their armour are, for the credits page: rows of ["head" or "line", words]. They stand here, beside
 ## the people, so that the page changes with the models. Every file and its evidence: Docs/art/RIGHTS_PEOPLE.md.
 const CREDITS: Array[Array] = [
@@ -69,6 +75,21 @@ static func choice(look: Dictionary) -> Vector3i:
 	return Vector3i(_number(look, "skin"), _number(look, "hairColor"), _number(look, "coat"))
 
 
+## The colour of their hands and sleeves, for hands that are drawn without a picture (OwnHands).
+static func skin(look: Dictionary) -> Color:
+	var own := OWN[of(look)].x
+	var c := _v(HANDS[of(look)]) * _linear(SKINS, _number(look, "skin"), own) / _linear(SKINS, own, own)
+	return Color(c.x, c.y, c.z).linear_to_srgb()
+
+
+static func coat(look: Dictionary) -> Color:
+	return SLEEVES.get(of(look), _picked(COATS, _number(look, "coat"), OWN[of(look)].z))
+
+
+static func _picked(list: Array[Color], pick: int, own: int) -> Color:
+	return list[pick if pick >= 0 and pick < list.size() else own]
+
+
 static func _number(look: Dictionary, key: String) -> int:
 	var n: Variant = look.get(key)
 	return int(n) if n is int or n is float else -1
@@ -91,7 +112,7 @@ static func tints(who: StringName, choice := Vector3i(-1, -1, -1)) -> PackedVect
 
 
 static func _linear(list: Array[Color], pick: int, own: int) -> Vector3:
-	return _v(list[pick if pick >= 0 and pick < list.size() else own])
+	return _v(_picked(list, pick, own))
 
 
 static func _v(c: Color) -> Vector3:

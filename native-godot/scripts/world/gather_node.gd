@@ -72,7 +72,7 @@ func _process(dt: float) -> void:
 
 
 func words() -> String:
-	return "Gather " + str(GameData.item(item).name).to_lower()
+	return "Gather " + GameData.item(item).name
 
 
 func take() -> bool:

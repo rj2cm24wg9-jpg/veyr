@@ -25,7 +25,7 @@ const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 60.0
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
-const TALK_REACH := 3.2
+const TALK_REACH := 2.4
 ## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
 const GATHER_MOST := 10
 
@@ -50,7 +50,6 @@ var _speaker := ""
 var _spoken_at := Vector3.ZERO
 var _then := Callable()
 var _yes := ""
-var _since_mark := 0.0
 
 
 func _ready() -> void:
@@ -145,9 +144,7 @@ func _process(dt: float) -> void:
 		break_off() # walked off in the middle: nothing was agreed
 	elif not _lines.is_empty() and hud.quiet():
 		_say_line() # something else was said over it
-	if _since_mark > 0.5:
-		_point()
-	_since_mark += dt
+	_point()
 	var near := _near()
 	hud.prompt(near.get("label", ""))
 	hud.boss(boss if is_instance_valid(boss) and boss.alive() and boss.state != SliceFoe.IDLE else null)
@@ -244,7 +241,7 @@ func _near() -> Dictionary:
 	if not somebody.is_empty():
 		return somebody
 	if tanic:
-		return {"label": "Show Tanic your knife" if _stage() == "return" else "Speak to Tanic", "act": _tanic}
+		return {"label": "Talk · Tanic", "act": _tanic}
 	if here.distance_to(world.board) < 3.0:
 		return {"label": "Read the noticeboard", "act": func() -> void:
 			show_screen("board")
@@ -464,7 +461,6 @@ func _begin_again() -> void:
 
 func _objective() -> void:
 	hud.step(_next())
-	_point()
 
 
 ## The card to show: the quest the player follows, else the first loop, else the road.
@@ -487,9 +483,9 @@ func _road() -> Dictionary:
 	return {}
 
 
-## Puts the mark over the place the step is about; for things to gather, over the nearest that still has some.
+## Puts the mark over the place the step is about, or over whoever it is about as they walk; for things to gather, over the
+## nearest that still has some.
 func _point() -> void:
-	_since_mark = 0.0
 	if not story.card().is_empty():
 		hud.mark(story.place())
 		return

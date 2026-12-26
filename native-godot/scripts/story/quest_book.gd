@@ -4,8 +4,9 @@ extends RefCounted
 ## keeps nothing itself: a character's own records are in `Progress`, in the shape the realm keeps them: {s, b, done},
 ## the step, what was already counted when it began, and whether it is over. The rules are web/src/game/systems/quests.ts.
 
-## Those whose people, places and foes are here. The rest wait: Sera's wolves for a wolf, Cookie's road for his castle.
-const HERE: Array[String] = ["q_penn", "q_mara", "q_bridge_timber", "q_first_hearth", "q_stilt_camp"]
+## Those whose people, places and foes are here, in the live game's order. The rest wait: Sera's wolves for a wolf, Cookie's
+## road for his castle.
+const HERE: Array[String] = ["q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber"]
 ## Where the native land differs from the words of the live one.
 const WHERE := {
 	"q_mara": ["The copper hill, at the end of the quarry road"],
@@ -37,8 +38,9 @@ static func known(p: Progress, id: String) -> bool:
 	return id in HERE and not p.quests.has(id) and def(id).requires.all(func(r: String) -> bool: return done(p, r))
 
 
+## The main road never refuses for a level.
 static func may(p: Progress, id: String) -> bool:
-	return known(p, id) and p.level() >= int(def(id).level)
+	return known(p, id) and (def(id).main or p.level() >= int(def(id).level))
 
 
 ## The step an open quest is at, or {}: also for one a newer build saved, which is kept but not walked here.
@@ -147,13 +149,13 @@ static func card(p: Progress, bag: Inventory, id: String) -> Dictionary:
 	return out
 
 
-## "60 XP · 15 crowns · 2 × Bandage", as the live noticeboard writes it.
-static func pay_words(id: String) -> String:
+## "60 XP · 15 crowns · 2 × Bandage", as the live noticeboard writes it. When it is paid the live game says "2 Bandage".
+static func pay_words(id: String, times := " × ") -> String:
 	var pay: Dictionary = def(id).rewards
 	var out: Array[String] = ["%d XP" % pay.xp, "%d crowns" % pay.crowns]
 	for r: Array in pay.items:
 		var called: String = GameData.item(r[0]).name
-		out.append("%d × %s" % [r[1], called] if int(r[1]) > 1 else called)
+		out.append("%d%s%s" % [r[1], times, called] if int(r[1]) > 1 else called)
 	return " · ".join(out)
 
 

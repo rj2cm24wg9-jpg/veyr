@@ -22,7 +22,7 @@ var digging: Vector3
 var lid: Vector3
 var lookout: Vector3
 var board: Vector3
-var tanic: Vector3
+var tanic: Vector3 ## where he is just now: Story walks him
 var nodes: Array[GatherNode] = []
 var foe_spots: Array[Vector3] = []
 
@@ -147,7 +147,7 @@ func _village() -> void:
 	Kit.put(self, Kit.tube(0.22, 0.22, 0.04), lid + Vector3(0, 0.08, 0), Kit.GOLD, Vector3(0.3, 0, 0.2), 0.5)
 
 
-## The noticeboard, and Tanic at the mouth of Workshop lane.
+## The noticeboard.
 func _board() -> void:
 	var n := Node3D.new()
 	n.position = board
@@ -170,8 +170,6 @@ func _board() -> void:
 	Kit.put(n, Kit.merge(papers), Vector3.ZERO, Kit.BONE, Vector3.ZERO, 0.35)
 	Kit.block(n, Vector3(2.1, 2.4, 0.3), Vector3(0, 1.2, 0))
 	Kit.lamp(self, GameData.from_web(BOARD_AT.x - 1.7, BOARD_AT.y + 0.4))
-	_stand(Folk.make("tanic", GameData.table("npc_plans").tanic.height), tanic, PI + float(GameData.npc("tanic").stops[0].face))
-	Kit.block(self, Vector3(0.7, 1.9, 0.7), tanic + Vector3(0, 0.95, 0))
 
 
 func _forest(hill: Vector3, half: Vector2) -> void:

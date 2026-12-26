@@ -3,8 +3,7 @@ extends Node3D
 ## Hearthfen's people and what they ask. Main tells it what happened and asks it three things: what X would do before
 ## somebody, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
 
-const PEOPLE: Array[String] = ["mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2"]
-const REACH := 3.0
+const PEOPLE: Array[String] = ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2"]
 const TICK := 0.2
 const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
 const CAMP_BACK := 75.0 ## walked this far off from an empty camp, it fills again
@@ -52,6 +51,8 @@ func begin() -> void:
 
 
 func _process(dt: float) -> void:
+	main.world.tanic = people.tanic.global_position
+	_listen()
 	_since += dt
 	if _since < TICK:
 		return
@@ -64,16 +65,31 @@ func _process(dt: float) -> void:
 		if QuestBook.active(p, id):
 			_after(id, QuestBook.pass_step(p, main.player.bag, id, _here()))
 	hand_over()
-	if new_level() != "":
-		main.hud.finished("Level %d" % _level, "Health %d, stamina %d, ember %d" % [p.max_hp(), p.max_stamina(), p.max_mana()], "Your blows land harder", 5.0)
+	var up := new_level()
+	if up:
+		main.hud.finished(up.get_slice(" · ", 0), up.substr(up.find(" · ") + 3), "", 5.0)
 		Sound.play(&"reward")
 
 
-## "Level 3 reached", once for each time it is, or "": whoever shows a banner of its own says it there.
+## "Level 3 · Health 118 · Stamina 106", once for each level reached, or "": whoever shows a banner of its own says it there.
+## A new level makes whole again, in a shower of gold.
 func new_level() -> String:
-	var up := main.player.progress.level() > _level
-	_level = main.player.progress.level()
-	return "Level %d reached" % _level if up else ""
+	var hero := main.player
+	var up := hero.progress.level() > _level
+	_level = hero.progress.level()
+	if not up:
+		return ""
+	hero.hp = hero.progress.max_hp()
+	hero.stamina = hero.progress.max_stamina()
+	Fx.burst(40, hero.global_position + Vector3(0, 1.2, 0), 3.0, Color("ffd86a"), 1.2, 0.22, 3.0, -0.5)
+	return "Level %d · Health %d · Stamina %d" % [_level, hero.hp, hero.stamina]
+
+
+## Whoever is being spoken with stands and faces the hero, and half a second longer.
+func _listen() -> void:
+	var who := "" if main._lines.is_empty() else main._speaker
+	for v: Villager in people.values():
+		v.talk = 999.0 if who and GameData.npc(v.id).name == who else minf(v.talk, 0.5)
 
 
 func fell(f: SliceFoe) -> void:
@@ -106,23 +122,17 @@ func near(other := false) -> Dictionary:
 	var far := INF
 	for v: Villager in people.values():
 		var d := v.global_position.distance_to(main.player.global_position)
-		if d > REACH:
+		if d > Main.TALK_REACH or v.id == "tanic": # who is Main's
 			continue
 		var business := _business(v.id)
 		if other and not business:
 			continue
 		if not business:
-			d += REACH
+			d += Main.TALK_REACH
 		if d < far:
 			far = d
 			best = v
-	if best == null:
-		return {}
-	var label := "Speak to %s" % GameData.npc(best.id).name
-	var ready := _ready_for(best.id)
-	if ready and QuestBook.step(main.player.progress, ready).k == "give":
-		label = "Give %s the %s" % [GameData.npc(best.id).name, str(GameData.item(QuestBook.step(main.player.progress, ready).item).name).to_lower()]
-	return {"label": label, "act": _speak.bind(best)}
+	return {"label": "Talk · " + GameData.npc(best.id).name, "act": _speak.bind(best)} if best else {}
 
 
 ## The followed quest's card, or {} when the road itself is followed.
@@ -187,54 +197,57 @@ func follow(id: String) -> void:
 
 # ------------------------------------------------------------------ talking
 
+## What they say, as the live game puts it (quests.ts npcBusiness): first about an open quest that is waiting on them, then
+## what they would ask, then small talk.
 func _speak(v: Villager) -> void:
 	var p := main.player.progress
 	var who: String = GameData.npc(v.id).name
 	var at := v.global_position
-	v.body.talk(5.0)
-	var ready := _ready_for(v.id)
-	if ready:
-		var s := QuestBook.step(p, ready)
-		var said: Array = ["You hand over %d %s." % [s.n, GameData.item(s.item).name]] if s.k == "give" else []
-		if QuestBook.at_last(p, ready):
-			said += QuestBook.def(ready).thanks
-		main._talk(who, at, said if said else [s.text], func() -> void: _after(ready, QuestBook.pass_step(p, main.player.bag, ready, _here(), v.id)))
+	var open := _about(v.id)
+	if open:
+		var s := QuestBook.step(p, open)
+		var pass_ := func() -> void:
+			if _after(open, QuestBook.pass_step(p, main.player.bag, open, _here(), v.id)) == "done":
+				main._talk(who, at, QuestBook.def(open).thanks)
+		if not _ready_for(v.id):
+			main._talk(who, at, ["%s. You have %d of %d." % ([s.text] + QuestBook.count(p, main.player.bag, open))])
+		elif s.k == "give":
+			main._talk(who, at, ["You hand over %d %s." % [s.n, GameData.item(s.item).name]], pass_)
+		else:
+			pass_.call()
 		return
 	for id in QuestBook.HERE:
 		if QuestBook.def(id).giver == v.id and QuestBook.may(p, id):
 			main._talk(who, at, QuestBook.def(id).offer, _take_up.bind(id), "I'll do it")
-			return
-	for id in QuestBook.HERE:
-		var s := QuestBook.step(p, id)
-		if s.get("k", "") == "give" and s.npc == v.id:
-			main._talk(who, at, ["%s. You have %d of %d." % ([s.text] + QuestBook.count(p, main.player.bag, id))])
 			return
 	main._talk(who, at, _small_talk(v.id))
 
 
 func _take_up(id: String) -> void:
 	if QuestBook.take_up(main.player.progress, id):
-		main.hud.finished(QuestBook.def(id).name, "Pays " + QuestBook.pay_words(id), "Journal: follow another quest, or the road", 5.0)
+		main.hud.say("New quest: " + QuestBook.step(main.player.progress, id).text, 5.0)
 		Sound.play(&"quest")
 
 
-func _after(id: String, what: String) -> void:
+## Tells what passing a step brought, and gives it back: "", "step" or "done".
+func _after(id: String, what: String) -> String:
 	if what == "":
-		return
+		return what
 	Pad.rumble(0.15, 0.3, 0.12)
 	if what == "step":
-		main.hud.say("%s: %s." % [QuestBook.def(id).name, QuestBook.step(main.player.progress, id).text], 5.0)
+		main.hud.say(QuestBook.step(main.player.progress, id).text, 5.0)
 		Sound.play(&"quest")
-		return
+		return what
 	var p := main.player.progress
 	var last := new_level()
 	hand_over()
 	if not p.owed.is_empty():
 		last += (". " if last else "") + "You can carry no more of these yet. The rest is kept for you."
-	main.hud.finished(QuestBook.def(id).name + " done", "Earned " + QuestBook.pay_words(id), last)
+	main.hud.finished(QuestBook.def(id).name, "Quest complete · " + QuestBook.pay_words(id, " "), last)
 	Sound.play(&"reward")
 	if main.saving:
 		main.save()
+	return what
 
 
 ## What they say when there is no business, by the live game's rules (Game.ts talkTo): news of the last boss to fall, once
@@ -261,12 +274,18 @@ func _small_talk(id: String) -> Array:
 	return lines
 
 
-## The quest this person can take the next step of right now, or "".
-func _ready_for(npc: String) -> String:
+## The open quest whose step is about this person, or "".
+func _about(npc: String) -> String:
 	for id in QuestBook.HERE:
-		if QuestBook.active(main.player.progress, id) and QuestBook.met(main.player.progress, main.player.bag, id, _here(), npc) and QuestBook.step(main.player.progress, id).get("npc", "") == npc:
+		if QuestBook.step(main.player.progress, id).get("npc", "") == npc:
 			return id
 	return ""
+
+
+## That quest, if its step can be taken right now, or "".
+func _ready_for(npc: String) -> String:
+	var id := _about(npc)
+	return id if id and QuestBook.met(main.player.progress, main.player.bag, id, _here(), npc) else ""
 
 
 func _offers(npc: String) -> bool:

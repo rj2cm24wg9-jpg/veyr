@@ -109,6 +109,16 @@ func walk(m: Main, to: Vector3, near := 1.9) -> bool:
 	return ok
 
 
+## Walks up to somebody, who may be walking too.
+func meet(m: Main, id: String) -> bool:
+	var who: Villager = m.story.people[id]
+	for i in 8:
+		if m.player.global_position.distance_to(who.global_position) < 2.2:
+			return true
+		await walk(m, who.global_position, 1.7)
+	return false
+
+
 func prompt(m: Main) -> String:
 	return m.hud._prompt.text if m.hud._prompt_row.visible else ""
 

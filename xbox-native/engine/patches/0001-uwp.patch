@@ -1,0 +1,919 @@
+diff --git a/drivers/d3d12/rendering_context_driver_d3d12.cpp b/drivers/d3d12/rendering_context_driver_d3d12.cpp
+index 93234d4..a7a5f1f 100644
+--- a/drivers/d3d12/rendering_context_driver_d3d12.cpp
++++ b/drivers/d3d12/rendering_context_driver_d3d12.cpp
+@@ -75,12 +75,14 @@ RenderingContextDriverD3D12::~RenderingContextDriverD3D12() {
+ 	device_factory.Reset();
+ 	dxgi_factory.Reset();
+ 
++#ifndef UWP_ENABLED // Linked in, so they were never loaded by hand.
+ 	if (lib_d3d12) {
+ 		FreeLibrary(lib_d3d12);
+ 	}
+ 	if (lib_dxgi) {
+ 		FreeLibrary(lib_dxgi);
+ 	}
++#endif
+ #ifdef DCOMP_ENABLED
+ 	if (lib_dcomp) {
+ 		FreeLibrary(lib_dcomp);
+@@ -89,6 +91,16 @@ RenderingContextDriverD3D12::~RenderingContextDriverD3D12() {
+ }
+ 
+ Error RenderingContextDriverD3D12::_init_device_factory() {
++#ifdef UWP_ENABLED
++	// An app container cannot load system libraries by name; these two are linked in and already here.
++	static void *volatile linked_in[] = { (void *)&D3D12CreateDevice, (void *)&CreateDXGIFactory2 };
++	ERR_FAIL_COND_V(!linked_in[0] || !linked_in[1], ERR_CANT_CREATE);
++	lib_d3d12 = GetModuleHandleW(L"d3d12.dll");
++	ERR_FAIL_NULL_V(lib_d3d12, ERR_CANT_CREATE);
++	lib_dxgi = GetModuleHandleW(L"dxgi.dll");
++	ERR_FAIL_NULL_V(lib_dxgi, ERR_CANT_CREATE);
++	return OK;
++#else
+ 	uint32_t agility_sdk_version = GLOBAL_GET("rendering/rendering_device/d3d12/agility_sdk_version");
+ 	String agility_sdk_path = String(".\\") + Engine::get_singleton()->get_architecture_name();
+ 
+@@ -119,6 +131,7 @@ Error RenderingContextDriverD3D12::_init_device_factory() {
+ 		// If both calls failed, device factory is going to be nullptr, and D3D12CreateDevice is going to be used as fallback.
+ 	}
+ 	return OK;
++#endif
+ }
+ 
+ Error RenderingContextDriverD3D12::_initialize_debug_layers() {
+@@ -134,6 +147,9 @@ Error RenderingContextDriverD3D12::_initialize_debug_layers() {
+ 		res = d3d_D3D12GetDebugInterface(IID_PPV_ARGS(&debug_controller));
+ 	}
+ 
++#ifdef UWP_ENABLED
++	ERR_FAIL_COND_V_MSG(FAILED(res), OK, "This system has no debug layer of Direct3D."); // Without it, then.
++#endif
+ 	ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_QUERY_FAILED);
+ 	debug_controller->EnableDebugLayer();
+ 	return OK;
+@@ -157,7 +173,9 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
+ 	Error err = _create_dxgi_factory();
+ 	ERR_FAIL_COND_V(err != OK, err);
+ 
++#ifndef UWP_ENABLED
+ 	HRESULT res;
++#endif
+ 
+ 	// Enumerate all possible adapters.
+ 	LocalVector<IDXGIAdapter1 *> adapters;
+@@ -194,6 +212,7 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
+ 		adapters[i]->Release();
+ 	}
+ 
++#ifndef UWP_ENABLED // A console may offer tearing and then take the graphics card away over a window that uses it.
+ 	ComPtr<IDXGIFactory5> factory_5;
+ 	dxgi_factory.As(&factory_5);
+ 	if (factory_5 != nullptr) {
+@@ -206,6 +225,7 @@ Error RenderingContextDriverD3D12::_initialize_devices() {
+ 			ERR_PRINT("CheckFeatureSupport failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 		}
+ 	}
++#endif
+ 
+ 	return OK;
+ }
+@@ -254,7 +274,11 @@ void RenderingContextDriverD3D12::driver_free(RenderingDeviceDriver *p_driver) {
+ RenderingContextDriver::SurfaceID RenderingContextDriverD3D12::surface_create(const void *p_platform_data) {
+ 	const WindowPlatformData *wpd = (const WindowPlatformData *)(p_platform_data);
+ 	Surface *surface = memnew(Surface);
++#ifdef UWP_ENABLED
++	surface->core_window = wpd->window;
++#else
+ 	surface->hwnd = wpd->window;
++#endif
+ 	return SurfaceID(surface);
+ }
+ 
+diff --git a/drivers/d3d12/rendering_context_driver_d3d12.h b/drivers/d3d12/rendering_context_driver_d3d12.h
+index 3892a1b..65352ad 100644
+--- a/drivers/d3d12/rendering_context_driver_d3d12.h
++++ b/drivers/d3d12/rendering_context_driver_d3d12.h
+@@ -35,6 +35,9 @@
+ #include "servers/rendering/rendering_context_driver.h"
+ 
+ #include <drivers/d3d12/godot_d3dx12.h>
++#ifdef UWP_ENABLED
++#include <dxgi1_6.h> // Otherwise comes with dcomp.h, which a console does not have.
++#endif
+ 
+ #ifdef DCOMP_ENABLED
+ #include <dcomp.h>
+@@ -84,12 +87,20 @@ public:
+ 
+ 	// Platform-specific data for the Windows embedded in this driver.
+ 	struct WindowPlatformData {
++#ifdef UWP_ENABLED
++		IUnknown *window; // The CoreWindow.
++#else
+ 		HWND window;
++#endif
+ 	};
+ 
+ 	// D3D12-only methods.
+ 	struct Surface {
++#ifdef UWP_ENABLED
++		IUnknown *core_window = nullptr;
++#else
+ 		HWND hwnd = nullptr;
++#endif
+ 		uint32_t width = 0;
+ 		uint32_t height = 0;
+ 		DisplayServerEnums::VSyncMode vsync_mode = DisplayServerEnums::VSYNC_ENABLED;
+diff --git a/drivers/d3d12/rendering_device_driver_d3d12.cpp b/drivers/d3d12/rendering_device_driver_d3d12.cpp
+index db01f0b..a9a987b 100644
+--- a/drivers/d3d12/rendering_device_driver_d3d12.cpp
++++ b/drivers/d3d12/rendering_device_driver_d3d12.cpp
+@@ -36,6 +36,15 @@
+ #include "drivers/d3d12/d3d12_hooks.h"
+ #include "drivers/d3d12/rendering_context_driver_d3d12.h"
+ 
++#ifdef UWP_ENABLED
++#include "barriers_uwp.h"
++#include "graphics_lost_uwp.h"
++// Right after what was asked of the card, whether it seemed to work or not: a driver that gives up often says so only at the next call.
++#define CHECK_CARD(...) graphics_check_uwp(device.Get(), __VA_ARGS__)
++#else
++#define CHECK_CARD(...) ((void)0)
++#endif
++
+ #include <drivers/d3d12/godot_d3d12ma.h>
+ #include <drivers/d3d12/godot_nir.h>
+ #include <dxgi1_6.h>
+@@ -961,6 +970,9 @@ RDD::BufferID RenderingDeviceDriverD3D12::buffer_create(uint64_t p_size, BitFiel
+ 				IID_PPV_ARGS(buffer.GetAddressOf()));
+ 	}
+ 
++	if (FAILED(res)) {
++		CHECK_CARD("making a buffer");
++	}
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), BufferID(), "Can't create buffer of size: " + itos(p_size) + ", error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+ 	// If device address usage is requested, create a UAV descriptor expected by spirv2dxil.
+@@ -1554,6 +1566,7 @@ RDD::TextureID RenderingDeviceDriverD3D12::texture_create(const TextureFormat &p
+ 					IID_PPV_ARGS(main_texture.GetAddressOf()));
+ 			initial_state = D3D12_RESOURCE_STATE_COPY_DEST;
+ 		}
++		CHECK_CARD("making a texture");
+ 		ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), TextureID(), "CreateResource failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 		texture = main_texture.Get();
+ 	}
+@@ -1942,6 +1955,11 @@ BitField<RDD::TextureUsageBits> RenderingDeviceDriverD3D12::texture_get_usages_s
+ 		// CPU readable textures are unsupported on D3D12.
+ 		return 0;
+ 	}
++#ifdef UWP_ENABLED
++	if (RD_TO_D3D12_FORMAT[p_format].family == DXGI_FORMAT_R32G32B32_TYPELESS) {
++		return 0; // A console's driver takes the graphics card away over a texture like this. The renderer then uses four channels.
++	}
++#endif
+ 
+ 	D3D12_FEATURE_DATA_FORMAT_SUPPORT srv_rtv_support = {};
+ 	srv_rtv_support.Format = RD_TO_D3D12_FORMAT[p_format].general_format;
+@@ -2562,8 +2580,13 @@ RDD::FenceID RenderingDeviceDriverD3D12::fence_create() {
+ 
+ Error RenderingDeviceDriverD3D12::fence_wait(FenceID p_fence) {
+ 	FenceInfo *fence = (FenceInfo *)(p_fence.id);
+-	fence->d3d_fence->SetEventOnCompletion(fence->fence_value, fence->event_handle);
++	const HRESULT will_signal = fence->d3d_fence->SetEventOnCompletion(fence->fence_value, fence->event_handle);
++	ERR_FAIL_COND_V_MSG(FAILED(will_signal), FAILED, "SetEventOnCompletion failed with error " + vformat("0x%08ux", (uint64_t)will_signal) + "."); // Or wait for ever.
++#ifdef UWP_ENABLED
++	const DWORD res = graphics_wait_uwp(device.Get(), fence->d3d_fence.Get(), fence->fence_value, fence->event_handle) ? WAIT_OBJECT_0 : WAIT_FAILED;
++#else
+ 	DWORD res = WaitForSingleObjectEx(fence->event_handle, INFINITE, FALSE);
++#endif
+ #ifdef PIX_ENABLED
+ 	PIXNotifyWakeFromFenceSignal(fence->event_handle);
+ #endif
+@@ -2607,6 +2630,10 @@ RDD::CommandQueueFamilyID RenderingDeviceDriverD3D12::command_queue_family_get(B
+ 	// The only ones that support presenting to a surface are direct queues.
+ 	if (p_cmd_queue_family_bits.has_flag(COMMAND_QUEUE_FAMILY_GRAPHICS_BIT) || (p_surface != 0)) {
+ 		return CommandQueueFamilyID(D3D12_COMMAND_LIST_TYPE_DIRECT + 1);
++#ifdef UWP_ENABLED
++	} else if (p_cmd_queue_family_bits.has_flag(COMMAND_QUEUE_FAMILY_COMPUTE_BIT) || p_cmd_queue_family_bits.has_flag(COMMAND_QUEUE_FAMILY_TRANSFER_BIT)) {
++		return CommandQueueFamilyID(D3D12_COMMAND_LIST_TYPE_DIRECT + 1); // See command_queue_create().
++#endif
+ 	} else if (p_cmd_queue_family_bits.has_flag(COMMAND_QUEUE_FAMILY_COMPUTE_BIT)) {
+ 		return CommandQueueFamilyID(D3D12_COMMAND_LIST_TYPE_COMPUTE + 1);
+ 	} else if (p_cmd_queue_family_bits.has_flag(COMMAND_QUEUE_FAMILY_TRANSFER_BIT)) {
+@@ -2620,10 +2647,16 @@ RDD::CommandQueueFamilyID RenderingDeviceDriverD3D12::command_queue_family_get(B
+ 
+ RDD::CommandQueueID RenderingDeviceDriverD3D12::command_queue_create(CommandQueueFamilyID p_cmd_queue_family, bool p_identify_as_main_queue) {
+ 	ComPtr<ID3D12CommandQueue> d3d_queue;
++#ifdef UWP_ENABLED
++	// One queue for everything, also for what fills the card's memory. So do the programs that are known to run in an app on a console;
++	// a queue of another kind has cost one of them the graphics card there.
++	d3d_queue = only_queue; // From _get_device_limits().
++#else
+ 	D3D12_COMMAND_QUEUE_DESC queue_desc = {};
+ 	queue_desc.Type = (D3D12_COMMAND_LIST_TYPE)(p_cmd_queue_family.id - 1);
+ 	HRESULT res = device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(d3d_queue.GetAddressOf()));
+ 	ERR_FAIL_COND_V(!SUCCEEDED(res), CommandQueueID());
++#endif
+ 
+ 	if (p_identify_as_main_queue && D3D12Hooks::get_singleton() != nullptr) {
+ 		D3D12Hooks::get_singleton()->set_command_queue(d3d_queue.Get());
+@@ -2631,11 +2664,18 @@ RDD::CommandQueueID RenderingDeviceDriverD3D12::command_queue_create(CommandQueu
+ 
+ 	CommandQueueInfo *command_queue = memnew(CommandQueueInfo);
+ 	command_queue->d3d_queue = d3d_queue;
++#ifdef UWP_ENABLED
++	command_queue->draws = p_identify_as_main_queue;
++#endif
+ 	return CommandQueueID(command_queue);
+ }
+ 
+ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueueID p_cmd_queue, VectorView<SemaphoreID> p_wait_semaphores, VectorView<CommandBufferID> p_cmd_buffers, VectorView<SemaphoreID> p_cmd_semaphores, FenceID p_cmd_fence, VectorView<SwapChainID> p_swap_chains) {
+ 	CommandQueueInfo *command_queue = (CommandQueueInfo *)(p_cmd_queue.id);
++#ifdef UWP_ENABLED
++	// One at a time. When two threads gave work to the queue at once, a console sometimes never said that it had finished, and the game stood still.
++	MutexLock lock(only_queue_mutex);
++#endif
+ 	for (uint32_t i = 0; i < p_wait_semaphores.size(); i++) {
+ 		const SemaphoreInfo *semaphore = (const SemaphoreInfo *)(p_wait_semaphores[i].id);
+ 		command_queue->d3d_queue->Wait(semaphore->d3d_fence.Get(), semaphore->fence_value);
+@@ -2650,6 +2690,7 @@ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueue
+ 		}
+ 
+ 		command_queue->d3d_queue->ExecuteCommandLists(command_lists.size(), command_lists.ptr());
++		CHECK_CARD(command_queue->draws ? "drawing" : "filling its memory");
+ 
+ 		for (uint32_t i = 0; i < p_cmd_semaphores.size(); i++) {
+ 			SemaphoreInfo *semaphore = (SemaphoreInfo *)(p_cmd_semaphores[i].id);
+@@ -2672,6 +2713,7 @@ Error RenderingDeviceDriverD3D12::command_queue_execute_and_present(CommandQueue
+ 		if (!SUCCEEDED(res)) {
+ 			print_verbose(vformat("D3D12: Presenting swapchain failed with error 0x%08ux.", (uint64_t)res));
+ 			any_present_failed = true;
++			CHECK_CARD("showing a picture");
+ 		}
+ 	}
+ 
+@@ -2812,6 +2854,9 @@ void RenderingDeviceDriverD3D12::command_buffer_end(CommandBufferID p_cmd_buffer
+ 	CommandBufferInfo *cmd_buf_info = (CommandBufferInfo *)p_cmd_buffer.id;
+ 	HRESULT res = cmd_buf_info->cmd_list->Close();
+ 
++	if (FAILED(res)) {
++		CHECK_CARD("closing a list of commands");
++	}
+ 	ERR_FAIL_COND_MSG(!SUCCEEDED(res), "Close failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 	cmd_buf_info->graphics_pso = nullptr;
+ 	cmd_buf_info->graphics_root_signature_crc = 0;
+@@ -2962,6 +3007,7 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
+ 	if (swap_chain->d3d_swap_chain != nullptr) {
+ 		_swap_chain_release_buffers(swap_chain);
+ 		res = swap_chain->d3d_swap_chain->ResizeBuffers(p_desired_framebuffer_count, surface->width, surface->height, DXGI_FORMAT_UNKNOWN, creation_flags);
++		CHECK_CARD("resizing the window's buffers");
+ 		ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_UNAVAILABLE);
+ 	} else {
+ 		DEV_ASSERT(swap_chain->render_pass.id == 0);
+@@ -2994,19 +3040,28 @@ Error RenderingDeviceDriverD3D12::swap_chain_resize(CommandQueueID p_cmd_queue,
+ 				has_comp_alpha[(uint64_t)p_cmd_queue.id] = false;
+ 				create_for_composition = false;
+ 
++#ifndef UWP_ENABLED
+ 				res = context_driver->dxgi_factory_get()->CreateSwapChainForHwnd(command_queue->d3d_queue.Get(), surface->hwnd, &swap_chain_desc, nullptr, nullptr, swap_chain_1.GetAddressOf());
++#endif
+ 			}
+ 		} else {
++#ifdef UWP_ENABLED
++			res = context_driver->dxgi_factory_get()->CreateSwapChainForCoreWindow(command_queue->d3d_queue.Get(), surface->core_window, &swap_chain_desc, nullptr, swap_chain_1.GetAddressOf());
++#else
+ 			res = context_driver->dxgi_factory_get()->CreateSwapChainForHwnd(command_queue->d3d_queue.Get(), surface->hwnd, &swap_chain_desc, nullptr, nullptr, swap_chain_1.GetAddressOf());
++#endif
+ 		}
+ 
+-		ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_CANT_CREATE);
++		CHECK_CARD("making the window's buffers");
++		ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ERR_CANT_CREATE, "Creating the swap chain failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+ 		swap_chain_1.As(&swap_chain->d3d_swap_chain);
+ 		ERR_FAIL_NULL_V(swap_chain->d3d_swap_chain, ERR_CANT_CREATE);
+ 
++#ifndef UWP_ENABLED
+ 		res = context_driver->dxgi_factory_get()->MakeWindowAssociation(surface->hwnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
+ 		ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_CANT_CREATE);
++#endif
+ 	}
+ 
+ 	if (swap_chain->color_space != new_color_space) {
+@@ -3502,6 +3557,10 @@ RDD::ShaderID RenderingDeviceDriverD3D12::shader_create_from_container(const Ref
+ 
+ 	ComPtr<ID3D12RootSignature> root_signature;
+ 	res = device->CreateRootSignature(0, shader_refl_d3d12.root_signature_bytes.ptr(), shader_refl_d3d12.root_signature_bytes.size(), IID_PPV_ARGS(shader_info_in.root_signature.GetAddressOf()));
++#ifdef UWP_ENABLED
++	shader_info_in.name = p_shader_container->shader_name;
++#endif
++	CHECK_CARD("making a shader", p_shader_container->shader_name.get_data());
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ShaderID(), "CreateRootSignature failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+ 	shader_info_in.root_signature_desc = shader_info_in.root_signature_deserializer->GetRootSignatureDesc();
+@@ -4446,6 +4505,8 @@ void RenderingDeviceDriverD3D12::command_bind_push_constants(CommandBufferID p_c
+ // ----- CACHE -----
+ 
+ bool RenderingDeviceDriverD3D12::pipeline_cache_create(const Vector<uint8_t> &p_data) {
++	// Leave it so for the console: in an app its driver takes the graphics card away as soon as somebody calls CreatePipelineLibrary
++	// or GetCachedBlob. Every texture, buffer and root signature after that fails with 0x887a0005.
+ 	return false;
+ }
+ 
+@@ -5344,6 +5405,20 @@ static const D3D12_BLEND_OP RD_TO_D3D12_BLEND_OP[RDD::BLEND_OP_MAX] = {
+ 	D3D12_BLEND_OP_MAX,
+ };
+ 
++static HRESULT _create_pipeline_state(ID3D12Device2 *p_device, const D3D12_PIPELINE_STATE_STREAM_DESC *p_desc, ID3D12PipelineState **r_pso) {
++#if defined(UWP_ENABLED) && defined(_MSC_VER)
++	// A console's driver compiles the shader in here, and has crashed on one. Then that shader is refused like any that cannot be compiled:
++	// its effect is missing, and the game goes on.
++	__try {
++		return p_device->CreatePipelineState(p_desc, IID_PPV_ARGS(r_pso));
++	} __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
++		return E_UNEXPECTED;
++	}
++#else
++	return p_device->CreatePipelineState(p_desc, IID_PPV_ARGS(r_pso));
++#endif
++}
++
+ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
+ 		ShaderID p_shader,
+ 		VertexFormatID p_vertex_format,
+@@ -5584,11 +5659,15 @@ RDD::PipelineID RenderingDeviceDriverD3D12::render_pipeline_create(
+ 		D3D12_PIPELINE_STATE_STREAM_DESC pssd = {};
+ 		pssd.pPipelineStateSubobjectStream = &pipeline_desc;
+ 		pssd.SizeInBytes = sizeof(pipeline_desc);
+-		res = device_2->CreatePipelineState(&pssd, IID_PPV_ARGS(pso.GetAddressOf()));
++		res = _create_pipeline_state(device_2.Get(), &pssd, pso.GetAddressOf());
+ 	} else {
+ 		D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = pipeline_desc.GraphicsDescV0();
+ 		res = device->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
+ 	}
++	CHECK_CARD("making a pipeline", shader_info_in->name.get_data());
++#ifdef UWP_ENABLED
++	ERR_FAIL_COND_V_MSG(FAILED(res), PipelineID(), vformat("The graphics driver refused the shader %s, error 0x%s.", shader_info_in->name.get_data(), String::num_uint64((uint32_t)res, 16)));
++#endif
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), PipelineID(), "Create(Graphics)PipelineState failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+ 	PipelineInfo *pipeline_info = memnew(PipelineInfo);
+@@ -5727,11 +5806,15 @@ RDD::PipelineID RenderingDeviceDriverD3D12::compute_pipeline_create(ShaderID p_s
+ 		D3D12_PIPELINE_STATE_STREAM_DESC pssd = {};
+ 		pssd.pPipelineStateSubobjectStream = &pipeline_desc;
+ 		pssd.SizeInBytes = sizeof(pipeline_desc);
+-		res = device_2->CreatePipelineState(&pssd, IID_PPV_ARGS(pso.GetAddressOf()));
++		res = _create_pipeline_state(device_2.Get(), &pssd, pso.GetAddressOf());
+ 	} else {
+ 		D3D12_COMPUTE_PIPELINE_STATE_DESC desc = pipeline_desc.ComputeDescV0();
+ 		res = device->CreateComputePipelineState(&desc, IID_PPV_ARGS(pso.GetAddressOf()));
+ 	}
++	CHECK_CARD("making a pipeline", shader_info_in->name.get_data());
++#ifdef UWP_ENABLED
++	ERR_FAIL_COND_V_MSG(FAILED(res), PipelineID(), vformat("The graphics driver refused the shader %s, error 0x%s.", shader_info_in->name.get_data(), String::num_uint64((uint32_t)res, 16)));
++#endif
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), PipelineID(), "Create(Compute)PipelineState failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+ 	PipelineInfo *pipeline_info = memnew(PipelineInfo);
+@@ -5859,7 +5942,10 @@ void RenderingDeviceDriverD3D12::timestamp_query_pool_get_results(QueryPoolID p_
+ 	ID3D12Resource *results_buffer = tqp_info->results_buffer_allocation->GetResource();
+ 
+ 	void *results_buffer_data = nullptr;
+-	results_buffer->Map(0, &VOID_RANGE, &results_buffer_data);
++	if (FAILED(results_buffer->Map(0, &VOID_RANGE, &results_buffer_data)) || !results_buffer_data) { // The card is lost.
++		memset(r_results, 0, sizeof(uint64_t) * p_query_count);
++		return;
++	}
+ 	memcpy(r_results, results_buffer_data, sizeof(uint64_t) * p_query_count);
+ 	results_buffer->Unmap(0, &VOID_RANGE);
+ }
+@@ -6208,6 +6294,9 @@ RenderingDeviceDriverD3D12::~RenderingDeviceDriverD3D12() {
+ }
+ 
+ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
++#ifdef UWP_ENABLED
++	return false; // Only asks for experimental features, which a console does not offer.
++#else
+ 	HKEY hkey = nullptr;
+ 	LSTATUS result = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock", 0, KEY_READ, &hkey);
+ 	if (result != ERROR_SUCCESS) {
+@@ -6224,6 +6313,7 @@ bool RenderingDeviceDriverD3D12::is_in_developer_mode() {
+ 	}
+ 
+ 	return (value != 0);
++#endif
+ }
+ 
+ Error RenderingDeviceDriverD3D12::_initialize_device() {
+@@ -6260,6 +6350,11 @@ Error RenderingDeviceDriverD3D12::_initialize_device() {
+ 		adapter = desired_adapter;
+ 	}
+ 
++#ifdef UWP_ENABLED
++	if (OS::get_singleton()->get_cmdline_args().find("--trace-graphics-card")) {
++		graphics_watch_uwp(context_driver->lib_d3d12);
++	}
++#endif
+ 	ID3D12DeviceFactory *device_factory = context_driver->device_factory_get();
+ 	if (device_factory != nullptr) {
+ 		res = device_factory->CreateDevice(adapter.Get(), requested_feature_level, IID_PPV_ARGS(device.GetAddressOf()));
+@@ -6410,7 +6505,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
+ 	D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
+ 	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ERR_UNAVAILABLE, "CheckFeatureSupport failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
++#ifdef UWP_ENABLED
++	// The console may report feature level 11.0 only. Go on: the formats that matter are written, not read back, by most effects.
++	print_line(vformat("Direct3D 12: typed UAV loads %d, binding tier %d, heap tier %d.", (int)options.TypedUAVLoadAdditionalFormats, (int)options.ResourceBindingTier, (int)options.ResourceHeapTier));
++	if (!options.TypedUAVLoadAdditionalFormats) {
++		WARN_PRINT("No support for Typed UAV Load Additional Formats: some effects may be wrong.");
++	}
++#else
+ 	ERR_FAIL_COND_V_MSG(!options.TypedUAVLoadAdditionalFormats, ERR_UNAVAILABLE, "No support for Typed UAV Load Additional Formats has been found.");
++#endif
+ 
+ 	D3D12_FEATURE_DATA_D3D12_OPTIONS1 options1 = {};
+ 	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &options1, sizeof(options1));
+@@ -6463,7 +6566,15 @@ Error RenderingDeviceDriverD3D12::_check_capabilities() {
+ 	res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options12, sizeof(options12));
+ 	if (SUCCEEDED(res)) {
+ 		format_capabilities.relaxed_casting_supported = options12.RelaxedFormatCastingSupported;
+-		barrier_capabilities.enhanced_barriers_supported = options12.EnhancedBarriersSupported;
++		// With enhanced barriers every resource is made through ID3D12Device10, so one without the other is of no use.
++		ComPtr<ID3D12Device10> device_10;
++		const bool has_device_10 = SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(device_10.GetAddressOf())));
++#ifdef UWP_ENABLED
++		barrier_capabilities.enhanced_barriers_supported = use_enhanced_barriers(options12.EnhancedBarriersSupported, has_device_10, ENHANCED_BARRIERS_PROVEN || OS::get_singleton()->get_cmdline_args().find("--try-enhanced-barriers"));
++		print_line(vformat("Direct3D 12: enhanced barriers offered %d, ID3D12Device10 %d, used %d.", (int)options12.EnhancedBarriersSupported, (int)has_device_10, (int)barrier_capabilities.enhanced_barriers_supported));
++#else
++		barrier_capabilities.enhanced_barriers_supported = options12.EnhancedBarriersSupported && has_device_10;
++#endif
+ 	}
+ 
+ 	D3D12_FEATURE_DATA_D3D12_OPTIONS19 options19 = {};
+@@ -6538,10 +6649,15 @@ Error RenderingDeviceDriverD3D12::_get_device_limits() {
+ 	}
+ 
+ 	// Retrieving the timestamp frequency requires creating a command queue that will be discarded immediately.
++#ifdef UWP_ENABLED
++	ComPtr<ID3D12CommandQueue> &unused_command_queue = only_queue; // Not here: see command_queue_create().
++#else
+ 	ComPtr<ID3D12CommandQueue> unused_command_queue;
++#endif
+ 	D3D12_COMMAND_QUEUE_DESC queue_desc = {};
+ 	queue_desc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+ 	res = device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(unused_command_queue.GetAddressOf()));
++	CHECK_CARD("making its queue");
+ 	ERR_FAIL_COND_V(!SUCCEEDED(res), ERR_CANT_CREATE);
+ 
+ 	res = unused_command_queue->GetTimestampFrequency(&device_limits.timestamp_frequency);
+@@ -6561,7 +6677,16 @@ Error RenderingDeviceDriverD3D12::_initialize_allocator() {
+ 	HRESULT res = D3D12MA::CreateAllocator(&allocator_desc, &allocator);
+ 	ERR_FAIL_COND_V_MSG(!SUCCEEDED(res), ERR_CANT_CREATE, "D3D12MA::CreateAllocator failed with error " + vformat("0x%08ux", (uint64_t)res) + ".");
+ 
+-	if (allocator->IsGPUUploadHeapSupported()) {
++#ifdef UWP_ENABLED
++	// A console offers memory that the processor writes and the graphics card reads at once, but a game that kept its buffers there froze now and then
++	// while it wrote. So everything goes to the card as it does on a PC without such memory.
++	const bool gpu_upload_heap = false;
++	const bool uma = false;
++#else
++	const bool gpu_upload_heap = allocator->IsGPUUploadHeapSupported();
++	const bool uma = allocator->IsUMA();
++#endif
++	if (gpu_upload_heap) {
+ 		dynamic_persistent_upload_heap = D3D12_HEAP_TYPE_GPU_UPLOAD;
+ 		print_verbose("D3D12: Device supports GPU UPLOAD heap.");
+ 	} else {
+@@ -6571,8 +6696,8 @@ Error RenderingDeviceDriverD3D12::_initialize_allocator() {
+ 		print_verbose("D3D12: Device does NOT support GPU UPLOAD heap. ReBAR must be enabled for this feature. Regular UPLOAD heaps will be used as fallback.");
+ 	}
+ 
+-	misc_features_support.uma_supported = allocator->IsUMA();
+-	misc_features_support.gpu_upload_heap_supported = allocator->IsGPUUploadHeapSupported();
++	misc_features_support.uma_supported = uma;
++	misc_features_support.gpu_upload_heap_supported = gpu_upload_heap;
+ 
+ 	// If UMA is supported but GPU upload heap isn't, the same functionality can be achieved
+ 	// by creating resources from a pool with the same properties as an upload heap.
+@@ -6683,17 +6808,20 @@ Error RenderingDeviceDriverD3D12::initialize(uint32_t p_device_index, uint32_t p
+ 
+ 	err = _check_capabilities();
+ 	ERR_FAIL_COND_V(err != OK, ERR_CANT_CREATE);
++	CHECK_CARD("asking what it can do");
+ 
+ 	err = _get_device_limits();
+ 	ERR_FAIL_COND_V(err != OK, ERR_CANT_CREATE);
+ 
+ 	err = _initialize_allocator();
++	CHECK_CARD("setting its memory up");
+ 	ERR_FAIL_COND_V(err != OK, ERR_CANT_CREATE);
+ 
+ 	err = _initialize_frames(p_frame_count);
+ 	ERR_FAIL_COND_V(err != OK, ERR_CANT_CREATE);
+ 
+ 	err = _initialize_command_signatures();
++	CHECK_CARD("setting its frames up");
+ 	ERR_FAIL_COND_V(err != OK, ERR_CANT_CREATE);
+ 
+ 	return OK;
+diff --git a/drivers/d3d12/rendering_device_driver_d3d12.h b/drivers/d3d12/rendering_device_driver_d3d12.h
+index 2a6da98..95fbec7 100644
+--- a/drivers/d3d12/rendering_device_driver_d3d12.h
++++ b/drivers/d3d12/rendering_device_driver_d3d12.h
+@@ -440,7 +440,14 @@ private:
+ 
+ 	struct CommandQueueInfo {
+ 		Microsoft::WRL::ComPtr<ID3D12CommandQueue> d3d_queue;
++#ifdef UWP_ENABLED
++		bool draws = false; // Or fills the card's memory.
++#endif
+ 	};
++#ifdef UWP_ENABLED
++	Microsoft::WRL::ComPtr<ID3D12CommandQueue> only_queue;
++	BinaryMutex only_queue_mutex;
++#endif
+ 
+ public:
+ 	virtual CommandQueueID command_queue_create(CommandQueueFamilyID p_cmd_queue_family, bool p_identify_as_main_queue = false) override;
+@@ -625,6 +632,9 @@ private:
+ 	};
+ 
+ 	struct ShaderInfo {
++#ifdef UWP_ENABLED
++		CharString name; // To say which one it was when the graphics card is lost.
++#endif
+ 		uint32_t dxil_push_constant_size = 0;
+ 		uint32_t nir_runtime_data_root_param_idx = UINT32_MAX;
+ 		PipelineType pipeline_type = PIPELINE_TYPE_RASTERIZATION;
+diff --git a/drivers/windows/SCsub b/drivers/windows/SCsub
+index 9ad6234..a800eb4 100644
+--- a/drivers/windows/SCsub
++++ b/drivers/windows/SCsub
+@@ -3,4 +3,9 @@ from misc.utility.scons_hints import *
+ 
+ Import("env")
+ 
+-env.add_source_files(env.drivers_sources, "*.cpp")
++if env["platform"] == "uwp":
++    # No named pipes and no NT calls in an app container.
++    uwp_sources = [f for f in Glob("*.cpp") if f.name != "file_access_windows_pipe.cpp"]
++    env.add_source_files(env.drivers_sources, uwp_sources)
++else:
++    env.add_source_files(env.drivers_sources, "*.cpp")
+diff --git a/drivers/windows/dir_access_windows.cpp b/drivers/windows/dir_access_windows.cpp
+index ccc08db..5c1017d 100644
+--- a/drivers/windows/dir_access_windows.cpp
++++ b/drivers/windows/dir_access_windows.cpp
+@@ -144,6 +144,7 @@ void DirAccessWindows::list_dir_end() {
+ 
+ void DirAccessWindows::_update_drives() {
+ 	drives.clear();
++#ifndef UWP_ENABLED // An app container sees its own folders only.
+ 	DWORD mask = GetLogicalDrives();
+ 	for (int i = 0; i < MAX_DRIVES; i++) {
+ 		if (mask & (1 << i)) {
+@@ -163,6 +164,7 @@ void DirAccessWindows::_update_drives() {
+ 			drives.push_back(DriveInfo{ drive, label });
+ 		}
+ 	}
++#endif
+ }
+ 
+ int DirAccessWindows::get_drive_count() {
+@@ -420,6 +422,9 @@ String DirAccessWindows::get_filesystem_type() const {
+ }
+ 
+ bool DirAccessWindows::is_case_sensitive(const String &p_path) const {
++#ifdef UWP_ENABLED
++	return false;
++#else
+ 	String f = fix_path(p_path);
+ 
+ 	HANDLE h_file = ::CreateFileW((LPCWSTR)(f.utf16().get_data()), 0,
+@@ -440,6 +445,7 @@ bool DirAccessWindows::is_case_sensitive(const String &p_path) const {
+ 	} else {
+ 		return false;
+ 	}
++#endif
+ }
+ 
+ typedef struct {
+diff --git a/drivers/windows/thread_windows.cpp b/drivers/windows/thread_windows.cpp
+index c46299b..ebd3455 100644
+--- a/drivers/windows/thread_windows.cpp
++++ b/drivers/windows/thread_windows.cpp
+@@ -50,7 +50,11 @@ static Error set_name(const String &p_name) {
+ }
+ 
+ void init_thread_win() {
++#ifdef UWP_ENABLED
++	w10_SetThreadDescription = &SetThreadDescription;
++#else
+ 	w10_SetThreadDescription = (SetThreadDescriptionPtr)(void *)GetProcAddress(LoadLibraryW(L"kernel32.dll"), "SetThreadDescription");
++#endif
+ 
+ 	Thread::_set_platform_functions({ set_name });
+ }
+diff --git a/drivers/xaudio2/SCsub b/drivers/xaudio2/SCsub
+index cd21046..f2ac05b 100644
+--- a/drivers/xaudio2/SCsub
++++ b/drivers/xaudio2/SCsub
+@@ -5,4 +5,4 @@ Import("env")
+ 
+ env.add_source_files(env.drivers_sources, "*.cpp")
+ env.Append(CPPDEFINES=["XAUDIO2_ENABLED"])
+-env.Append(LINKFLAGS=["xaudio2_8.lib"])
++env.Append(LINKFLAGS=["xaudio2.lib" if env["platform"] == "uwp" else "xaudio2_8.lib"])
+diff --git a/drivers/xaudio2/audio_driver_xaudio2.cpp b/drivers/xaudio2/audio_driver_xaudio2.cpp
+index c74f098..423d4b3 100644
+--- a/drivers/xaudio2/audio_driver_xaudio2.cpp
++++ b/drivers/xaudio2/audio_driver_xaudio2.cpp
+@@ -169,7 +169,9 @@ void AudioDriverXAudio2::finish() {
+ 		}
+ 	}
+ 
+-	mastering_voice->DestroyVoice();
++	if (mastering_voice) { // There is none without a sound output, and this is called all the same.
++		mastering_voice->DestroyVoice();
++	}
+ }
+ 
+ AudioDriverXAudio2::AudioDriverXAudio2() {
+diff --git a/main/main.cpp b/main/main.cpp
+index a1352e6..e4ee48c 100644
+--- a/main/main.cpp
++++ b/main/main.cpp
+@@ -112,6 +112,10 @@
+ #include "servers/xr/xr_server.h"
+ #endif // XR_DISABLED
+ 
++#ifdef UWP_ENABLED
++#include "graphics_lost_uwp.h"
++#endif
++
+ #ifdef TESTS_ENABLED
+ #include "servers/rendering/dummy/rasterizer_dummy.h"
+ #include "tests/test_main.h"
+@@ -5132,6 +5136,9 @@ bool Main::iteration() {
+ 								 DisplayServer::get_singleton()->has_additional_outputs()) &&
+ 			RenderingServer::get_singleton()->is_render_loop_enabled();
+ 
++#ifdef UWP_ENABLED
++	if (!graphics_lost_uwp()) // A lost card cannot draw, not even to let go of what was freed.
++#endif
+ 	if (wants_present || has_pending_resources_for_processing) {
+ 		wants_present |= force_redraw_requested;
+ 		if ((!force_redraw_requested) && OS::get_singleton()->is_in_low_processor_usage_mode()) {
+diff --git a/modules/glslang/SCsub b/modules/glslang/SCsub
+index 38c60e9..8d42029 100644
+--- a/modules/glslang/SCsub
++++ b/modules/glslang/SCsub
+@@ -55,7 +55,7 @@ if env["builtin_glslang"]:
+         "SPIRV/SpvTools.cpp",
+     ]
+ 
+-    if env["platform"] == "windows":
++    if env["platform"] in ["windows", "uwp"]:
+         thirdparty_sources.append("glslang/OSDependent/Windows/ossource.cpp")
+     else:
+         thirdparty_sources.append("glslang/OSDependent/Unix/ossource.cpp")
+diff --git a/modules/websocket/SCsub b/modules/websocket/SCsub
+index acaa0d3..7c420c6 100644
+--- a/modules/websocket/SCsub
++++ b/modules/websocket/SCsub
+@@ -26,7 +26,7 @@ elif env["builtin_wslay"]:
+     env_ws.Prepend(CPPPATH=[thirdparty_dir])
+     env_ws.Append(CPPDEFINES=["HAVE_CONFIG_H"])
+ 
+-    if env["platform"] == "windows":
++    if env["platform"] in ["windows", "uwp"]:
+         env_ws.Append(CPPDEFINES=["HAVE_WINSOCK2_H"])
+     else:
+         env_ws.Append(CPPDEFINES=["HAVE_NETINET_IN_H"])
+diff --git a/servers/rendering/renderer_rd/environment/gi.cpp b/servers/rendering/renderer_rd/environment/gi.cpp
+index 3130c76..7dba917 100644
+--- a/servers/rendering/renderer_rd/environment/gi.cpp
++++ b/servers/rendering/renderer_rd/environment/gi.cpp
+@@ -3576,6 +3576,17 @@ void GI::init(SkyRD *p_sky) {
+ 	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
+ 	RendererRD::MaterialStorage *material_storage = RendererRD::MaterialStorage::get_singleton();
+ 
++#ifdef UWP_ENABLED
++	// No SDFGI and no VoxelGI: the compiler in a console's driver has crashed on one of their shaders here, at the start of the engine, and the game
++	// uses neither. These are the buffers that every scene is drawn with. environment_set_sdfgi() leaves SDFGI off.
++	voxel_gi_lights = memnew_arr(VoxelGILight, voxel_gi_max_lights);
++	voxel_gi_lights_uniform = RD::get_singleton()->uniform_buffer_create(voxel_gi_max_lights * sizeof(VoxelGILight));
++	sdfgi_ubo = RD::get_singleton()->uniform_buffer_create(sizeof(SDFGIData));
++	default_voxel_gi_buffer = RD::get_singleton()->uniform_buffer_create(sizeof(VoxelGIData) * MAX_VOXEL_GI_INSTANCES);
++	half_resolution = GLOBAL_GET("rendering/global_illumination/gi/use_half_resolution");
++	return;
++#endif
++
+ 	/* GI */
+ 
+ 	{
+diff --git a/servers/rendering/renderer_rd/pipeline_cache_rd.cpp b/servers/rendering/renderer_rd/pipeline_cache_rd.cpp
+index 90a0268..2211104 100644
+--- a/servers/rendering/renderer_rd/pipeline_cache_rd.cpp
++++ b/servers/rendering/renderer_rd/pipeline_cache_rd.cpp
+@@ -56,7 +56,9 @@ RID PipelineCacheRD::_generate_version(RD::VertexFormatID p_vertex_format_id, RD
+ 	}
+ 
+ 	RID pipeline = RD::get_singleton()->render_pipeline_create(shader, p_framebuffer_format_id, p_vertex_format_id, render_primitive, raster_state_version, multisample_state_version, depth_stencil_state, blend_state, dynamic_state_flags, p_render_pass, specialization_constants);
++#ifndef UWP_ENABLED // There a shader that the graphics driver refuses is kept as refused, or it would be tried again with every picture.
+ 	ERR_FAIL_COND_V(pipeline.is_null(), RID());
++#endif
+ 	versions = static_cast<Version *>(memrealloc(versions, sizeof(Version) * (version_count + 1)));
+ 	versions[version_count].framebuffer_id = p_framebuffer_format_id;
+ 	versions[version_count].vertex_id = p_vertex_format_id;
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+index a5157cb..553d0fb 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+@@ -4460,7 +4460,9 @@ void TextureStorage::_clear_render_target(RenderTarget *rt) {
+ 	rt->color_multisample = RID();
+ 	if (rt->texture.is_valid()) {
+ 		Texture *tex = get_texture(rt->texture);
+-		tex->render_target = nullptr;
++		if (tex) { // Null when the placeholder could not be made.
++			tex->render_target = nullptr;
++		}
+ 	}
+ }
+ 
+@@ -4474,6 +4476,10 @@ void TextureStorage::_update_render_target(RenderTarget *rt) {
+ 		rt->texture = texture_allocate();
+ 		texture_2d_placeholder_initialize(rt->texture);
+ 		Texture *tex = get_texture(rt->texture);
++		if (!tex) {
++			rt->texture = RID(); // The next update tries again.
++			ERR_FAIL_MSG("The placeholder of a render target could not be made.");
++		}
+ 		tex->is_render_target = true;
+ 		tex->path = "Render Target (Internal)";
+ 	}
+@@ -4638,8 +4644,10 @@ void TextureStorage::render_target_free(RID p_rid) {
+ 
+ 	if (rt->texture.is_valid()) {
+ 		Texture *tex = get_texture(rt->texture);
+-		tex->is_render_target = false;
+-		texture_free(rt->texture);
++		if (tex) {
++			tex->is_render_target = false;
++			texture_free(rt->texture);
++		}
+ 	}
+ 
+ 	render_target_owner.free(p_rid);
+diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
+index eceb8b7..4c77bb1 100644
+--- a/servers/rendering/rendering_device.cpp
++++ b/servers/rendering/rendering_device.cpp
+@@ -57,6 +57,23 @@
+ #define ERR_RENDER_THREAD_GUARD() ERR_FAIL_COND_MSG(render_thread_id != Thread::get_caller_id(), ERR_RENDER_THREAD_MSG);
+ #define ERR_RENDER_THREAD_GUARD_V(m_ret) ERR_FAIL_COND_V_MSG(render_thread_id != Thread::get_caller_id(), (m_ret), ERR_RENDER_THREAD_MSG);
+ 
++// A console's graphics driver may refuse a shader, and the log says which. What would be drawn or worked out with it is left out then; without
++// this a release build goes on with whatever was there before, or with nothing, and crashes.
++#ifdef UWP_ENABLED
++#define UNBIND_WITHOUT_PIPELINE(m_pipeline, m_state) \
++	if (unlikely(!(m_pipeline))) {                   \
++		(m_state).pipeline = RID();                  \
++		return;                                      \
++	}
++#define SKIP_WITHOUT_PIPELINE(m_state)                \
++	if (unlikely((m_state).pipeline.is_null())) {     \
++		return;                                       \
++	}
++#else
++#define UNBIND_WITHOUT_PIPELINE(m_pipeline, m_state)
++#define SKIP_WITHOUT_PIPELINE(m_state)
++#endif
++
+ /**************************/
+ /**** HELPER FUNCTIONS ****/
+ /**************************/
+@@ -940,7 +957,10 @@ Error RenderingDevice::_buffer_initialize(Buffer *p_buffer, Span<uint8_t> p_data
+ 		}
+ 
+ 		// Copy to the worker's staging buffer.
+-		uint8_t *data_ptr = driver->buffer_map(transfer_worker->staging_buffer);
++		uint8_t *data_ptr = transfer_worker->staging_buffer ? driver->buffer_map(transfer_worker->staging_buffer) : nullptr;
++		if (data_ptr == nullptr) {
++			_release_transfer_worker(transfer_worker); // Or the next frame waits for it for ever.
++		}
+ 		ERR_FAIL_NULL_V(data_ptr, ERR_CANT_CREATE);
+ 
+ 		memcpy(data_ptr + transfer_worker_offset, p_data.ptr(), p_data.size());
+@@ -2215,7 +2235,10 @@ Error RenderingDevice::_texture_initialize(RID p_texture, uint32_t p_layer, cons
+ 
+ 			staging_local_offset = 0;
+ 
+-			write_ptr = driver->buffer_map(transfer_worker->staging_buffer);
++			write_ptr = transfer_worker->staging_buffer ? driver->buffer_map(transfer_worker->staging_buffer) : nullptr;
++			if (write_ptr == nullptr) {
++				_release_transfer_worker(transfer_worker); // Or the next frame waits for it for ever.
++			}
+ 			ERR_FAIL_NULL_V(write_ptr, ERR_CANT_CREATE);
+ 
+ 			if (driver->api_trait_get(RDD::API_TRAIT_HONORS_PIPELINE_BARRIERS) && driver->api_trait_get(RDD::API_TRAIT_TEXTURES_REQUIRE_LAYOUT_TRANSITIONS)) {
+@@ -5826,6 +5849,7 @@ void RenderingDevice::draw_list_bind_render_pipeline(DrawListID p_list, RID p_re
+ 	ERR_FAIL_COND(!draw_list.active);
+ 
+ 	const RenderPipeline *pipeline = render_pipeline_owner.get_or_null(p_render_pipeline);
++	UNBIND_WITHOUT_PIPELINE(pipeline, draw_list.state)
+ 	ERR_FAIL_NULL(pipeline);
+ #ifdef DEBUG_ENABLED
+ 	ERR_FAIL_COND(pipeline->validation.framebuffer_format != draw_list_framebuffer_format && pipeline->validation.render_pass != draw_list_current_subpass);
+@@ -6114,6 +6138,7 @@ void RenderingDevice::draw_list_set_push_constant(DrawListID p_list, const void
+ 	ERR_RENDER_THREAD_GUARD();
+ 
+ 	ERR_FAIL_COND(!draw_list.active);
++	SKIP_WITHOUT_PIPELINE(draw_list.state)
+ 
+ #ifdef DEBUG_ENABLED
+ 	ERR_FAIL_COND_MSG(p_data_size != draw_list.validation.pipeline_push_constant_size,
+@@ -6131,6 +6156,7 @@ void RenderingDevice::draw_list_draw(DrawListID p_list, bool p_use_indices, uint
+ 	ERR_RENDER_THREAD_GUARD();
+ 
+ 	ERR_FAIL_COND(!draw_list.active);
++	SKIP_WITHOUT_PIPELINE(draw_list.state)
+ 
+ #ifdef DEBUG_ENABLED
+ 	ERR_FAIL_COND_MSG(!draw_list.validation.pipeline_active,
+@@ -6294,6 +6320,7 @@ void RenderingDevice::draw_list_draw_indirect(DrawListID p_list, bool p_use_indi
+ 	ERR_RENDER_THREAD_GUARD();
+ 
+ 	ERR_FAIL_COND(!draw_list.active);
++	SKIP_WITHOUT_PIPELINE(draw_list.state)
+ 
+ 	Buffer *buffer = storage_buffer_owner.get_or_null(p_buffer);
+ 	ERR_FAIL_NULL(buffer);
+@@ -6805,6 +6832,7 @@ void RenderingDevice::compute_list_bind_compute_pipeline(ComputeListID p_list, R
+ 	ERR_FAIL_COND(!compute_list.active);
+ 
+ 	const ComputePipeline *pipeline = compute_pipeline_owner.get_or_null(p_compute_pipeline);
++	UNBIND_WITHOUT_PIPELINE(pipeline, compute_list.state)
+ 	ERR_FAIL_NULL(pipeline);
+ 
+ 	if (p_compute_pipeline == compute_list.state.pipeline) {
+@@ -6926,6 +6954,7 @@ void RenderingDevice::compute_list_set_push_constant(ComputeListID p_list, const
+ 
+ 	ERR_FAIL_COND(p_list != ID_TYPE_COMPUTE_LIST);
+ 	ERR_FAIL_COND(!compute_list.active);
++	SKIP_WITHOUT_PIPELINE(compute_list.state)
+ 	ERR_FAIL_COND_MSG(p_data_size > MAX_PUSH_CONSTANT_SIZE, "Push constants can't be bigger than 128 bytes to maintain compatibility.");
+ 
+ #ifdef DEBUG_ENABLED
+@@ -6949,6 +6978,7 @@ void RenderingDevice::compute_list_dispatch(ComputeListID p_list, uint32_t p_x_g
+ 
+ 	ERR_FAIL_COND(p_list != ID_TYPE_COMPUTE_LIST);
+ 	ERR_FAIL_COND(!compute_list.active);
++	SKIP_WITHOUT_PIPELINE(compute_list.state)
+ 
+ #ifdef DEBUG_ENABLED
+ 	ERR_FAIL_COND_MSG(p_x_groups == 0, "Dispatch amount of X compute groups (" + itos(p_x_groups) + ") is zero.");
+@@ -7067,6 +7097,7 @@ void RenderingDevice::compute_list_dispatch_threads(ComputeListID p_list, uint32
+ 
+ 	ERR_FAIL_COND(p_list != ID_TYPE_COMPUTE_LIST);
+ 	ERR_FAIL_COND(!compute_list.active);
++	SKIP_WITHOUT_PIPELINE(compute_list.state)
+ 
+ #ifdef DEBUG_ENABLED
+ 	ERR_FAIL_COND_MSG(p_x_threads == 0, "Dispatch amount of X compute threads (" + itos(p_x_threads) + ") is zero.");
+@@ -7094,6 +7125,7 @@ void RenderingDevice::compute_list_dispatch_indirect(ComputeListID p_list, RID p
+ 
+ 	ERR_FAIL_COND(p_list != ID_TYPE_COMPUTE_LIST);
+ 	ERR_FAIL_COND(!compute_list.active);
++	SKIP_WITHOUT_PIPELINE(compute_list.state)
+ 
+ 	Buffer *buffer = storage_buffer_owner.get_or_null(p_buffer);
+ 	ERR_FAIL_NULL(buffer);
+@@ -7548,7 +7580,9 @@ void RenderingDevice::_free_transfer_workers() {
+ 	for (uint32_t i = 0; i < transfer_worker_pool_size; i++) {
+ 		TransferWorker *worker = transfer_worker_pool[i];
+ 		driver->fence_free(worker->command_fence);
+-		driver->buffer_free(worker->staging_buffer);
++		if (worker->staging_buffer) { // Null when it could not be made.
++			driver->buffer_free(worker->staging_buffer);
++		}
+ 		driver->command_pool_free(worker->command_pool);
+ 		memdelete(worker);
+ 	}
+diff --git a/servers/rendering/storage/environment_storage.cpp b/servers/rendering/storage/environment_storage.cpp
+index 6ad85ed..20cc0c1 100644
+--- a/servers/rendering/storage/environment_storage.cpp
++++ b/servers/rendering/storage/environment_storage.cpp
+@@ -822,7 +822,11 @@ void RendererEnvironmentStorage::environment_set_sdfgi(RID p_env, bool p_enable,
+ 		WARN_PRINT_ONCE_ED("SDFGI is only available when using the Forward+ renderer.");
+ 	}
+ #endif
++#ifdef UWP_ENABLED
++	env->sdfgi_enabled = false; // See GI::init().
++#else
+ 	env->sdfgi_enabled = p_enable;
++#endif
+ 	env->sdfgi_cascades = p_cascades;
+ 	env->sdfgi_min_cell_size = p_min_cell_size;
+ 	env->sdfgi_use_occlusion = p_use_occlusion;

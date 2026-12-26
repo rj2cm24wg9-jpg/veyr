@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
-import { LB, PAD_ACTIONS, SHIFT, padActions, padCode, padFrame, pollPad, setInputMethod } from "../input/pad";
+import { LB, PAD_ACTIONS, SHIFT, padActions, padCode, padFrame, padLabel, pollPad, setInputMethod } from "../input/pad";
 import { PadMenu } from "../input/padMenu";
 import { PadPlay, isWork, type PadUi } from "../input/padPlay";
 import { isXbox } from "../input/platform";
 import { usePad, usePlatform } from "../input/usePad";
 import { PadButton, PadGlyph } from "./PadGlyph";
 import { PadKeyboard } from "./PadKeyboard";
+import { padLockHint } from "./padLockHint";
 
 /** Set while the binding editor waits for a button: that press belongs to it, not to the menu. */
 export const padCapture: { take: ((code: number) => void) | null } = { take: null };
@@ -122,7 +123,8 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
   );
 }
 
-const Hint = ({ children, text }: { children: React.ReactNode; text: string }) => <span>{children} {text}</span>;
+const Hint = ({ children, text, label }: { children: React.ReactNode; text: string; label?: string }) =>
+  label ? <span role="img" aria-label={label}><span aria-hidden="true">{children} {text}</span></span> : <span>{children} {text}</span>;
 
 /** What the buttons do here and now, along the bottom of the television. */
 function PadHints({ hud, leaves }: { hud: Hud; leaves: boolean }) {
@@ -142,13 +144,14 @@ function PadHints({ hud, leaves }: { hud: Hud; leaves: boolean }) {
         </div>
       );
     const work = isWork(hud.prompt) && !hud.combat;
+    const lock = padLockHint(hud.locked, padLabel(padCode("lock")));
     return (
-      <div className="vm-pad-hints" aria-hidden="true">
+      <div className="vm-pad-hints">
         <Hint text={work ? `Hold: ${hud.prompt.split(" ")[0].toLowerCase()}` : "Attack"}><PadGlyph action="attack" /></Hint>
         <Hint text="Hold: block"><PadGlyph action="block" /></Hint>
         <Hint text="Dodge"><PadGlyph action="dodge" /></Hint>
         <Hint text="Switch"><PadGlyph action="swap" /></Hint>
-        {(hud.combat || hud.locked) && <Hint text={hud.locked ? "Let go" : "Hold in view"}><PadGlyph action="lock" /></Hint>}
+        {(hud.combat || hud.locked) && <Hint text={lock.text} label={lock.label}><PadGlyph action="lock" /></Hint>}
         <Hint text="More"><PadButton code={LB} /></Hint>
       </div>
     );

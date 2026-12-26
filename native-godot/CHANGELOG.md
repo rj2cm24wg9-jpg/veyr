@@ -50,6 +50,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   sash. The menu's Credits page names whose work they are.
 - **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
   world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
+- **Fighting:** the edges of the picture redden when a blow lands, and beat slowly while your health is low. The healing button takes
+  a bandage first, then the weakest thing that heals, and says how many are left. When you fall, you are told what felled you.
 - **A finished quest** is told in a smaller box at the top, and the world shows through it. With the largest letters it no
   longer hides your hero.
 

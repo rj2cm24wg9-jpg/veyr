@@ -322,8 +322,9 @@ func test_death_and_waking() -> void:
 	p.take_hit(9999, p.global_position + p.forward())
 	await frames(3)
 	check(await soon(func() -> bool: return p.hp == 0.0 and bar(m, 0, 0.0)), "the bar is empty: %s" % [bars(m)])
-	check(news(m, was).contains("Hearthfen"), "the game says where the hero wakes: " + news(m, was))
+	check(news(m, was).contains("You fell"), "the game says that the hero fell: " + news(m, was))
 	check(await until(func() -> bool: return p.hp == 100.0, 4.0) and await soon(func() -> bool: return bar(m, 0, 100.0)), "and it is full again on waking: %s" % [bars(m)])
+	check(news(m, was).contains("Hearthfen"), "and where they wake: " + news(m, was))
 	await stop(m)
 
 

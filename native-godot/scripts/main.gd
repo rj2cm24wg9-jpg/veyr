@@ -487,14 +487,16 @@ func _on_fell(f: SliceFoe) -> void:
 func _on_died() -> void:
 	break_off()
 	if not coop.fell(): # a friend may still pull us up
+		hud.say("You fell. %s" % (
+				"Felled by %s." % player.felled_by if player.felled_by else "The forest keeps what it takes. Not you. Not yet."), 2.5)
 		wake()
 
 
 ## Up again in the village, after a while on the ground.
 func wake(after := 2.5) -> void:
-	hud.say("You wake in Hearthfen.", 5.0)
 	if after > 0.0:
 		await get_tree().create_timer(after).timeout
+	hud.say("You wake in Hearthfen. Nothing lost.", 5.0)
 	if player.hp <= 0.0: # or something else has woken them since
 		player.revive()
 		_save_soon = true

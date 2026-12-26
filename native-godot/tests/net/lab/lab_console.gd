@@ -230,3 +230,80 @@ func _be_patient() -> void:
 ## How long ago the other console last said anything.
 func quiet_for() -> float:
 	return _now() - _heard
+
+
+# ------------------------------------------------------------------ a home, and ore in the open
+
+const PLOT := Vector2(120, 68) ## open land far from the village, in the web game's positions
+
+
+## A floor, a bed, a chest with ten pieces of wood and a bench, by the game's own rules and prices.
+func build_home() -> Dictionary:
+	var b: Builder = main.systems["builder"]
+	var bag := main.player.bag
+	bag.add("mat_wood", 10, true)
+	for p: Dictionary in [main.home.snap("floor", PLOT.x, PLOT.y, 0), main.home.snap("bed", PLOT.x, PLOT.y + 6, 0), main.home.snap("chest", PLOT.x + 6, PLOT.y, 0), main.home.snap("bench", PLOT.x + 6, PLOT.y + 6, 0)]:
+		for c: Array in Home.price(p.kind):
+			bag.add(c[0], int(c[1]), true)
+		var why := main.home.place(p, bag, b.view.samples(p))
+		if why:
+			Net.note("LAB: %s: %s" % [p.kind, why])
+	for p: Dictionary in main.home.plot.pieces:
+		if p.kind == "bed":
+			main.home.rest(p)
+		elif p.kind == "chest":
+			main.home.move(main.home.key(p), "mat_wood", true, bag)
+	main.save()
+	return homestead()
+
+
+func homestead() -> Dictionary:
+	var b: Builder = main.systems["builder"]
+	var floor_: Array = main.home.plot.pieces.filter(func(p: Dictionary) -> bool: return p.kind == "floor")
+	return {"pieces": main.home.plot.pieces.map(func(p: Dictionary) -> String: return p.kind), "shown": b.view.count(),
+		"floor": b.view.where(floor_[0]).origin if floor_ else Vector3.ZERO, "kept": _built(main.home.to_data())}
+
+
+## All of a home but the recipes that are known, which grow by themselves.
+static func _built(d: Dictionary) -> String:
+	var all: Dictionary = Home._whole(d)
+	all.erase("rc")
+	return JSON.stringify(all, "", true)
+
+
+## The home as it is on the disk now.
+func saved_home() -> String:
+	main.save()
+	return _built(SaveGame.read(1).home)
+
+
+func try_to_build() -> Array:
+	var b: Builder = main.systems["builder"]
+	b.toggle()
+	return [b.on, main.hud._line.text]
+
+
+func ground_at(where: Vector3) -> float:
+	return main.systems["builder"].ground(where.x, where.z)
+
+
+## One swing at the ground there, wherever it lies by now. What the pick is told.
+func dig_down(where: Vector3) -> String:
+	var r := main.player.mine(Vector3(where.x, ground_at(where) - 0.1, where.z), Vector3.UP)
+	return r.get("why", "")
+
+
+func seams() -> Array:
+	return main.world.site.seams.map(func(s: OreSeam) -> Array: return [s.id, s.ore, s.global_position.snapped(Vector3.ONE * 0.1), s.left])
+
+
+## Blow after blow at one seam until it breaks: {left, drops}.
+func work_seam(id: String) -> Dictionary:
+	var s: OreSeam = main.world.site.seams.filter(func(x: OreSeam) -> bool: return x.id == id)[0]
+	var out := {"left": s.left, "drops": {}}
+	for i in 30:
+		if s.left == 0:
+			break
+		out.drops.merge(main.player.mine(s.global_position + Vector3.UP, Vector3.ZERO).drops, true)
+	out.left = s.left
+	return out

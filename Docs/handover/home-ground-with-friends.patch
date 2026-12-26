@@ -1,0 +1,30 @@
+diff --git a/native-godot/scripts/build/builder.gd b/native-godot/scripts/build/builder.gd
+index 521f25bb2..28f0d0c47 100644
+--- a/native-godot/scripts/build/builder.gd
++++ b/native-godot/scripts/build/builder.gd
+@@ -114,9 +114,9 @@ func ground(x: float, z: float) -> float:
+ 	return maxf(0.0, main.world.wilds.shape.height(x, z)) if maxf(absf(x), absf(z)) < WildsShape.INNER else main.world.wilds.shape.height(x, z)
+ 
+ 
+-## Nobody digs away what a house stands on.
++## Nobody digs away what a house stands on, also while friends are here and it is out of sight. In a friend's world ours is not.
+ func _keeps(where: Vector3) -> String:
+-	for p in main.home.around(Vector2(-where.x, -where.z), KEEPS) if _shown else []:
++	for p in main.home.around(Vector2(-where.x, -where.z), KEEPS) if not main.coop.visiting else []:
+ 		if where.y > view.where(p).origin.y - KEEPS_DEEP:
+ 			return LandHolds.PLOT
+ 	return ""
+diff --git a/native-godot/scripts/net/coop.gd b/native-godot/scripts/net/coop.gd
+index 53d1116a7..471c329c6 100644
+--- a/native-godot/scripts/net/coop.gd
++++ b/native-godot/scripts/net/coop.gd
+@@ -519,7 +519,8 @@ func _dig(f: Friend, d: Array) -> void:
+ 	p.at = now
+ 	var where: Vector3 = d[0]
+ 	if p.left < 1.0 or not where.is_finite() or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
+-			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)):
++			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)) \
++			or main.world.site.keep.is_valid() and main.world.site.keep.call(where):
+ 		# their rock is a swing ahead of ours now, so they are given ours again
+ 		Net.note("a swing of %s's was refused" % f.who)
+ 		_mend(f.id)

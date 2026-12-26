@@ -14,7 +14,7 @@ const OUTSIDE := "11.0.0.2" ## the host's home as the other home sees it
 ## From the hill's middle to its foot, on the ground. A little nearer is inside the hill, and that is hollow: whoever is put
 ## there falls through the land and wakes in the village.
 const FOOT := Vector3(14.2, 0.6, 0)
-const CASES := ["home", "deaf", "apart", "silence", "cable", "moved", "crash", "far", "forward", "strangers", "line", "tunnel", "dug", "long"]
+const CASES := ["home", "deaf", "apart", "silence", "cable", "moved", "crash", "far", "forward", "strangers", "line", "tunnel", "homestead", "seams", "bosses", "dug", "long"]
 
 class Far:
 	extends Console
@@ -828,6 +828,157 @@ func _tunnel() -> void:
 		ok(who(ash.see(), "Bea").pos.distance_to(s.pos) < 0.5, "%s: and the host sees them in it" % l[0], [who(ash.see(), "Bea").pos, s.pos])
 		row += "; dug under, the friend sank %.1f m" % (up - s.pos.y)
 		tell(row)
+
+
+# ------------------------------------------------------------------ a home of one's own, with a friend in the world
+
+## Nobody builds together, as in the web game: homes are out of sight meanwhile. So each must find their own again as it was.
+func _homestead() -> void:
+	homes(["a:forward=%d" % Net.PORT, "delay=1"])
+	var ash := bring("Ash", "a")
+	var bea := bring("Bea", "b")
+	var had := {}
+	for c: Console in [ash, bea]:
+		had[c] = c.ask(["build_home"])
+		ok(had[c].pieces.size() == 4 and had[c].shown == 4, "%s has a floor, a bed, a chest and a bench" % c.name, had[c])
+	ash.ask(["open"])
+	if come_in(ash, bea, ["join", OUTSIDE]) < 0.0:
+		ok(false, "they play together", words(bea))
+		return
+	for c: Console in [ash, bea]:
+		until(c, "%s's home is out of sight while they play together" % c.name, func(_d: Dictionary) -> bool: return c.ask(["homestead"]).shown == 0)
+		var refused: Array = c.ask(["try_to_build"])
+		ok(not refused[0] and refused[1] == Builder.ALONE, "%s cannot build meanwhile, and is told why" % c.name, refused)
+	ok(ash.ask(["saved_home"]) == had[ash].kept and bea.ask(["saved_home"]) == had[bea].kept, "both homes are in the saves meanwhile")
+	# the friend digs where the host's house stands: neither of them can see it
+	for c: Console in [ash, bea]:
+		c.ask(["take_the_pick"])
+	var under: Vector3 = had[ash].floor
+	bea.ask(["stand", under + Vector3(1.8, 0.5, 0), Vector3.LEFT])
+	ash.ask(["stand", under + Vector3(20, 0.5, 0), Vector3.LEFT])
+	OS.delay_msec(1200)
+	var why := {}
+	for i in 6:
+		why[bea.ask(["dig_down", under])] = true
+		OS.delay_msec(450)
+	OS.delay_msec(1200)
+	ok(ash.ask(["ground_at", under]) > under.y - 0.4, "a friend cannot dig the ground from under the host's house", "it lies %.1f m lower; the friend was told %s" % [under.y - ash.ask(["ground_at", under]), why.keys()])
+	bea.ask(["leave"])
+	for c: Console in [ash, bea]:
+		until(c, "%s's home is back when they part" % c.name, func(_d: Dictionary) -> bool: return c.ask(["homestead"]).shown == 4)
+		var now: Dictionary = c.ask(["homestead"])
+		ok(now.kept == had[c].kept, "%s's home has every piece, and the chest what was in it" % c.name, [had[c].kept, now.kept])
+		ok(now.floor.distance_to(had[c].floor) < 0.1, "%s's house stands where it stood" % c.name, [had[c].floor, now.floor])
+
+
+# ------------------------------------------------------------------ the ore that stands in the open land
+
+## Each works their own, as in the web game: one player's blows take nothing from the other.
+func _seams() -> void:
+	homes(["a:forward=%d" % Net.PORT, "delay=1"])
+	var ash := bring("Ash", "a")
+	var bea := bring("Bea", "b")
+	ash.ask(["open"])
+	if come_in(ash, bea, ["join", OUTSIDE]) < 0.0:
+		ok(false, "they play together", words(bea))
+		return
+	var all: Array = ash.ask(["seams"])
+	ok(all.size() == 13 and bea.ask(["seams"]) == all, "both see the same thirteen seams, whole", all.size())
+	var first: Array = all.filter(func(s: Array) -> bool: return s[1] == "stone")[0]
+	for c: Console in [ash, bea]:
+		c.ask(["take_the_pick"])
+		c.ask(["stand", first[2] + Vector3(2.2, 0.5, 0), Vector3.LEFT])
+	OS.delay_msec(1500)
+	var got: Dictionary = ash.ask(["work_seam", first[0]])
+	ok(got.left == 0 and got.drops.values().reduce(func(a: int, b: int) -> int: return a + b, 0) > 0, "the host breaks one and is paid", got)
+	OS.delay_msec(1000)
+	ok(bea.ask(["seams"]) == all, "it still stands whole for the friend")
+	var hers: Dictionary = bea.ask(["work_seam", first[0]])
+	ok(hers.left == 0 and hers.drops == got.drops, "who breaks it too and is paid the same", [got, hers])
+	OS.delay_msec(1500)
+	ok(ash.see().friends.size() == 1 and bea.see().arrived, "and they still play together")
+
+
+# ------------------------------------------------------------------ both bosses, side by side
+
+## Both in the ring, both strike with their own weapon, and the friend strikes last.
+func _bosses() -> void:
+	for l: Array in [["a home network", ["a:forward=%d" % Net.PORT, "delay=1"]], ["two homes, 30+20 ms, 1 %", ["a:forward=%d" % Net.PORT, "delay=30", "jitter=20", "loss=1"]]]:
+		homes(l[1])
+		_part = "%d_" % l[1].size()
+		var ash := bring("Ash", "a")
+		var bea := bring("Bea", "b")
+		ash.ask(["open"])
+		if come_in(ash, bea, ["join", OUTSIDE]) < 0.0:
+			ok(false, "%s: they play together" % l[0], words(bea))
+			return
+		for kind: String in ["cookie", "bram"]:
+			_one_boss(ash, bea, kind, "%s, %s: " % [l[0], kind])
+		var a := ash.see()
+		var b := bea.see()
+		ok(a.arrived or a.friends.size() == 1 and b.arrived, "%s: they still play together" % l[0])
+		_send_home()
+
+
+func _one_boss(ash: Console, bea: Console, kind: String, how: String) -> void:
+	var is_it := func(d: Dictionary) -> bool: return d.foes.values().any(func(f: Dictionary) -> bool: return f.kind == kind)
+	var h := until(ash, how + "he is there", is_it)
+	until(bea, how + "for the friend too", is_it)
+	var n: int = h.foes.keys().filter(func(k: int) -> bool: return h.foes[k].kind == kind)[0]
+	var xp := {ash: h.xp, bea: bea.see().xp}
+	var at: Vector3 = h.foes[n].pos
+	var side := {ash: Vector3(-1.2, 0.2, 1.6), bea: Vector3(1.2, 0.2, 1.6)}
+	for c: Console in [ash, bea]:
+		c.ask(["stand", at + side[c] * 2.0, Vector3.FORWARD])
+	until(ash, how + "he wakes", func(d: Dictionary) -> bool: return foe(d, n).state != SliceFoe.IDLE)
+	var hurt := {ash: 0, bea: 0}
+	var struck := {ash: 0, bea: 0}
+	var apart := 0.0
+	ash.ask(["hurt_foe", n, int(h.foes[n].max * 0.45)]) # the first half of it is not played
+	var end := Time.get_ticks_msec() + 45000
+	while Time.get_ticks_msec() < end and (struck[ash] < 3 or struck[bea] < 3):
+		for c: Console in [ash, bea]:
+			var s := ash.see()
+			if not s.foes.has(n):
+				break
+			var mine := c.see()
+			if mine.hp < 60.0:
+				hurt[c] += 1
+				c.ask(["heal"])
+			if mine.foes.has(n):
+				apart = maxf(apart, mine.foes[n].pos.distance_to(s.foes[n].pos))
+			c.ask(["stand", (mine if mine.foes.has(n) else s).foes[n].pos + side[c], Vector3.FORWARD])
+			OS.delay_msec(120)
+			var had: float = ash.see().foes.get(n, {"hp": 0.0}).hp
+			c.ask(["strike"])
+			OS.delay_msec(420)
+			if ash.see().foes.get(n, {"hp": 0.0}).hp < had:
+				struck[c] += 1
+	ok(struck[ash] >= 3 and struck[bea] >= 3, how + "blows of both land on him", [struck[ash], struck[bea]])
+	for c: Console in [ash, bea]:
+		c.ask(["heal"])
+	# all but the last blow; that is the friend's own
+	var left: float = ash.see().foes[n].hp
+	if left > 2.0:
+		ash.ask(["blunt", n, int(left) - 1])
+	for i in 40:
+		var s := bea.see()
+		if not s.foes.has(n) or s.foes[n].hp <= 0.0:
+			break
+		bea.ask(["heal"])
+		ash.ask(["heal"])
+		bea.ask(["stand", s.foes[n].pos + side[bea], Vector3.FORWARD])
+		OS.delay_msec(120)
+		bea.ask(["strike"])
+		OS.delay_msec(420)
+	for c: Console in [ash, bea]:
+		var s := until(c, how + "he has fallen for %s" % c.name, func(d: Dictionary) -> bool: return d.flags.has(kind) and not is_it.call(d))
+		xp[c] = s.xp - xp[c]
+	ok(xp[ash] == xp[bea] and xp[ash] > 0, how + "both are paid the same", [xp[ash], xp[bea]])
+	for c: Console in [ash, bea]:
+		c.ask(["heal"])
+		c.ask(["stand", Vector3(-1.5 if c == ash else 1.5, 0.1, 20), Vector3.FORWARD])
+	tell("        %s%d experience each; drawn at most %.1f m from where he is" % [how, xp[ash], apart])
 
 
 # ------------------------------------------------------------------ a world that has been dug for many evenings

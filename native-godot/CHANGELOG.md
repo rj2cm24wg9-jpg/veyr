@@ -4,6 +4,11 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
+  the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
+  menu) sets it aside if you want a new one.
+- **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
+  damaged save says that it was mended from its last good copy, and the damaged file is kept.
 - **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
   graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this
   version starts there. Not proven on a console yet.

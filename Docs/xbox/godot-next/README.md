@@ -94,7 +94,7 @@ correction from that is in the texts. A console has seen none of it, and nobody 
 
 Look at these by hand, because no mark knows them:
 
-- Six small faults of package 2 (`KNOWN ISSUES.txt`): the letter board that loses a letter, the button pictures off the middle, the knock that some pages
+- Seven small faults of package 2 (`KNOWN ISSUES.txt`): the goblin attacks without a written warning, the letter board that loses a letter, the button pictures off the middle, the knock that some pages
   do not show, the quick second A, "Your world is open again." too early, and the short stop when a friend is first seen. All but the last are cured for
   package 3 (multiplayer lane, `b5dba179`, and the merge owner's word); take them out then.
 - "Goblins, Cookie, houses … simple shapes" (`KNOWN ISSUES.txt`): true while `native-godot/ASSETS.md` says Greybox for them.

@@ -28,6 +28,8 @@ const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
 
 var player: Player
+## What the map is to show (Main.chart).
+var chart: Callable
 var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
@@ -338,6 +340,8 @@ func page_takes(a: String) -> bool:
 	for c in _list.get_children():
 		if c is TogetherPage:
 			return (c as TogetherPage).takes(a)
+		if c is MenuPage:
+			return (c as MenuPage).takes(a)
 	return false
 
 
@@ -472,6 +476,11 @@ func mark(at: Variant) -> void:
 	_mark.at = at
 
 
+## Where that mark is, or null.
+func goal() -> Variant:
+	return _mark.at
+
+
 ## Something finished: what it was, what it paid, what is next.
 func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 	for c in _banner_rows.get_children():
@@ -555,6 +564,7 @@ func open(which: String) -> void:
 	_shade.color = Color(INK, 0.55)
 	_repeat.rest()
 	_frame.visible = false
+	_scroll.follow_focus = true
 	_scroll.scroll_vertical = 0
 	for c in _list.get_children():
 		_list.remove_child(c)
@@ -655,6 +665,17 @@ func open(which: String) -> void:
 				_shade.color.a = 0.0 if Settings.PAGES[options.page] == "Picture" else 0.55)
 			options.told.connect(func(text: String) -> void: say(text, 6.0))
 			_list.add_child(options)
+		"gear", "map":
+			var page: MenuPage = GearScreen.make(player) if which == "gear" else MapScreen.make(chart, Vector2(_list_room.x, _list_room.y - LEGEND))
+			page.turned.connect(func() -> void:
+				_title.text = page.title()
+				_scroll.scroll_vertical = 0
+				_draw_legend())
+			page.drawn.connect(func(anew: bool) -> void:
+				_scroll.follow_focus = not anew
+				_bring = 0 if anew else 3)
+			_title.text = page.title()
+			_list.add_child(page)
 		"together", "talk":
 			var page := TogetherPage.make("main" if which == "together" else "talk", Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
 			page.at_door = which == "together" and from == "" and not Net.asking.is_empty()
@@ -668,7 +689,7 @@ func open(which: String) -> void:
 				_scroll.follow_focus = not anew
 				_bring = 3)
 			_list.add_child(page)
-	if not which in ["options", "together", "talk"]:
+	if not which in ["options", "together", "talk", "gear", "map"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():
@@ -713,6 +734,8 @@ func _draw_legend() -> void:
 	for c in _list.get_children():
 		if c is TogetherPage:
 			says = (c as TogetherPage).hints()
+		elif c is MenuPage:
+			says = (c as MenuPage).hints()
 	# a button and its word stay together when there are too many for one line
 	for s: Array in says:
 		var pair := HBoxContainer.new()

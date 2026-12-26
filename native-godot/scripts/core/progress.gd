@@ -20,6 +20,8 @@ var quests: Dictionary = {}
 var follow := ""
 var kills: Dictionary = {}
 var owed: Dictionary = {}
+## The ground walked in each land, as the web game keeps it: zone -> hex (see Survey).
+var survey: Dictionary = {}
 
 
 func level() -> int:
@@ -128,9 +130,16 @@ func journal() -> Array[Dictionary]:
 	return out
 
 
+## Lifts the fog from the map round a place, in the web game's coordinates.
+func walked(zone: String, x: float, z: float) -> void:
+	var seen := Survey.read(survey.get(zone, ""))
+	if Survey.walk(seen, GameData.table("zones")[zone].bounds, x, z):
+		survey[zone] = Survey.write(seen)
+
+
 func to_data() -> Dictionary:
 	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate(), "marks": marks.duplicate(),
-		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate()}
+		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate(), "survey": survey.duplicate()}
 
 
 func from_data(d: Dictionary) -> void:
@@ -145,6 +154,7 @@ func from_data(d: Dictionary) -> void:
 	kills = _read(d.get("kills"), _whole)
 	owed = _read(d.get("owed"), _whole)
 	follow = SaveGame.part(d, "follow", "")
+	survey = _read(d.get("survey"), func(s: Variant) -> Variant: return s if s is String else null)
 	changed.emit()
 
 

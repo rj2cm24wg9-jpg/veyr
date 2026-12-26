@@ -87,7 +87,7 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[loop]` | Hearthfen's rounds and the Second Bell (`scripts/story/second_bell.gd`; package 3) | no | no |
 | `[home]` | Building, map, equipment, Bram and what came with them (`scripts/build/home.gd`; package 3) | no | no |
 | `[mixer]` | The sound mixer finishes its step in every frame, so the game does not close by itself (`sound.gd`, `2c858dc3`; package 3) | no | no |
-| `[one]` | The game asks the console for its shader model, and draws with the Compatibility renderer below 6.2, as on an Xbox One (`display_server_uwp.cpp`, `f8daef73`; 0.2.87.0). ANGLE's licence is in Godot's own list | no | no |
+| `[one]` | The game asks the console for its shader model, and draws with the Compatibility renderer below 6.2, as on an Xbox One (`display_server_uwp.cpp`, `f8daef73`; first package 0.2.90.0, because 0.2.87.0 could crash at its first words). ANGLE's licence is in Godot's own list | no | no |
 | `[late]` | The host takes a guest's blow that comes before the word of where they stand (`coop.gd`, `87803267`) | no | no |
 | `[told]` | The game says when a journey was mended or cannot be read (`save_game.gd`) | no | no |
 | `[saves]` | A save that does not open or cannot be written is told and tried again (`37a7de39`) | no | no |

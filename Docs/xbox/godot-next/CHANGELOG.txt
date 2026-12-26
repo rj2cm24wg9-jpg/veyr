@@ -11,6 +11,7 @@ Everything in 0.2.18.0, and what follows.{NEW} None of this is proven on your co
 [one]MADE TO START ON AN XBOX ONE. 0.2.61.0 stopped there with "Direct3D 12 could not be started": the console has shader model 5.1, and the game wanted 6.0 or newer.
 [one]- The game now asks the console first. On an Xbox One it draws with Godot's simpler renderer, through Direct3D 11: the same world, with plainer light and shadows. Series X and Series S keep the picture they had.
 [one]- Where the graphics card does not say how long it needs, the picture gets smaller when the console falls behind.
+[one]- A rare crash at the start is mended: now and then the game closed while it drew its first words, on any console.
 [one]- Tried on Windows with a pretended Xbox One. Not seen on a console yet.
 [one]
 START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stops them there.

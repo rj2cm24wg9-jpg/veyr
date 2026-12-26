@@ -139,7 +139,11 @@ uniform float haze = 0.5;
 void vertex() {
 	vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	POSITION = PROJECTION_MATRIX * seen;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	POSITION.z = -0.99999 * POSITION.w; // OpenGL, which only a desktop without anything better falls back to
+#else
 	POSITION.z = 0.000001;
+#endif
 }
 void fragment() {
 	ALBEDO = mix(COLOR.rgb * 0.55, air * 0.6, haze);

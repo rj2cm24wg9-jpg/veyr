@@ -1,6 +1,6 @@
 # Two Xboxes: what is ready, what is not, and how we know
 
-Readiness session, 26 December 2026, 12:00 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
+Readiness session, 26 December 2026, 12:20 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
 `Docs/programme/XBOX-INTEGRATION.md`, what is held in `Docs/programme/XBOX-BUNDLE.md`, the acceptance in `xbox/docs/ACCEPT_GODOT.md`, the texts for
 Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joined).
 
@@ -10,9 +10,10 @@ Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joine
 | --- | --- |
 | Package | **`Veyrmarch_0.2.51.0_x64.msix`**, 63,385,082 bytes, `main` at `1a765b4f7`, `xbox-native` run 51939016906 |
 | SHA-256 | `0eaf9d694b32faf66212367a9d112275c193cc5fdce51f1efbace0da1c255545` (computed here again from the CI file: the same) |
+| In Drive | Folder "Veyrmarch Godot 0.2.51.0 - READY TO INSTALL - 26 Dec": the `.msix` is there, with the right size (seen 12:17 UTC; its hash there was not computed) |
 | Accepted | By the validation session. `xbox-two-consoles` run 51939858527 passed whole: may it ship, two packages playing together on Windows, update over 0.2.18.0, way back |
 | In it | Sound, crash fixes, controller fix. Not in it: the save fix, the co-op digging fix, caves, chat, "down, not dead" |
-| Next | 0.2.54.0 from `main` at `aee494a9d`, run 51941547443, all its jobs green: also the save fix and the co-op digging fix. 63,390,297 bytes, SHA-256 `356f6ef7f7a3aa8c5cff0c7069b4c12b554013afcb9a4da9be212c29372df4b0`. **Not accepted yet:** it replaces 0.2.51.0 only when the validation session says so. After it comes the package of `a6a594aad` (the caves), run 51942353610, still waiting for a machine |
+| Next | 0.2.54.0 from `main` at `aee494a9d`, run 51941547443, all its jobs green: also the save fix and the co-op digging fix. 63,390,297 bytes, SHA-256 `356f6ef7f7a3aa8c5cff0c7069b4c12b554013afcb9a4da9be212c29372df4b0`. **Not accepted yet:** it replaces 0.2.51.0 only when the validation session says so. Package 2 closes on `6a901f0ed`, not in `main` yet |
 
 **No build is confirmed to have started on a real Xbox.** **Both consoles take the same package.** 0.2.51.0 and the version with the caves join each other without a word
 (both are `PROTO` 1). That plays well in the village both ways (16 checks each), but only one of them has the caves; digging there in such a mix was not tried.
@@ -21,7 +22,6 @@ Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joine
 
 | Gap | Owner | Closed by |
 | --- | --- | --- |
-| The game file is not in the Drive folder of 0.2.51.0: the connector refuses files this large | Drive release, Charlie | Charlie adds the `.msix` by hand; the hash above must match |
 | No start on a real console is confirmed | Charlie | It reaches Hearthfen, or `start.log`, `start-1.log`, `crash.txt` |
 | Made for one home network | Diagnostics, multiplayer | From two homes only by address, with UDP port 28765 opened by hand on the host's router. Not proven on an Xbox, and not tested here (branch `claude/sharp-fermat-gjchrd`, `76ae2bbb7`) |
 | No voice or text chat in the package | Diagnostics, multiplayer | A phone call meanwhile |
@@ -37,6 +37,7 @@ Whole games in processes of their own on one Linux machine, with a simulated net
 | `7f5fd35f9`, with the save fix | The same 21: the same, and one goodbye of eight lost on the poor network (D1) | GitHub `godot` #83 green |
 | `aee494a9d`, with the co-op digging fix too | The same 21 and 8: as `1a765b4f7` | 10,176 checks, 0 failed here; GitHub `godot` #96 green |
 | `a6a594aad`, with the caves too | The same 21 and 8: as `7f5fd35f9`, with 2 of 8 goodbyes lost on the poor network (D1) | GitHub `godot` #107 green |
+| `6a901f0ed`, package 2 (run on `ac2f9ae34`: only two test files differ) | 13 network cases (dropout, host close and rejoin left to the diagnostics session) and 8 Cookie and camp cases: all pass; V3 is cured | GitHub `godot` #118 green |
 
 The merges since 0.2.18.0 brought no new two-console fault that we could find.
 

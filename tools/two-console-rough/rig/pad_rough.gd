@@ -1025,8 +1025,9 @@ func _probe_battery(_args: Dictionary) -> void:
 	OS.delay_msec(500)
 	show_tv(b, "the battery is flat on the letter board")
 	b.ask(["battery", true])
-	OS.delay_msec(200)
-	play(b, [["spell", "s"], ["press", MENU]])
+	# by design (scripts/input/pad_hold.gd): what comes down in the first 0.25 s was held before, and the first press only answers
+	OS.delay_msec(500)
+	play(b, [["press", A], ["spell", "s"], ["press", MENU]])
 	expect(a, "Bea: Waits", 2.0)
 	# alone: the world stands still
 	play(b, [["press", MENU], ["choose", "Play together"], ["choose", "Go back to my own world"], ["press", B], ["press", B], ["press", B]])

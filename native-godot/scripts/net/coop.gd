@@ -16,8 +16,13 @@ const HIT_REST := 0.3
 ## Swings may arrive together after a hiccup, but not more than an arm can make.
 const DIGS := 25.0
 const DIGS_A_SECOND := 3.0
+## A boss that fell this many seconds ago is told of again to whoever was in that fight and comes back now.
+const FALL_KEPT := 60.0
+## A lost connection is noticed late: who went this many seconds after the fall may not have heard of it either.
+const NOTICED := 20.0
 
 var main: Main
+var rescue := Rescue.new() ## who has fallen, and who pulls them up
 ## We stand in a friend's world, or are trying to get back into it.
 var visiting := false
 ## Their world has arrived and is drawn. Until then ours is still under our feet.
@@ -39,10 +44,15 @@ var _embers := {} ## friend -> when they last threw one
 var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
 var _mended: Dictionary = {} ## host: id -> msec
 var _worn: Array = [] ## what we last told of who we are and what we wear
+var _struck: Dictionary = {} ## host: number of a boss -> the names of the friends who struck him
+var _left: Dictionary = {} ## host: name -> [msec when they went, whether that was from the arena of a boss who stood]
+var _fallen: Array = [] ## host: [msec, paper, the names of those who earned him] of each boss that fell
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	rescue.coop = self
+	add_child(rescue)
 	Net.entered.connect(_on_entered)
 	Net.closed.connect(_on_closed)
 	Net.joined.connect(_on_joined)
@@ -62,13 +72,27 @@ func _exit_tree() -> void:
 	Net.leave()
 
 
-## What belongs in our save: while we visit, our own hill and the place we left, not our friend's.
+## What belongs in our save: while we visit, our own hill and the place we left, not our friend's. Whoever lies waiting for a
+## friend is kept as if they had woken in the village.
 func own(d: Dictionary) -> Dictionary:
+	if rescue.down:
+		var p := main.player
+		d.player.hp = p.progress.max_hp()
+		d.player.pos = [p.home.x, p.home.y, p.home.z]
 	if visiting:
 		d.player.pos = _own.pos
 		d.player.yaw = _own.yaw
 		d.dig = _own.dig
 	return d
+
+
+## Our hero's health is gone. True when they lie there and wait: somebody is here who could come.
+func fell() -> bool:
+	var together := Net.is_host() or Net.state == Net.GUEST and arrived
+	if not together or not friends.values().any(func(f: Friend) -> bool: return f.live()):
+		return false
+	rescue.fall()
+	return true
 
 
 func heroes() -> Array[Node3D]:
@@ -103,15 +127,19 @@ func _on_joined(id: int) -> void:
 		main.hold() # a world with a friend in it does not wait for us
 		_meet()
 		_give_world(id)
+		_tell_fallen(id)
 		for other: int in friends:
 			if other != id:
 				if friends[other].dress:
 					Net.send(&"look", [other, friends[other].dress], id)
 		Net.send(&"look", [1, _dress()], id)
+		Net.send(&"lying", rescue.rule.lying(), id)
 
 
 func _on_parted(id: int) -> void:
+	rescue.parted(id)
 	if friends.has(id):
+		_went(friends[id])
 		(friends[id] as Friend).queue_free()
 		friends.erase(id)
 		_ground_under_friends()
@@ -123,6 +151,9 @@ func _on_parted(id: int) -> void:
 
 
 func _on_closed(_why: String) -> void:
+	for f: Friend in friends.values():
+		_went(f) # their connection may have broken before, and we had not noticed
+	rescue.closed()
 	_drop_friends()
 	_purse.clear()
 	_hits.clear()
@@ -177,6 +208,7 @@ func _go_home() -> void:
 	main.player.global_position = Vector3(pos[0], pos[1], pos[2])
 	main.player.yaw.rotation.y = yaw
 	main._call_foes()
+	main._objective()
 	if Main.saving:
 		main.save()
 	Net.note("back in our own world")
@@ -201,13 +233,54 @@ func know(f: SliceFoe) -> void:
 func forget(f: SliceFoe) -> void:
 	if foes.get(f.number) == f:
 		foes.erase(f.number)
+		_struck.erase(f.number)
 		if not visiting:
 			Net.send(&"gone", f.number)
 
 
 func _on_foe_fell(f: SliceFoe) -> void:
 	foes.erase(f.number)
-	Net.send(&"fell", f.number)
+	if not f.boss_id:
+		Net.send(&"fell", f.number)
+		return
+	var now := Time.get_ticks_msec()
+	var names: Array = _struck.get(f.number, [])
+	_struck.erase(f.number)
+	for x: Friend in friends.values():
+		if _beside(x, f.boss_id) and x.who not in names:
+			names.append(x.who)
+		Net.send(&"fell" if x.who in names else &"felled", f.number, x.id)
+	for n: String in _left:
+		if _left[n][1] and now - _left[n][0] < FALL_KEPT * 1000.0 and n not in names:
+			names.append(n)
+	_fallen.append([now, _paper(f), names])
+
+
+## A boss belongs to whoever struck him or stands in his arena, as in the web game; not to a friend at home in the village.
+func _beside(f: Friend, boss: String) -> bool:
+	return f.trail.last.distance_to(main.world.ring) <= float(GameData.bosses[boss].reach)
+
+
+func _strikes(f: Friend, foe: SliceFoe) -> void:
+	if foe.boss_id and f.who not in _struck.get_or_add(foe.number, []):
+		_struck[foe.number].append(f.who)
+
+
+func _went(f: Friend) -> void:
+	if not visiting:
+		var b := main.boss
+		_left[f.who] = [Time.get_ticks_msec(), is_instance_valid(b) and b.alive() and _beside(f, b.boss_id)]
+
+
+## Whose connection broke before the end of a boss has not heard of it, and is told when they come back, however late. Whoever
+## came in only after the fight is not. Nobody is paid twice: `Progress.defeat` sees to that.
+func _tell_fallen(id: int) -> void:
+	var n := Net.name_of(id)
+	for f: Array in _fallen:
+		if n in f[2] and _left.has(n) and _left[n][0] < f[0] + NOTICED * 1000.0:
+			Net.send(&"foe", f[1], id)
+			Net.send(&"fell", f[1][0], id)
+	_left.erase(n)
 
 
 ## Who the foes have to do with now.
@@ -224,12 +297,18 @@ func _puppet(paper: Array) -> void:
 	if foes.has(paper[0]) or not GameData.foes.has(paper[1]) or paper[2] and not GameData.bosses.has(paper[2]):
 		return
 	var r: PackedFloat32Array = paper[3]
+	if paper[2] and r[6] <= 0.0 and main.player.progress.flags.has(GameData.bosses[paper[2]].flag):
+		return # he fell before we came back, and we have him behind us
 	var f := SliceFoe.make(paper[1], Vector3(r[0], r[1], r[2]), main.player, paper[2])
 	f.puppet = true
 	f.number = paper[0]
 	f.fell.connect(main._on_fell)
 	# a blow comes from where we stand; anything else was thrown
-	f.asked.connect(func(foe: SliceFoe, n: int, from: Vector3) -> void: Net.send(&"hit" if from == main.player.global_position else &"burn", [foe.number, n]))
+	f.asked.connect(func(foe: SliceFoe, n: int, from: Vector3) -> void:
+		var hit := from == main.player.global_position
+		if hit:
+			stand_here()
+		Net.send(&"hit" if hit else &"burn", [foe.number, n]))
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
@@ -313,10 +392,17 @@ func _show_ourselves() -> void:
 			Net.send(&"look", now)
 
 
+## Where we are, the sure way, just ahead of what the host judges by it: the quick word of it may be late, or lost.
+func stand_here() -> void:
+	if not Net.is_host():
+		Net.send(&"hero", Friend.report(main.player))
+
+
 ## We threw the ember.
 func _on_thrown(b: EmberBolt) -> void:
 	if is_instance_valid(b) and (arrived or not visiting):
-		Net.send(&"ember", [b.global_position, b.way])
+		stand_here()
+		Net.send(&"ember", [b.global_position, b.way] + ([Net.me()] if Net.is_host() else [])) # a guest is told who threw it
 
 
 func _give_world(id: int) -> void:
@@ -328,6 +414,7 @@ func _give_world(id: int) -> void:
 ## Our own swing went into the rock.
 func _on_swung(where: Vector3, radius: float, tier: int) -> void:
 	_dug_at = Time.get_ticks_msec()
+	stand_here()
 	Net.send(&"dig", [where, radius, tier])
 
 
@@ -371,6 +458,9 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 				_dig(f, data)
 		&"ground":
 			_mend(f.id)
+		&"aid":
+			if _list(data, [TYPE_STRING, TYPE_INT, TYPE_FLOAT]):
+				rescue.asked(f.id, data[0], data[1], data[2])
 
 
 func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
@@ -384,6 +474,7 @@ func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
 	# no harder than this weapon in the hands of a hero of their level, which their health tells
 	var level := clampi(roundi((f.max_hp - 100.0) / 9.0), 0, GameData.level_xp.size())
 	var most := CombatRules.strike(w.damage, false, 1.0 + 0.03 * level)
+	_strikes(f, foe) # first: this may be the blow that fells him
 	foe.take_hit(clampi(n, 1, most), f.trail.last)
 
 
@@ -397,10 +488,11 @@ func _ember(f: Friend, d: Array) -> void:
 		return
 	_embers[f.id] = now
 	_lit.get_or_add(f.id, []).append(now)
+	f.fights()
 	FriendBolt.seen(main, from, d[1])
 	for other: int in friends:
 		if other != f.id:
-			Net.send(&"ember", d, other)
+			Net.send(&"ember", d + [f.id], other)
 
 
 ## It struck a foe. One burn for each ember still in the air, as hard as embers are and no further off than they fly.
@@ -412,6 +504,7 @@ func _burn(f: Friend, foe: SliceFoe, n: int) -> void:
 	if lit.is_empty() or not foe.alive() or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
 		return
 	lit.pop_front()
+	_strikes(f, foe)
 	foe.take_hit(clampi(n, 1, roundi(EmberBolt.HURT * float(GameData.table("combat").staff.EMBER_BASE.power))), f.trail.last)
 
 
@@ -446,6 +539,7 @@ func _from_host(what: StringName, data: Variant) -> void:
 	if what == &"world":
 		if data is Dictionary:
 			_arrive(data)
+			rescue.back()
 		return
 	if not arrived:
 		return
@@ -462,8 +556,16 @@ func _from_host(what: StringName, data: Variant) -> void:
 			if _list(data, [TYPE_INT, TYPE_ARRAY]) and friends.has(data[0]) and Friend.can_wear(data[1]):
 				(friends[data[0]] as Friend).wear(data[1])
 		&"ember":
-			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]) and (data[0] as Vector3).is_finite() and (data[1] as Vector3).is_normalized():
+			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3, TYPE_INT]) and (data[0] as Vector3).is_finite() and (data[1] as Vector3).is_normalized():
 				FriendBolt.seen(main, data[0], data[1])
+				if friends.has(data[2]):
+					(friends[data[2]] as Friend).fights()
+		&"aid":
+			if _list(data, [TYPE_STRING, TYPE_INT, TYPE_DICTIONARY]):
+				rescue.answered(data[0], data[1], data[2])
+		&"lying":
+			if data is Dictionary and _is_lying(data):
+				rescue.told(data)
 		&"foe":
 			if _is_paper(data):
 				_puppet(data)
@@ -472,6 +574,15 @@ func _from_host(what: StringName, data: Variant) -> void:
 				var f: SliceFoe = foes[data]
 				foes.erase(data)
 				f.fall()
+		&"felled":
+			# by others, while we were elsewhere: he still waits for us in our own world
+			if data is int and foes.has(data):
+				var f: SliceFoe = foes[data]
+				foes.erase(data)
+				f.fell.disconnect(main._on_fell)
+				f.fall()
+				main.hud.say("%s has fallen here. In your own world he still waits." % GameData.bosses[f.boss_id].name, 6.0)
+				main._objective()
 		&"gone":
 			if data is int and foes.has(data):
 				var f: SliceFoe = foes[data]
@@ -512,6 +623,7 @@ func _arrive(d: Dictionary) -> void:
 		p.global_position = p.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0)
 		main.break_off()
 	arrived = true
+	main._objective() # whom the road leads to may not be here
 	ground = ""
 	main.hold()
 	_worn = []
@@ -557,6 +669,11 @@ static func _list(data: Variant, types: Array) -> bool:
 
 static func _is_paper(data: Variant) -> bool:
 	return _list(data, [TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_PACKED_FLOAT32_ARRAY]) and _floats(data[3], FOE_REPORT)
+
+
+## Downed.lying, from another console.
+static func _is_lying(all: Dictionary) -> bool:
+	return all.keys().all(func(id: Variant) -> bool: return id is int and _list(all[id], [TYPE_FLOAT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT]))
 
 
 ## The numbers in a table of reports that can be used.

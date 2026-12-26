@@ -244,8 +244,7 @@ static void host_stage(const char *p_what) {
 }
 static void host_running() {
 	safely([&] {
-		journal::line("Running.", false);
-		journal::ok();
+		journal::playing();
 		was_played = true;
 	});
 }
@@ -277,41 +276,6 @@ static bool wants_report() {
 		Sleep(16);
 	}
 	return false;
-}
-
-static Report report_of_last_start() {
-	Report report;
-	const journal::LastStart &last = journal::last;
-	if (last.known && !last.ok) {
-		report.title = "The last start did not finish";
-		report.summary = "It stopped while " + (last.stage.empty() ? std::string("opening the app") : last.stage) + ". Your saves are not touched. Press A to try again; if it stops at the same place, turn on simpler graphics with X.";
-		if (!last.why.empty()) {
-			report.details.push_back(last.why);
-		}
-		for (const std::string &error : errors_in(last.log, 4)) { // Before the crash: the crash is often only what they led to.
-			report.details.push_back("! " + error);
-		}
-		if (!last.crash.empty()) {
-			report.details.push_back("It crashed. The details are for whoever repairs it:");
-			size_t from = 0;
-			for (int i = 0; i < 12 && from < last.crash.size(); i++) {
-				const size_t to = last.crash.find('\n', from);
-				report.details.push_back(last.crash.substr(from, to - from));
-				if (to == std::string::npos) {
-					break;
-				}
-				from = to + 1;
-			}
-		} else if (last.why.empty()) {
-			report.details.push_back("It was closed without a crash report. When the console closes an app by itself, it is often out of memory.");
-		}
-		report.details.push_back("A photo of this page and of the Log page (Y) is all that is needed to find the cause.");
-	} else {
-		report.title = "Veyrmarch " + utf8(app_version);
-		report.summary = "Everything is ready.";
-		report.details.push_back("The last start worked.");
-	}
-	return report;
 }
 
 static void add_memory_advice(Report &r_report) {
@@ -387,9 +351,9 @@ static int run_engine() {
 static DWORD WINAPI engine_thread(void *) {
 	init_apartment(apartment_type::multi_threaded);
 	try {
-		if (wants_report() || (journal::last.known && !journal::last.ok)) {
-			journal::stage("showing the report");
-			Report report = report_of_last_start();
+		if (wants_report() || went_wrong(journal::last)) {
+			journal::stage(STAGE_REPORT);
+			Report report = report_of_last_start(journal::last, utf8(app_version));
 			add_memory_advice(report);
 			journal::ok(); // Leaving from this page is not another failure.
 			if (show_report(report) == Choice::CLOSE) {
@@ -453,6 +417,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
 		});
 		CoreApplication::Resuming([](auto &&, auto &&) {
 			journal::line("In use again.", false);
+			journal::back();
 			SetEvent(in_use);
 			send(VEYR_EVENT_RESUME);
 		});

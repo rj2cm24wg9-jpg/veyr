@@ -9,7 +9,7 @@ const DataFile := preload("res://scripts/people/person_data.gd")
 const MovesFile := preload("res://scripts/people/person_moves.gd")
 const WHO: Array[String] = ["hallam", "edric", "aldric", "corin", "isolde"]
 ## section → which of the wearer's colours it takes (PersonLook.SLOTS)
-const SLOT: Dictionary[int, int] = {0: 1, 2: 1, 3: 1, 5: 1, 1: 2, 10: 3, 11: 3, 12: 4, 13: 5, 30: 6, 32: 6, 31: 6, 40: 7, 41: 7, 50: 8, 51: 8, 52: 9, 53: 10}
+const SLOT: Dictionary[int, int] = {0: 1, 2: 1, 3: 1, 5: 1, 1: 2, 50: 4, 51: 4, 52: 5, 53: 6}
 const HAIR: Array[int] = [50, 51, 52, 53]
 ## three joints of our own beside the person's: where the right hand, the left hand and the left forearm have what they hold
 const HELD: Array[String] = ["GripR", "GripL", "Shield"]

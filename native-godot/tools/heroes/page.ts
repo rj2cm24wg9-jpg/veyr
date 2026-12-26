@@ -9,7 +9,7 @@ import { COATS, HAIRS, SKINS } from "/src/game/look.ts";
 import { SPEEDS } from "/src/game/content.ts";
 import { lookToHuman } from "/src/game/look.ts";
 import { loadGobkit } from "/src/game/play/gobkit.ts";
-import { __cloth, __fitsOf, __HAIR_GREY, __OUTFIT, __PAINTED, __STRANDS, __WOOL, dress, fetchPerson } from "/src/game/engine/people.ts";
+import { __cloth, __fitsOf, __HAIR_GREY, __STRANDS, dress, fetchPerson } from "/src/game/engine/people.ts";
 import { BODY, SUITS, cutFor } from "/src/game/engine/people-cut.ts";
 import { circletGeometry } from "/src/game/engine/people-circlet.ts";
 import { __STANCE } from "/src/game/engine/hall.ts";
@@ -267,8 +267,7 @@ const jobs: Record<string, () => Promise<string>> = {
   colours: async () => {
     const lin = (hex: number) => new THREE.Color(hex).toArray();
     return new Raw().save("colours", {
-      skins: SKINS.map(lin), strands: __STRANDS.map(lin), hairs: HAIRS.length, coats: COATS.map(lin), painted: __PAINTED.map(lin), wool: lin(__WOOL), hair_grey: __HAIR_GREY,
-      outfit: Object.fromEntries(PEOPLE.map((w) => [w, __OUTFIT[w].map(lin)])), cast: CAST, body: BODY, cut: cutFor(none), suits: SUITS,
+      skins: SKINS.map(lin), strands: __STRANDS.map(lin), hairs: HAIRS.length, coats: COATS.map(lin), hair_grey: __HAIR_GREY, cast: CAST, body: BODY, cut: cutFor(none), suits: SUITS,
     });
   },
 };

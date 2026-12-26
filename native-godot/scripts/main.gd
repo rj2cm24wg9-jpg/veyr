@@ -25,6 +25,7 @@ const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 45.0
 ## A step forward is written at once, but not more often than this.
 const SAVE_REST := 10.0
+const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 3.2
@@ -152,7 +153,7 @@ static func missing() -> Array[String]:
 func _process(dt: float) -> void:
 	_clock += dt
 	_since_save += dt
-	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and player.hp > 0.0:
+	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and _may_save():
 		save()
 	var here := player.global_position
 	# the bell waits for whoever is speaking
@@ -171,14 +172,29 @@ func _process(dt: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and _may_save():
 		save()
+
+
+## Not in the middle of a fall, unless we lie waiting for a friend: then what is kept has woken already (Coop.own).
+func _may_save() -> bool:
+	return player.hp > 0.0 or coop.rescue.down
 
 
 func save() -> Error:
 	_since_save = 0.0
 	_save_soon = false
-	return SaveGame.write(slot, snapshot())
+	return _saved(SaveGame.write(slot, snapshot()))
+
+
+## Whoever asked for the save, the player reads it when it failed.
+func _saved(err: Error) -> Error:
+	if err != OK:
+		_since_save = AUTOSAVE - SAVE_AGAIN
+	var word := SaveGame.word(err)
+	if word:
+		hud.say(word, 8.0)
+	return err
 
 
 ## A quest taken, a step done, a beat of the story, a boss beaten: worth keeping before the clock comes round.
@@ -269,6 +285,9 @@ func _near() -> Dictionary:
 	var here := player.global_position
 	if player.hp <= 0.0:
 		return {}
+	var fallen := coop.rescue.near()
+	if not fallen.is_empty():
+		return fallen
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
 	var tanic := here.distance_to(world.tanic) < TALK_REACH
@@ -466,9 +485,16 @@ func _on_fell(f: SliceFoe) -> void:
 
 
 func _on_died() -> void:
-	_lines.clear()
+	break_off()
+	if not coop.fell(): # a friend may still pull us up
+		wake()
+
+
+## Up again in the village, after a while on the ground.
+func wake(after := 2.5) -> void:
 	hud.say("You wake in Hearthfen.", 5.0)
-	await get_tree().create_timer(2.5).timeout
+	if after > 0.0:
+		await get_tree().create_timer(after).timeout
 	if player.hp <= 0.0: # or something else has woken them since
 		player.revive()
 		_save_soon = true
@@ -477,10 +503,11 @@ func _on_died() -> void:
 func _begin_again() -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
-	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
+	if saving and (not SaveGame.is_shut(slot) and save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	Net.new_code()
+	coop._fallen.clear()
 	player.bag.from_data([])
 	player.progress.from_data({})
 	player.give_starter(TO_BE_MADE)
@@ -517,7 +544,7 @@ func _road() -> Dictionary:
 	if not p.beats.has("knocks"):
 		return {"title": "Take a pick to the copper hill", "where": "At the end of the quarry road"}
 	if not p.flags.has("cookie"):
-		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
+		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen" if _cookie_here() else "He waits in your own world"}
 	if p.next_boss():
 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
 	return {}
@@ -541,9 +568,14 @@ func _point() -> void:
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
-			elif not player.progress.flags.has("cookie"):
+			elif not player.progress.flags.has("cookie") and _cookie_here():
 				at = world.ring
 	hud.mark(at)
+
+
+## In the world of a friend who has beaten him nobody stands in the ring.
+func _cookie_here() -> bool:
+	return not coop.visiting or is_instance_valid(boss) and boss.alive()
 
 
 ## The nearest place that still has some of an item to pick up, or null.

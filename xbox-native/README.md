@@ -34,16 +34,17 @@ it on its own: look here when the engine is updated.
   copy queue, or with loading threads beside the picture, the console sometimes never said that it had finished: the game stood still.
 - **No buffers in memory that the processor and the card share** (`GPU_UPLOAD` heaps). A game stood still while it wrote to them.
 - **No SDFGI, no VoxelGI.** The console's own shader compiler crashes on one of their shaders, at the start of Forward+. They are left out of
-  the engine (`GI::init`), so no scene may use them. If it crashes on another shader, the log names that one and only its effect is missing.
+  the engine (`GI::init`), so no scene may use them. If it crashes on another shader, the log names that one and the game goes on without
+  what it draws: an effect, or at worst the whole land behind the menus.
 - **No picture above 1920 × 1080.** At 3840 × 2160 a game used more of the card's memory than it was given, and stood still. The console
   stretches the picture over the television.
 - **No textures of three 32-bit channels, no tearing, no experimental features.**
 - **No enhanced barriers,** whatever the driver offers, until somebody has seen them work on a console (`barriers_uwp.h`).
 
 `tests/stand_in.c` is a `d3d12.dll` with these manners and with the limits of a Series S. The job "like a console" puts it into the
-finished package and starts that three times: with Direct3D's debug layer, which must have no error to tell; losing the card in play,
-which must end in the report screen; and with a compiler that crashes on every tenth shader, which the game must outlive. With it the
-unchanged 0.2.7.0 fails as it did on the console, in the same function.
+finished package and starts that four times: with Direct3D's debug layer, which must have no error to tell; losing the card at the start,
+and in play, which must both end in the report screen; and with a compiler that crashes on every tenth shader, which the game must
+outlive. With it the unchanged 0.2.7.0 fails as it did on the console, in the same function.
 
 ## When it stops
 

@@ -1,32 +1,37 @@
 class_name VillageSound
 extends Node
 ## What the village and its woods sound like while they are played: where the ears are, the wind and the birds, the
-## forge, the music of a calm and of a fight, Cookie's music box, the bell, the knocks from below, and the menus. It
-## stands under Main and only watches.
+## forge, the music of a calm and of a fight, Cookie's music box, the bell, the knocks from below, and the pages that
+## open. It stands under Main and only watches. What sounds, and how loud, is the web game's (web/src/game/Game.ts).
 
 ## Heard from the hero's head, not from the camera behind it, as in the web game.
 const HEAD := Vector3(0, 1.6, 0)
-## The dusk stands still here: most of the birds are at it yet, and the crickets have begun.
+## The dusk stands still here. The birds sing until eight.
 const HOUR := 19.0
-const DUSK := 0.42
 ## Just past the palisade.
 const VILLAGE := 36.0
 const TICK := 0.25
-## How far a sound that carries is heard at all, metres (web: play/second-bell.ts and Game.ts).
+## How far a sound that carries is heard at all, metres.
 const BELL_CARRIES := 110.0
 const BOX_CARRIES := 40.0
-## A fight further off than this is a friend's, and has no music here.
-const FIGHT_NEAR := 45.0
-## The music box runs down as its owner does: whole, below two thirds, below one third; and then it stops.
+## Foes that are after somebody make a fight here when they are this near, two of them a whole one; a boss does as far as
+## this outside its ring.
+const FIGHT_NEAR := 24.0
+const BOSS_NEAR := 20.0
+## The music box runs down as its owner does: whole, below two thirds, below one third. When he falls it goes slower and
+## slower, and stops after so many seconds.
 const BOX_RATES: Array[float] = [1.0, 0.86, 0.72]
-const BOX_DIES := 2.5
-## Seconds after the first ore: three knocks, then the bank slips (web: world/second-bell.ts).
+const BOX_DIES := 4.2
+## Seconds after the bell: picks, far down under the miner's table, and then not. After the first ore: three knocks
+## (web: world/second-bell.ts).
+const PICKS: Array[float] = [3.4, 4.3, 5.2, 6.1]
 const KNOCKS: Array[float] = [1.7, 2.7, 3.7]
-const SLIP := 5.6
+## The pages of The Second Bell that the web game opens to be read. The rest are only noted in the Journal.
+const READ: Array[String] = ["bowl", "lunch", "hand"]
 ## The two roads, on the web's map: hearthfen.gd draws them there.
 const ROADS: Array[Rect2] = [Rect2(-0.6, -36.0, 3.2, 100.0), Rect2(3.0, -1.0, 28.0, 3.0)]
 const RING := 11.0
-## Seconds the game is given to sound its own reward or quest before it is done for it.
+## Seconds the game is given to sound its own reward before it is done for it.
 const PATIENCE := 0.3
 
 
@@ -52,14 +57,16 @@ var main: Main
 var hero: Player
 
 var _screen := ""
+var _line := ""
 var _since := TICK
 var _beats: Array[String] = []
 var _level := 1
 var _flags := 0
-var _due: Dictionary[StringName, float] = {}
-var _knocking := -1.0
-var _knock_at := Vector3.ZERO
-var _box_left := 0.0
+var _reward_in := 0.0
+## Knocks still to come: [seconds, place, loudness].
+var _knocks: Array[Array] = []
+## Seconds since the music box began to run down: none while its owner stands, BOX_DIES when it is still.
+var _run_down := BOX_DIES
 var _box_at := Vector3.ZERO
 var _dug: Array[Array] = [] ## by friends, since the last frame: [result, place]
 
@@ -75,11 +82,8 @@ func _ready() -> void:
 	_learn()
 	hero.progress.changed.connect(_on_progress)
 	Sound.heard.connect(func(cue: StringName, _at: Variant) -> void:
-		_due.erase(cue))
-	get_viewport().gui_focus_changed.connect(func(_c: Control) -> void:
-		if main.hud.screen != "":
-			Hearing.click(0.5, 1.15))
-	Settings.changed.connect(_on_setting)
+		if cue == &"reward":
+			_reward_in = 0.0)
 	if main.world:
 		main.world.site.dug.connect(func(r: Dictionary, where: Vector3) -> void:
 			_dug.append([r, where]))
@@ -99,9 +103,8 @@ func _exit_tree() -> void:
 
 func _process(dt: float) -> void:
 	Sound.listen(hero.global_position + HEAD, hero.aim())
-	if main.hud.screen != _screen:
-		Hearing.click(1.0, 1.0 if main.hud.screen else 0.85)
-		_screen = main.hud.screen
+	_pages()
+	_box(dt) # it runs down in a pause too, or it would play on for as long as the pack is open
 	if get_tree().paused:
 		return
 	_since += dt
@@ -109,24 +112,29 @@ func _process(dt: float) -> void:
 		_since = 0.0
 		_air()
 		_fight()
-		# whoever is speaking is listened to
-		var said: Variant = main.get(&"_lines")
-		Sound.duck(said is Array and not (said as Array).is_empty())
-	_box(dt)
-	_knocks(dt)
+		Sound.duck(_line != "") # whoever is speaking is listened to
+	for k: Array in _knocks.duplicate():
+		k[0] -= dt
+		if k[0] <= 0.0:
+			_knocks.erase(k)
+			Sound.play(&"thud", k[1], k[2])
 	for d in _dug:
 		HeroSound.rock(d[0], d[1], main.world.site)
 	_dug.clear()
-	for cue: StringName in _due.keys():
-		_due[cue] -= dt
-		if _due[cue] <= 0.0:
-			_due.erase(cue)
-			Sound.play(cue, null, 0.7 if cue == &"quest" else 1.0)
+	if _reward_in > 0.0 and hero.hp > 0.0: # the game's own waits for a hero who is down
+		_reward_in -= dt
+		if _reward_in <= 0.0:
+			Sound.play(&"reward")
 
 
-func _on_setting(_id: String) -> void:
-	if _screen == "options":
-		Hearing.click(0.8)
+## A page that opens is a click, and so is each thing that somebody says; closing is silent.
+func _pages() -> void:
+	var said: Variant = main.get(&"_lines")
+	var line := str(said[0]) if said is Array and not (said as Array).is_empty() else ""
+	if line != _line and line != "" or main.hud.screen != _screen and main.hud.screen != "":
+		Hearing.click()
+	_line = line
+	_screen = main.hud.screen
 
 
 # ---------------------------------------------------------------- the place
@@ -136,10 +144,7 @@ func _air() -> void:
 	if main.world == null: # the deep, on its own
 		Sound.ambience("mine", HOUR, {"precip": 0.0, "wind": 0.0}, true)
 		return
-	# the wind gets up as the land does
-	var sky := {"precip": 0.0, "wind": 0.25 + 0.5 * smoothstep(3.0, 16.0, at.y)}
-	Sound.ambience("over", HOUR, sky, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
-	Sound.beds.day = DUSK
+	Sound.ambience("over", HOUR, null, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
 
 
 ## Whether rock closes over the hero's head: a tunnel shuts the wind out and rings a little.
@@ -167,8 +172,12 @@ static func ground(world: Hearthfen, at: Vector3) -> String:
 		return "dirt" if field.material_near(p) == DigField.SOIL else "stone"
 	if at.distance_to(world.ring) < RING:
 		return "stone"
+	var out := Vector2(-at.x, -at.z)
+	var over := (out - QuestPlaces.BRIDGE).abs()
+	if over.x < 11.2 and over.y < 2.6: # the Kingsbridge, and the planks where it broke
+		return "wood" if over.x < 3.5 else "stone"
 	for road in ROADS:
-		if road.has_point(Vector2(-at.x, -at.z)):
+		if road.has_point(out):
 			return "dirt"
 	return "grass"
 
@@ -177,35 +186,46 @@ static func ground(world: Hearthfen, at: Vector3) -> String:
 
 func _fight() -> void:
 	var b := main.boss
-	if is_instance_valid(b) and b.alive() and b.state != SliceFoe.IDLE and _near(b):
+	if is_instance_valid(b) and b.alive() and b.state != SliceFoe.IDLE and _far(b) < _ring(b) + BOSS_NEAR:
 		Sound.fight(true, b.boss_id, 0.2 + _phase(b) / 3.0)
 		return
 	var roused := 0
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
-		if f.state != SliceFoe.IDLE and _near(f):
+		if f.boss_id == "" and f.state != SliceFoe.IDLE and _far(f) < FIGHT_NEAR:
 			roused += 1
 	Sound.fight(roused > 0, "", roused / 2.0)
 
 
-func _near(f: SliceFoe) -> bool:
-	return f.global_position.distance_to(hero.global_position) < FIGHT_NEAR
+func _far(f: SliceFoe) -> float:
+	return f.global_position.distance_to(hero.global_position)
+
+
+func _ring(b: SliceFoe) -> float:
+	return float(GameData.bosses[b.boss_id].r)
 
 
 static func _phase(b: SliceFoe) -> int:
 	return clampi(3 - floori(b.hp / b.max_hp * 3.0), 1, 3)
 
 
-## It plays while she stands, nearer and louder, and runs down when she falls.
+## It plays while Cookie stands, faintly from the wood's edge and whole in his ring, and runs down when he falls. When he
+## is only taken away, with the world he stood in, it stops.
 func _box(dt: float) -> void:
 	var b := main.boss
-	if is_instance_valid(b) and b.kind == "cookie" and b.alive():
-		_box_left = BOX_DIES
+	var his := is_instance_valid(b) and b.kind == "cookie"
+	if his and b.alive():
+		_run_down = 0.0
 		_box_at = b.global_position + Vector3.UP
-		var near := clampf(1.0 - hero.global_position.distance_to(_box_at) / BOX_CARRIES, 0.0, 1.0)
-		Sound.box(near * (0.5 if b.state == SliceFoe.IDLE else 0.9), BOX_RATES[_phase(b) - 1], _box_at)
-	elif _box_left > 0.0:
-		_box_left -= dt
-		Sound.box(0.8 if _box_left > 0.0 else 0.0, maxf(0.25, BOX_RATES[2] - 0.2 * (BOX_DIES - _box_left)), _box_at)
+	elif _run_down < BOX_DIES and (his or _run_down > 0.0):
+		_run_down += dt
+	else:
+		_run_down = BOX_DIES
+	if _run_down >= BOX_DIES:
+		Sound.box(0.0)
+		return
+	var far := hero.global_position.distance_to(_box_at)
+	var loud := 0.9 if far < float(GameData.bosses.cookie.r) else 0.5 * clampf(1.0 - far / BOX_CARRIES, 0.0, 1.0)
+	Sound.box(loud, maxf(0.25, 1.0 - 0.3 * _run_down) if _run_down > 0.0 else BOX_RATES[_phase(b) - 1], _box_at)
 
 
 # ---------------------------------------------------------------- the story
@@ -219,8 +239,8 @@ func _learn() -> void:
 func _on_progress() -> void:
 	var p := hero.progress
 	if p.beats.size() < _beats.size() or p.level() < _level or p.flags.size() < _flags: # a new journey
-		_knocking = -1.0
-		_due.clear()
+		_knocks.clear()
+		_reward_in = 0.0
 		_learn()
 		return
 	for b in p.beats:
@@ -230,29 +250,14 @@ func _on_progress() -> void:
 			"bell":
 				var far := hero.global_position.distance_to(main.world.bell)
 				Sound.play(&"second_bell", Sound.toward(main.world.bell + Vector3(0, 3, 0)), maxf(0.0, 1.0 - far / BELL_CARRIES) ** 1.5)
+				for t in PICKS:
+					_knocks.append([t, main.world.wife + Vector3(-1.1, -8.0, 0), 0.35])
 			"knocks":
-				_knocking = 0.0
-				_knock_at = hero.global_position + Vector3.DOWN * 2.0
-			_:
-				_soon(&"quest")
-	if p.level() > _level or p.flags.size() > _flags:
-		_soon(&"reward")
+				for t in KNOCKS:
+					_knocks.append([t, hero.global_position + Vector3.DOWN * 2.0, 1.0])
+			_ when READ.has(b):
+				Hearing.click()
+	if (p.level() > _level or p.flags.size() > _flags) and Sound.since(&"reward") > PATIENCE:
+		_reward_in = PATIENCE
 	_learn()
 
-
-func _soon(cue: StringName) -> void:
-	if Sound.since(cue) > PATIENCE:
-		_due[cue] = PATIENCE
-
-
-func _knocks(dt: float) -> void:
-	if _knocking < 0.0:
-		return
-	var was := _knocking
-	_knocking += dt
-	for t in KNOCKS:
-		if was < t and _knocking >= t:
-			Sound.play(&"thud", Sound.toward(_knock_at))
-	if _knocking >= SLIP:
-		_knocking = -1.0
-		Sound.play(&"spent_rock", Sound.toward(main.world.digging), 0.6)

@@ -11,6 +11,9 @@ const VOLUMES := {
 	"vol_ambience": ["ambience", 0.8], "vol_speech": ["voice", 1.0], "vol_chat": ["chat", 1.0],
 }
 
+## What a button does may have a sound of its own: then that is the sound of the button.
+const ANSWERS: Array[StringName] = [&"craft", &"deny", &"reward", &"quest", &"pickup"]
+
 var _clicked := 0
 
 
@@ -25,9 +28,6 @@ func _ready() -> void:
 	# the scene the game starts with is in the tree before any autoload is ready, and is not announced again
 	for n in get_tree().root.find_children("*", "", true, false):
 		_on_added(n)
-	Net.heard.connect(func(who: String, _text: String) -> void:
-		if who != Net.my_name: # a friend wrote, or somebody came or went
-			Sound.play(&"ui", null, 1.0, 1.35))
 
 
 ## Surroundings follow Effects in Sound until they are set themselves, so they are looked at after them.
@@ -48,8 +48,8 @@ func _on_added(n: Node) -> void:
 		_attach.call_deferred(n, FriendSound)
 	elif n is FriendBolt:
 		_thrown.call_deferred(n)
-	elif n is BaseButton and not (n as BaseButton).pressed.is_connected(click):
-		(n as BaseButton).pressed.connect(click)
+	elif n is BaseButton and not (n as BaseButton).pressed.is_connected(_pressed):
+		(n as BaseButton).pressed.connect(_pressed)
 
 
 func _attach(to: Variant, listener: GDScript) -> void:
@@ -63,9 +63,18 @@ func _thrown(b: Variant) -> void:
 		Sound.play(&"ember", (b as FriendBolt).global_position)
 
 
+func _pressed() -> void:
+	_answered.call_deferred()
+
+
+func _answered() -> void:
+	if ANSWERS.all(func(cue: StringName) -> bool: return Sound.since(cue) > 0.05):
+		click()
+
+
 ## One small click for a menu, however many things happen in it at once.
-func click(gain := 1.0, pitch := 1.0) -> void:
+func click() -> void:
 	if Engine.get_process_frames() - _clicked < 4:
 		return
 	_clicked = Engine.get_process_frames()
-	Sound.play(&"ui", null, gain, pitch)
+	Sound.play(&"ui")

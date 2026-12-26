@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c1ru5ht7j2r8t"
-path.s3tc="res://.godot/imported/mabry_relief.webp-c5083793542e2c3a816b2364a0ef23e9.s3tc.ctex"
-path.etc2="res://.godot/imported/mabry_relief.webp-c5083793542e2c3a816b2364a0ef23e9.etc2.ctex"
+uid="uid://2rjnxgrg8fhy"
+path.s3tc="res://.godot/imported/arm_gi_shield_normal.webp-ce9b8a1ffa8dc495d0c604a19122e4bc.s3tc.ctex"
+path.etc2="res://.godot/imported/arm_gi_shield_normal.webp-ce9b8a1ffa8dc495d0c604a19122e4bc.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/people/mabry_relief.webp"
-dest_files=["res://.godot/imported/mabry_relief.webp-c5083793542e2c3a816b2364a0ef23e9.s3tc.ctex", "res://.godot/imported/mabry_relief.webp-c5083793542e2c3a816b2364a0ef23e9.etc2.ctex"]
+source_file="res://art/held/arm_gi_shield_normal.webp"
+dest_files=["res://.godot/imported/arm_gi_shield_normal.webp-ce9b8a1ffa8dc495d0c604a19122e4bc.s3tc.ctex", "res://.godot/imported/arm_gi_shield_normal.webp-ce9b8a1ffa8dc495d0c604a19122e4bc.etc2.ctex"]
 
 [params]
 
@@ -36,10 +36,10 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
-process/fix_alpha_border=true
+process/fix_alpha_border=false
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=0

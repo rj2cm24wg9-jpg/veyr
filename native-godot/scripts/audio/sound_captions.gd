@@ -8,9 +8,9 @@ extends CanvasLayer
 ## A sound -> its words, and the seconds of quiet before the same sound is news again. The words stand in square brackets,
 ## as the design notes ask (Systems 7.6, Bosses); most are the web game's (audio/cues.ts).
 const WORDS := {
-	"shriek": ["a shriek", 8.0], "growl": ["growl", 6.0], "howl": ["a howl", 10.0], "roar": ["a roar", 10.0],
+	"shriek": ["a shriek", 8.0], "growl": ["growl", 0.5], "howl": ["a howl", 10.0], "roar": ["a roar", 10.0],
 	"screech": ["a thin screech", 10.0], "chitter": ["something chitters", 10.0], "gurgle": ["a wet gurgle", 10.0],
-	"wail": ["a wail", 10.0], "draw": ["a bowstring, drawn back", 3.0],
+	"wail": ["a wail", 10.0], "draw": ["a bowstring, drawn back", 0.5],
 	"clack": ["brass key ticking", 1.0], "squeak": ["a squeak of springs", 1.0], "bell_660": ["a small bright bell", 6.0],
 	"boe_breath": ["Boe breathes in", 3.0], "lift_answer": ["the lift answers", 6.0], "lift_creak": ["rock creaks above", 6.0],
 	"box": ["music box winds", 40.0], "bell": ["a bell", 6.0], "second_bell": ["the second bell", 6.0],

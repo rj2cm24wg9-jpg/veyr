@@ -10,6 +10,10 @@ const GPU_ROOM := 0.90 ## the graphics card may use this much of a frame before 
 const GPU_SPARE := 0.62 ## under this it gets larger again
 const DOWN_AFTER := 1.0
 const UP_AFTER := 8.0
+## Without a word from the graphics card (Compatibility, for a console whose Direct3D 12 is too old) the frame's own length has
+## to do: longer than this many budgets is late, and the way up is only tried, seldomer each time it fails.
+const LATE := 1.12
+const TRY_UP := 45.0
 
 var scale_now := 1.0
 var late := LateFrames.new()
@@ -23,9 +27,12 @@ var _cpu := 0.0
 var _scripts := 0.0
 var _physics := 0.0
 var _drawn := DisplayServer.get_name() != "headless"
+var _card_tells := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 var _told := false ## the graphics card has said how long it needs
 var _high := 0.0
 var _low := 0.0
+var _frame := 0.0
+var _try_up := TRY_UP
 var _since_log := 0.0
 var _since_draw := 0.0
 var _label := Label.new()
@@ -61,7 +68,8 @@ func _process(_dt: float) -> void:
 	var ms := (now - _last) / 1000.0 if _last else 0.0
 	_last = now
 	var view := get_tree().root.get_viewport_rid()
-	var card := RenderingServer.viewport_get_measured_render_time_gpu(view)
+	# in Compatibility it is no answer: nothing at all, or on Direct3D 11 a number of half a million years
+	var card := RenderingServer.viewport_get_measured_render_time_gpu(view) if _card_tells else 0.0
 	if card > 0.0 and not _told: # without this line in a console's log the picture cannot follow what the card can do
 		_told = true
 		print("The graphics card says how long it needs: %.1f ms for one of its first pictures." % card)
@@ -71,6 +79,7 @@ func _process(_dt: float) -> void:
 	_at = (_at + 1) % WINDOW
 	_count = mini(_count + 1, WINDOW)
 	_gpu = lerpf(_gpu, card, 0.1)
+	_frame = lerpf(_frame, minf(ms, 100.0), 0.1) # one hitch is not a slow card
 	_cpu = lerpf(_cpu, RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu(), 0.1)
 	_scripts = lerpf(_scripts, late.scripts if _drawn else Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1)
 	_physics = lerpf(_physics, late.physics if _drawn else Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1)
@@ -97,10 +106,12 @@ func _notification(what: int) -> void:
 
 ## Moves the scale in steps, seldom: every change makes the renderer's buffers anew, which is a hitch of its own.
 func _hold(dt: float) -> void:
-	if _gpu <= 0.0:
-		return
 	var p := Settings.preset()
 	var budget := 1000.0 / float(p.fps)
+	if _gpu <= 0.0:
+		if _drawn and not _told:
+			_feel(dt, budget, p)
+		return
 	_high = _high + dt if _gpu > budget * GPU_ROOM else 0.0
 	# the next step up costs about the square of the scale more
 	var up := pow(minf(scale_now + STEP, 1.0) / scale_now, 2.0)
@@ -108,6 +119,19 @@ func _hold(dt: float) -> void:
 	if _high > DOWN_AFTER and scale_now > float(p.low) + 0.001:
 		set_picture(maxf(scale_now - STEP, p.low))
 	elif _low > UP_AFTER and scale_now < float(p.high) - 0.001:
+		set_picture(minf(scale_now + STEP, p.high))
+
+
+## The same by the frame's length alone. Scripts that are late are not the picture's fault.
+func _feel(dt: float, budget: float, p: Dictionary) -> void:
+	dt = minf(dt, 0.1) # one long hitch is not a second of being late
+	var late_ := _frame > budget * LATE and _scripts + _physics < budget * 0.5
+	_high = _high + dt if late_ else 0.0
+	_low = _low + dt if _frame < budget * LATE else 0.0
+	if _high > DOWN_AFTER and scale_now > float(p.low) + 0.001:
+		set_picture(maxf(scale_now - STEP, p.low))
+		_try_up = minf(_try_up * 2.0, 600.0)
+	elif _low > _try_up and scale_now < float(p.high) - 0.001:
 		set_picture(minf(scale_now + STEP, p.high))
 
 

@@ -11,6 +11,9 @@ const TREE_CELL := 32.0
 const MOSS := Color("5d6138")
 const HEATH := Color("7a5a5c")
 const ROCK := Color("6f6478")
+## Bram's grove, round the ruined shrine (web/src/game/data/bosses.ts: 40, 114, ten metres): level, and no tree in it.
+const GLADE := Vector2(-40, -114)
+const GLADE_WIDE := 12.5
 const SUNK := 0.6 ## how far the land dips under the village floor
 
 var _hills := FastNoiseLite.new()
@@ -29,6 +32,13 @@ func _init(seed_ := 4711) -> void:
 
 
 func height(x: float, z: float) -> float:
+	var off := Vector2(x, z).distance_to(GLADE)
+	if off < GLADE_WIDE * 2.0:
+		return lerpf(_rise(GLADE.x, GLADE.y), _rise(x, z), smoothstep(GLADE_WIDE, GLADE_WIDE * 2.0, off))
+	return _rise(x, z)
+
+
+func _rise(x: float, z: float) -> float:
 	var d := maxf(absf(x), absf(z))
 	if d < INNER:
 		return -SUNK * clampf(INNER - d, 0.0, 1.0)
@@ -61,6 +71,6 @@ func trees(cell: Vector2i) -> Array[Vector4]:
 		var z := (cell.y + r.randf()) * TREE_CELL
 		var s := r.randf_range(0.8, 1.6)
 		var d := maxf(absf(x), absf(z))
-		if d > INNER + 4.0 and d < 420.0:
+		if d > INNER + 4.0 and d < 420.0 and Vector2(x, z).distance_to(GLADE) > GLADE_WIDE:
 			out.append(Vector4(x, height(x, z), z, s))
 	return out

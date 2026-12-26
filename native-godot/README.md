@@ -19,6 +19,7 @@ node native-godot/tools/export_data.mjs --check        # fails if the shared dat
 godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
 godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder    # the first loop, step by step
 godot --path native-godot res://tests/story/shots/story_shots.tscn -- /absolute/folder    # the villagers and their quests
+godot --path native-godot res://tests/hud/measure/hud_cost.tscn    # what HUD and menus ask of the graphics card; needs a screen or xvfb
 ```
 
 A curtain (`scripts/world/curtain.gd`) stands before the world until the land is made and the graphics card has its programs for a
@@ -56,7 +57,8 @@ The shipping game's own layout, read from `web/src/game/`.
 | D-pad up / down / left | bag / crafting / journal | I / O / L |
 | LB held + D-pad up | write to friends | Enter |
 | Menu | pause: save, settings, controls, play together, credits, start again; or the answer to a friend at the door | Esc |
-| View, D-pad right, LB + A, Y, D-pad down | gear, map, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
+| LB held + Y | build: A or RT place, X salvage, Y turn, LB / RB piece, D-pad up / down reach, B leave | see the panel |
+| View, D-pad right, LB + A, D-pad down | gear, map, steed, earthworks: mapped, and say "not in the native prototype yet" | |
 
 Settings, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
 action that was there takes the old place, and the page says so. Attack, block and sprint are held down, so they never go behind LB. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
@@ -68,6 +70,10 @@ and says so. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `Pa
 
 Text is never under `HudLayout.TEXT` (27 pixels at 1080p), every part of the HUD stays inside the player's safe area, and the
 HUD is put away while a menu is open. `tests/controller/` checks the real nodes at text sizes 80 to 140 % and edges 0 to 10 %.
+`tests/ui/test_hud_joined.gd` plays the real scenes and holds what can be read on the screen against the hero, the bag, the road
+and the foe. Run it first when the HUD is changed for another; one that draws its own bars needs its readers taught.
+The step card is shown in full for twelve seconds and then at 55 %, as the design page has it (4.2), beside the middle of the
+picture; what tells that a quest is done stays over the hero's head. `tests/ui/test_quest_panels.gd` holds both to that.
 
 ## The first loop
 
@@ -78,7 +84,7 @@ top left says the step, what is still wanted and where; the gold mark stands ove
 2. **Speak to Tanic**, in Workshop lane. X hears each line; walking off agrees to nothing.
 3. **Gather** two flint and a piece of wood, north of the palisade. Three to a place, back after 75 s.
 4. **Make a Stone Knife** on the crafting screen. It goes straight into an empty hand.
-5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper hill and Cookie.
+5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper rocks north of the village and Cookie.
 
 Falling wakes the hero in Hearthfen with everything still carried; with a friend about, the friend can pull them up first.
 **Menu, Start again** sets the journey aside and starts from the first step, with the ground whole and every foe standing. A journey
@@ -87,13 +93,16 @@ controller events in `tests/loop/loop_tests.tscn`.
 
 ## The village
 
-Eight of Hearthfen's people walk their live rounds. A gold stone over a head is work to offer, an ember one is work that can be
-paid. X hears them out and agrees; walking off does not. Words, steps, levels and pay are the live game's (`data/quests.json`).
+Eleven of Hearthfen's people walk their live rounds, the miner's wife stands at her door. They say what they say in the live game: a
+quest's own words, then news of the last boss to fall, once each, then their lines. Their longer conversations, the guards and the
+background villagers are still to come. A gold stone over a head is work to offer, an ember one is work that can be paid. X hears them
+out and agrees; walking off does not. Between two things X goes to the nearer, and to the one in front before the one behind; in first
+person to what is looked at (`scripts/play/reach.gd`). Words, steps, levels and pay are the live game's (`data/quests.json`).
 
 | Quest | From | Opens | What it asks | Pays |
 | --- | --- | --- | --- | --- |
 | Smoke and Bees | Old Penn | from the start | 4 fibre | 60 XP, 15 crowns |
-| Copper for Mara | Mara | after Tanic, level 2 | 4 copper from the hill | 110 XP, 30 crowns, 2 bandages |
+| Copper for Mara | Mara | after Tanic, level 2 | 4 copper, from the rocks north of the village or the hill | 110 XP, 30 crowns, 2 bandages |
 | Timber over Stone | Captain Bramble | after Tanic, level 2 | walk to the bridge's timber patch and back | 55 XP, 14 crowns |
 | Where the Hearth Was Lit | Old Mabry | after Tanic, level 2 | find the hearth stone and the shrine | 65 XP, 12 crowns, a bandage |
 | Smoke on Stilts | Edda | after Tanic, level 3 | find the camp, beat 2 goblins | 90 XP, 20 crowns, 2 bandages |
@@ -101,7 +110,10 @@ paid. X hears them out and agrees; walking off does not. Words, steps, levels an
 Several can be open at once. The journal chooses which one the card and the mark follow, or the road. Pay that finds no room in
 the pack is kept, saved, and handed over when there is some. Sera's wolves wait for a wolf, and the rest for their places. The
 rules are `scripts/story/quest_book.gd`, the people and talk `story.gd`, the places `quest_places.gd`; Main and Hud only ask.
-Played by controller events in `tests/story/story_tests.tscn`. The people and places are greybox.
+Played by controller events in `tests/story/story_tests.tscn`. The noticeboard has the live one's notices, in its order and with its
+words. What still differs from the live game: Sera's wolves and the road to Cookie are not on the board, and work that waits for Tanic
+is only counted there; the place words of two quests, because the creek, the old veins and the forest paths are not here yet; no redcap at
+the stilt camp; whoever fights the camp from afar has found it; and the world does not stand still while somebody talks.
 
 ## What is here
 
@@ -109,13 +121,13 @@ Played by controller events in `tests/story/story_tests.tscn`. The people and pl
 | --- | --- |
 | Digging | A 32 x 20 x 32 m density field at half-metre points, rounded rock, redrawn a chunk at a time. Pick tiers and ore drops are the live game's. You can tunnel in, and climb out. |
 | The hills | Past the village floor the land is streamed: `wilds_shape.gd` says what it is, `terrain_stream.gd` draws it in squares of 32 m and up and keeps colliders near the hero. Detail follows the preset, and `detail_governor.gd` lowers it if frames stay late. Times: `tests/world/world_tests.tscn`. |
-| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping peck's timing. The ember flies and burns. No heavy attack or beam. |
-| Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Only Cookie has a fight.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
-| The Second Bell | Chapter one's beats, words and ids. It opens and closes no boss, as in the live game. |
-| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
+| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping moves, timings and three phases (`scripts/combat/cookie_foe.gd` on `boss_foe.gd`; not yet: his extra hurt from fire, and the heavy blow from behind). **Bram** waits at the ruined shrine once Cookie has fallen, with his maul runs, charge, leap, roots and goblins in three phases (`scripts/combat/bram.gd`; not yet: his poise, for want of a heavy blow). The ember flies and burns. No heavy attack or beam. |
+| Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Cookie and Bram have their fights; the other three do not yet.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
+| The Second Bell | Chapter one, played through by the live game's rules (`scripts/story/second_bell.gd`; its walk is compared step by step in `tests/story/test_second_bell.gd`). It opens and closes no boss, as in the live game. |
+| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage), several at a time; no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
-| Sound | The village, its hero, friends, goblins and Cookie are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
+| Sound | The village, its hero, friends, goblins, Cookie and Bram are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
 | Multiplayer | Two to four consoles on one home network share a world: heroes, foes, bosses, the ember, the hill and written messages. How it works, the two-console test and its limits: `TOGETHER.md`. Not yet tried on real consoles. |
 | Touch controls | None in this scene. |
 

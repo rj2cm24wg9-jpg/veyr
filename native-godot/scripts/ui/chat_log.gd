@@ -26,7 +26,7 @@ func add(who: String, text: String) -> void:
 	ink.bg_color = Color(Ui.SOOT, 0.72)
 	ink.set_corner_radius_all(4)
 	ink.set_content_margin_all(6)
-	plate.add_theme_stylebox_override("panel", ink)
+	plate.add_theme_stylebox_override("panel", Plate.of(ink))
 	# colours are pushed, never written into the text: what a friend writes is only ever letters
 	var l := RichTextLabel.new()
 	l.bbcode_enabled = false

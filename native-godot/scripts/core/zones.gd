@@ -57,3 +57,36 @@ static func stations_of(zone: String) -> Array:
 				_stations[s.zone] = []
 			_stations[s.zone].append(s)
 	return _stations.get(zone, _none)
+
+
+# ------------------------------------------------------------------ the web's directions and the running world's
+
+# The running world stands half a turn round against the web's (GameData.from_web) until GB-GODOT-10 turns it back. The realm,
+# the tables and every save speak the web's. Whoever takes a place from them, or gives them one, goes through these, and nobody
+# else minds which way the world stands.
+
+## A place of the tables (x, z), in the running world.
+static func here(web_place: Vector2) -> Vector3:
+	return GameData.from_web(web_place.x, web_place.y)
+
+
+## A place of the running world as the tables have it: (x, z).
+static func web(at_: Vector3) -> Vector2:
+	var p: Vector3 = GameData.from_web(at_.x, at_.z)
+	return Vector2(p.x, p.z)
+
+
+## What a yaw of the tables gains in the running world, and loses on the way back.
+static func turn() -> float:
+	var ahead: Vector3 = GameData.from_web(0.0, 1.0)
+	return atan2(ahead.x, ahead.z)
+
+
+## A place of the running world (x, z), held inside the zone's own border and `edge` metres from it.
+static func held(zone: String, at_: Vector2, edge: float) -> Vector2:
+	var b: Dictionary = def(zone).get("bounds", {})
+	if b.is_empty():
+		return at_
+	var p := web(Vector3(at_.x, 0.0, at_.y))
+	var back := here(Vector2(clampf(p.x, float(b.minX) + edge, float(b.maxX) - edge), clampf(p.y, float(b.minZ) + edge, float(b.maxZ) - edge)))
+	return Vector2(back.x, back.z)

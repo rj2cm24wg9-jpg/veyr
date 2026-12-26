@@ -21,6 +21,15 @@ const AUTOSAVE := 45.0
 
 ## Tests point this elsewhere.
 var folder := FOLDER
+## Off, nothing is read from the disk or written to it: tests and pictures.
+var keeps := true
+## On, the realm's clock goes by the game's own time and not the wall's, so that a run faster than life sees the same hours.
+var game_time := false
+## What is kept in the save beside the realm's own tables: a name nobody else uses -> Callable() -> plain JSON data. It is asked
+## when the journey is written; `kept(name)` answers what the save held. A name nobody asks for any more stays in the save.
+var keepers: Dictionary[String, Callable] = {}
+## How the last write went. Waited for with save(true).
+var written := OK
 var slot := 0
 var realm: Realm
 ## Set while we are a guest: Callable(rule, args) -> Dictionary, awaited.
@@ -78,6 +87,8 @@ func shared() -> bool:
 
 
 func _process(dt: float) -> void:
+	if game_time and realm:
+		realm.set_now(realm.now() + int(dt * 1e6))
 	if not playing():
 		return
 	_since_beat += dt
@@ -93,9 +104,12 @@ func _process(dt: float) -> void:
 
 ## Tells the realm where we stand. Its rules measure reach from here, so an act at a distance from the last beat beats first.
 func beat() -> void:
+	if not place.is_finite():
+		return # nowhere yet
 	var secs := int(_played)
 	_played -= secs
-	var r := await ask("heartbeat", {"zone": zone, "x": Zones.world_x(zone, place.x), "z": place.z, "yaw": yaw, "hp": hp, "play": secs})
+	var at := Zones.web(place)
+	var r := await ask("heartbeat", {"zone": zone, "x": Zones.world_x(zone, at.x), "z": at.y, "yaw": wrapf(yaw - Zones.turn(), -PI, PI), "hp": hp, "play": secs})
 	if r.has("hour"):
 		hour = r.hour
 		day = int(r.day)
@@ -104,8 +118,15 @@ func beat() -> void:
 
 ## Asks the realm. {"error": words the player reads} when it says no.
 func ask(rule: String, args: Dictionary = {}) -> Dictionary:
+	if realm == null and carrier.is_valid():
+		return await carrier.call(rule, args)
+	return at_once(rule, args)
+
+
+## The same without waiting, for who cannot: only where the realm is in this process, never for a guest.
+func at_once(rule: String, args: Dictionary = {}) -> Dictionary:
 	if realm == null:
-		return await carrier.call(rule, args) if carrier.is_valid() else {"error": "No journey is open"}
+		return {"error": "No journey is open"}
 	var r := realm.ask(hero if hero else player, rule, args)
 	sync()
 	return r
@@ -239,14 +260,20 @@ func journeys() -> Array[Dictionary]:
 	return out
 
 
-## Begins a journey in an empty slot. "" or what is wrong with it.
-func begin(n: int, name_: String, look: Dictionary) -> String:
-	if FileAccess.file_exists(path(n)):
+## Begins a journey in an empty slot. "" or what is wrong with it. A new character has nothing but the clothes they stand in.
+## `aid`, [[item, count]], is only for trying things out until GB-GODOT-13: early gear, by the rule that brings in old saves.
+func begin(n: int, name_: String, look: Dictionary, aid: Array = []) -> String:
+	if keeps and FileAccess.file_exists(path(n)):
 		return "That place already holds a journey"
 	slot = n
 	realm = Realm.new()
 	player = realm.ask("", "register")["id"]
-	var made := realm.ask(player, "create_character", {"name": name_, "look": look})
+	var made: Dictionary
+	if aid.is_empty():
+		made = realm.ask(player, "create_character", {"name": name_, "look": look})
+	else:
+		var items := aid.map(func(i: Array) -> Dictionary: return {"def": i[0], "count": i[1]})
+		made = realm.ask(player, "import_character", {"payload": {"source": "slot0:aid", "name": name_, "look": look, "items": items, "flags": {}}})
 	if made.has("error"):
 		realm = null
 		return made.error
@@ -278,6 +305,16 @@ func open(n: int) -> String:
 	return _enter(newest["id"])
 
 
+## What the save held under a keeper's name when it was opened, or null.
+func kept(name_: String) -> Variant:
+	return realm._unknown.get(name_) if realm else null
+
+
+## Something a keeper holds has changed: the next save must be written even if the realm's own tables stand as they did.
+func stir() -> void:
+	_saved_revision = -1
+
+
 func _enter(id: String) -> String:
 	hero = id
 	realm.host = id
@@ -302,12 +339,12 @@ func admit(r: Dictionary) -> void:
 	codex = (await ask("codex")).duplicate(true)
 	var m: Dictionary = r.member
 	zone = m["zone"] if Zones.def(m["zone"]) else "over"
-	yaw = m["yaw"]
+	yaw = wrapf(float(m["yaw"]) + Zones.turn(), -PI, PI)
 	member_flags = m["flags"]
 	if m["x"] == null:
 		place = Vector3.INF # nowhere yet: the land's own beginning
 	else:
-		place = Vector3(float(m["x"]) - float(Zones.def(zone).ox), 0.0, m["z"])
+		place = Zones.here(Vector2(float(m["x"]) - float(Zones.def(zone).ox), m["z"]))
 
 
 ## Puts the journey away: saved, and out of memory.
@@ -329,7 +366,7 @@ func leave() -> void:
 ## putting the game aside, when there may be no later).
 func save(now := false) -> void:
 	_since_save = 0.0
-	if realm == null or not playing():
+	if realm == null or not playing() or not keeps:
 		return
 	if _saving >= 0:
 		if not now and not WorkerThreadPool.is_task_completed(_saving):
@@ -340,28 +377,30 @@ func save(now := false) -> void:
 		return
 	_saved_revision = realm.revision
 	var data := realm.to_data()
+	for id in keepers:
+		data[id] = keepers[id].call()
 	var to := path(slot)
-	_saving = WorkerThreadPool.add_task(func() -> void: _write(to, data), false, "save the journey")
+	_saving = WorkerThreadPool.add_task(func() -> void: written = _write(to, data), false, "save the journey")
 	if now:
 		WorkerThreadPool.wait_for_task_completion(_saving)
 		_saving = -1
 
 
-static func _write(to: String, data: Dictionary) -> void:
+static func _write(to: String, data: Dictionary) -> Error:
 	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
 	var f := FileAccess.open(to + ".tmp", FileAccess.WRITE)
 	if f == null:
 		push_error("The journey could not be written: %s" % error_string(FileAccess.get_open_error()))
-		return
+		return FileAccess.get_open_error()
 	f.store_string(JSON.stringify(data, "", false, true))
 	f.close()
 	if _parse(to + ".tmp").is_empty():
 		push_error("The journey was not written whole; the last one is kept")
-		return
+		return ERR_FILE_CORRUPT
 	# only a sound save may become the backup
 	if not _parse(to).is_empty():
 		DirAccess.rename_absolute(to, to + ".bak")
-	DirAccess.rename_absolute(to + ".tmp", to)
+	return DirAccess.rename_absolute(to + ".tmp", to)
 
 
 static func _parse(p: String) -> Dictionary:

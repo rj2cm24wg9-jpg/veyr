@@ -172,12 +172,13 @@ func _ready() -> void:
 	calm()
 	var row: Dictionary = GameData.rows("mob_spawns").filter(func(r: Dictionary) -> bool: return r["zone"] == "over" and r["kind"] == "goblin")[0]
 	# the realm lets a character first stand only where it wakes: the bedroll, then the road to the camp
-	hero.place_at(Vector3(-7.4, 0, -11.3))
+	hero.place_at(Zones.here(Vector2(-7.4, -11.3)))
 	await Game.beat()
-	hero.place_at(Vector3(row["x"], 0, float(row["z"]) - 1.5), 0.0)
+	var post := Zones.here(Vector2(row["x"], row["z"]))
+	hero.place_at(post - Vector3(0, 0, 1.5), 0.0)
 	Game.realm._set_time = Game.realm.now() + 60000000
 	await Game.beat()
-	var known := Foes.add(row["key"], row["kind"], Vector2(row["x"], row["z"]))
+	var known := Foes.add(row["key"], row["kind"], Vector2(post.x, post.z))
 	var paid: Array[Dictionary] = []
 	Game.paid.connect(func(r: Dictionary) -> void: paid.append(r))
 	var xp: int = Game.sheet["xp"]

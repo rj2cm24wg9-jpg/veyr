@@ -1020,11 +1020,7 @@ func _walk(dt: float) -> void:
 	if Land.barred(to.x, to.y):
 		to = Vector2(p.x, p.z)
 	to = Land.push_out(to.x, to.y, RADIUS, p.y)
-	var b: Dictionary = Zones.def(Land.zone).get("bounds", {})
-	if b:
-		var edge := 0.5 if Zones.def(Land.zone).get("indoor", false) else 6.0
-		to.x = clampf(to.x, float(b.minX) + edge, float(b.maxX) - edge)
-		to.y = clampf(to.y, float(b.minZ) + edge, float(b.maxZ) - edge)
+	to = Zones.held(Land.zone, to, 0.5 if Zones.def(Land.zone).get("indoor", false) else 6.0)
 	var ground := Land.floor_at(to.x, to.y, p.y)
 	# a ledge higher than a step is a wall, unless we are above it
 	if ground > p.y + STEP_UP:

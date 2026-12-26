@@ -47,7 +47,8 @@ func fill(zone: String) -> void:
 	clear()
 	for s: Dictionary in GameData.rows("mob_spawns"):
 		if s["zone"] == zone:
-			var f := add(s["key"], s["kind"], Vector2(s["x"], s["z"]))
+			var at := Zones.here(Vector2(s["x"], s["z"]))
+			var f := add(s["key"], s["kind"], Vector2(at.x, at.z))
 			if Game.dead_mobs.has(s["key"]) and Game.dead_mobs[s["key"]] != null:
 				f.alive = false
 				f.state = Foe.DEAD
@@ -216,9 +217,15 @@ func shot(from: Vector3, to: Vector3, what: String) -> void:
 func engage(f: Foe) -> void:
 	if f.known and not _asked.has(f.key):
 		_asked[f.key] = true
-		var r := await Game.ask("mob_engage", {"mob": f.key, "x": Zones.world_x(Land.zone, f.global_position.x), "z": f.global_position.z})
+		var r := await Game.ask("mob_engage", _where(f))
 		if r.has("error") or not r.get("ok", false):
 			_asked.erase(f.key)
+
+
+## A foe and where it stands, as the realm asks for it.
+func _where(f: Foe) -> Dictionary:
+	var at := Zones.web(f.global_position)
+	return {"mob": f.key, "x": Zones.world_x(Land.zone, at.x), "z": at.y}
 
 
 func _on_fell(target: Target) -> void:
@@ -228,7 +235,7 @@ func _on_fell(target: Target) -> void:
 	slain.emit(f, ours)
 	if not f.known or f.puppet:
 		return
-	var said := await Game.ask("mob_killed", {"mob": f.key, "x": Zones.world_x(Land.zone, f.global_position.x), "z": f.global_position.z})
+	var said := await Game.ask("mob_killed", _where(f))
 	if said.get("ok", false) and ours:
 		reward(f.key)
 

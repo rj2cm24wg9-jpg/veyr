@@ -27,11 +27,20 @@ func _ready() -> void:
 	var heard: Array[StringName] = []
 	Game.changed.connect(func(part: StringName) -> void: heard.append(part))
 	Game.zone = "over"
-	Game.place = Vector3(3, 0, 9)
+	Game.place = Zones.here(Vector2(-3, -9))
 	await Game.beat()
 	ok("a beat tells the time", Game.hour >= 0.0 and Game.hour < 24.0 and heard.has(&"clock"))
 	var no := await Game.ask("gather", {"node": "no_such_tree"})
 	ok("a refusal comes back in words", no.has("error"))
+	# the realm hears of every place in the tables' directions, whichever way the running world stands
+	var bed := Vector2(-7.4, -11.3)
+	Game.realm.set_now(Game.realm.now() + 60000000)
+	Game.place = Zones.here(bed)
+	Game.yaw = Zones.turn() # north
+	await Game.beat()
+	var told: Dictionary = Game.realm._my_member()
+	ok("the bedroll is the bedroll", Vector2(told.get("x", 0), told.get("z", 0)).distance_to(bed) < 0.01 and is_zero_approx(wrapf(told.get("yaw", 9), -PI, PI)))
+	Game.realm.set_now(-1)
 	ok("an unknown rule is refused", (await Game.ask("no_such_rule")).has("error"))
 
 	Game.save(true)
@@ -39,7 +48,8 @@ func _ready() -> void:
 	var card: Dictionary = Game.journeys()[0]
 	ok("shown on the title", card.get("name", "") == "Wren" and int(card.level) == 1)
 	var items := Game.bag.size()
-	Game.place = Vector3(5, 0, 11)
+	var stood := Zones.here(Vector2(-5, -11))
+	Game.place = stood
 	await Game.beat()
 	Game.save(true)
 	ok("the one before is kept", FileAccess.file_exists(Game.path(0) + ".bak"))
@@ -48,7 +58,21 @@ func _ready() -> void:
 
 	ok("opens again", Game.open(0) == "" and Game.sheet.get("name", "") == "Wren")
 	ok("same things", Game.bag.size() == items)
-	ok("same place", Game.place.distance_to(Vector3(5, 0, 11)) < 0.1)
+	ok("same place", Game.place.distance_to(stood) < 0.1)
+
+	# beside the realm's own tables: whoever has something of their own to keep, and a save that outlives them
+	Game.keepers["hill"] = func() -> Dictionary: return {"dug": [1, 2, 3]}
+	Game.stir()
+	Game.save(true)
+	Game.leave()
+	Game.keepers.clear()
+	Game.open(0)
+	ok("what a keeper gave is there again", Game.kept("hill") is Dictionary and Array(Game.kept("hill").dug).size() == 3)
+	Game.save(true)
+	Game.leave()
+	Game.open(0)
+	ok("and stays when nobody asks for it any more", Game.kept("hill") is Dictionary)
+	ok("the last write went well", Game.written == OK)
 	Game.leave()
 
 	# the file is cut off half way, as a pulled plug would leave it

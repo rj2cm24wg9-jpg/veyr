@@ -39,6 +39,8 @@ jobs:
       run_commit: ${{ steps.it.outputs.run_commit }}
       from: ${{ steps.it.outputs.from }}
       from_commit: ${{ steps.it.outputs.from_commit }}
+      short: ${{ steps.it.outputs.short }}
+      play: ${{ steps.it.outputs.play }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -49,6 +51,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FINISHED: ${{ github.event.workflow_run.id }}
         run: |
+          # "short": the same source was tried whole under another number. Then three rounds as on an Xbox One, the update and the gates.
+          short=$(jq -r '.short // false' xbox-native/tests/two_consoles.json)
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          jq -nc --argjson short "$short" '[{which: "run", round: (4, 5, 6), graphics: "--rendering-method gl_compatibility"}]
+            + if $short then [] else [{which: "run", round: (1, 2, 3)}, {which: "from", round: 1}] end | "play=\(tojson)"' -r >> "$GITHUB_OUTPUT"
           for which in run from; do
             id=$(jq -er ".$which" xbox-native/tests/two_consoles.json)
             if [ $which = run ] && [ -n "$FINISHED" ]; then id=$FINISHED; fi
@@ -65,14 +72,9 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: # three rounds of the package: a crash of the mixer's thread came in one of two (26 December 2026)
-        which: [run, from]
-        round: [1, 2, 3]
-        exclude: [{ which: from, round: 2 }, { which: from, round: 3 }]
-        include:
-          - { which: run, round: 4, graphics: --rendering-method gl_compatibility }
-          - { which: run, round: 5, graphics: --rendering-method gl_compatibility }
-          - { which: run, round: 6, graphics: --rendering-method gl_compatibility }
+      # three rounds of the package on each renderer: a crash of the mixer's thread came in one of two, one in a letter's outline
+      # in one of one (26 December 2026)
+      matrix: { include: "${{ fromJSON(needs.which.outputs.play) }}" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -109,6 +111,7 @@ jobs:
   tour:
     name: "as on an Xbox One: ${{ matrix.name }}"
     needs: which
+    if: needs.which.outputs.short != 'true'
     runs-on: windows-2025
     timeout-minutes: 45
     strategy:

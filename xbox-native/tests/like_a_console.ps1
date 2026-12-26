@@ -2,7 +2,8 @@
 #   like_a_console.ps1 -Folder <folder with the msix> -Tools <folder from build.cmd> -Name <picture name> [-Order 'second 30'] [-Listen]
 # The package is taken apart and put together again with the stand-in for the console's driver (stand_in.c); nothing else in it changes.
 #   -Order    what the stand-in shall do, see there: when it takes the graphics card away, the app must say so and stay open;
-#             with 'shader 10' its compiler crashes on every tenth shader, and the game must go on without them.
+#             with 'shader 10' its compiler crashes on every tenth shader, and the game must go on without them;
+#             with 'memory 64' there is no memory for large uploads for a second, and the game must lose no more than those.
 #   -Listen   Direct3D's debug layer is on, and must have no error to tell.
 param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Tools, [Parameter(Mandatory)][string]$Name, [string]$Order, [string]$Arguments, [switch]$Listen, [int]$Seconds = 240)
 $ErrorActionPreference = 'Stop'
@@ -15,7 +16,7 @@ if ($LASTEXITCODE) { throw 'makeappx could not take the package apart' }
 & "$package\make.ps1" -Version $version -Exe parts -Engine parts\veyrmarch_engine.dll -Pck parts\Veyrmarch.pck -Add "$Tools\d3d12.dll" -Out again
 
 $with = @{ Folder = 'again'; Name = $Name; Seconds = $Seconds; Arguments = $Arguments; StandIn = $Order; Engine = $true }
-if ($Order -and $Order -notlike 'shader *') { $with.Loss = $true }
+if ($Order -and $Order -notlike 'shader *' -and $Order -notlike 'memory *') { $with.Loss = $true }
 if ($Listen) {
   $with.Arguments = "$Arguments --verbose --gpu-validation".Trim()
   $ear = Start-Process "$Tools\listen.exe" -ArgumentList 'Veyrmarch.exe', '120', "$Name-said.txt" -PassThru -NoNewWindow -RedirectStandardOutput "$Name-heard.txt"
@@ -36,6 +37,15 @@ if ($Order -like 'shader *') {
   $refused = @(Select-String "proof\$Name-logs\start.log" -Pattern 'The graphics driver refused the shader (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value.TrimEnd(',') })
   "---- $($refused.Count) times a shader was refused: $(($refused | Sort-Object -Unique) -join ', ')"
   if (-not $refused) { throw 'No shader was refused.' }
+}
+if ($Order -like 'memory *') {
+  # The engine says a lost upload in two lines: no memory, and nothing to write to. The second one alone: it did not even ask, and never will.
+  $log = "proof\$Name-logs\start.log"
+  $refused = @(Select-String $log -Pattern "Can't create buffer of size: \d+" | ForEach-Object LineNumber)
+  if (-not $refused) { throw 'No memory was refused.' }
+  $later = @(Select-String $log -Pattern 'Parameter "(data|write)_ptr" is null' | Where-Object LineNumber -gt $refused[-1])
+  "---- $($refused.Count) times no memory, $($later.Count) lost uploads from the last time on"
+  if ($later.Count -gt 1) { throw 'The engine goes on losing uploads when there is memory again.' }
 }
 if ($Listen) {
   if (-not (Select-String -Path "$Name-said.txt" -Pattern 'whether the debug layer is heard')) { throw 'Nobody heard the debug layer: its silence means nothing.' }

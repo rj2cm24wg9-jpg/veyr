@@ -4,6 +4,7 @@
 //   - It offers no more than a Series S offers an app.
 //   - LocalState\stand-in.txt: "stage loading the title screen" takes the card away at the first thing that is made in its memory while the
 //     app does that, "second 20" twenty seconds after the first pipeline, and with "shader 10" its compiler crashes on every tenth shader.
+//     With "memory 64" the card stays, but for one second there is no memory for uploads of 64 KB or more.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
 #define COBJMACROS
@@ -71,7 +72,7 @@ struct Table {
 static struct Table *tables[8]; // The debug layer has its own.
 static SRWLOCK tables_lock = SRWLOCK_INIT;
 
-static LONG pipelines, lose_after_seconds, crash_each;
+static LONG pipelines, lose_after_seconds, crash_each, refuse_from_kb;
 static char lose_in_stage[64];
 
 static ID3D12CommandQueue *queue; // The last one made.
@@ -155,6 +156,20 @@ static void look_at_stage(ID3D12Device5 *p_device) {
 	}
 }
 
+// Only once the app draws: without its first buffers it could not even start.
+static BOOL no_memory_for(const D3D12_RESOURCE_DESC *p_desc, D3D12_RESOURCE_STATES p_state) {
+	static ULONGLONG since;
+	const BOOL is_upload = p_state == D3D12_RESOURCE_STATE_GENERIC_READ; // Nothing else starts in this state.
+	if (!refuse_from_kb || !pipelines || !is_upload || p_desc->Width < 1024ull * refuse_from_kb) {
+		return FALSE;
+	}
+	if (!since) {
+		since = GetTickCount64();
+		say("As ordered, no memory for an upload of %llu bytes.", (unsigned long long)p_desc->Width);
+	}
+	return GetTickCount64() - since < 1000;
+}
+
 static void take_over(void *p_object, void (*p_change)(void *r_calls));
 static void change_device(void *r_calls);
 static void change_queue(void *r_calls);
@@ -193,12 +208,18 @@ static HRESULT STDMETHODCALLTYPE create_committed(ID3D12Device5 *p_this, const D
 		const D3D12_RESOURCE_DESC *p_desc, D3D12_RESOURCE_STATES p_state, const D3D12_CLEAR_VALUE *p_clear, ID3D12ProtectedResourceSession *p_session,
 		REFIID p_id, void **r_resource) {
 	look_at_stage(p_this);
+	if (no_memory_for(p_desc, p_state)) {
+		return E_OUTOFMEMORY;
+	}
 	return theirs(p_this)->CreateCommittedResource1(p_this, p_heap, p_flags, p_desc, p_state, p_clear, p_session, p_id, r_resource);
 }
 
 static HRESULT STDMETHODCALLTYPE create_placed(ID3D12Device5 *p_this, ID3D12Heap *p_heap, UINT64 p_offset, const D3D12_RESOURCE_DESC *p_desc,
 		D3D12_RESOURCE_STATES p_state, const D3D12_CLEAR_VALUE *p_clear, REFIID p_id, void **r_resource) {
 	look_at_stage(p_this);
+	if (no_memory_for(p_desc, p_state)) {
+		return E_OUTOFMEMORY;
+	}
 	return theirs(p_this)->CreatePlacedResource(p_this, p_heap, p_offset, p_desc, p_state, p_clear, p_id, r_resource);
 }
 
@@ -329,6 +350,7 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 		strcpy(lose_in_stage, strncmp(order, "stage ", 6) ? "" : order + 6);
 		lose_after_seconds = strncmp(order, "second ", 7) ? 0 : atoi(order + 7);
 		crash_each = strncmp(order, "shader ", 7) ? 0 : atoi(order + 7);
+		refuse_from_kb = strncmp(order, "memory ", 7) ? 0 : atoi(order + 7);
 		take_over(*r_device, change_device);
 		say("A device is made. Order: %s", *order ? order : "none");
 		ID3D12InfoQueue *layer = NULL;

@@ -106,7 +106,7 @@ func test_mara_mabry_and_bramble_ask_from_level_two() -> void:
 	same(title(m), "Look on the ruined shrine", "seen")
 	await put(m, Vector2(22, 110))
 	await frames(15)
-	same([title(m), m.hud._mark.at], ["Speak to Old Mabry", (m.story.people.v3 as Villager).global_position], "seen, and back to him")
+	same([title(m), m.hud._mark.at], ["Speak to Old Mabry", (m.story.people.v3 as Villager).global_position], "seen, and back to Mabry")
 	await before(m, "v3")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
@@ -178,6 +178,7 @@ func test_the_journal_chooses_what_to_follow() -> void:
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	same([m.hud.screen, MenuFocus.buttons(m.hud._list).size()], ["journal", 3], "the road and both")
 	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_DOWN) # Mara stands before Penn on the live noticeboard
 	await tap(JOY_BUTTON_A)
 	same([m.hud.screen, title(m)], ["", "Bring Old Penn four fibre"], "Penn's, by D-pad and A")
 	await tap(JOY_BUTTON_DPAD_LEFT)
@@ -186,7 +187,7 @@ func test_the_journal_chooses_what_to_follow() -> void:
 	same(m.hud._mark.at, GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0), "and the mark goes with it")
 	m.show_screen("board")
 	var says := "\n".join(m.hud._list.get_children().filter(func(c: Node) -> bool: return c is Label).map(func(l: Label) -> String: return l.text))
-	check(says.contains("Smoke and Bees   (taken)") and says.contains("Smoke on Stilts   (from level 3)"), "the board knows: " + says)
+	check(says.contains("Smoke and Bees   (taken)") and not says.contains("Smoke on Stilts"), "the live board's list, and no more: " + says)
 	await stop(m)
 
 
@@ -227,7 +228,7 @@ func test_a_save_from_elsewhere_does_no_harm() -> void:
 	m.story.follow("q_from_later")
 	await frames(40)
 	same(title(m), "Take a pick to the copper hill", "played, the road is shown instead")
-	check(m.hud._mark.at != null and m.story.notices().size() == 5, "with its mark, and the board can be read")
+	check(m.hud._mark.at != null and m.story.notices().map(func(n: Dictionary) -> String: return n.id) == ["q_mara", "q_penn", "q_bridge_timber"], "with its mark, and the board can be read")
 	await stop(m)
 
 
@@ -371,6 +372,50 @@ func test_the_boss_pay_waits_for_room() -> void:
 	await before(m, "sera")
 	await tap(JOY_BUTTON_X)
 	check(m.hud._line.text.begins_with("You learned the tell."), "and Sera has heard: " + m.hud._line.text)
+	same(await hear_out(m), 3, "the news, then both her lines")
+	await tap(JOY_BUTTON_X)
+	check(not m.hud._line.text.begins_with("You learned the tell."), "the news is told once")
+	await stop(m)
+
+
+func test_they_talk_as_in_the_live_game() -> void:
+	var m := await after_tanic(140)
+	var p := m.player
+	var all: Array = GameData.table("npc_reactions").content.MORE_LINES.villager
+	var said: Array = []
+	for i in all.size() * 2:
+		var line: Array = m.story._small_talk("v1")
+		check(line.size() == 1 and (said.is_empty() or line[0] != said[-1]), "Harl says one thing, never twice running")
+		said.append(line[0])
+	for half: Array in [said.slice(0, all.size()), said.slice(all.size())]:
+		half.sort()
+		var sorted := all.duplicate()
+		sorted.sort()
+		same(half, sorted, "everything once before anything again")
+	QuestBook.take_up(p.progress, "q_mara")
+	p.bag.add("mat_copper", 1)
+	await before(m, "mara")
+	await tap(JOY_BUTTON_X)
+	same(m.hud._line.text, "Bring Mara four copper. You have 1 of 4.", "asked before there is enough")
+	await hear_out(m)
+	p.bag.add("mat_copper", 3)
+	await frames(15)
+	await before(m, "mara")
+	await tap(JOY_BUTTON_X)
+	same(m.hud._line.text, "You hand over 4 Copper.", "and what is handed over is told")
+	same(await hear_out(m), 2, "then her thanks")
+	await stop(m)
+
+
+func test_everybody_of_the_live_village_is_here() -> void:
+	var m := await start()
+	for id: String in ["mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2"]:
+		var stops: Array = (m.story.people[id] as Villager)._stops
+		for theirs: Dictionary in GameData.npc(id).stops:
+			var near := INF
+			for s: Dictionary in stops:
+				near = minf(near, Vector2(s.x, s.z).distance_to(Vector2(theirs.x, theirs.z)))
+			check(near < 0.75, "%s still stops at %s, %s" % [id, theirs.x, theirs.z])
 	await stop(m)
 
 

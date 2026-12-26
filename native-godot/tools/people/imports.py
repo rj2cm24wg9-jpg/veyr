@@ -1,6 +1,6 @@
 """Sets how Godot takes the pictures beside a body or a place: kept in the console's own compressed kinds, with smaller copies for afar.
 
-python3 native-godot/tools/people/imports.py native-godot/art   (after the first import, then import again)
+python3 native-godot/tools/people/imports.py native-godot/art/people   (after the first import, then import again; then art/places)
 """
 import pathlib, re, sys
 for p in sorted(pathlib.Path(sys.argv[1]).rglob("*.webp.import")):

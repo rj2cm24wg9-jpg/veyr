@@ -126,7 +126,7 @@ func _village() -> void:
 	Kit.put(self, Kit.box(Vector3(1.0, 0.1, 1.7)), wife + Vector3(-1.1, 0.8, 0), Kit.TIMBER)
 	for s: float in [-0.4, 0.4]:
 		Kit.put(self, Kit.tube(0.16, 0.09, 0.1), wife + Vector3(-1.1, 0.9, s), Kit.COPPER)
-	_stand(Folk.make("edda", 1.68, "wife"), wife, PI / 2)
+	_stand(Folk.make("wife", 1.68), wife, PI / 2)
 	for p: Vector2 in [Vector2(-7, -16), Vector2(4.5, 2.5), Vector2(-13, 4), Vector2(15, 1.8), Vector2(3.6, 27), Vector2(28, 2.4)]:
 		Kit.lamp(self, GameData.from_web(p.x, p.y))
 	# palisade, open where the roads pass

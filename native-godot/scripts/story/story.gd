@@ -3,7 +3,7 @@ extends Node3D
 ## Hearthfen's people and what they ask. Main tells it what happened and asks it three things: what X would do before
 ## somebody, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
 
-const PEOPLE: Array[String] = ["mara", "penn", "bramble", "sera", "corrin", "v2", "v3", "child1"]
+const PEOPLE: Array[String] = ["mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2"]
 const REACH := 3.0
 const TICK := 0.2
 const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
@@ -15,7 +15,9 @@ var places: QuestPlaces
 var camp: Array[SliceFoe] = []
 
 var _since := 0.0
-var _turn: Dictionary = {} ## who -> how many times they have been spoken to
+var _decks: Dictionary = {} ## who -> what they have not said yet
+var _last: Dictionary = {} ## who -> what they said last
+var _told: Dictionary = {} ## who -> the bosses whose fall they have spoken of
 var _level := 1
 var _fill := true ## the camp has not been filled since this journey was opened
 
@@ -41,7 +43,9 @@ func _ready() -> void:
 ## A journey starts, is loaded, or begins again.
 func begin() -> void:
 	_level = main.player.progress.level()
-	_turn.clear()
+	_decks.clear()
+	_last.clear()
+	_told.clear()
 	_fill = true
 	_clear_camp()
 	_signs()
@@ -147,25 +151,31 @@ func place() -> Variant:
 	return null
 
 
-## The noticeboard and the journal: every quest that can be had here, each {id, name, about, state}.
+## The live noticeboard's list, as far as it can be walked here, and after it whatever else has been taken or answered,
+## which the journal wants: each {id, name, about, state}.
 func notices() -> Array[Dictionary]:
 	var p := main.player.progress
 	var out: Array[Dictionary] = []
-	for id in QuestBook.HERE:
+	var listed := {}
+	for o: Dictionary in GameData.table("loops").first_ten.ORDER:
+		if o.id in QuestBook.HERE:
+			listed[o.id] = o
+	for id: String in listed.keys() + QuestBook.HERE.filter(func(q: String) -> bool: return not listed.has(q) and p.quests.has(q)):
 		var d := QuestBook.def(id)
-		var who: Dictionary = GameData.npc(d.giver)
-		var row := {"id": id, "name": d.name, "state": "", "about": "Ask %s." % who.name}
+		var row := {"id": id, "name": d.name, "state": "", "about": ""}
 		if QuestBook.done(p, id):
 			row.state = "answered"
-			row.about = "Paid %s." % QuestBook.pay_words(id)
 		elif QuestBook.active(p, id):
 			var n := QuestBook.count(p, main.player.bag, id)
 			row.state = "taken"
 			row.about = QuestBook.step(p, id).text + ("   %d / %d" % n if not n.is_empty() else "")
-		elif not QuestBook.known(p, id):
-			row.state = "after Tanic's notice"
-		elif not QuestBook.may(p, id):
-			row.state = "from level %d" % d.level
+		else:
+			var o: Dictionary = listed[id]
+			row.about = "“%s”\n%s. %s.\nPays %s" % [o.get("plea", d.offer[0]), o.who, o.where, QuestBook.pay_words(id)]
+			if not QuestBook.known(p, id):
+				row.state = "after Tanic's notice"
+			elif not QuestBook.may(p, id):
+				row.state = "when you reach level %d" % d.level
 		out.append(row)
 	return out
 
@@ -184,19 +194,22 @@ func _speak(v: Villager) -> void:
 	v.body.talk(5.0)
 	var ready := _ready_for(v.id)
 	if ready:
-		var said: Array = QuestBook.def(ready).thanks if QuestBook.at_last(p, ready) else [QuestBook.step(p, ready).text]
-		main._talk(who, at, said, func() -> void: _after(ready, QuestBook.pass_step(p, main.player.bag, ready, _here(), v.id)))
+		var s := QuestBook.step(p, ready)
+		var said: Array = ["You hand over %d %s." % [s.n, GameData.item(s.item).name]] if s.k == "give" else []
+		if QuestBook.at_last(p, ready):
+			said += QuestBook.def(ready).thanks
+		main._talk(who, at, said if said else [s.text], func() -> void: _after(ready, QuestBook.pass_step(p, main.player.bag, ready, _here(), v.id)))
 		return
 	for id in QuestBook.HERE:
-		if QuestBook.def(id).giver != v.id:
-			continue
-		if QuestBook.may(p, id):
+		if QuestBook.def(id).giver == v.id and QuestBook.may(p, id):
 			main._talk(who, at, QuestBook.def(id).offer, _take_up.bind(id), "I'll do it")
 			return
-		if QuestBook.active(p, id):
-			main._talk(who, at, [QuestBook.def(id).offer[-1]], follow.bind(id))
+	for id in QuestBook.HERE:
+		var s := QuestBook.step(p, id)
+		if s.get("k", "") == "give" and s.npc == v.id:
+			main._talk(who, at, ["%s. You have %d of %d." % ([s.text] + QuestBook.count(p, main.player.bag, id))])
 			return
-	main._talk(who, at, [_small_talk(v.id)])
+	main._talk(who, at, _small_talk(v.id))
 
 
 func _take_up(id: String) -> void:
@@ -218,31 +231,34 @@ func _after(id: String, what: String) -> void:
 	hand_over()
 	if not p.owed.is_empty():
 		last += (". " if last else "") + "You can carry no more of these yet. The rest is kept for you."
-	elif last == "":
-		last = "%d of %d Hearthfen notices answered" % [_answered(), QuestBook.HERE.size()]
 	main.hud.finished(QuestBook.def(id).name + " done", "Earned " + QuestBook.pay_words(id), last)
 	Sound.play(&"reward")
 	if main.saving:
 		main.save()
 
 
-func _answered() -> int:
-	return QuestBook.HERE.filter(func(id: String) -> bool: return QuestBook.done(main.player.progress, id)).size()
-
-
-## News of the last boss to fall, once, then whatever is on their mind.
-func _small_talk(id: String) -> String:
+## What they say when there is no business, by the live game's rules (Game.ts talkTo): news of the last boss to fall, once
+## from each of them, then their lines. Sera and the children say all of theirs; the rest one at a time, none again before
+## all are said, and never the same twice running.
+func _small_talk(id: String) -> Array:
+	var flags := main.player.progress.flags
 	var kind := "villager" if id in ["v1", "v2", "v3"] else ("child" if id.begins_with("child") else id)
-	var lines: Dictionary = GameData.table("npc_reactions").content.MORE_LINES
+	var more: Dictionary = GameData.table("npc_reactions").content.MORE_LINES
+	var lines: Array = more.childAfter if kind == "child" and flags.has("cookie") else more[kind]
+	if kind != "sera" and kind != "child":
+		if not _decks.get(id, []):
+			_decks[id] = lines.duplicate()
+			_decks[id].shuffle()
+			if _decks[id][-1] == _last.get(id, ""):
+				_decks[id].reverse()
+		_last[id] = _decks[id].pop_back()
+		lines = [_last[id]]
+	var fallen := GameData.boss_order.filter(func(b: String) -> bool: return flags.has(GameData.bosses[b].flag))
 	var news: Dictionary = GameData.table("npc_reactions").npc_reactions.BOSS_NEWS.get(kind, {})
-	var said: Array = []
-	for b in GameData.boss_order:
-		if main.player.progress.flags.has(GameData.bosses[b].flag) and news.has(b):
-			said = [news[b]]
-	said = said + (lines.childAfter if kind == "child" and main.player.progress.flags.has("cookie") else lines[kind])
-	var n: int = _turn.get(id, 0)
-	_turn[id] = n + 1
-	return said[n % said.size()]
+	if fallen and news.has(fallen[-1]) and _told.get(id, "") != fallen[-1]:
+		_told[id] = fallen[-1]
+		return [news[fallen[-1]]] + lines
+	return lines
 
 
 ## The quest this person can take the next step of right now, or "".

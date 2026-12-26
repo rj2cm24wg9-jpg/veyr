@@ -147,13 +147,14 @@ static func card(p: Progress, bag: Inventory, id: String) -> Dictionary:
 	return out
 
 
-## "60 XP, 15 crowns and 2 Bandage", as a reward is told.
+## "60 XP · 15 crowns · 2 × Bandage", as the live noticeboard writes it.
 static func pay_words(id: String) -> String:
 	var pay: Dictionary = def(id).rewards
 	var out: Array[String] = ["%d XP" % pay.xp, "%d crowns" % pay.crowns]
 	for r: Array in pay.items:
-		out.append("%s x%d" % [GameData.item(r[0]).name, r[1]])
-	return "%s and %s" % [", ".join(out.slice(0, -1)), out[-1]]
+		var called: String = GameData.item(r[0]).name
+		out.append("%d × %s" % [r[1], called] if int(r[1]) > 1 else called)
+	return " · ".join(out)
 
 
 static func _at(p: Progress, id: String, s: int) -> Dictionary:

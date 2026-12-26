@@ -5,17 +5,20 @@ extends AnimatableBody3D
 const STOP := 3.4 ## nearer than this they stand and turn to the hero
 const FAR := 70.0 ## past this nobody sees them step
 
-## Rounds that differ from the live ones, whose houses stand elsewhere: x, z, how long they stop, which way they look.
+## The live game's own stops, with a corner to go round where walls are solid here and the live people walk through them, and
+## four stops moved less than half a metre out of the forge, a wall and the well: x, z, how long they stop, which way they look.
 const ROUNDS := {
-	"mara": [[8.4, 7.6, 18, 1.57], [8.3, 4.2, 4, 2.4], [8.4, 7.6, 12, 1.57], [5.0, 9.2, 5, 1.6]],
-	"penn": [[18.2, -11.8, 12, 1.57], [18.4, -16.5, 9, 0.0], [10.5, -12.8, 0], [4.4, -6.8, 6, 1.2], [10.5, -12.8, 0]],
+	"mara": [[9.1, 7.4, 18, 1.57], [8.3, 4.2, 4, 2.4], [9.1, 7.4, 12, 1.57], [5.0, 9.2, 5, 1.6]],
+	"penn": [[18.2, -11.8, 12, 1.57], [17.6, -16.6, 0], [21.5, -16.8, 9, 0.0], [17.6, -16.6, 0], [17.6, -11.6, 0], [11.0, -11.6, 0], [11.5, -5.0, 8, -1.57], [4.4, -6.8, 6, 1.2], [11.0, -11.6, 0]],
 	"bramble": [[2.4, 25.5, 7, 0.0], [2.5, -25.5, 6, 3.14], [7.5, -1.0, 0], [25.0, -1.5, 6, 1.57], [8.5, 1.2, 3]],
-	"v2": [[15.5, 14.6, 9, 0.0], [11.6, 16.4, 5, 3.14], [4.0, 11.0, 0], [-1.4, -3.2, 5, 2.0], [4.0, 11.0, 0]],
+	"v1": [[-2.2, -6.2, 6, 1.2], [-2.2, -4.0, 0], [-16.5, 4.6, 10, -1.6], [-10.0, 0.5, 3], [-2.2, -4.0, 0]],
+	"v2": [[15.5, 14.6, 9, 0.0], [10.8, 16.5, 5, 3.14], [4.0, 11.0, 0], [-1.4, -3.2, 5, 2.0], [4.0, 11.0, 0]],
 	"v3": [[-5.6, 5.8, 22, 2.9], [-7.0, 2.0, 0], [-3.6, -3.6, 6, 0.6], [-7.0, 2.0, 0]],
 }
 
-## Whose body is whose.
-const BODIES := {"v2": "edda", "v3": "mabry", "child1": "wren"}
+## Whose body is whose, by its file in art/people. Where the live game gives somebody a sculpt of their own, it is that one.
+const BODIES := {"v1": "harl", "v2": "edda", "v3": "mabry", "child1": "wren", "child2": "wren"}
+const COATS := {"child2": "bryn"}
 
 enum { NOTHING, OFFER, PAY }
 
@@ -28,6 +31,7 @@ var _at := 0
 var _wait := 0.0
 var _pace := 1.0
 var _sign: MeshInstance3D
+var _staff: Node3D ## what a hand keeps upright, however the arm hangs
 
 
 static func make(id_: String, hero_: Node3D) -> Villager:
@@ -52,10 +56,13 @@ static func make(id_: String, hero_: Node3D) -> Villager:
 func _ready() -> void:
 	sync_to_physics = false
 	var tall: float = GameData.table("npc_plans")[id].height
-	body = Folk.make(BODIES.get(id, id), tall)
+	body = Folk.make(BODIES.get(id, id), tall, COATS.get(id, ""))
 	add_child(body)
 	if GameData.npc(id).get("hold", "") == "hammer":
 		body.hold("r", _hammer())
+	if id == "sera":
+		_staff = _spear() # Bramble's is part of the sculpt
+		body.hold("r", _staff)
 	_sign = Kit.put(self, Kit.gem(0.17), Vector3(0, tall + 0.55, 0), Kit.GOLD, Vector3.ZERO, 1.6)
 	_sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sign.visible = false
@@ -83,6 +90,8 @@ func _physics_process(dt: float) -> void:
 	if far > FAR:
 		return
 	body.live(dt, _go(to, far, dt), far < STOP)
+	if _staff:
+		_staff.global_basis = body.global_basis
 
 
 ## Goes on with the round. Returns how fast.
@@ -115,3 +124,11 @@ static func _hammer() -> Node3D:
 	Kit.put(h, Kit.tube(0.016, 0.018, 0.42, 8), Vector3(0, 0.1, 0), Color("6a4c36"))
 	Kit.put(h, Kit.box(Vector3(0.055, 0.06, 0.15)), Vector3(0, 0.3, 0), Color("7d7480"))
 	return h
+
+
+## A plain ash spear, its butt on the ground when it is held upright.
+static func _spear() -> Node3D:
+	var s := Node3D.new()
+	Kit.put(s, Kit.tube(0.014, 0.016, 2.0, 6), Vector3(0, 0.2, 0), Color("6a4c36"))
+	Kit.put(s, Kit.tube(0.0, 0.032, 0.24, 5), Vector3(0, 1.32, 0), Color("8a8490"))
+	return s

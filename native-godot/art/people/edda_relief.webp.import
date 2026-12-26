@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmp0a3rdf7t3g"
-path.s3tc="res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.s3tc.ctex"
-path.etc2="res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.etc2.ctex"
+uid="uid://c1ru5ht7j2r8t"
+path.s3tc="res://.godot/imported/edda_relief.webp-c3eaa0307f06142f0e93ca31ebe8197b.s3tc.ctex"
+path.etc2="res://.godot/imported/edda_relief.webp-c3eaa0307f06142f0e93ca31ebe8197b.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/people/mabry_shine.webp"
-dest_files=["res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.s3tc.ctex", "res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.etc2.ctex"]
+source_file="res://art/people/edda_relief.webp"
+dest_files=["res://.godot/imported/edda_relief.webp-c3eaa0307f06142f0e93ca31ebe8197b.s3tc.ctex", "res://.godot/imported/edda_relief.webp-c3eaa0307f06142f0e93ca31ebe8197b.etc2.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

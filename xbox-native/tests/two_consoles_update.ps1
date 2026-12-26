@@ -122,8 +122,8 @@ Check (@(Get-AppxPackage Veyrmarch.Game).Count -eq 1) 'one app, not two' ''
 Check ((Hash $save) -eq $before) 'the update did not touch the journey' (Lost $state)
 Play 'updated'
 Check ((Lost $state) -eq '') 'the newer version goes on with all of it' (Lost $state)
-$new = (Added $state) -split ', ' -ne ''
-"      new in its journey: $($new -join ', ')"
+$gained = (Added $state) -split ', ' -ne ''
+"      new in its journey: $($gained -join ', ')"
 Check ((Hash "$save.bak") -eq $before) 'and keeps the older file beside its own' ''
 if (Select-String -Path proof\update-updated.log -Pattern 'Renderer: ') { # it can choose: what an Xbox One gets draws on Direct3D 11
   Check ([bool](Select-String -Path proof\update-updated.log -Pattern 'D3D12 .* Forward\+')) 'on a newer graphics card it runs on Direct3D 12, Forward+' ''
@@ -161,7 +161,7 @@ Play 'back'
 Check ((Lost $state) -eq '') 'all of the journey goes on, nothing was uninstalled' (Lost $state)
 $words = @{ 'home' = 'what you built at home, and your chests with everything in them'; 'player.progress.survey' = 'the map of where you have walked'; 'dig.deep' = 'what you dug outside the copper hill' }
 $left = (Added $state) -split ', '
-$forgot = @($new | Where-Object { $left -notcontains $_ } | ForEach-Object { if ($words[$_]) { $words[$_] } else { $_ } })
+$forgot = @($gained | Where-Object { $left -notcontains $_ } | ForEach-Object { if ($words[$_]) { $words[$_] } else { $_ } })
 $warning = if ($forgot) { "YOU LOSE, if you go back: $($forgot -join '; '). The older game does not know it. Take what you want to keep out of your chests and into your bag first.`n`n" }
 "      forgotten by the older game: $($forgot -join '; ')"
 

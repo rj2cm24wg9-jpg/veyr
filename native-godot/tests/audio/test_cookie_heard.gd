@@ -70,3 +70,32 @@ func test_a_toy_that_falls_is_no_ticking_key() -> void:
 	check(not SoundCaptions.WORDS.has(SoundCaptions.kind_of(&"toy_lands", b._post)), "no caption warns of a peck")
 	Sound.heard.disconnect(_on_heard)
 	await stop(m)
+
+
+func test_a_called_toy_breaks() -> void:
+	var m := await start()
+	var b := m.boss as BossFoe
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		f.set_physics_process(false)
+	m.player.global_position = b._post + Vector3(3, 0.1, 3)
+	b.call_up("soldier", 1, 4.0)
+	await frames(5)
+	var toy: SliceFoe
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		if f.kind == "soldier":
+			toy = f
+	check(toy != null, "he called one")
+	toy.set_physics_process(false)
+	Sound.heard.connect(_on_heard)
+	_heard.clear()
+	toy._enter(SliceFoe.STRIKE)
+	await frames(3)
+	same(_heard.count(&"swing_light"), 1, "its bayonet swings: %s" % [_heard])
+	check(not &"clack" in _heard, "and no key ticks in it")
+	_heard.clear()
+	toy.fall()
+	await frames(5)
+	same(_heard.count(&"toy_lands"), 1, "it falls apart with a clack: %s" % [_heard])
+	check(not &"clack" in _heard, "that no caption takes for a warning")
+	Sound.heard.disconnect(_on_heard)
+	await stop(m)

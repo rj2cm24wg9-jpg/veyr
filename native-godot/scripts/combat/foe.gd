@@ -253,6 +253,11 @@ func fall() -> void:
 	collision_layer = 0
 	_mark.visible = false
 	fell.emit(self)
+	# the browser game's dust (web: play/mobs.ts, die): tin and springs fly further than what lived
+	if kind in ["soldier", "mouse"]:
+		Fx.burst(26, global_position + Vector3(0, 0.8, 0), 4.0, Color("d8c8a8"), 1.0, 0.18, 2.0, 7.0)
+	elif not self is BossFoe:
+		Fx.burst(14, global_position + Vector3(0, 0.5, 0), 2.5, Color("6a5a48"), 0.8, 0.22, 1.5)
 	var t := create_tween()
 	t.tween_property(_body, "rotation:x", -PI / 2, 0.45)
 	t.tween_interval(2.0)

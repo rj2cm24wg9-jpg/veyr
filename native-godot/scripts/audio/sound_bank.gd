@@ -5,7 +5,7 @@ extends RefCounted
 
 const DATA := "res://audio/data/audio.json"
 const ROOT := "res://audio/"
-## Sounds like another cue and means something else, so that captions can tell the two apart: a toy that lands is no ticking key.
+## Sounds like another cue and means something else, so that captions can tell the two apart: a toy that lands or breaks is no ticking key.
 const TWINS: Dictionary[StringName, StringName] = {&"toy_lands": &"clack"}
 
 

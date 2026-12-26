@@ -112,13 +112,15 @@ func _goblin(at: Vector3, mouth: Vector3) -> void:
 			Sound.play(&"shriek", mouth, 0.8, 0.72)
 
 
-## What Cookie calls out of the box is tin and springs.
+## What Cookie calls out of the box is tin and springs: its key ticks before the bayonet comes, which the web game leaves silent.
 func _toy(mouth: Vector3) -> void:
 	match foe.state:
-		SliceFoe.TELL, SliceFoe.STRIKE:
+		SliceFoe.TELL:
 			Sound.play(&"clack", mouth, 0.5, 1.3)
-		SliceFoe.DEAD:
-			Sound.play(&"clack", mouth, 0.8, 0.7)
+		SliceFoe.STRIKE:
+			Sound.swing(false, mouth)
+		SliceFoe.DEAD: # it falls apart
+			Sound.play(&"toy_lands", mouth)
 
 
 ## Every move of his has a sound of its own, at the moments of the web game (play/boss.ts): the burning look hums while it

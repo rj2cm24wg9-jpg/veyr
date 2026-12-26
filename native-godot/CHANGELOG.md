@@ -33,6 +33,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
 - **Cookie's blows can be told by ear:** his look hums while it aims, the leap winds up, the slide rushes, his arms whirl and he rings
   for his toys, as in the browser game. Before, every blow was the same tick and squeak. The toys that fall land with a clack.
+- Toys that Cookie calls break into a puff of dust with a clack, and their bayonets are heard to swing; goblins leave dust where they
+  fall. All as in the browser game.
 - **Sound:** the game could stop without a word right after a long hitch, while a sound was being mixed. It no longer does.
 - **Your journey:** if the land is higher in a new version where you saved, you stand on top of it. Before, you could be shut in the
   ground with no way out.

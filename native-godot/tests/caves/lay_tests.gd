@@ -17,6 +17,7 @@ func _ready() -> void:
 	await hole()
 	await cave()
 	village()
+	await heaps()
 	Foes.held = false
 	for f in DirAccess.get_files_at(SaveGame.folder):
 		DirAccess.remove_absolute(SaveGame.folder.path_join(f))
@@ -145,3 +146,50 @@ func cave() -> void:
 
 func village() -> void:
 	ok("none in the village's ground", land.of_land().room_for(Vector3(4, -1.0, 4)).is_empty())
+
+
+## What is dug with a full pack lies there, and is picked up with X once there is room.
+func heaps() -> void:
+	var all: Node3D = main.systems["dug_heaps"]
+	hold("wpn_stone_pick")
+	all.clear() # still in the cave, on rock
+	hero.set_first_person(true)
+	stones(0)
+	hero.bag.add("mat_flint", hero.bag.room_for("mat_stone")) # a swing here empties the pack of stone
+	ok("the pack is full", hero.bag.room_for("mat_stone") == 0, hero.bag.load_used())
+	for i in 16:
+		if not all.heaps.is_empty():
+			break
+		await look_there(Vector3(sin(i * 0.8), -0.8, -cos(i * 0.8)))
+		await swing(2)
+	ok("what finds no room falls to the ground", all.heaps.size() == 1 and left() == 0, [all.heaps.size(), left(), told])
+	if all.heaps.is_empty():
+		return
+	ok("and the hero is told", told.contains("dropped on the ground"), told)
+	var h: Node3D = all.heaps[0]
+	var n: int = h.count
+	hero.set_first_person(false)
+	for i in 30:
+		await step()
+	ok("it lies on the ground", absf(h.global_position.y - hero.global_position.y) < 1.5, [h.global_position, hero.global_position])
+	var there: Dictionary = main._near()
+	ok("X would pick it up", str(there.get("label", "")).begins_with("Pick up %d × " % n), there.get("label", ""))
+	there.act.call()
+	ok("not into a full pack", all.heaps.size() == 1 and told == "Make room before picking this up.", told)
+	hero.bag.take("mat_flint", 10)
+	for i in 90:
+		if hero.swing_left() <= 0.0:
+			break
+		await step()
+	Pad.send("interact", true)
+	await step()
+	Pad.send("interact", false)
+	await step()
+	ok("the button takes it once there is room", all.heaps.is_empty() and told.begins_with("Picked up %d × " % n), [told, all.heaps.size()])
+	all.drop("mat_copper", 3, hero.global_position)
+	all.drop("mat_copper", 2, hero.global_position)
+	ok("more of the same goes on the same heap", all.heaps.size() == 1 and all.heaps[0].count == 5)
+	all.heaps[0].left = 0.05
+	for i in 30:
+		await step()
+	ok("and after its five minutes it is gone", all.heaps.is_empty())

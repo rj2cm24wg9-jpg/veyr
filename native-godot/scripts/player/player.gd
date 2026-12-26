@@ -319,7 +319,10 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 	for id: String in r.drops:
 		var n := int(r.drops[id])
 		var got := bag.add(id, mini(n, QuestBook.owed(progress, bag, id)), true)
-		full = got + bag.add(id, n - got) < n or full
+		got += bag.add(id, n - got)
+		if got < n:
+			full = true
+			r.get_or_add("over", {})[id] = n - got # it falls to the ground (scripts/dig/dug_heaps.gd)
 	if full:
 		said.emit("Your pack is full.")
 	mined.emit(r, where)

@@ -8,6 +8,7 @@ const SYSTEMS: Array[String] = [
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
 	"res://scripts/dig/earthworks.gd",
+	"res://scripts/dig/dug_heaps.gd",
 	"res://scripts/story/second_bell.gd",
 	"res://scripts/build/builder.gd",
 	"res://scripts/combat/fight_reads.gd",

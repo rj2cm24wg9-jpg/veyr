@@ -94,6 +94,7 @@ func _play() -> void:
 	ok(land(ash).edits > 0 and home.edits > 0 and home.sum != land(ash).sum, "each has dug at home", [land(ash), home])
 	ash.ask(["open"])
 	same(bea.ask(["join", "127.0.0.1:%d" % _port]), "", "knocks")
+	let_in(ash, "Bea")
 	settle(bea, "and arrives", func(d: Dictionary) -> bool: return d.arrived)
 	same(land(bea).sum, land(ash).sum, "in the host's own ground, holes and all")
 	for c in two:

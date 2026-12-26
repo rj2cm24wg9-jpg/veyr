@@ -68,9 +68,16 @@ func material_near(local: Vector3) -> int:
 	return DeepRock.BEDROCK
 
 
-## One swing. {changed, drops: {item id: n}, broke: [material], cells: what to send another player, for apply()}
+## Why nobody may dig at a point with such a pick, whatever its rock is, or "".
+func why(_p: Vector3i, _pick_tier: int) -> String:
+	return ""
+
+
+## One swing. {changed, drops: {item id: n}, broke: [material], cells: what to send another player, for apply(), and why
+## nothing gave, if the ground there is kept}
 func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
-	var out := {"changed": false, "drops": {}, "broke": [], "cells": {}}
+	var out := {"changed": false, "drops": {}, "broke": [], "cells": {}, "why": ""}
+	var kept := ""
 	for p in _ball(local, radius):
 		var before := density_at(p)
 		if before == 0:
@@ -78,10 +85,16 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 		var mat := material_at(p)
 		var share := DeepRock.bite(mat, pick_tier)
 		if share <= 0.0:
+			if mat == DeepRock.BEDROCK and kept == "":
+				kept = why(p, pick_tier) # the land's end, say
 			continue
 		var far := (Vector3(p) * DeepRock.CELL).distance_to(local)
 		var after := maxi(0, before - ceili(share * 255.0 * smoothstep(1.0, 0.6, far / radius)))
 		if after == before:
+			continue
+		var no := why(p, pick_tier)
+		if no:
+			kept = no if kept == "" else kept
 			continue
 		_edit(p, after, DeepRock.SOIL if mat == DeepRock.SKY else mat, out)
 		if before >= DeepRock.SURFACE and after < DeepRock.SURFACE:
@@ -94,6 +107,8 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 					spare.erase(heap)
 					var id: String = GameData.ores[DeepRock.ORE[heap]].item
 					out.drops[id] = int(out.drops.get(id, 0)) + 1
+	if not out.changed:
+		out.why = kept
 	return out
 
 

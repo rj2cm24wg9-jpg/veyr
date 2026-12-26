@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 05:44:31 +0000
+Subject: [PATCH] Godot start picture: no button acts behind it (Xbox first)
+
+For the lane that owns the start picture. On a console the game already runs behind the picture, for up to eight seconds: Menu
+opened the pause page and stopped the world, so the land was held up; D-pad up opened the bag; B made the hero leap 2.7 m. The web
+game takes no press until its loading page is gone. Needs Pad.shut from the controller lane's commit.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01NwBG5jMbh6wcAg4Karzrb4
+---
+ native-godot/scripts/world/curtain.gd          | 3 +++
+ native-godot/tests/controller/test_pad_shut.gd | 7 +++++--
+ 2 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/native-godot/scripts/world/curtain.gd b/native-godot/scripts/world/curtain.gd
+index 16bdbd952..3597743cf 100644
+--- a/native-godot/scripts/world/curtain.gd
++++ b/native-godot/scripts/world/curtain.gd
+@@ -57,10 +57,12 @@ func _ready() -> void:
+ 		l.add_theme_font_override("font", Ui.SERIF)
+ 		words.add_child(l)
+ 	get_viewport().disable_3d = true
++	Pad.shut = true # nobody plays behind it
+ 
+ 
+ func _exit_tree() -> void:
+ 	get_viewport().disable_3d = false
++	Pad.shut = false
+ 
+ 
+ func _process(dt: float) -> void:
+@@ -81,6 +83,7 @@ func _process(dt: float) -> void:
+ 		_calm = _calm + 1 if _ready_yet.call() else 0
+ 	if _calm >= CALM and _waited - _rehearsed > SHORTEST or _waited > LONGEST:
+ 		_lifting = true
++		Pad.shut = false
+ 		if _props:
+ 			_props.queue_free()
+ 
+diff --git a/native-godot/tests/controller/test_pad_shut.gd b/native-godot/tests/controller/test_pad_shut.gd
+index 7f41bbaf9..b003ab495 100644
+--- a/native-godot/tests/controller/test_pad_shut.gd
++++ b/native-godot/tests/controller/test_pad_shut.gd
+@@ -89,7 +89,6 @@ func test_nothing_happens_behind_the_picture_at_the_start() -> void:
+ 	var stands: Array[bool] = [false]
+ 	var picture := Curtain.before("Hearthfen", _m.player.camera, func() -> bool: return stands[0])
+ 	_m.add_child(picture)
+-	Pad.shut = true
+ 	await frames(10)
+ 	var from := _m.player.global_position
+ 	var yaw := _m.player.yaw.rotation.y
+@@ -102,7 +101,11 @@ func test_nothing_happens_behind_the_picture_at_the_start() -> void:
+ 	same([_m.hud.screen, get_tree().paused, said()], ["", false, [] as Array[String]], "no page has opened, and the land is not held up")
+ 	check(_m.player.global_position.distance_to(from) < 0.05 and is_equal_approx(_m.player.yaw.rotation.y, yaw), "the hero stands where he was, looking the same way")
+ 	stands[0] = true
+-	Pad.shut = false
++	for i in 600:
++		if picture._lifting:
++			break
++		await frames(1)
++	check(picture._lifting, "the picture lifts")
+ 	pull(0, JOY_AXIS_RIGHT_X, 0.0)
+ 	await frames(30)
+ 	check(_m.player.global_position.distance_to(from) > 0.5, "and walks on with the stick that is still held")

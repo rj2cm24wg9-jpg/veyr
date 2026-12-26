@@ -1,0 +1,342 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 05:44:31 +0000
+Subject: [PATCH] Godot co-op test: an evening on two consoles with nothing but
+ a controller that drops out (Xbox first)
+
+For the multiplayer lane. The friend is a second whole game in a process of its own. By buttons, triggers and sticks alone: a name on
+the letter board, open the world, answer the knock, fight among friends, write, every On/Off switch about friends (voice chat too, once
+the page shows it), join their world from the list and go home; and at each of these steps the controller goes and comes back with the
+buttons still held. 74 checks on package 0.2.29.0 with the controller lane's commit, 79 with the voice chat patch as well.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01NwBG5jMbh6wcAg4Karzrb4
+---
+ .../tests/controller/test_pad_together.gd     | 309 ++++++++++++++++++
+ .../tests/controller/test_pad_together.gd.uid |   1 +
+ 2 files changed, 310 insertions(+)
+ create mode 100644 native-godot/tests/controller/test_pad_together.gd
+ create mode 100644 native-godot/tests/controller/test_pad_together.gd.uid
+
+diff --git a/native-godot/tests/controller/test_pad_together.gd b/native-godot/tests/controller/test_pad_together.gd
+new file mode 100644
+index 000000000..980fa65a8
+--- /dev/null
++++ b/native-godot/tests/controller/test_pad_together.gd
+@@ -0,0 +1,309 @@
++extends "res://tests/controller/pad_suite.gd"
++## An evening on two consoles with nothing in the hand but a controller, and a controller that drops out in the middle of
++## everything: writing, opening the world, letting a friend in, the shared world itself, joining theirs and going home.
++## The friend is a whole second game in a process of its own (tests/net/console.gd), over the real network.
++
++var _bea: Dictionary = {}
++
++
++func page() -> TogetherPage:
++	for c in _m.hud._list.get_children():
++		if c is TogetherPage:
++			return c
++	return null
++
++
++func title() -> String:
++	return _m.hud._title.text
++
++
++func says(what: String) -> bool:
++	return page() != null and page().get_children().any(func(c: Node) -> bool: return "text" in c and str(c.text).contains(what))
++
++
++## Presses the D-pad until the row that begins with these words is lit, and A on it.
++func choose(words: String) -> void:
++	await reach(words)
++	await tap(JOY_BUTTON_A)
++
++
++func spell(word: String) -> void:
++	for c in word:
++		if c == " ":
++			await tap(JOY_BUTTON_Y)
++		else:
++			await choose(c)
++
++
++func written() -> String:
++	return page()._board.text if page() and page()._board else "(no board)"
++
++
++func with_lb(b: JoyButton) -> void:
++	press(JOY_BUTTON_LEFT_SHOULDER, true)
++	await frames(2)
++	await tap(b)
++	press(JOY_BUTTON_LEFT_SHOULDER, false)
++	await frames(2)
++
++
++## The network keeps the wall clock's time, however fast this process runs.
++func until(what: String, holds: Callable, patience := 15.0) -> void:
++	var end_ := Time.get_ticks_msec() + int(patience * 1000.0)
++	while not holds.call() and Time.get_ticks_msec() < end_:
++		await get_tree().process_frame
++		OS.delay_msec(4)
++	check(holds.call(), what)
++
++
++func friend(what: Array) -> Variant:
++	var line: PacketPeerStream = _bea.line
++	line.put_var(what)
++	var end_ := Time.get_ticks_msec() + 15000
++	while Time.get_ticks_msec() < end_:
++		(line.stream_peer as StreamPeerTCP).poll()
++		if line.get_available_packet_count() > 0:
++			return line.get_var()
++		await get_tree().process_frame
++		OS.delay_msec(2)
++	check(false, "the friend answers %s" % [what])
++	return null
++
++
++func friend_until(what: String, holds: Callable) -> void:
++	var end_ := Time.get_ticks_msec() + 15000
++	var s: Variant = await friend(["see"])
++	while s is Dictionary and not holds.call(s) and Time.get_ticks_msec() < end_:
++		s = await friend(["see"])
++	check(s is Dictionary and holds.call(s), what)
++
++
++## The brother's console: the same game, a process of its own.
++func friend_starts() -> void:
++	Net.file = "user://evening_%d.cfg" % OS.get_process_id()
++	Net.my_name = "Player"
++	Net.port = 49000 + (OS.get_process_id() * 7) % 7000
++	Net.find_port = Net.port + 1
++	var server := TCPServer.new()
++	server.listen(0, "127.0.0.1")
++	_bea.folder = "user://evening_%d_bea" % OS.get_process_id()
++	_bea.pid = OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/net/net_tests.tscn", "--",
++		"console", "name=Bea", "folder=" + _bea.folder, "port=%d" % Net.port, "find=%d" % Net.find_port, "line=%d" % server.get_local_port()])
++	await until("the friend's console starts", server.is_connection_available, 60.0)
++	_bea.line = PacketPeerStream.new()
++	_bea.line.input_buffer_max_size = 1 << 22
++	_bea.line.output_buffer_max_size = 1 << 16
++	_bea.line.stream_peer = server.take_connection()
++
++
++func friend_goes() -> void:
++	Net.leave()
++	(_bea.line as PacketPeerStream).stream_peer.disconnect_from_host()
++	OS.delay_msec(300)
++	if OS.is_process_running(_bea.pid):
++		OS.kill(_bea.pid)
++	for f in DirAccess.get_files_at(_bea.folder) if DirAccess.dir_exists_absolute(_bea.folder) else PackedStringArray():
++		DirAccess.remove_absolute(_bea.folder.path_join(f))
++	for f: String in [_bea.folder, _bea.folder + ".cfg", Net.file]:
++		if FileAccess.file_exists(f) or DirAccess.dir_exists_absolute(f):
++			DirAccess.remove_absolute(f)
++
++
++func test_together_with_a_controller_that_drops_out() -> void:
++	await begin()
++	await friend_starts()
++	await _a_name()
++	await _our_world()
++	await _in_the_shared_world()
++	await _writing()
++	await _their_world()
++	await friend_goes()
++	await end()
++
++
++func _a_name() -> void:
++	await with_lb(JOY_BUTTON_DPAD_UP)
++	same([_m.hud.screen, title()], ["together", "Play together"], "LB + D-pad up: playing together")
++	await choose("Your name")
++	for i in 6:
++		await tap(JOY_BUTTON_X, 2)
++	await spell("As")
++	await drops([JOY_BUTTON_A])
++	same([title(), written()], ["Your name", "As"], "dropped out in the middle of a word: the word is still there, and the held A writes nothing")
++	await lets_go([JOY_BUTTON_A])
++	same(written(), "As", "nor does letting go of it")
++	await spell("h")
++	await tap(JOY_BUTTON_START)
++	same([title(), Net.my_name], ["Play together", "Ash"], "and Menu keeps the name")
++
++
++func _our_world() -> void:
++	await reach("Open my world")
++	await drops([JOY_BUTTON_A])
++	same(Net.state, Net.ALONE, "back with A held on it, the world is not opened")
++	await lets_go([JOY_BUTTON_A])
++	await tap(JOY_BUTTON_A)
++	same(Net.state, Net.HOST, "A opens it")
++	await tap(JOY_BUTTON_B)
++	same(_m.hud.screen, "", "and back to the game")
++	went(0) # the controller is out when the friend knocks
++	await frames(10)
++	await friend(["join", "127.0.0.1"])
++	await until("somebody knocks", func() -> bool: return Net.asking.size() == 1)
++	await frames(3)
++	same([_m.hud.screen, _m.hud._notice.text], ["pause", Hud.LOST], "the page of the lost controller stays in front")
++	back(0, on.bind(0, JOY_BUTTON_A, true))
++	await frames(LATER)
++	same([_m.hud.screen, _m.hud._notice.text], ["pause", "Bea wants to join"], "it is back: now it says who is at the door")
++	await lets_go([JOY_BUTTON_A])
++	await tap(JOY_BUTTON_B)
++	await tap(JOY_BUTTON_START)
++	same([_m.hud.screen, lit().text], ["together", "Let Bea in"], "Menu leads to the door")
++	await drops([JOY_BUTTON_A])
++	same([Net.roster.size(), Net.asking.size()], [1, 1], "a held A lets nobody in")
++	await lets_go([JOY_BUTTON_A])
++	same(Net.roster.size(), 1, "nor letting go of it")
++	await tap(JOY_BUTTON_A)
++	same([_m.hud.screen, Net.roster.size()], ["", 2], "A does, and it is back to the game")
++
++
++## The world of two goes on while one of them looks for batteries: he must stand still in it, for himself and for the other.
++func _in_the_shared_world() -> void:
++	await until("the friend is drawn", func() -> bool: return _m.hud._party_rows.get_child_count() == 1)
++	_m.player.face(Vector3.FORWARD)
++	pull(0, JOY_AXIS_LEFT_Y, -1.0)
++	await frames(30)
++	pull(0, LT, 1.0)
++	await frames(10)
++	check(_m.player.blocking and _m.player.velocity.length() > 0.5, "walking behind the shield")
++	went(0)
++	await frames(30)
++	same([_m.hud.screen, title(), _m.hud._notice.text, get_tree().paused], ["pause", "The world goes on", Hud.LOST, false], "dropped out among friends: the page says so, and that the world does not wait")
++	var at := _m.player.global_position
++	await frames(60)
++	check(_m.player.global_position.distance_to(at) < 0.05 and not _m.player.blocking, "the hero stands, and holds nothing up")
++	await friend_until("the friend sees him standing there", func(d: Dictionary) -> bool: return d.friends.has("Ash") and (d.friends.Ash.pos as Vector3).distance_to(at) < 0.4)
++	back(0, func() -> void:
++		pull(0, JOY_AXIS_LEFT_Y, -1.0)
++		pull(0, LT, 1.0)
++		on(0, JOY_BUTTON_B, true))
++	await frames(LATER)
++	same([_m.hud.screen, lit().text], ["pause", "Return"], "back with everything held as before: the page is still there, on its first row")
++	await lets_go([JOY_BUTTON_B])
++	await tap(JOY_BUTTON_B)
++	await frames(10)
++	check(_m.hud.screen == "" and not _m.player.blocking, "B goes on, and LT waits to be pulled anew")
++	pull(0, JOY_AXIS_LEFT_Y, 0.0)
++	pull(0, LT, 0.0)
++	await frames(5)
++	# the console's own menu over the game: in a world of two it does not wait either
++	pull(0, RT, 1.0)
++	await frames(3)
++	guide(true)
++	pull(0, RT, 0.0)
++	await frames(60)
++	guide(false)
++	on(0, JOY_BUTTON_B, true)
++	said()
++	await frames(LATER)
++	on(0, JOY_BUTTON_B, false)
++	await frames(3)
++	same([said(), _m.hud.screen], [[] as Array[String], ""], "the B that closed the console's menu does nothing here")
++
++
++func _writing() -> void:
++	await with_lb(JOY_BUTTON_DPAD_UP)
++	same([_m.hud.screen, title()], ["talk", "Write to friends"], "LB + D-pad up among friends: writing")
++	await choose("Write a message")
++	await spell("G")
++	await spell("o ")
++	went(0)
++	await frames(5)
++	await friend(["write", "Are you there?"])
++	await until("their line arrives meanwhile", func() -> bool: return Net.lines.any(func(l: Dictionary) -> bool: return l.text == "Are you there?"))
++	back(0, on.bind(0, JOY_BUTTON_X, true))
++	await frames(LATER)
++	same([title(), written()], ["Write to friends", "Go "], "back with X held, no letter is taken away")
++	await lets_go([JOY_BUTTON_X])
++	await spell("left")
++	await drops([JOY_BUTTON_START])
++	same(_m.hud.screen, "talk", "a held Menu sends nothing unfinished")
++	await lets_go([JOY_BUTTON_START])
++	await tap(JOY_BUTTON_START)
++	same([_m.hud.screen, _m.player.controls], ["", true], "Menu sends, and back to the fight")
++	await friend_until("the friend reads it whole, once", func(d: Dictionary) -> bool: return d.shown.count("Ash: Go left") == 1)
++	await tap(JOY_BUTTON_START)
++	await choose("Settings")
++	for i in Settings.PAGES.size():
++		if Settings.PAGES[(_m.hud._list.get_child(0) as SettingsPage).page] == "Play together":
++			break
++		await tap(JOY_BUTTON_RIGHT_SHOULDER)
++	# every switch about friends: written messages, and voices as soon as the page shows them
++	for id in Settings.shown("Play together"):
++		if Settings.ALL[id].default is bool:
++			await _switch(id, Settings.ALL[id].label)
++	await tap(JOY_BUTTON_B)
++	await tap(JOY_BUTTON_B)
++	same(_m.hud.screen, "", "B, B: back in the game")
++
++
++func _switch(id: String, words: String) -> void:
++	var was: bool = Settings.value(id)
++	await reach(words)
++	await drops([JOY_BUTTON_A, JOY_BUTTON_DPAD_RIGHT])
++	same(Settings.value(id), was, words + ": a held A switches nothing")
++	await lets_go([JOY_BUTTON_A, JOY_BUTTON_DPAD_RIGHT])
++	await tap(JOY_BUTTON_A)
++	same(Settings.value(id), not was, words + ": A switches it")
++	await frames(20)
++	await tap(JOY_BUTTON_DPAD_LEFT)
++	same([Settings.value(id), lit().text], [was, words], words + ": and D-pad left back, with its row still lit")
++
++
++func _their_world() -> void:
++	await tap(JOY_BUTTON_START)
++	await choose("Play together")
++	await choose("Close my world")
++	await tap(JOY_BUTTON_A)
++	same(Net.state, Net.ALONE, "closed, with a second press because a friend was in it")
++	await friend(["open"])
++	await until("the friend's world is in the list", func() -> bool: return says("Bea's Realm"))
++	await reach("Bea's Realm")
++	await drops([JOY_BUTTON_A])
++	same(Net.state, Net.ALONE, "back with A held on it, nobody knocks")
++	await lets_go([JOY_BUTTON_A])
++	await tap(JOY_BUTTON_A)
++	await until("A knocks", func() -> bool: return says("Waiting for the host to let you in..."))
++	await friend_until("the friend is asked", func(d: Dictionary) -> bool: return d.asking == ["Ash"])
++	went(0) # out while we wait at the door
++	await frames(5)
++	await friend(["allow", true])
++	await until("let in all the same", func() -> bool: return _m.coop.arrived)
++	await frames(10)
++	said()
++	back(0, on.bind(0, JOY_BUTTON_B, true))
++	await frames(LATER)
++	await lets_go([JOY_BUTTON_B])
++	same(said(), [] as Array[String], "back with B held: no dodge in the friend's world")
++	if _m.hud.screen:
++		await tap(JOY_BUTTON_B)
++	await frames(3)
++	same([_m.hud.screen, _m.player.controls], ["", true], "and in play there")
++	_m.player.face(Vector3.FORWARD)
++	pull(0, RT, 1.0)
++	await frames(6)
++	check(_m.player.swing_left() > 0.0, "RT swings")
++	pull(0, RT, 0.0)
++	await frames(60)
++	await tap(JOY_BUTTON_START)
++	await choose("Play together")
++	check(says("You are in Bea's Realm"), "the page says whose world it is")
++	await reach("Go back to my own world")
++	await drops([JOY_BUTTON_A])
++	same(Net.state, Net.GUEST, "a held A does not leave it")
++	await lets_go([JOY_BUTTON_A])
++	await tap(JOY_BUTTON_A)
++	await until("A leads home", func() -> bool: return Net.state == Net.ALONE and not _m.coop.visiting)
++	await tap(JOY_BUTTON_B)
++	await tap(JOY_BUTTON_B)
++	same(_m.hud.screen, "", "and out of the menus")
+diff --git a/native-godot/tests/controller/test_pad_together.gd.uid b/native-godot/tests/controller/test_pad_together.gd.uid
+new file mode 100644
+index 000000000..40537956c
+--- /dev/null
++++ b/native-godot/tests/controller/test_pad_together.gd.uid
+@@ -0,0 +1 @@
++uid://byg7gc67ktpfq

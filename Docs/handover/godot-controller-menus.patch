@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 05:44:31 +0000
+Subject: [PATCH] Godot menus: A chooses as it goes down, as in the web game
+ (Xbox first)
+
+For the lane that owns menus and focus. A chose only when it came up again. On the letter board quick thumbs lost every letter
+("hjk" typed, "" written), because the other thumb was on the D-pad again before A was up; and a page drawn anew under the thumb,
+when a friend knocks or a world is found, lost the choice. web/src/input/padMenu.ts confirms on the press.
+5 of the 8 checks in test_pad_menus.gd failed before. The test needs pad_suite.gd from the controller lane's commit.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01NwBG5jMbh6wcAg4Karzrb4
+---
+ native-godot/scripts/ui/menu_focus.gd         |  7 ++
+ native-godot/scripts/ui/pad_board.gd          |  1 +
+ .../tests/controller/test_pad_menus.gd        | 97 +++++++++++++++++++
+ .../tests/controller/test_pad_menus.gd.uid    |  1 +
+ 4 files changed, 106 insertions(+)
+ create mode 100644 native-godot/tests/controller/test_pad_menus.gd
+ create mode 100644 native-godot/tests/controller/test_pad_menus.gd.uid
+
+diff --git a/native-godot/scripts/ui/menu_focus.gd b/native-godot/scripts/ui/menu_focus.gd
+index 4f44e56c4..aaa268b2b 100644
+--- a/native-godot/scripts/ui/menu_focus.gd
++++ b/native-godot/scripts/ui/menu_focus.gd
+@@ -24,6 +24,13 @@ static func chain(rows: Array[Button], round_ := true) -> void:
+ 		b.focus_next = rows[down].get_path()
+ 		b.focus_neighbor_left = b.get_path()
+ 		b.focus_neighbor_right = b.get_path()
++		at_once(b)
++
++
++## A acts as it goes down, as in the web game. Waiting for it to come up loses the choice when the other thumb is on the
++## D-pad again before that, or when news has the page drawn anew.
++static func at_once(b: Button) -> void:
++	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+ 
+ 
+ ## Something must always be lit, or a controller has nothing to press. True if it had to be put back.
+diff --git a/native-godot/scripts/ui/pad_board.gd b/native-godot/scripts/ui/pad_board.gd
+index 51129e0cb..6774791a9 100644
+--- a/native-godot/scripts/ui/pad_board.gd
++++ b/native-godot/scripts/ui/pad_board.gd
+@@ -161,6 +161,7 @@ func _draw_text() -> void:
+ 
+ func _key(words: String, wide: float) -> Button:
+ 	var b := Button.new()
++	MenuFocus.at_once(b)
+ 	b.text = words
+ 	b.custom_minimum_size = Vector2(wide, _tall)
+ 	b.add_theme_font_size_override("font_size", 22 if _tall > 40.0 else 20)
+diff --git a/native-godot/tests/controller/test_pad_menus.gd b/native-godot/tests/controller/test_pad_menus.gd
+new file mode 100644
+index 000000000..e7cdfb7ea
+--- /dev/null
++++ b/native-godot/tests/controller/test_pad_menus.gd
+@@ -0,0 +1,97 @@
++extends Suite
++## A in a menu acts as it goes down, as in the web game (web/src/input/padMenu.ts). Waiting for it to come up loses choices:
++## a quick thumb is on the D-pad again before the other has left A, and a friend who writes or knocks has the page drawn
++## anew in between.
++
++
++func lit() -> Button:
++	return get_viewport().gui_get_focus_owner() as Button
++
++
++func page(m: Main) -> TogetherPage:
++	return m.hud._list.get_child(0) as TogetherPage
++
++
++## Puts the light on the row that begins with these words.
++func light(m: Main, words: String) -> void:
++	for b: Button in m.hud._list.find_children("*", "Button", true, false):
++		if b.text.begins_with(words):
++			b.grab_focus()
++			return
++	check(false, "there is a row " + words)
++
++
++func test_a_choice_is_made_as_A_goes_down() -> void:
++	var m := await start()
++	m.show_screen("pause")
++	await frames(3)
++	light(m, "Settings")
++	press(JOY_BUTTON_A, true)
++	await frames(3)
++	same(m.hud.screen, "options", "the page is there with the press")
++	var first := lit()
++	await frames(60)
++	press(JOY_BUTTON_A, false)
++	await frames(3)
++	same([m.hud.screen, lit()], ["options", first], "A held on and let go chooses nothing in the next page")
++	await stop(m)
++
++
++## Down on A, on with the D-pad, then up from A: how somebody types who has done it before.
++func test_quick_thumbs_lose_no_letter() -> void:
++	var m := await start()
++	m.show_screen("together")
++	page(m).go("write")
++	await frames(3)
++	light(m, "H")
++	var word := lit().text
++	for way: JoyButton in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN]:
++		press(JOY_BUTTON_A, true)
++		await frames(2)
++		press(way, true)
++		await frames(1)
++		press(JOY_BUTTON_A, false)
++		await frames(2)
++		press(way, false)
++		await frames(2)
++		word += lit().text
++	word = word.left(-lit().text.length())
++	same([page(m)._board.text.to_lower(), word.length()], [word.to_lower(), 3], "every letter that was pressed is there")
++	await stop(m)
++
++
++func test_news_under_the_thumb_loses_no_choice() -> void:
++	var m := await start()
++	m.show_screen("together")
++	await frames(3)
++	light(m, "Enter world code")
++	press(JOY_BUTTON_A, true)
++	await frames(1)
++	Net.changed.emit() # somebody came, went or knocked: every row is made anew
++	await frames(1)
++	press(JOY_BUTTON_A, false)
++	await frames(3)
++	same(m.hud._title.text, "Enter world code", "the row that was pressed is what happens")
++	await stop(m)
++
++
++## With an action of play on A, the press that ends a menu is still only that.
++func test_the_A_that_ends_a_menu_does_nothing_in_play() -> void:
++	var m := await start()
++	check(Pad.give("attack", PadLayout.A), "attack goes on A")
++	m.show_screen("pause")
++	await frames(3)
++	light(m, "Return")
++	press(JOY_BUTTON_A, true)
++	await frames(20)
++	same([m.hud.screen, m.player.controls], ["", true], "back in play with A still down")
++	check(not Pad.held("attack") and m.player.swing_left() <= 0.0, "no swing")
++	press(JOY_BUTTON_A, false)
++	await frames(3)
++	press(JOY_BUTTON_A, true)
++	await frames(6)
++	check(m.player.swing_left() > 0.0, "the next press is one")
++	press(JOY_BUTTON_A, false)
++	await frames(3)
++	Settings.reset("Controller")
++	await stop(m)
+diff --git a/native-godot/tests/controller/test_pad_menus.gd.uid b/native-godot/tests/controller/test_pad_menus.gd.uid
+new file mode 100644
+index 000000000..1530d1cb6
+--- /dev/null
++++ b/native-godot/tests/controller/test_pad_menus.gd.uid
+@@ -0,0 +1 @@
++uid://oonuu27aq23j

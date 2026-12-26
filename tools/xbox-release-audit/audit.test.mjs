@@ -624,7 +624,7 @@ test("the drafts for the next Godot package cannot pass for a release and promis
 });
 
 test("Charlie's test pack has an answer to send back for every step, whichever game it is for", () => {
-  assert.deepEqual(blanks(drafts[SCRIPT]), ["{DRIVE FOLDER}", "{SHA256}", "{SIZE}", "{VERSION}"]);
+  assert.deepEqual(blanks(drafts[SCRIPT]), ["{BEFORE}", "{DRIVE FOLDER}", "{SHA256}", "{SIZE}", "{VERSION}"]);
   assert.deepEqual(blanks(drafts[REPORT]), ["{SIZE}", "{VERSION}"]);
   for (const known of every) {
     const raw = choose(drafts[SCRIPT], known), form = choose(drafts[REPORT], known), script = raw.replace(/\s+/g, " ");
@@ -684,13 +684,14 @@ test("the tool writes the files for Drive only for the very package and way back
       for (const [n, data] of Object.entries(all)) writeFileSync(join(dir, folder, n), data);
     }
     writeFileSync(join(dir, "back", "ROLLBACK.txt"), "the build lane's own words");
+    writeFileSync(join(dir, "friend.txt"), "wait until the host lets you in\n");
     writeFileSync(join(dir, "LICENCES.txt"), "GODOT ENGINE\n\nPermission is hereby granted\n");
     const page = { ...source("Settings", 2, OLD_PICTURE), "native-godot/TOGETHER.md": "# Together\n", "native-godot/ASSETS.md": "# Assets\n", "native-godot/scripts/ui/fonts/LICENSE-Cinzel.txt": "font\n" };
     const git = (what, ref) => (what === "ls-tree" ? Object.keys(page).filter((p) => p.includes("/fonts/")).join("\n") : page[ref.replace("abc123:", "")]);
     let folder = "A folder";
     const go = (change = {}, ...words) => {
       const what = Object.entries(records).flatMap(([n, r]) => { writeFileSync(join(dir, `${n}.json`), JSON.stringify({ ...r, ...change[n] })); return [join(dir, n), join(dir, `${n}.json`)]; });
-      return build([...what, "--folder", folder, "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out, ...words], git);
+      return build([...what, "--folder", folder, "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out, "--friend", join(dir, "friend.txt"), ...words], git);
     };
     for (const [which, r] of Object.entries(records)) {
       const own = `Veyrmarch_${r.version}_x64.msix`;
@@ -705,14 +706,14 @@ test("the tool writes the files for Drive only for the very package and way back
     }
     // a way back that was accepted for another build of the same number, or a record that is not of a way back
     for (const over of [{ version: v, msix: hash("another build") }, undefined]) assert.throws(() => go({ back: { over } }), /the way back was accepted for another package than 0\.2\.99\.0/);
-    assert.throws(() => build([join(dir, "next"), join(dir, "next.json"), "--folder", folder, "--date", "x", "--licences", "x", "--out", out], git), /the folder of the way back and its record/);
+    assert.throws(() => build([join(dir, "next"), join(dir, "next.json"), "--folder", folder, "--date", "x", "--licences", "x", "--out", out, "--friend", join(dir, "friend.txt")], git), /the folder of the way back and its record/);
     folder = " "; assert.throws(() => go(), /--folder is missing/); folder = "A folder";
     // what the package answers itself cannot be typed over, and an empty answer is none
     for (const word of ["SHA256=", "VERSION=0.2.18.0", "BACK=0.2.18.0", "WHAT THE FIVE WEAR INSTEAD=  ", "=x", "words"]) assert.throws(() => go({}, word), /give BLANK=words/, word);
     assert.equal(existsSync(out), false);
 
     // the game may go first, but only when that is said: then no file and no number of an older game is among them
-    const first = [join(dir, "next"), join(dir, "next.json"), "--way-back-later", "--folder", folder, "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out];
+    const first = [join(dir, "next"), join(dir, "next.json"), "--way-back-later", "--folder", folder, "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out, "--friend", join(dir, "friend.txt")];
     go(); rmSync(out, { recursive: true });
     assert.equal(build(first, git), 0);
     assert.deepEqual(readdirSync(out).filter((n) => n === GOING_BACK || n === BACK), []);
@@ -722,6 +723,19 @@ test("the tool writes the files for Drive only for the very package and way back
     writeFileSync(join(dir, "next.json"), JSON.stringify({ ...records.next, answer: "refused" }));
     assert.throws(() => build(first, git), /nothing goes to Drive/);
 
+    // when Charlie may have a package between, the texts name it, and ask what is new and whether the update over it was tried
+    assert.equal(go({}, "--after", "0.2.98.0"), 1);
+    rmSync(out, { recursive: true });
+    assert.equal(go({}, "--after", "0.2.98.0", "NEW=New since 0.2.98.0: a cave.", "TRIED OVER=0.2.98.0", "OLDER=0.2.98.0"), 0);
+    for (const [n, words] of [[INSTALL, "It replaces 0.2.98.0, or 0.2.18.0 if you never"], [SCRIPT, "Install over 0.2.98.0, or 0.2.18.0 if"], [CHANGES, "what follows. New since 0.2.98.0: a cave. None"], [ISSUES, "Updating over 0.2.98.0, whose"], [INSTALL, "went over 0.2.98.0 all the same"], [`${GOING_BACK}/${BACK}`, "TO THE OLDER GAME, 0.2.98.0, WITH"]])
+      assert.ok(readFileSync(join(out, n), "utf8").includes(words), n);
+    rmSync(out, { recursive: true });
+    assert.throws(() => go({}, "--after", "the last one"), /is not a version/);
+    // a page that does not say that the host is asked, in a game where the host is asked
+    writeFileSync(join(dir, "friend.txt"), "type the address\n");
+    assert.throws(() => go(), /does not say so/);
+    writeFileSync(join(dir, "friend.txt"), "wait until the host lets you in\n");
+
     // a blank that is left keeps the first line that says DRAFT, and the answer is not "ready"
     assert.equal(go({ next: { run: { ...records.next.run, branch: "{LEFT}" } } }), 1);
     assert.match(readFileSync(join(out, CHANGES), "utf8"), /^DRAFT - NOT A RELEASE/);
@@ -729,7 +743,7 @@ test("the tool writes the files for Drive only for the very package and way back
 
     assert.equal(go(), 0);
     const inBack = (n) => `${GOING_BACK}/${n}`, there = readdirSync(out).flatMap((n) => (n === GOING_BACK ? readdirSync(join(out, n)).map(inBack) : [n])).sort();
-    assert.deepEqual(there, [...TEXTS.map((n) => (n === BACK ? inBack(n) : n)), ...Object.keys(next), ...Object.keys(older).map(inBack), "2 - TWO CONSOLE TEST.txt", "ASSETS.txt", "LICENCES.txt", "SHA256SUMS.txt"].sort());
+    assert.deepEqual(there, [...TEXTS.map((n) => (n === BACK ? inBack(n) : n)), ...Object.keys(next), ...Object.keys(older).map(inBack), "2 - TWO CONSOLE TEST.txt", "5 - PLAY WITH A FRIEND.txt", "ASSETS.txt", "LICENCES.txt", "SHA256SUMS.txt"].sort());
     const listed = new Map(readFileSync(join(out, "SHA256SUMS.txt"), "utf8").trim().split("\n").map((l) => [l.slice(66), l.slice(0, 64)]));
     for (const n of there.filter((n) => n !== "SHA256SUMS.txt")) assert.equal(listed.get(n), hash(readFileSync(join(out, n))), n);
     for (const [n, data] of Object.entries(older)) assert.equal(readFileSync(join(out, inBack(n)), "utf8"), data);

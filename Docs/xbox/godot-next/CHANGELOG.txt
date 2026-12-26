@@ -6,7 +6,7 @@ Newest first.
 
 {VERSION} ({DATE})
 
-Everything in 0.2.18.0, and what follows. None of this is proven on your console yet.
+Everything in 0.2.18.0, and what follows.{NEW} None of this is proven on your console yet.
 
 START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stops them there.
 - Only one part of the game at a time gives work to the graphics card. With two at once a console sometimes never said that it had finished, and the picture stood still.
@@ -32,7 +32,8 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [down]- With a friend about, a hero whose health is gone is down, not dead. The friend holds X beside them for 3 seconds, and they stand again with about a third of their health. A card shows the seconds that are left. Alone, you fall as before.
 [down]- Friends show over their name what they are at (Needs help, Fighting, Mining, Gathering). When they are out of sight, an arrow says where they are and how far.
 [down]- The hero goes down on one knee to pick up flint and wood.
-[settings]- Both consoles need this version. It cannot play together with 0.2.18.0.
+[settings][late]- On a slow home network a guest's swing, blow or ember is no longer refused by the host. Before, the rock you had just dug could jump back.
+[settings]- Both consoles need this version. It cannot play together with any older one.
 [settings]
 [settings]MENUS, BUTTONS, SAVES
 [settings]- Options is now called Settings, on five pages: Controller, Picture, Interface, Sound, Play together. LB and RB turn them.
@@ -41,9 +42,9 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- The letters and colours of the design: Cinzel for titles and names, Alegreya Sans for the rest.
 [settings]- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
 
-[late]PLAYING TOGETHER
-[late]- On a slow home network a guest's swing, blow or ember is no longer refused by the host. Before, the rock you had just dug could jump back.
-[late]
+[late][not settings]PLAYING TOGETHER
+[late][not settings]- On a slow home network a guest's swing, blow or ember is no longer refused by the host. Before, the rock you had just dug could jump back.
+[late][not settings]
 [told]YOUR JOURNEY
 [told]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
 [saves]- If the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut, nothing is written over it, and you are told.

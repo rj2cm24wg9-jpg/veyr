@@ -6,16 +6,16 @@ NOT PROVEN
 - No version of the Godot game is known to run on a console. 0.2.7.0 lost the graphics card at its start (0x887a0005). The likely cause has been out since 0.2.9.0. This version also avoids what stopped two other Godot games on a real Xbox. A stand-in graphics driver with the same manners starts and plays it. Only a real start settles it.
 - Frame rate, load time, how the controller feels: not measured on a console.
 - Two consoles: tested as separate games over real network connections on one computer, never on two consoles.
-- Updating over 0.2.18.0, whose certificate differs: works on Windows, and the journey is kept. Not tried on a console.
+- Updating over {TRIED OVER}, whose certificate differs: works on Windows, and the journey is kept. Not tried on a console, and not over any other version.
 [back]- The way back (folder "ONLY FOR GOING BACK"): works on Windows, not tried on a console.
-[not back]- The way back to the older game is not ready yet. A console is expected to refuse 0.2.18.0 over this version. Do not uninstall to get back: that deletes the journey. If this version fails, send the report and wait for the folder "ONLY FOR GOING BACK".
+[not back]- The way back to the older game is not ready yet. A console is expected to refuse an older version over this one. Do not uninstall to get back: that deletes the journey. If this version fails, send the report and wait for the folder "ONLY FOR GOING BACK".
 
 LIMITS OF THIS KIND OF PACKAGE
 - Developer Mode only. It cannot go to a retail console.
 [1440]- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, also on a 4K television. The console stretches it.
 [not 1440]- The picture is at most 1920 x 1080, also on a 4K television. The console stretches it.
-- Playing together: made for one home network, with the same version on every console. Two homes only with a port opened by hand on the host's router; not proven on an Xbox. No Xbox Live invites, party or gamertags.
-[network]- 0.2.18.0 and this version cannot play together.
+- Playing together: made for one home network, with the same version on every console. Two homes only with a port opened by hand on the host's router ("5 - PLAY WITH A FRIEND.txt"); not proven on an Xbox. No Xbox Live invites, party or gamertags.
+[network]- Older versions and this one cannot play together.
 [not settings]- Nobody is asked when a friend comes in: whoever on your home network finds your open world can join it. Menu, Play together, Close my world ends that.
 - No voice chat. The package asks for no microphone.
 [settings]  The On or Off setting for it comes with voice chat itself.

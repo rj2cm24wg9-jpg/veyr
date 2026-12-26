@@ -1,18 +1,18 @@
 DRAFT - NOT A RELEASE. The package for this text has not been handed over yet. Delete this line only when every blank in braces is filled.
 
-GOING BACK FROM {VERSION} TO THE OLDER GAME, 0.2.18.0, WITH YOUR JOURNEY KEPT
+GOING BACK FROM {VERSION} TO THE OLDER GAME, {OLDER}, WITH YOUR JOURNEY KEPT
 
 WHEN
-Only if {VERSION} is worse on your Xbox than 0.2.18.0 was. Send the report and the logs first ("4 - REPORT.txt"): the next starts put new logs in their place.
-Did 0.2.18.0 never run on your Xbox either? Then going back gains nothing. Say so instead.
+Only if {VERSION} is worse on your Xbox than {OLDER} was. Send the report and the logs first ("4 - REPORT.txt"): the next starts put new logs in their place.
+Did {OLDER} never run on your Xbox either? Then going back gains nothing. Say so instead.
 The browser game's app ("Veyrmarch", 0.1.6.0) is another app with its own saves. None of this touches it. It is the way to play in the meantime.
 
 WHAT LIES IN THIS FOLDER
-The game of 0.2.18.0, unchanged, under the number {BACK}. That is higher than {VERSION}, so it goes over it like any update, and your journey stays.
+The game of {OLDER}, unchanged, under the number {BACK}. That is higher than {VERSION}, so it goes over it like any update, and your journey stays.
 - Veyrmarch_{BACK}_x64.msix   the game, {BACK SIZE} bytes
 - Microsoft.VCLibs.x64.14.00.appx   the one dependency
 - Veyrmarch_{BACK}_x64.cer   the certificate. Leave it
-Do not take the file of 0.2.18.0 itself: the Xbox is expected to refuse a lower number over a higher one (error 0x80073D06).
+Do not take the file of {OLDER} itself: the Xbox is expected to refuse a lower number over a higher one (error 0x80073D06).
 
 ON BOTH CONSOLES, because whoever plays together needs the same version
 1. GET READY. In the Drive app, save the .msix and the .appx of this folder to Files. Open the Device Portal as in steps 2 and 3 of "1 - INSTALL.txt".
@@ -26,22 +26,22 @@ ON BOTH CONSOLES, because whoever plays together needs the same version
    A report page comes first? It tells of the start before this one, so of {VERSION}. Press A to start the game.
    Not your journey? Quit, do not play on, and say so. Keep these copies and the ones from before the update.
 
-[not settings]0.2.18.0 keeps its saves in the same form, so it reads this version's.
-[settings]0.2.18.0 reads this version's saves. It cuts your name to 16 letters, puts a few options back to what it knows, and forgets your world's code. Keep your copy.
-Tried on Windows with these very files: 0.2.18.0, then {VERSION} over it, then {BACK} over that, and the journey was still there. It has not been tried on a console.
+[not settings]{OLDER} keeps its saves in the same form, so it reads this version's.
+[settings]{OLDER} reads this version's saves. It cuts your name to 16 letters, puts a few options back to what it knows, and forgets your world's code. Keep your copy.
+Tried on Windows with these very files: {OLDER}, then {VERSION} over it, then {BACK} over that, and the journey was still there. It has not been tried on a console.
 The next package will have a higher number than {BACK} and goes over it in the same way.
 
 IF THE XBOX REFUSES {BACK}
 Stop, keep what you have, send a photo of the message with its code, and wait for an answer. What follows is the last resort, because it deletes the saves on the Xbox. Do it only when you have the copies of step 2.
 a. First see that this Xbox takes a save back, while nothing is deleted yet: step 15 of "3 - CHARLIE TEST.txt", on this console. It must go well to its end. If not, or if the game does not start: DO NOT UNINSTALL. Say so. Your journey is safe where it is.
 b. Copy the saves once more, as in step 2. Then Device Portal, My games & apps: uninstall Veyrmarch Godot. THIS DELETES ITS SAVES.
-c. Install 0.2.18.0 from its own folder in "Ready to Install", named "Veyrmarch Godot 0.2.18.0 - READY TO INSTALL", as its "1 - INSTALL.txt" says. Set App type to GAME.
+c. Install {OLDER} from its own folder in "Ready to Install", whose name begins with "Veyrmarch Godot {OLDER}", as its "1 - INSTALL.txt" says. Set App type to GAME.
 d. Start it once, wait for Hearthfen, Menu, Save, and quit it fully. Now there is a folder saves.
 e. In that folder: Choose File, then the green Upload, once for slot_1.json and once for slot_1.json.bak, both from your newest folder. The names must be exactly these; Safari may have added ".download" or a number. Files with "set_aside" in the name stay on the phone: the game does not need them. Set your options and your name again by hand.
 f. Start it. Expect: your journey. Not your journey? Quit, do not play on, keep every copy, and say so.
 On Windows the two save files, copied back like this, brought the journey back. Nobody has tried it through the Device Portal yet.
 
-Install nothing that lies loose in "Ready to Install". Those files are older than 0.2.18.0, and 0.2.7.0 and 0.2.8.0 have the crash at the start.
+Install nothing that lies loose in "Ready to Install". Those files are older than {OLDER}, and 0.2.7.0 and 0.2.8.0 have the crash at the start.
 
 FOR DEVELOPERS
-Repository rj2cm24wg9-jpg/veyr. {VERSION}: commit {COMMIT}, branch {BRANCH}. 0.2.18.0: 76bb0eea0. {BACK} has the same three game files as 0.2.18.0, to the byte; the build lane's run makes it (.github/workflows/xbox-two-consoles.yml, artifact "rollback"). Nothing was deleted.
+Repository rj2cm24wg9-jpg/veyr. {VERSION}: commit {COMMIT}, branch {BRANCH}. {BACK} has the same three game files as {OLDER}, to the byte; the build lane's run makes it (.github/workflows/xbox-two-consoles.yml, artifact "rollback"). Nothing was deleted.

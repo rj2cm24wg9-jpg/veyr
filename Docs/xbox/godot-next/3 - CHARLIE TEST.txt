@@ -13,7 +13,7 @@ THE PACKAGE
 If the folder, the name or the size is different, stop and say so. A phone cannot check the SHA-256; that is done before you start.
 
 "A" and "B" below are the two consoles. Both need Developer Mode, a controller, the same home network, and this same version.
-[network]This version cannot play together with 0.2.18.0.
+[network]This version cannot play together with any older version.
 
 
 PART 1. SAVES AND UPDATE (on both consoles)
@@ -23,7 +23,7 @@ PART 1. SAVES AND UPDATE (on both consoles)
    Press the disk under "Save" in every row: slot_1.json, slot_1.json.bak, and any with "set_aside" in the name (older journeys). The bin under "Delete" stands right beside it: never press that one. Keep A's and B's files apart, in two folders: the names are the same.
    No saves folder: write "no save". You see it but cannot download it: stop, do not update that console.
 
-2. UPDATE. Follow "1 - INSTALL.txt". Install over 0.2.18.0. DO NOT UNINSTALL it.
+2. UPDATE. Follow "1 - INSTALL.txt". Install over {BEFORE}. DO NOT UNINSTALL it.
    Expect: it says it is done; View details shows {VERSION}; App type is Game.
    Refused? Photograph the message with its code and stop on that console.
 

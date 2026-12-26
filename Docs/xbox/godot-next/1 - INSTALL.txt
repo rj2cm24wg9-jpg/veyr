@@ -4,7 +4,7 @@ VEYRMARCH GODOT {VERSION} FOR XBOX (Developer Mode)
 Godot is the main game, Xbox first. The browser game is the backup.
 
 Built by GitHub run {RUN} from commit {COMMIT}. Certificate SHA-1: {CERT_SHA1}.
-It replaces 0.2.18.0.
+It replaces {BEFORE}.
 THIS IS THE ONE TO INSTALL. Do not install 0.2.7.0 or 0.2.8.0, which still lie in "Ready to Install": they crash at the start.
 
 NOT YET PROVEN ON A CONSOLE. It installs, starts and draws on an automatic Windows machine. Your start is the real test.
@@ -32,7 +32,8 @@ INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
 
 TWO CONSOLES
 Install this same version on both. Then follow "3 - CHARLIE TEST.txt", or "2 - TWO CONSOLE TEST.txt" for the long version.
-[network]It cannot play together with 0.2.18.0 or older.
+In two homes? Read "5 - PLAY WITH A FRIEND.txt" first. In one home there is nothing to set up.
+[network]It cannot play together with any older version, so update both Xboxes before you try.
 
 WHAT TO TELL US
 - Series X or Series S. Did the title picture come? Did Hearthfen come? Could you walk about for five minutes?
@@ -40,7 +41,7 @@ WHAT TO TELL US
 - A photo of Hearthfen, and start.log (below), also when all went well.
 
 IF THE UPDATE IS REFUSED
-Every build has a new certificate. On Windows this version went over 0.2.18.0 all the same, and the journey was kept. It has not been tried on a console. Stop there, keep what you have, and send a photo of the message with its code. Add no certificate and change no setting. Do not uninstall to get past it: that deletes the saves.
+Every build has a new certificate. On Windows this version went over {TRIED OVER} all the same, and the journey was kept. It has not been tried on a console. Stop there, keep what you have, and send a photo of the message with its code. Add no certificate and change no setting. Do not uninstall to get past it: that deletes the saves.
 
 IF THE PICTURE STANDS STILL
 Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.

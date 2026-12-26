@@ -5,6 +5,8 @@
 //   node godot-texts.mjs <package folder> <its record.json> --way-back-later ...the same options: the game goes first, and its texts say that the way back follows.
 // The records are what the validation session's accept-native.mjs and way-back.mjs (xbox/validate/) write with --record. What a good package and a
 // good way back are is decided there and nowhere else: this only sees to it that the very files it is about go to Drive.
+// Both ways also take --friend <text>, the multiplayer sessions' page on playing together, and may take --after <version>: the package that Charlie may have by then.
+// With --after the tool asks: "NEW=what is new since it", "TRIED OVER=the version it was updated from on Windows" and, with a way back, "OLDER=the version whose game that is".
 // Exit 0 ready. 1 a blank is left: a text with one keeps its DRAFT line. 2 refused, nothing written.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -103,7 +105,7 @@ export function build(args, ask = git) {
   const later = args.includes("--way-back-later");
   args = args.filter((a) => a !== "--way-back-later");
   const option = (name) => { const i = args.indexOf(name), v = i < 0 ? "" : args.splice(i, 2)[1]; if (!v?.trim()) throw new Error(`${name} is missing`); return v; };
-  const [folder, date, licences, out] = ["--folder", "--date", "--licences", "--out"].map(option), [from, record] = args, [back, backRecord] = later ? [] : args.slice(2), words = args.slice(later ? 2 : 4);
+  const [folder, date, licences, out] = ["--folder", "--date", "--licences", "--out"].map(option), friend = readFileSync(option("--friend"), "utf8"), after = args.includes("--after") ? option("--after") : "", [from, record] = args, [back, backRecord] = later ? [] : args.slice(2), words = args.slice(later ? 2 : 4);
   if (!record || (!later && !backRecord)) throw new Error("give the package folder and its record, then the folder of the way back and its record");
   if (existsSync(out)) throw new Error(`${out} is there already`);
 
@@ -115,7 +117,10 @@ export function build(args, ask = git) {
 
   const at = (path) => ask("show", `${said.run.commit}:${path}`);
   const known = { ...facts({ at, names: packNames(zipEntry(game, "Veyrmarch.pck")), size: game.length }), back: !later };
+  if (after && !/^0\.2\.\d+\.0$/.test(after)) throw new Error(`--after ${after} is not a version`);
+  if (known.settings && !/lets you in/.test(friend)) throw new Error("in this package the host is asked before a friend comes in, and the page on playing together does not say so");
   const values = {
+    BEFORE: after ? `${after}, or 0.2.18.0 if you never installed that one` : "0.2.18.0", ...(!after && { NEW: "", "TRIED OVER": "0.2.18.0", OLDER: "0.2.18.0" }),
     VERSION: said.version, RUN: String(said.run.id), BRANCH: said.run.branch, COMMIT: said.run.commit, DATE: date, "DRIVE FOLDER": folder,
     SIZE: game.length.toLocaleString("en-GB"), SHA256: hash(game), CERT_SHA1: said.certificate,
     ...(older && { BACK: older.said.version, "BACK SIZE": older.game.length.toLocaleString("en-GB") }),
@@ -123,12 +128,13 @@ export function build(args, ask = git) {
   for (const w of words) {
     const [, name, value] = /^([^=]+)=(.*\S.*)$/s.exec(w) ?? [];
     if (!name || Object.hasOwn(values, name)) throw new Error(`"${w}": give BLANK=words, and only for a blank that the package does not answer itself`);
-    values[name] = value;
+    values[name] = name === "NEW" ? ` ${value.trim()}` : value;
   }
   const texts = TEXTS.filter((n) => older || n !== "ROLLBACK.txt").map((n) => [n, fill(choose(readFileSync(new URL(n, SOURCE), "utf8"), known), values)]);
   const fonts = ask("ls-tree", "-r", "--name-only", "--full-tree", said.run.commit, "native-godot/scripts/ui/fonts").split("\n").filter((f) => /LICENSE[^/]*\.txt$/.test(f));
   const all = new Map([...files, ...[...(older?.files ?? [])].map(([n, data]) => [`${GOING_BACK}/${n}`, data]), ...texts.map(([n, text]) => [n === "ROLLBACK.txt" ? `${GOING_BACK}/${n}` : n, text]),
     ["2 - TWO CONSOLE TEST.txt", `For version ${said.version}. The same version must be on both consoles. Where this differs from "3 - CHARLIE TEST.txt", go by that one. A restart moves start.log to start-1.log: send both. Cookie falls once in each journey: when you change places, his ring stays empty.\n\n${plain(at("native-godot/TOGETHER.md"))}`],
+    ["5 - PLAY WITH A FRIEND.txt", friend],
     ["ASSETS.txt", plain(at("native-godot/ASSETS.md"))],
     ["LICENCES.txt", engine + fonts.map((f) => `\n\nFONT: ${basename(f, ".txt").replace("LICENSE-", "")}\n\n${at(f)}`).join("")],
   ]);

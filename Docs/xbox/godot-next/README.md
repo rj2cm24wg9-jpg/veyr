@@ -7,16 +7,37 @@ back into a folder of its own, `ONLY FOR GOING BACK`, so that nobody installs th
 
 A paragraph is one line in these texts, however long, so that a phone can wrap it.
 
-## Where it stands (26 December 2026, 11:20 UTC)
+## Where it stands (26 December 2026, 12:10 UTC)
 
-**0.2.51.0 is the one to install** (`main` at `1a765b4f`, xbox-native run 51939016906): sound, crash fixes and controller fix; no caves, no save fix, no
-co-op fix. The gate accepted it, and the guard found nothing held. No Godot version is confirmed to have started on an Xbox. SHA-256 of the game file:
-`0eaf9d694b32faf66212367a9d112275c193cc5fdce51f1efbace0da1c255545` (63,385,082 bytes).
+**0.2.51.0 is the one to install** (`main` at `1a765b4f`, xbox-native run 51939016906): sound, crash fixes and controller fix. Accepted, nothing held
+in it, and Windows run 51939858527 passed. Its folder, "Veyrmarch Godot 0.2.51.0 - READY TO INSTALL - 26 Dec", is complete; put nothing more into it.
+SHA-256 of the game file: `0eaf9d694b32faf66212367a9d112275c193cc5fdce51f1efbace0da1c255545` (63,385,082 bytes). No Godot version is confirmed to have
+started on an Xbox; Charlie's word on this one is awaited.
 
-It has its own folder in Ready to Install, with everything but the game file: **the Drive connector refuses files over about 7 MB**, so Charlie gets the
-`.msix` in the chat and adds it. The folder's name says that it is missing. The folder of 0.2.49.0 is marked as replaced.
+## Package 2: the list before it goes to Drive
 
-Next: one package with the save fixes and the co-op fixes, and the caves if they are cleared (Charlie, 26 December). These may not go to Drive:
+It holds the save fix, the co-op fix, the cave, the captions and the new hero clothes, and with them lane 6's menus, the host who is asked and the
+friend who can be pulled up (`6a901f0e`, waiting for `main`). It cannot play together with 0.2.51.0: both consoles change at once. Until every line is true, 0.2.51.0 stays the one to install and
+nothing of package 2 is put into Drive.
+
+1. All five pieces are in `main`, and one xbox-native run of `main` built that very commit with every job green.
+2. The validation session says ACCEPTED for its `.msix`, by SHA-256.
+3. The bundling session's guard finds nothing held in it.
+4. (Read at `6a901f0e`: `Docs/art/RIGHTS_PEOPLE.md` and `PersonLook.CREDITS` say all of it.) The character session says in writing that the skins of Corin and Isolde are cleared, that the old clothes and beard are gone, and that the maker
+   of every garment is named in the game. Charlie: no skins whose files state no licence.
+5. The two-console run on Windows is green for this package: playing together, the update over 0.2.51.0 with the journey kept, "may it ship".
+6. The texts name the version that update was really tried from (`"TRIED OVER=..."`). The pipeline session tries the final package 2 over 0.2.51.0; its
+   earlier run 51944154428, for 0.2.58.0, goes over 0.2.18.0 only.
+7. The texts are filled in by the tool with exit 0, with `--after 0.2.51.0`, and read once as a whole.
+
+Then a **new** folder in Ready to Install, first named "... NOT COMPLETE YET". In it: the `.msix`, its own `.cer`, the VCLibs `.appx`,
+`1 - INSTALL.txt`, `2 - TWO CONSOLE TEST.txt`, `3 - CHARLIE TEST.txt`, `4 - REPORT.txt`, `5 - PLAY WITH A FRIEND.txt`, `ASSETS.txt`, `CHANGELOG.txt`,
+`KNOWN ISSUES.txt`, `LICENCES.txt` and `SHA256SUMS.txt`: 13 files. **The Drive connector refuses files over about 7 MB**, so the `.msix` goes to
+Charlie in the chat and is added by hand. Only when Drive lists all 13 with the right sizes is the folder named READY TO INSTALL, and only then is
+0.2.51.0's marked as replaced. The way back follows in a folder of its own, when it is accepted too;
+it is then the game of 0.2.51.0 (`"OLDER=0.2.51.0"`).
+
+These may not go to Drive:
 
 | Package | Why not |
 | --- | --- |
@@ -91,7 +112,7 @@ The validation session's two checks say accepted or refused, and which files the
 package, `way-back.mjs --record way-back.json` for the way back. From the top of the repository:
 
 ```bash
-node tools/xbox-release-audit/godot-texts.mjs ./next-package next-package.json ./way-back way-back.json --folder "NAME IN DRIVE" --date "26 December 2026" --licences LICENCES.txt --out ./for-drive
+node tools/xbox-release-audit/godot-texts.mjs ./next-package next-package.json ./way-back way-back.json --folder "NAME IN DRIVE" --date "26 December 2026" --licences LICENCES.txt --friend play-with-a-friend.txt --out ./for-drive
 ```
 
 `./way-back` is the artifact `rollback` of the pipeline session's run for this very package: the game of 0.2.18.0, to the byte, under the next
@@ -102,6 +123,10 @@ puts into `for-drive` everything that goes to Drive: the package, these six text
 `ASSETS.txt` from the package's own commit, `LICENCES.txt`, the way back in its folder, and `SHA256SUMS.txt` over all of them. It names a blank that
 needs words; give them as `"BLANK=words"`. What the package answers itself (version, size, checksum and the like) cannot be typed over. A text keeps
 its DRAFT line until its last blank is filled.
+
+`play-with-a-friend.txt` is the multiplayer diagnostics session's page (`Docs/handover/`, `76ae2bbb` on `claude/sharp-fermat-gjchrd`); it is taken as it is,
+and belongs to them. That commit fits 0.2.51.0's menus only: the tool refuses it for package 2, and a page for package 2 is asked for. With `--after 0.2.51.0` the texts name the package that Charlie may have by then, and the tool asks for `"NEW=..."`,
+`"TRIED OVER=..."` and, with a way back, `"OLDER=..."`.
 
 `LICENCES.txt` is the one in the 0.2.18.0 folder, as long as the engine and its parts are the same. The tool adds the licences of the game's own fonts.
 

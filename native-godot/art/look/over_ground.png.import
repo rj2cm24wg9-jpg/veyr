@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dlnasncsrdw1t"
+path="res://.godot/imported/over_ground.png-a94841757176a373d921d970fbe9d0d2.image"
+
+[deps]
+
+source_file="res://art/look/over_ground.png"
+dest_files=["res://.godot/imported/over_ground.png-a94841757176a373d921d970fbe9d0d2.image"]
+
+[params]
+

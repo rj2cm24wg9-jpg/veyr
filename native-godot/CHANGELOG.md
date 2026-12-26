@@ -4,6 +4,12 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Hearthfen** is the village of the browser game, house for house: thatch and shingle, the bell, the smithy, the market, painted
+  signs, lamp posts, fences and yards, three gates.
+- **The ground** has the browser game's own earth, stones, moss and ruts, trodden where people walk.
+- **The day goes by:** dawn, noon, evening and night, a minute and a half to the hour, with the browser game's sun, moon, stars, clouds and haze.
+  Lamps burn after dark.
+- **Trees, bushes, ferns and boulders** are real shapes with leaves that let the light through.
 - **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
   graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this
   version starts there. Not proven on a console yet.

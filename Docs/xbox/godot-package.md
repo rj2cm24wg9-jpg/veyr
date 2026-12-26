@@ -28,4 +28,6 @@ refuses a Godot package for that reason, which is right.
   that takes the graphics card away in play. Its known-issues file says so.
 - Its rollback file names 0.2.9.0 as the previous version. 0.2.15.0 is newer and also there.
 
+The note in the 0.2.18.0 folder stays: deleting anything needs Charlie. Drafts for the package after it: `godot-next/`.
+
 These are for lane 6 to settle. The list will go out of date: look in the folder.

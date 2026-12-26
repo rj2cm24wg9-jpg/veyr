@@ -1,0 +1,44 @@
+DRAFT - NOT A RELEASE. No package exists for this text yet. Delete this line only when every blank in braces is filled.
+
+KNOWN ISSUES IN {VERSION}
+
+NOT PROVEN
+- No version of the Godot game is known to run on a console. 0.2.7.0 lost the graphics card at its start (0x887a0005). The likely
+  cause has been out since 0.2.9.0. This version also avoids what stopped two other Godot games on a real Xbox. A stand-in graphics
+  driver with the same manners starts and plays it. Only a real start settles it.
+- Frame rate, load time, how the controller feels: not measured on a console.
+- Two consoles: tested as separate games over real network connections on one computer, never on two consoles.
+- Updating over an older version, whose certificate differs: not tried on a console.
+
+LIMITS OF THIS KIND OF PACKAGE
+- Developer Mode only. It cannot go to a retail console.
+- The picture is at most 1920 x 1080, also on a 4K television. The console stretches it.
+- Playing together: the same home network only, and the same version on every console. No Xbox Live invites, party, gamertags or
+  play over the internet.
+- No voice chat. The package asks for no microphone. Options, Sound has the switch "Voice chat", but nothing is behind it yet.
+
+IF YOU SEE IT
+- An effect is missing (a glow, the sky, smooth edges): the console may have refused its shader. The game goes on. Send start.log:
+  it names the shader in a line "The graphics driver refused the shader".
+- The picture stands still: start.log may say "The graphics card has not answered for 5 seconds". If the next lines say "The
+  graphics card has answered", it was only slow. If not, that line is the one we need.
+- The graphics card is lost in play: the game should show its report page with the reason. The automatic check for this failed on
+  0.2.18.0 and passes with the crash lane's fix. Never seen on a console.
+
+NOT IN THE GAME YET
+{CHECK EACH LINE AGAINST WHAT WAS JOINED: these are true of 0.2.18.0}
+- Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
+- Map, equipment page, steed, building and earthworks: their buttons say so.
+- Models: Hearthfen's people, the camp and things to gather are real models. The hero, friends, goblins, Cookie, houses and weapons are
+  still simple shapes.
+- No music or ambience plays in Hearthfen yet; only effects.
+- One save slot. It is not the browser game's save.
+
+SMALLER
+- The world, foes and rock live on the host's console. When the host leaves, everybody goes home.
+- Flint, wood, villagers and quests are each console's own while playing together.
+- Text can be made 140 % as large. Microsoft advises 200 %.
+
+WAITING FOR THE OWNER
+- The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out until their licence is confirmed.
+  The older packages 0.2.7.0, 0.2.8.0 and 0.2.9.0 in "Ready to Install" do contain them.

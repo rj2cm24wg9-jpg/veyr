@@ -518,3 +518,27 @@ test("the old browser app's pages say so, and nothing here moves or replaces the
   // and the two apps cannot be taken for one another
   assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });
+
+test("the drafts for the next Godot package cannot pass for a release and promise nothing unproven", () => {
+  const names = ["1 - INSTALL.txt", "CHANGELOG.txt", "KNOWN ISSUES.txt"];
+  const [install, changes, issues] = names.map((n) => repo(`godot-next/${n}`).replace(/\s+/g, " "));
+  // while a blank is left, the first line says it is a draft; a filled text has neither
+  for (const n of names) {
+    const text = repo(`godot-next/${n}`);
+    assert.equal(/\{[^}]+\}/.test(text), /^DRAFT - NOT A RELEASE/.test(text), n);
+  }
+  assert.match(install, /NOT YET PROVEN ON A CONSOLE/);
+  assert.match(issues, /No version of the Godot game is known to run on a console/);
+  assert.match(changes, /None of this is proven on your console yet/);
+  assert.match(install, /DO NOT UNINSTALL the old one first: that deletes its saves/);
+  assert.ok(install.indexOf("copy its saves first") < install.indexOf("My games & apps, Add"));
+  assert.match(install, /Add no certificate and change no setting/);
+  assert.match(install, /set App type to GAME/);
+  assert.match(issues, /ElevenLabs.*left out until their licence is confirmed/);
+  assert.match(issues, /No voice chat\. The package asks for no microphone/);
+  // the crash lane's test build is never offered as the replacement
+  assert.doesNotMatch(install, /0\.2\.(19|20)\.0/);
+  const notes = repo("godot-next/README.md").replace(/\s+/g, " ");
+  assert.match(notes, /0\.2\.20\.0 \(run 51848283493\) is not the replacement/);
+  assert.match(notes, /Move, rename, replace and delete nothing/);
+});

@@ -11,7 +11,8 @@ signal swung(where: Vector3, radius: float, pick_tier: int)
 
 const CHUNK := 16
 const BATCH := 8 ## chunks worked out together: as many as one swing can touch
-const LATE := 8 ## physics steps after which we shape a chunk a step ourselves: of a swing, so that the rock is never far behind the pick, or of a whole hill if no thread has finished one in that time
+const LATE := 8 ## physics steps without a chunk finished after which we shape one a step ourselves, so that the rock is never far behind the pick
+const OVERDUE := 16 ## the same if threads are at a swing for so long, however slowly they get on. Not sooner: a shape makes a late frame
 const SHOWN_A_STEP := 2 ## pictures of a whole new hill handed over in one physics step
 const SOLID_A_STEP := 1500 ## triangles of colliders the same, which cost far more than pictures; or one, if it has more
 const REACH := 2.0 ## metres round somebody where the rock is there at once when the whole hill changes
@@ -254,7 +255,7 @@ func _follow() -> void:
 	_idle = _idle + 1 if now == _ready_jobs else 0
 	_age += 1
 	_ready_jobs = now
-	if _idle >= LATE or _by_swing and _age >= LATE:
+	if _idle >= LATE or _by_swing and _age >= OVERDUE:
 		for j in _jobs:
 			if not j.done() and j.take():
 				j.shape_here()

@@ -110,6 +110,33 @@ func test_the_hole_is_there_in_time() -> void:
 	_let_go(others)
 
 
+## A thread that gets on, if slowly, is left to it for a while: shaping a chunk ourselves is what makes a frame late.
+func test_a_slow_thread_is_given_time() -> void:
+	var s := await _site()
+	var others := _keep_busy()
+	s.set_physics_process(false)
+	s.dig_at(s.to_global(Vector3(8, 8, 8)), 1.2, 9)
+	await frames(1)
+	check(s._jobs.size() == DigSite.BATCH, "a swing where eight chunks meet is work for eight (%d)" % s._jobs.size())
+	var first := 0
+	for step in range(1, 100):
+		if step % 5 == 0: # we are the slow thread: one chunk every five steps
+			for j in s._jobs:
+				if not j.done():
+					j.run()
+					break
+		s._follow()
+		if s.helped:
+			first = step
+			break
+	same(first, DigSite.OVERDUE, "the main thread takes a chunk in step")
+	s.set_physics_process(true)
+	_let_go(others)
+	await _settled(s, 600, true)
+	_all_true(s, "in the end")
+	s.queue_free()
+
+
 ## While everything else loads, no thread is free for the rock. The game goes on all the same.
 func test_a_busy_machine_is_not_waited_for() -> void:
 	var s := await _site()

@@ -16,6 +16,7 @@ func run(only: PackedStringArray) -> bool:
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	SaveGame.folder = SAVES
+	Game.folder = SAVES
 	Settings.file = SAVES + "_settings.json" # never the player's own, nor another run's
 	Settings.read()
 	await get_tree().process_frame

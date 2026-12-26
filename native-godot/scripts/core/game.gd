@@ -25,11 +25,17 @@ var folder := FOLDER
 var keeps := true
 ## On, the realm's clock goes by the game's own time and not the wall's, so that a run faster than life sees the same hours.
 var game_time := false
+## A file of rows laid over the realm's tables for the journeys begun or opened from now on (Content.laid_over), or "".
+var overlay := ""
+## How many stacks a bag of these journeys holds: hotbar 7 and backpack 20 (Charlie, 21 Dec 2026). 0 for no limit, as the web.
+var bag_slots := Inventory.SLOTS
 ## What is kept in the save beside the realm's own tables: a name nobody else uses -> Callable() -> plain JSON data. It is asked
 ## when the journey is written; `kept(name)` answers what the save held. A name nobody asks for any more stays in the save.
 var keepers: Dictionary[String, Callable] = {}
 ## How the last write went. Waited for with save(true).
 var written := OK
+## What the last `open` or `adopt` has to tell the player about the save, or "".
+var told := ""
 var slot := 0
 var realm: Realm
 ## Set while we are a guest: Callable(rule, args) -> Dictionary, awaited.
@@ -119,7 +125,9 @@ func beat() -> void:
 ## Asks the realm. {"error": words the player reads} when it says no.
 func ask(rule: String, args: Dictionary = {}) -> Dictionary:
 	if realm == null and carrier.is_valid():
-		return await carrier.call(rule, args)
+		var r: Dictionary = await carrier.call(rule, args)
+		_heed(rule, r)
+		return r
 	return at_once(rule, args)
 
 
@@ -129,7 +137,15 @@ func at_once(rule: String, args: Dictionary = {}) -> Dictionary:
 		return {"error": "No journey is open"}
 	var r := realm.ask(hero if hero else player, rule, args)
 	sync()
+	_heed(rule, r)
 	return r
+
+
+## Our own marks in this world come back with the answer and in no view.
+func _heed(rule: String, r: Dictionary) -> void:
+	if rule == "member_flag" and r.has("flags"):
+		member_flags = r["flags"].duplicate()
+		changed.emit(&"flags")
 
 
 ## The same, telling the player when the realm says no.
@@ -229,6 +245,11 @@ func weapon() -> Dictionary:
 	return GameData.item(w["def"]) if w else GameData.item("wpn_fists")
 
 
+## Seconds until a time the realm wrote down, by its own clock. 0 for none, or one gone by.
+func until(stamp: Variant) -> float:
+	return maxf(0.0, (Realm._us(stamp) - realm.now()) / 1e6) if realm and stamp is String else 0.0
+
+
 func flag(id: String) -> bool:
 	return bool(world.get("flags", {}).get(id, false)) or bool(sheet.get("flags", {}).get(id, false)) or bool(member_flags.get(id, false))
 
@@ -237,6 +258,25 @@ func flag(id: String) -> bool:
 
 func path(n: int) -> String:
 	return "%s/journey_%d.json" % [folder, n]
+
+
+## What lies in a slot: "empty", "good", "mended" (only the copy before it can be read), "newer" (another version's: it is
+## neither opened nor written over) or "damaged".
+func state_of(n: int) -> StringName:
+	var there := false
+	for p: String in [path(n), path(n) + ".bak"]:
+		there = there or FileAccess.file_exists(p)
+		var d := _parse(p)
+		if _is_newer(d):
+			return &"newer"
+		if not d.is_empty():
+			return &"good" if p == path(n) else &"mended"
+	return &"damaged" if there else &"empty"
+
+
+static func _is_newer(d: Dictionary) -> bool:
+	var v: Variant = d.get("version")
+	return (v is float or v is int) and v > Realm.VERSION
 
 
 ## What the title screen shows for each slot: {} for an empty one.
@@ -263,10 +303,14 @@ func journeys() -> Array[Dictionary]:
 ## Begins a journey in an empty slot. "" or what is wrong with it. A new character has nothing but the clothes they stand in.
 ## `aid`, [[item, count]], is only for trying things out until GB-GODOT-13: early gear, by the rule that brings in old saves.
 func begin(n: int, name_: String, look: Dictionary, aid: Array = []) -> String:
-	if keeps and FileAccess.file_exists(path(n)):
+	if keeps and state_of(n) != &"empty":
 		return "That place already holds a journey"
 	slot = n
+	told = ""
 	realm = Realm.new()
+	realm.bag_slots = bag_slots
+	if overlay:
+		realm.content = _rows()
 	player = realm.ask("", "register")["id"]
 	var made: Dictionary
 	if aid.is_empty():
@@ -284,14 +328,41 @@ func begin(n: int, name_: String, look: Dictionary, aid: Array = []) -> String:
 	return wrong
 
 
+## Goes on with the journey in a slot. "" or what is wrong with it; `told` is what the player should hear either way.
 func open(n: int) -> String:
+	told = ""
+	match state_of(n):
+		&"good":
+			return _take_up(n, Realm.from_text(FileAccess.get_file_as_string(path(n)), _rows()))
+		&"mended":
+			var copy := path(n) + ".bak"
+			told = "This journey was mended from its last good copy.\nIt is from %s." % _when(copy)
+			return _take_up(n, Realm.from_text(FileAccess.get_file_as_string(copy), _rows()))
+		&"newer":
+			told = "This journey belongs to a newer version of the game. It is left as it is, and what you do now is not saved."
+			return told
+	return "That journey could not be read"
+
+
+## Goes on, in an empty slot, with a journey given as a realm's data: one from before (OldJourney), or one that travelled.
+func adopt(n: int, data: Dictionary) -> String:
+	if keeps and state_of(n) != &"empty":
+		return "That place already holds a journey"
+	told = ""
+	var wrong := _take_up(n, Realm.from_data(data, _rows()))
+	if wrong == "":
+		save(true)
+	return wrong
+
+
+func _rows() -> Realm.Content:
+	return Realm.Content.laid_over(overlay) if overlay else null
+
+
+func _take_up(n: int, from: Realm) -> String:
 	slot = n
-	var text := FileAccess.get_file_as_string(path(n))
-	if _parse(path(n)).is_empty():
-		text = FileAccess.get_file_as_string(path(n) + ".bak")
-	if text == "":
-		return "That journey could not be read"
-	realm = Realm.from_text(text)
+	realm = from
+	realm.bag_slots = bag_slots
 	for note in realm.load_notes:
 		push_warning("journey %d: %s" % [n, note])
 	var newest: Dictionary = {}
@@ -352,6 +423,7 @@ func leave() -> void:
 	if realm and playing():
 		realm.ask(hero, "leave")
 		save(true)
+	_finish_writing()
 	realm = null
 	carrier = Callable()
 	hero = ""
@@ -368,11 +440,9 @@ func save(now := false) -> void:
 	_since_save = 0.0
 	if realm == null or not playing() or not keeps:
 		return
-	if _saving >= 0:
-		if not now and not WorkerThreadPool.is_task_completed(_saving):
-			return
-		WorkerThreadPool.wait_for_task_completion(_saving)
-		_saving = -1
+	if _saving >= 0 and not now and not WorkerThreadPool.is_task_completed(_saving):
+		return
+	_finish_writing()
 	if realm.revision == _saved_revision and not now:
 		return
 	_saved_revision = realm.revision
@@ -382,12 +452,25 @@ func save(now := false) -> void:
 	var to := path(slot)
 	_saving = WorkerThreadPool.add_task(func() -> void: written = _write(to, data), false, "save the journey")
 	if now:
+		_finish_writing()
+
+
+func _finish_writing() -> void:
+	if _saving >= 0:
 		WorkerThreadPool.wait_for_task_completion(_saving)
 		_saving = -1
 
 
+## Beside the old file, and then in its place. Three things are never lost to this: a newer version's save, the last copy that
+## can be read, and a file that cannot be read at all.
 static func _write(to: String, data: Dictionary) -> Error:
-	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	var err := DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	if err != OK:
+		push_error("There is no folder for the journeys: %s" % error_string(err))
+		return err
+	var held := _parse(to)
+	if _is_newer(held if held else _parse(to + ".bak")):
+		return ERR_FILE_UNRECOGNIZED
 	var f := FileAccess.open(to + ".tmp", FileAccess.WRITE)
 	if f == null:
 		push_error("The journey could not be written: %s" % error_string(FileAccess.get_open_error()))
@@ -398,9 +481,11 @@ static func _write(to: String, data: Dictionary) -> Error:
 		push_error("The journey was not written whole; the last one is kept")
 		return ERR_FILE_CORRUPT
 	# only a sound save may become the backup
-	if not _parse(to).is_empty():
-		DirAccess.rename_absolute(to, to + ".bak")
-	return DirAccess.rename_absolute(to + ".tmp", to)
+	if not held.is_empty():
+		err = DirAccess.rename_absolute(to, to + ".bak")
+	elif FileAccess.file_exists(to):
+		err = _put_by(to)
+	return err if err != OK else DirAccess.rename_absolute(to + ".tmp", to)
 
 
 static func _parse(p: String) -> Dictionary:
@@ -412,11 +497,31 @@ static func _parse(p: String) -> Dictionary:
 	return json.data if json.data is Dictionary else {}
 
 
-## A journey is never destroyed from the menu: it is put aside under a name nothing writes to again.
-func set_aside(n: int) -> void:
+static func _when(p: String) -> String:
+	var zone_: int = Time.get_time_zone_from_system().bias * 60
+	return Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time(p) + zone_, true).left(16)
+
+
+## A journey is never destroyed from the menu: it is put aside, with the copy before it, under a name nothing writes to again.
+func set_aside(n: int) -> Error:
+	_finish_writing()
+	var err := OK
 	for tail: String in ["", ".bak"]:
 		if FileAccess.file_exists(path(n) + tail):
-			DirAccess.rename_absolute(path(n) + tail, "%s/set_aside_%d_%d.json%s" % [folder, n, int(Time.get_unix_time_from_system()), tail])
+			var wrong := _put_by(path(n) + tail)
+			err = wrong if err == OK else err
+	return err
+
+
+## journey_0.json -> set_aside_0_1766712345678.json, and never over something that is there.
+static func _put_by(p: String) -> Error:
+	var tail := ".bak" if p.ends_with(".bak") else ""
+	var n := p.get_file().trim_suffix(tail).get_basename().trim_prefix("journey_")
+	var now := int(Time.get_unix_time_from_system() * 1000)
+	var to := p.get_base_dir().path_join("set_aside_%s_%d.json%s")
+	while FileAccess.file_exists(to % [n, now, tail]):
+		now += 1
+	return DirAccess.rename_absolute(p, to % [n, now, tail])
 
 
 func _notification(what: int) -> void:

@@ -100,7 +100,7 @@ func refresh(what: String) -> void:
 	view["member_flags"] = Game.member_flags
 	view["nodes"] = Game.nodes
 	view["hp"] = Game.hp
-	view["beats"] = Game.codex.get("beats", [])
+	view["beats"] = Game.codex.get("sb", [])
 	view["finds"] = Game.codex.get("finds", [])
 	view["food"] = hero.hunger if hero else 80.0
 	if hero:
@@ -160,9 +160,9 @@ func has_flag(id: String) -> bool:
 
 ## The realm keeps no order in the bag; ours is a page of the diary, by uid.
 func _in_order(bag: Array) -> Array:
-	var order: Array = Game.codex.get("order", [])
+	var order: Variant = Game.codex.get("order") # anything may stand in a diary
 	var out := bag.duplicate()
-	if not order.is_empty():
+	if order is Array and not order.is_empty():
 		var place: Dictionary = {}
 		for i in order.size():
 			place[order[i]] = i

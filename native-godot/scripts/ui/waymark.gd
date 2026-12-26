@@ -28,13 +28,17 @@ func follow(camera: Camera3D, open: bool) -> void:
 	var local := camera.global_transform.affine_inverse() * there
 	var spot := camera.unproject_position(there) * view / get_viewport_rect().size
 	var edge := margin + 24.0
-	_side = 0.0
+	var side := 0.0
 	if local.z > -0.1 or spot.x < edge or spot.x > view.x - edge:
-		_side = 1.0 if local.x > 0.0 else -1.0
-		spot = Vector2(view.x - edge if _side > 0.0 else edge, view.y * LOW)
+		side = 1.0 if local.x > 0.0 else -1.0
+		spot = Vector2(view.x - edge if side > 0.0 else edge, view.y * LOW)
 	position = Vector2(spot.x, clampf(spot.y, view.y * 0.12, view.y * LOW))
-	_text = "%d m" % roundi(from.global_position.distance_to(at))
-	queue_redraw()
+	var text := "%d m" % roundi(from.global_position.distance_to(at))
+	# to move it costs nothing; to draw it anew does
+	if side != _side or text != _text:
+		_side = side
+		_text = text
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -44,8 +48,9 @@ func _draw() -> void:
 	var rim := PackedVector2Array()
 	for p in d:
 		rim.append(p * 1.35)
-	draw_colored_polygon(rim, Color(Hud.INK, 0.85))
-	draw_colored_polygon(d, Hud.GOLD)
+	# not draw_colored_polygon: that makes the graphics card two new buffers every time
+	for part: Array in [[rim, Color(Hud.INK, 0.85)], [d, Hud.GOLD]]:
+		draw_primitive(part[0], [part[1]], [])
 	var f := get_theme_default_font()
 	var wide := f.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, HudLayout.TEXT).x
 	var to := Vector2(-wide / 2.0, 34)

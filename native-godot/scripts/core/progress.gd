@@ -12,7 +12,7 @@ var xp := 0
 var crowns := 0
 var flags: Array[String] = []
 var beats: Array[String] = []
-## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard.
+## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard; a rune stone is its id.
 var marks: Array[String] = []
 ## Every other quest: id -> {s, b, done} (see QuestBook); which one is followed, "" for the road; who has been beaten;
 ## and what is earned but found no room in the pack yet, id -> how many.
@@ -20,6 +20,8 @@ var quests: Dictionary = {}
 var follow := ""
 var kills: Dictionary = {}
 var owed: Dictionary = {}
+## The ground walked in each land, as the web game keeps it: zone -> hex (see Survey).
+var survey: Dictionary = {}
 
 
 func level() -> int:
@@ -119,18 +121,30 @@ func live(beat: String) -> bool:
 	return true
 
 
-## The Journal, newest first.
+## The Journal, newest first, each with where to look next until that has been followed.
 func journal() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for e: Dictionary in GameData.story.entries:
 		if beats.has(e.id):
-			out.push_front(e)
+			var told := e.duplicate()
+			var lead: Dictionary = GameData.story.leads.get(e.id, {})
+			if lead and not beats.has(lead.until) and not flags.has(lead.until):
+				told.lead = lead.text
+				told.text += "\n" + lead.text
+			out.push_front(told)
 	return out
+
+
+## Lifts the fog from the map round a place, in the web game's coordinates.
+func walked(zone: String, x: float, z: float) -> void:
+	var seen := Survey.read(survey.get(zone, ""))
+	if Survey.walk(seen, GameData.table("zones")[zone].bounds, x, z):
+		survey[zone] = Survey.write(seen)
 
 
 func to_data() -> Dictionary:
 	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate(), "marks": marks.duplicate(),
-		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate()}
+		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate(), "survey": survey.duplicate()}
 
 
 func from_data(d: Dictionary) -> void:
@@ -145,6 +159,7 @@ func from_data(d: Dictionary) -> void:
 	kills = _read(d.get("kills"), _whole)
 	owed = _read(d.get("owed"), _whole)
 	follow = SaveGame.part(d, "follow", "")
+	survey = _read(d.get("survey"), func(s: Variant) -> Variant: return s if s is String else null)
 	changed.emit()
 
 

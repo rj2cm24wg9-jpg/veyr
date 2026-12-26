@@ -15,12 +15,18 @@ func after_tanic(xp := 80) -> Main:
 	return m
 
 
-## Puts the hero in front of somebody, wherever they have walked to.
+## Puts the hero in front of somebody, wherever they have walked to, and on another side when a neighbour stands nearer.
 func before(m: Main, id: String) -> void:
 	var v: Villager = m.story.people[id]
-	m.player.global_position = v.global_position + Vector3(0, 0.1, 1.6)
-	m.player.velocity = Vector3.ZERO
-	await frames(15)
+	_others_walk(m, id, false)
+	for i in 6:
+		m.player.global_position = v.global_position + Vector3(0, 0.1, 1.6 if i == 0 else 1.2).rotated(Vector3.UP, i * 2.1)
+		m.player.velocity = Vector3.ZERO
+		if i > 0:
+			m.player.face((v.global_position - m.player.global_position) * Vector3(1, 0, 1))
+		await frames(15)
+		if prompt(m) == "Talk · " + GameData.npc(id).name:
+			return
 
 
 func put(m: Main, web: Vector2) -> void:
@@ -35,11 +41,8 @@ func test_penn_from_asking_to_paying() -> void:
 	var penn: Villager = m.story.people.penn
 	check(penn._sign.visible, "a gold mark over whoever has work")
 	check(await walk(m, GameData.from_web(3, -8)), "past the board")
-	for i in 8: # he walks a round of his own
-		if p.global_position.distance_to(penn.global_position) < 2.6:
-			break
-		await walk(m, penn.global_position, 2.2)
-	same(prompt(m), "Speak to Old Penn", "prompt")
+	check(await meet(m, "penn"), "and up to him, on his round")
+	same(prompt(m), "Talk · Old Penn", "prompt")
 	await tap(JOY_BUTTON_X)
 	same([m.hud._who.text, m.hud._line.text, prompt(m)], ["Old Penn", QuestBook.def("q_penn").offer[0], "I'll do it"], "he asks, and X agrees")
 	var aside := p.global_position
@@ -51,23 +54,28 @@ func test_penn_from_asking_to_paying() -> void:
 	await tap(JOY_BUTTON_X)
 	await tap(JOY_BUTTON_X)
 	same([title(m), m.hud._card._shown.needs[0].n], ["Bring Old Penn four fibre", 4], "the card follows it")
-	check(m.hud._banner.visible, "and what it pays is told")
+	same(m.hud._line.text, "New quest: Bring Old Penn four fibre", "and so it is told")
 	for i in 12:
 		if p.bag.count_of("mat_fibre") >= 4:
 			break
 		p.global_position = m.hud._mark.at + Vector3(0, 0.1, 1)
 		await frames(12)
-		same(prompt(m), "Gather fibre", "at the mark")
+		same(prompt(m), "Gather Fibre", "at the mark")
 		await tap(JOY_BUTTON_X)
 		await frames(30)
-	same([m.hud._mark.at, m.hud._card._shown.where], [penn.global_position, "Take it to Old Penn"], "then back to him")
+	check(penn.global_position.distance_to(m.hud._mark.at) < 0.1, "the mark goes with him as he walks")
+	same(m.hud._card._shown.where.get_slice("\n", 0), "Take it to Old Penn", "then back to him")
 	await before(m, "penn")
-	same(prompt(m), "Give Old Penn the fibre", "prompt")
+	same(prompt(m), "Talk · Old Penn", "prompt")
 	await tap(JOY_BUTTON_X)
+	same([m.hud._line.text, p.progress.xp], ["You hand over 4 Fibre.", 80], "handed over, and then it is paid")
+	await tap(JOY_BUTTON_X)
+	same([m.hud._line.text, m.hud._banner.visible], [QuestBook.def("q_penn").thanks[0], true], "his thanks, with the pay above them")
 	await hear_out(m)
+	same(_banner(m).slice(0, 2), ["Smoke and Bees", "Quest complete · 60 XP · 15 crowns"], "as the live game writes it")
 	same([p.bag.count_of("mat_fibre"), p.progress.xp, p.progress.crowns, p.progress.level()], [0, 140, 25, 2], "60 XP and 15 crowns, and level 2")
-	check((m.hud._banner_rows.get_child(2) as Label).text.contains("Level 2"), "the banner says so")
-	same(title(m), "Take a pick to the copper hill", "and the road is back")
+	same(_banner(m)[2], "Level 2 · Health 109 · Stamina 103", "the banner says so")
+	same(title(m), "Carry a stone pick to the copper rock by the creek", "and the road is back")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	same(p.progress.xp, 140, "paid once")
@@ -91,11 +99,12 @@ func test_mara_mabry_and_bramble_ask_from_level_two() -> void:
 	p.bag.add("mat_copper", 4)
 	await frames(3)
 	await before(m, "mara")
-	same(prompt(m), "Give Mara the copper", "prompt")
+	same(prompt(m), "Talk · Mara", "prompt")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	same([p.bag.count_of("mat_copper"), p.progress.xp], [0, 250], "paid")
 	same(p.bag.count_of("cons_bandage"), 4, "with two bandages")
+	check(_banner(m)[1].ends_with(" · 2 Bandage"), "the banner names them: " + _banner(m)[1])
 
 	await before(m, "v3")
 	await tap(JOY_BUTTON_X)
@@ -106,7 +115,8 @@ func test_mara_mabry_and_bramble_ask_from_level_two() -> void:
 	same(title(m), "Look on the ruined shrine", "seen")
 	await put(m, Vector2(22, 110))
 	await frames(15)
-	same([title(m), m.hud._mark.at], ["Speak to Old Mabry", (m.story.people.v3 as Villager).global_position], "seen, and back to him")
+	same(title(m), "Speak to Old Mabry", "seen")
+	check((m.story.people.v3 as Villager).global_position.distance_to(m.hud._mark.at) < 0.1, "and back to Mabry")
 	await before(m, "v3")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
@@ -178,15 +188,16 @@ func test_the_journal_chooses_what_to_follow() -> void:
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	same([m.hud.screen, MenuFocus.buttons(m.hud._list).size()], ["journal", 3], "the road and both")
 	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_DOWN) # Mara stands before Penn on the live noticeboard
 	await tap(JOY_BUTTON_A)
 	same([m.hud.screen, title(m)], ["", "Bring Old Penn four fibre"], "Penn's, by D-pad and A")
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await tap(JOY_BUTTON_A)
-	same(title(m), "Take a pick to the copper hill", "or the road")
-	same(m.hud._mark.at, GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0), "and the mark goes with it")
+	same(title(m), "Carry a stone pick to the copper rock by the creek", "or the road")
+	same(m.hud._mark.at, m.story.places.ground(m.second_bell.copper), "and the mark goes with it")
 	m.show_screen("board")
 	var says := "\n".join(m.hud._list.get_children().filter(func(c: Node) -> bool: return c is Label).map(func(l: Label) -> String: return l.text))
-	check(says.contains("Smoke and Bees   (taken)") and says.contains("Smoke on Stilts   (from level 3)"), "the board knows: " + says)
+	check(says.contains("Smoke and Bees   (taken)") and not says.contains("Smoke on Stilts"), "the live board's list, and no more: " + says)
 	await stop(m)
 
 
@@ -226,33 +237,62 @@ func test_a_save_from_elsewhere_does_no_harm() -> void:
 	m.player.progress.quests = {"q_from_later": {"s": 2, "b": 0, "done": false}, "q_mara": {"s": -4, "b": 0, "done": false}}
 	m.story.follow("q_from_later")
 	await frames(40)
-	same(title(m), "Take a pick to the copper hill", "played, the road is shown instead")
-	check(m.hud._mark.at != null and m.story.notices().size() == 5, "with its mark, and the board can be read")
+	same(title(m), "Carry a stone pick to the copper rock by the creek", "played, the road is shown instead")
+	check(m.hud._mark.at != null and m.story.notices().map(func(n: Dictionary) -> String: return n.id) == ["q_mara", "q_penn", "q_bridge_timber"], "with its mark, and the board can be read")
 	await stop(m)
 
 
-func test_nobody_walks_through_a_wall() -> void:
+## Everybody gets to all of their live stops on their own feet, stands in nothing on the way, and looks where they go.
+func test_everybody_gets_round_the_village() -> void:
 	var m := await start()
 	var q := PhysicsShapeQueryParameters3D.new()
-	var body := CapsuleShape3D.new()
-	body.radius = 0.3
-	body.height = 1.6
-	q.shape = body
-	var but: Array[RID] = [m.player.get_rid()]
+	var girth := CapsuleShape3D.new()
+	girth.radius = Villager.GIRTH - 0.03
+	girth.height = 1.3
+	q.shape = girth
+	q.collision_mask = 1
+	var eyes := Node3D.new() # of somebody who looks on, and is never in the way
+	m.add_child(eyes)
 	for v: Villager in m.story.people.values():
-		but.append(v.get_rid())
-	q.exclude = but
-	for v: Villager in m.story.people.values():
-		var met: Array = []
-		for i in v._stops.size():
-			var a := GameData.from_web(v._stops[i].x, v._stops[i].z)
-			var b := GameData.from_web(v._stops[(i + 1) % v._stops.size()].x, v._stops[(i + 1) % v._stops.size()].z)
-			var n := ceili(a.distance_to(b) / 0.2)
-			for k in n + 1:
-				q.transform.origin = a.lerp(b, float(k) / n) + Vector3(0, 1, 0)
-				if not m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-					met.append(Vector2(-q.transform.origin.x, -q.transform.origin.z).snapped(Vector2(0.1, 0.1)))
-		check(met.is_empty(), "%s walks into something at %s" % [v.id, str(met)])
+		same(v._stops, GameData.npc(v.id).stops, v.id + " has the live game's own stops")
+		v.hero = eyes
+		var been := {}
+		var inside := []
+		var steps := 0
+		var held := 0
+		var askew := 0
+		var longest := 0
+		while been.size() < v._stops.size() and steps < 9000:
+			var stop := v._to
+			var at := v.global_position
+			eyes.global_position = at + Vector3(0, 0, 20)
+			v._wait = 0.0
+			v._physics_process(1.0 / 60.0)
+			steps += 1
+			var went := v.global_position - at
+			if v._to != stop or v._stops.size() == 1: # the miner's wife stays where she is
+				var off := (GameData.from_web(v._stops[stop].x, v._stops[stop].z) - at).length()
+				check(off < Villager.BESIDE, "%s is at stop %d, not %.1f m from it" % [v.id, stop, off])
+				been[stop] = true
+			elif went.length() < 0.004:
+				held += 1
+			askew = askew + 1 if went.length() > 0.004 and absf(angle_difference(v.rotation.y, atan2(-went.x, -went.z))) > 0.5 else 0
+			longest = maxi(longest, askew)
+			q.transform.origin = v.global_position + Vector3(0, 1, 0)
+			if not m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+				inside.append(Vector2(-v.global_position.x, -v.global_position.z).snapped(Vector2(0.1, 0.1)))
+		same([been.size(), inside.slice(0, 5)], [v._stops.size(), []], "%s has been to every stop, through nothing" % v.id)
+		check(held < 30 and longest < 40, "%s does not walk on the spot (%d steps), nor sideways for longer than a turn takes (%d)" % [v.id, held, longest])
+	await stop(m)
+
+
+func test_nobody_blocks_a_gate() -> void:
+	var m := await start()
+	var sera: Villager = m.story.people.sera
+	sera.global_position = GameData.from_web(1, 31)
+	sera.set_physics_process(false)
+	m.player.global_position = GameData.from_web(1, 35) + Vector3(0, 0.1, 0)
+	check(await walk(m, GameData.from_web(1, 26), 1.0), "through the north gate, with Sera standing in it")
 	await stop(m)
 
 
@@ -272,8 +312,8 @@ func test_a_quest_taken_before_tanic_is_followed() -> void:
 	p.bag.add("wpn_stone_knife")
 	m._first_loop_done()
 	await frames(40)
-	same((m.hud._banner_rows.get_child(0) as Label).text, "First notice done", "a level does not cover Tanic's pay")
-	check((m.hud._banner_rows.get_child(2) as Label).text.begins_with("Level 2 reached. Next:"), "it is told with it")
+	same(_banner(m)[0], "First notice done", "a level does not cover Tanic's pay")
+	check(_banner(m)[2].begins_with("Level 2 · Health 109 · Stamina 103. Next:"), "it is told with it: " + _banner(m)[2])
 	await stop(m)
 
 
@@ -371,15 +411,92 @@ func test_the_boss_pay_waits_for_room() -> void:
 	await before(m, "sera")
 	await tap(JOY_BUTTON_X)
 	check(m.hud._line.text.begins_with("You learned the tell."), "and Sera has heard: " + m.hud._line.text)
+	same(await hear_out(m), 3, "the news, then both her lines")
+	await tap(JOY_BUTTON_X)
+	check(not m.hud._line.text.begins_with("You learned the tell."), "the news is told once")
 	await stop(m)
 
 
-func test_tanic_is_never_talked_over() -> void:
+func test_they_talk_as_in_the_live_game() -> void:
+	var m := await after_tanic(140)
+	var p := m.player
+	var all: Array = GameData.table("npc_reactions").content.MORE_LINES.villager
+	var said: Array = []
+	for i in all.size() * 2:
+		var line: Array = m.story._small_talk("v1")
+		check(line.size() == 1 and (said.is_empty() or line[0] != said[-1]), "Harl says one thing, never twice running")
+		said.append(line[0])
+	for half: Array in [said.slice(0, all.size()), said.slice(all.size())]:
+		half.sort()
+		var sorted := all.duplicate()
+		sorted.sort()
+		same(half, sorted, "everything once before anything again")
+	QuestBook.take_up(p.progress, "q_mara")
+	p.bag.add("mat_copper", 1)
+	await before(m, "mara")
+	await tap(JOY_BUTTON_X)
+	same(m.hud._line.text, "Bring Mara four copper. You have 1 of 4.", "asked before there is enough")
+	await hear_out(m)
+	p.bag.add("mat_copper", 3)
+	await frames(15)
+	await before(m, "mara")
+	await tap(JOY_BUTTON_X)
+	same(m.hud._line.text, "You hand over 4 Copper.", "and what is handed over is told")
+	same(await hear_out(m), 1 + QuestBook.def("q_mara").thanks.size(), "then her thanks")
+	await stop(m)
+
+
+func test_everybody_of_the_live_village_is_here() -> void:
 	var m := await start()
-	m.player.global_position = m.world.tanic + Vector3(2, 0.1, 0)
-	(m.story.people.child1 as Villager).global_position = m.player.global_position + Vector3(0.8, 0, 0)
-	await frames(5)
-	same(prompt(m), "Speak to Tanic", "a child at your elbow does not take his place")
+	for id: String in ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2"]:
+		var stops: Array = (m.story.people[id] as Villager)._stops
+		for theirs: Dictionary in GameData.npc(id).stops:
+			var near := INF
+			for s: Dictionary in stops:
+				near = minf(near, Vector2(s.x, s.z).distance_to(Vector2(theirs.x, theirs.z)))
+			check(near < 0.75, "%s still stops at %s, %s" % [id, theirs.x, theirs.z])
+	await stop(m)
+
+
+## The live game's rule (Game.ts, nearestInteract): distance, and 0.6 m more for each radian the hero is turned away.
+func test_x_goes_to_whoever_the_hero_looks_at() -> void:
+	var m := await start()
+	var tanic: Villager = m.story.people.tanic
+	var child: Villager = m.story.people.child1
+	for v: Villager in m.story.people.values():
+		v._wait = INF
+	m.player.global_position = m.world.tanic + Vector3(1.9, 0.1, 0)
+	child._put(m.player.global_position + Vector3(1.0, -0.1, 0))
+	child.set_physics_process(false)
+	for first: bool in [false, true]:
+		m.player.set_first_person(first)
+		for who: Villager in [tanic, child]:
+			var way := who.global_position - m.player.global_position
+			m.player.face(way)
+			m.player.body.rotation.y = atan2(-way.x, -way.z)
+			await frames(3)
+			same(prompt(m), "Talk · " + GameData.npc(who.id).name, "looked at, %s" % ("through their own eyes" if first else "from behind"))
+	await stop(m)
+
+
+func test_the_first_hearth_can_be_read() -> void:
+	var m := await after_tanic(200)
+	var p := m.player
+	QuestBook.take_up(p.progress, "q_first_hearth")
+	await put(m, Vector2(-33.0, 63.7))
+	same(QuestBook.step(p.progress, "q_first_hearth").text, "Look on the ruined shrine", "found")
+	same(prompt(m), "Read the rune stone", "prompt")
+	check(m.story.places._rune.visible, "with a light in it")
+	await tap(JOY_BUTTON_X)
+	check(m.hud._line.text.begins_with("\"Here the first hearth was lit, and the fen named for it."), "what they carved: " + m.hud._line.text)
+	await frames(3)
+	check(prompt(m) == "" and not m.story.places._rune.visible, "read once, and the light is out")
+	var kept := p.progress.to_data()
+	await stop(m)
+	m = await start()
+	m.player.progress.from_data(kept)
+	m.story.begin()
+	check(not m.story.places._rune.visible, "and so it stays")
 	await stop(m)
 
 
@@ -397,18 +514,95 @@ func test_everybody_has_a_body_with_feet_on_the_ground() -> void:
 				for side: String in ["l", "r"]:
 					low[clip] = minf(low[clip], body._bones.get_bone_global_pose(body._bones.find_bone("foot." + side)).origin.y)
 		check(absf(low.Look - low.Idle) < 0.03 and absf(low.Talk - low.Idle) < 0.03, "%s does not float: %s" % [id, low])
+		# the toes reach further ahead of the ankles than the heels behind them, and ahead is where the villager looks
+		var ankle := body._bones.get_bone_global_rest(body._bones.find_bone("foot.l")).origin.z
+		var foot := {"toe": 0.0, "heel": 0.0}
+		for n: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+			for at: Vector3 in n.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if at.y < 0.06:
+					foot.toe = maxf(foot.toe, at.z - ankle)
+					foot.heel = maxf(foot.heel, ankle - at.z)
+		var ahead: Vector3 = (m.story.people[id].global_basis.inverse() * body._bones.global_basis * Vector3.BACK).normalized()
+		check(foot.toe > foot.heel + 0.03 and ahead.z < -0.9, "%s looks ahead: %s, %s" % [id, foot, ahead])
 	await stop(m)
 
 
-func test_they_look_up_and_talk() -> void:
+## The live game's own rules of walking and talking (web/src/game/play/npcs.ts, npc-movement.ts, engine/gait.ts).
+func test_they_walk_and_talk_as_in_the_live_game() -> void:
 	var m := await after_tanic()
-	await before(m, "bramble")
-	var body: Folk = m.story.people.bramble.body
-	same(body.state, "Look", "somebody is here")
+	var far := GameData.from_web(0, -30)
+	m.player.global_position = far
+	for row: Array in [["tanic", 1.1, "Walk"], ["mara", 1.35, "Walk"], ["penn", 0.9, "Walk"], ["v3", 0.7, "Walk"], ["child1", 2.6, "Run"], ["child2", 2.4, "Run"], ["v1", 3.2, "Run"]]:
+		var v: Villager = m.story.people[row[0]]
+		v._put(GameData.from_web(v._stops[0].x, v._stops[0].z))
+		v._set_out(1) # Harl's is more than 14 m off: a run
+		await frames(2)
+		var gone := 0.0
+		for i in 30:
+			var was := v.global_position
+			await frames(1)
+			gone += v.global_position.distance_to(was)
+		var pace := gone / 0.5
+		check(absf(pace - row[1]) < 0.02 and v.body.state == row[2], "%s goes at %.2f m/s: %s, want %s" % [row[0], pace, v.body.state, row])
+
+	var corrin: Villager = m.story.people.corrin
+	corrin._put(GameData.from_web(corrin._stops[0].x, corrin._stops[0].z))
+	corrin._set_out(0)
+	corrin._wait = 60.0
+	await frames(60)
+	same(corrin.body.state, "Look", "Corrin stands in his own way")
+	check(absf(angle_difference(corrin.rotation.y, corrin._stops[0].face)) < 0.02, "and looks where he looks there")
+	await before(m, "corrin")
+	await frames(40)
+	check(_faces(corrin, m.player), "he turns to whoever comes near")
 	await tap(JOY_BUTTON_X)
-	await frames(5)
-	same(body.state, "Talk", "speaking")
-	await put(m, Vector2(0, 0))
-	await frames(400)
-	check(body.state in ["Idle", "Walk"], "and back to the day's work: " + body.state)
+	corrin._wait = 0.0
+	corrin._set_out(1)
+	var stood := corrin.global_position
+	m.player.global_position = corrin.global_position + Vector3(1.6, 0.1, 0)
+	await frames(60)
+	check(corrin.body.state == "Talk" and corrin.global_position == stood and _faces(corrin, m.player), "spoken with, he stands, turns with you and talks")
+	await hear_out(m)
+	await frames(45)
+	check(corrin.body.state in ["Look", "Walk"], "and goes on with his day: " + corrin.body.state)
 	await stop(m)
+
+
+func test_tanic_walks_his_lane() -> void:
+	var m := await start()
+	var tanic: Villager = m.story.people.tanic
+	m.player.progress.mark("read")
+	m.player.global_position = m.world.spawn + Vector3(0, 0.1, 0)
+	tanic._set_out(1)
+	await frames(90)
+	check(tanic.global_position.distance_to(GameData.from_web(-6.2, 9.5)) > 1.0, "he walks")
+	check(m.world.tanic.distance_to(tanic.global_position) < 0.1 and m.world.tanic.distance_to(m.hud._mark.at) < 0.1, "and the mark walks with him")
+	m.player.global_position = tanic.global_position + Vector3(1.8, 0.1, 0)
+	await frames(5)
+	await tap(JOY_BUTTON_X)
+	check(m.hud._who.text == "Tanic" and tanic.talk > 0.0, "wherever he is, he can be spoken with")
+	await stop(m)
+
+
+func test_a_new_level_makes_whole() -> void:
+	var m := await after_tanic()
+	var p := m.player
+	p.hp = 12.0
+	p.stamina = 5.0
+	p.mana = 3.0
+	p.progress.gain(60)
+	await frames(15)
+	same([p.progress.level(), p.hp, int(p.mana) < p.progress.max_mana()], [2, 109.0, true], "health is full again, and breath is not")
+	check(p.stamina >= 100.0, "stamina too: %s" % p.stamina)
+	same(_banner(m).slice(0, 2), ["Level 2", "Health 109 · Stamina 103"], "told as the live game tells it")
+	await stop(m)
+
+
+func _faces(v: Villager, who: Node3D) -> bool:
+	var to := (who.global_position - v.global_position) * Vector3(1, 0, 1)
+	return absf(angle_difference(v.rotation.y, atan2(-to.x, -to.z))) < 0.1
+
+
+## What the banner says, line by line.
+func _banner(m: Main) -> Array:
+	return m.hud._banner_rows.get_children().map(func(l: Label) -> String: return l.text) if m.hud._banner.visible else ["", "", ""]

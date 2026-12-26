@@ -37,6 +37,11 @@ func _init() -> void:
 	foes.cookie.hp = bosses.cookie.hp
 	foes.cookie.xp = bosses.cookie.xp
 	foes.cookie.attack.merge({"tell": peck.tell, "size": peck.reach, "half": peck.half}, true)
+	foes.bram.hp = bosses.bram.hp
+	foes.bram.xp = bosses.bram.xp
+	# a boss's own goblins: the same foe, and nobody is paid for them (web/src/game/play/mobs.ts summoned)
+	foes.called = (foes.goblin as Dictionary).duplicate()
+	foes.called.xp = 0
 	story = table("second_bell")
 	# the shipping buttons, and those only this game has
 	pad = table("pad_actions").duplicate()

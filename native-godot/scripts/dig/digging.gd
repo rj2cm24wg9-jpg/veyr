@@ -4,6 +4,7 @@ extends Node
 ## the rock's own business (scripts/mining).
 
 const SUM_EVERY := 5.0 ## seconds between two looks at whether a guest's ground is the host's
+const KNEE := 0.4 ## how far over the feet it must be open. A floor drawn a little higher than the feet is no trouble
 const FILLED := "The ground has closed since you were last here."
 
 var main: Main
@@ -24,13 +25,32 @@ func _ready() -> void:
 			hero.global_position = hero.home
 		main.hud.say(FILLED)
 	land = site.land
+	_free(hero)
 	land.stream.until = func() -> bool: return land.ready_at(hero.global_position)
 	hero.lowest = -DeepRock.DEPTH * DeepRock.CELL - 20.0
 	hero.mined.connect(_on_mined)
+	for row in OreSeam.rows():
+		var s := OreSeam.make(row)
+		s.position.y = 0.0 if maxf(absf(s.position.x), absf(s.position.z)) < Hearthfen.HALF else land.land.height(s.position.x, s.position.z)
+		site.seams.append(s)
+		land.add_child(s)
+	land.replaced.connect(func() -> void: # another world, or a new journey
+		for s in site.seams:
+			s.renew())
 	hero.progress.changed.connect(_gates)
 	site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void: _swung_at = Time.get_ticks_msec())
 	Net.got.connect(_on_got)
 	_gates()
+
+
+## The land may have been lower where a journey was saved than it is in this version. Nobody is left shut in the ground: who
+## stands in whole rock is put on top of it. Holes, caves and tunnels are open, and whoever is in one stays there.
+func _free(hero: Player) -> void:
+	var at := hero.global_position
+	if not site.in_land(at) or not land.of_land().solid_at(land.to_local(at + Vector3.UP * KNEE)):
+		return
+	var top := land.of_land().top_of(at.x, at.z)
+	hero.global_position.y = (top if is_finite(top) else land.land.height(at.x, at.z)) + 0.1
 
 
 func _physics_process(dt: float) -> void:
@@ -64,6 +84,23 @@ func _gates() -> void:
 		if table.needs[i] != null and not main.player.progress.flags.has(table.needs[i]):
 			shut[i] = table.why
 	land.of_land().shut = shut
+
+
+## What X would do here (Main._near).
+func near(here: Vector3) -> Dictionary:
+	var best: OreSeam = null
+	for s in site.seams:
+		if s.left > 0 and here.distance_to(s.global_position) < (OreSeam.REACH if best == null else here.distance_to(best.global_position)):
+			best = s
+	if best == null:
+		return {}
+	return {"label": best.words(main.player), "act": func() -> void:
+		var hero := main.player
+		if OreSeam.pick_tier(hero) < best.tier:
+			hero.said.emit(best.refusal())
+			Sound.play(&"deny")
+		elif hero.reach_down():
+			hero.mine(best.global_position + Vector3.UP, Vector3.ZERO)}
 
 
 func _on_mined(r: Dictionary, where: Vector3) -> void:

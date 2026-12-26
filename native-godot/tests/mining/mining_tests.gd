@@ -268,7 +268,7 @@ func play() -> void:
 		p.yaw.rotation.y = 0.45 * sin(i * 0.012)
 		await get_tree().physics_frame
 		if DisplayServer.get_name() == "headless" and not (m.site._tasks.is_empty() and m.site._dirty.is_empty()):
-			OS.delay_msec(2) # as in settle(): the threads that draw what was struck need real time
+			OS.delay_msec(15) # the pace of play while rock is drawn, or the pick strikes what has long gone
 	Input.action_release("move_forward")
 	Pad.send("attack", false)
 	await settle(m)

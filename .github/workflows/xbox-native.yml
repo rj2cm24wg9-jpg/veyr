@@ -173,8 +173,12 @@ jobs:
       matrix:
         include:
           - { name: plays, with: "-Listen" }
+          # as on a Series X, whose window is smaller than its picture; here twice the window
+          - { name: draws-larger-than-its-window, with: "-Arguments '--picture=1600x1200'" }
           - { name: loses-the-card, with: "-Order 'second 30'" }
-          - { name: loses-it-at-the-start, with: "-Order 'pipeline 40'" }
+          - { name: loses-it-at-the-start, with: "-Order 'stage starting the renderer'" }
+          # where 0.2.7.0 closed on a Series X
+          - { name: loses-it-at-the-title, with: "-Order 'stage loading the title screen'" }
           - { name: refuses-shaders, with: "-Order 'shader 10'" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

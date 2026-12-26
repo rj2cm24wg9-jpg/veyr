@@ -2,8 +2,8 @@
 // Built as d3d12.dll and put in the package, it is found before the system's.
 //   - It hands out a pipeline library when asked, and then the graphics card is gone.
 //   - It offers no more than a Series S offers an app.
-//   - LocalState\stand-in.txt: "pipeline 40" takes the card away at the 40th pipeline, "second 20" twenty seconds after the first one,
-//     and with "shader 10" its compiler crashes on every tenth shader.
+//   - LocalState\stand-in.txt: "stage loading the title screen" takes the card away at the first thing that is made in its memory while the
+//     app does that, "second 20" twenty seconds after the first pipeline, and with "shader 10" its compiler crashes on every tenth shader.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
 #define COBJMACROS
@@ -71,7 +71,8 @@ struct Table {
 static struct Table *tables[8]; // The debug layer has its own.
 static SRWLOCK tables_lock = SRWLOCK_INIT;
 
-static LONG pipelines, lose_at_pipeline, lose_after_seconds, crash_each;
+static LONG pipelines, lose_after_seconds, crash_each;
+static char lose_in_stage[64];
 
 static ID3D12CommandQueue *queue; // The last one made.
 static SRWLOCK handing_over = SRWLOCK_INIT; // Work to the queue.
@@ -127,15 +128,30 @@ static DWORD WINAPI lose_later(void *p_device) {
 
 static void count_pipeline(ID3D12Device5 *p_device) {
 	const LONG number = InterlockedIncrement(&pipelines);
-	if (number == lose_at_pipeline) {
-		take_away(p_device, "As ordered, at this pipeline");
-	}
 	if (crash_each && number % crash_each == 0) {
 		*(volatile int *)NULL = 0;
 	}
 	if (number == 1 && lose_after_seconds > 0) {
 		ID3D12Device5_AddRef(p_device);
 		CloseHandle(CreateThread(NULL, 0, lose_later, p_device, 0, NULL));
+	}
+}
+
+// The app writes down what it is doing (host/journal.cpp).
+static void look_at_stage(ID3D12Device5 *p_device) {
+	char path[2 * MAX_PATH], text[2000] = "";
+	if (gone || !*lose_in_stage) {
+		return;
+	}
+	in_state("last-start.txt", path, sizeof(path));
+	FILE *file = fopen(path, "r");
+	if (file) {
+		text[fread(text, 1, sizeof(text) - 1, file)] = 0;
+		fclose(file);
+	}
+	const char *stage = strstr(text, "\nstage=");
+	if (stage && !strncmp(stage + 7, lose_in_stage, strlen(lose_in_stage))) {
+		take_away(p_device, "As ordered, in this stage");
 	}
 }
 
@@ -171,6 +187,19 @@ static HRESULT STDMETHODCALLTYPE create_compute(ID3D12Device5 *p_this, const D3D
 static HRESULT STDMETHODCALLTYPE create_state(ID3D12Device5 *p_this, const D3D12_PIPELINE_STATE_STREAM_DESC *p_desc, REFIID p_id, void **r_pipeline) {
 	count_pipeline(p_this);
 	return theirs(p_this)->CreatePipelineState(p_this, p_desc, p_id, r_pipeline);
+}
+
+static HRESULT STDMETHODCALLTYPE create_committed(ID3D12Device5 *p_this, const D3D12_HEAP_PROPERTIES *p_heap, D3D12_HEAP_FLAGS p_flags,
+		const D3D12_RESOURCE_DESC *p_desc, D3D12_RESOURCE_STATES p_state, const D3D12_CLEAR_VALUE *p_clear, ID3D12ProtectedResourceSession *p_session,
+		REFIID p_id, void **r_resource) {
+	look_at_stage(p_this);
+	return theirs(p_this)->CreateCommittedResource1(p_this, p_heap, p_flags, p_desc, p_state, p_clear, p_session, p_id, r_resource);
+}
+
+static HRESULT STDMETHODCALLTYPE create_placed(ID3D12Device5 *p_this, ID3D12Heap *p_heap, UINT64 p_offset, const D3D12_RESOURCE_DESC *p_desc,
+		D3D12_RESOURCE_STATES p_state, const D3D12_CLEAR_VALUE *p_clear, REFIID p_id, void **r_resource) {
+	look_at_stage(p_this);
+	return theirs(p_this)->CreatePlacedResource(p_this, p_heap, p_offset, p_desc, p_state, p_clear, p_id, r_resource);
 }
 
 static HRESULT STDMETHODCALLTYPE create_queue(ID3D12Device5 *p_this, const D3D12_COMMAND_QUEUE_DESC *p_desc, REFIID p_id, void **r_queue) {
@@ -251,6 +280,8 @@ static void change_device(void *r_calls) {
 	mine->CreateComputePipelineState = create_compute;
 	mine->CreatePipelineState = create_state;
 	mine->CreatePipelineLibrary = create_pipeline_library;
+	mine->CreateCommittedResource1 = create_committed;
+	mine->CreatePlacedResource = create_placed;
 }
 
 static void change_queue(void *r_calls) {
@@ -294,11 +325,12 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 			(void)fgets(order, sizeof(order), file);
 			fclose(file);
 		}
-		lose_at_pipeline = strncmp(order, "pipeline ", 9) ? 0 : atoi(order + 9);
+		order[strcspn(order, "\r\n")] = 0;
+		strcpy(lose_in_stage, strncmp(order, "stage ", 6) ? "" : order + 6);
 		lose_after_seconds = strncmp(order, "second ", 7) ? 0 : atoi(order + 7);
 		crash_each = strncmp(order, "shader ", 7) ? 0 : atoi(order + 7);
 		take_over(*r_device, change_device);
-		say("A device is made. Order: %s", *order ? strtok(order, "\r\n") : "none");
+		say("A device is made. Order: %s", *order ? order : "none");
 		ID3D12InfoQueue *layer = NULL;
 		if (SUCCEEDED(IUnknown_QueryInterface((IUnknown *)*r_device, &IID_ID3D12InfoQueue, (void **)&layer))) {
 			// Through the layer itself, for the one who listens to it to know that he hears it.

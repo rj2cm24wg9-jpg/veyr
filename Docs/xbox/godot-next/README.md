@@ -100,6 +100,8 @@ correction from that is in the texts. A console has seen none of it, and nobody 
 
 Look at these by hand, because no mark knows them:
 
+- Tanic and the miner's wife twice on the map, and a boss's prizes on top of each other (`KNOWN ISSUES.txt`, package 3): cured in the core world lane's next
+  join, the merge owner says. Take them out then.
 - The streaks on the ore rocks (`KNOWN ISSUES.txt`, package 3): the merge owner says that the package after it holds the cure. Take it out then.
 - The short stop when a friend is first seen (`KNOWN ISSUES.txt`): take it out when somebody has seen it gone.
 - "Goblins, Cookie, houses … simple shapes" (`KNOWN ISSUES.txt`): true while `native-godot/ASSETS.md` says Greybox for them.

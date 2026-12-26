@@ -4,6 +4,8 @@ extends CharacterBody3D
 
 signal mined(result: Dictionary, where: Vector3)
 signal hurt(amount: int, how: String)
+## A blow of ours landed; `times` is over 1 when it answered a parry.
+signal struck(foe: SliceFoe, damage: int, times: float)
 signal said(text: String)
 signal died
 
@@ -52,6 +54,7 @@ var _dodge := 0.0
 var _dodge_dir := Vector3.ZERO
 var _tired := 0.0
 var _ember_wait := 0.0
+var _answer := 0.0 ## seconds left in which the next blow is a riposte
 ## Who we are on screen: one of the five people, in what the bag has equipped.
 var figure: HeroFigure
 var _blow := 0
@@ -185,6 +188,7 @@ func _physics_process(dt: float) -> void:
 	_tired = maxf(0.0, _tired - dt)
 	safe = maxf(0.0, safe - dt)
 	_ember_wait = maxf(0.0, _ember_wait - dt)
+	_answer = maxf(0.0, _answer - dt)
 	mana = minf(progress.max_mana(), mana + 3.0 * dt)
 	if running:
 		_spend(7.0 * dt, 0.3)
@@ -272,10 +276,14 @@ func _attack(live: bool, dt: float) -> void:
 ## The moment a swing lands: whoever is in its arc, and if nobody is and a pick is held, the rock it points at.
 func strike() -> void:
 	var w := _weapon()
+	var times := CombatRules.riposte(w.get("family", "")) if _answer > 0.0 else 1.0
 	var met := false
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
-			f.take_hit(CombatRules.strike(w.damage, false, progress.power()), global_position)
+			var n := CombatRules.strike(w.damage, false, progress.power() * times)
+			f.take_hit(n, global_position)
+			_answer = 0.0
+			struck.emit(f, n, times)
 			met = true
 	if holding_pick() and not met:
 		var hit := rock_ahead()
@@ -324,6 +332,7 @@ func take_hit(damage: int, from: Vector3, whose := "") -> String:
 		return "dodge"
 	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
 	if blocking and facing and block_time <= CombatRules.PARRY_WINDOW:
+		_answer = float(GameData.table("combat").riposte.RIPOSTE_WINDOW)
 		hurt.emit(0, "parry")
 		return "parry"
 	var shield := not bag.equipped("off").is_empty()

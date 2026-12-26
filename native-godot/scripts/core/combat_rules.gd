@@ -14,6 +14,11 @@ static func strike(damage: float, heavy := false, power := 1.0, blocking := fals
 	return maxi(1, roundi(raw))
 
 
+## What a light blow that answers a parry is multiplied by (web: systems/combat/riposte.ts).
+static func riposte(family: String) -> float:
+	return 2.0 if family == "sword" else 1.6
+
+
 ## Is `target` within `reach` of `from`, inside `half` radians either side of `forward`, on much the same
 ## floor?
 static func in_arc(from: Vector3, forward: Vector3, target: Vector3, reach: float, half: float) -> bool:

@@ -14,6 +14,11 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   The card and the mark lead there. He swings his maul in runs of two, then three, then four, charges, and from half his health leaps;
   roots come up under whoever stands close, and goblins answer him. Every blow lies red on the ground before it lands. Leave his
   grove and he begins again. He gives his Thorn Maul and his Heartwood, once. With friends he has more health and all of you are paid.
+- **Fighting:** four amber slivers close on a goblin or Cookie about to strike and meet in a star: raise the shield (LT) as they meet
+  and the blow is parried. A plaque then says "Strike now" with the time that is left, and your next blow hits 1.6 times as hard,
+  twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
+- **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
+  and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.

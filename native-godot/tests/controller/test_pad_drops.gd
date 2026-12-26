@@ -90,6 +90,7 @@ func test_fighting() -> void:
 	await frames(20)
 	pull(0, JOY_AXIS_LEFT_Y, 0.0)
 	check(p.global_position.distance_to(from) > 1.0, "B leaps away")
+	await frames(20) # a parry holds the fight still for a moment, so the leap ends that much later
 	# dropped out while running: nobody runs on
 	pull(0, JOY_AXIS_LEFT_Y, -1.0)
 	on(0, JOY_BUTTON_LEFT_STICK, true)

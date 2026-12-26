@@ -1,0 +1,14 @@
+[
+{"id":"chest","zone":"over","x":-7.9,"z":-15.6,"items":[["cons_bandage",2],["mat_fibre",2],["mat_wood",1]]},
+{"id":"hollow","zone":"over","x":-21.4,"z":130.8,"items":[["mat_copper",3],["mat_leather",1],["cons_bandage",1]]},
+{"id":"mill_loft","zone":"kingdom","x":-96,"z":-58,"items":[["coin_crown",40],["cons_bread",3],["mat_wheat",4]]},
+{"id":"bandit_strongbox","zone":"kingdom","x":96,"z":-82,"items":[["coin_crown",90],["mat_iron",3],["cons_draught",1]]},
+{"id":"lodge_cellar","zone":"hunt","x":-32,"z":-82,"items":[["cons_roast",2],["mat_leather",3],["coin_crown",30]]},
+{"id":"kennel_secret","zone":"kennel","x":14,"z":32,"items":[["mat_steel",3],["cons_draught",2],["mat_hound_hide",2],["coin_crown",60]]},
+{"id":"drear_reliquary","zone":"mire","x":-46,"z":70,"items":[["cons_rot_tonic",2],["herb_widowsveil",2],["coin_crown",50]]},
+{"id":"armoury_rack","zone":"keep","x":28,"z":40,"items":[["mat_black_iron",3],["mat_steel",2],["cons_greater_draught",1]]},
+{"id":"crypt_tomb","zone":"keep","x":0,"z":82,"items":[["coin_crown",150],["cons_greater_draught",2]]},
+{"id":"mass_grave","zone":"waste","x":-62,"z":34,"items":[["coin_crown",120],["mat_grave_iron",2],["cons_last_rites",1]]},
+{"id":"tower_reliquary","zone":"waste","x":100,"z":-76,"items":[["coin_crown",160],["mat_ember_shard",2],["cons_greater_draught",2]]},
+{"id":"ossuary_coffer","zone":"citadel","x":11,"z":62,"items":[["coin_crown",260],["mat_grave_iron",3],["cons_last_rites",2]]}
+]

@@ -14,6 +14,7 @@ var _parry := 0
 func begin(args: Dictionary) -> void:
 	Engine.max_fps = 60
 	SaveGame.folder = args.folder
+	Game.folder = args.folder
 	Net.file = args.folder + ".cfg"
 	Net.my_name = args.name
 	Net.port = int(args.port)
@@ -24,11 +25,8 @@ func begin(args: Dictionary) -> void:
 	add_child(main)
 	main.player.controls = false
 	# somebody who has made Tanic's knife already
-	var bag := main.player.bag
-	bag.add("wpn_stone_knife", 1)
-	for i in bag.stacks.size():
-		if bag.stacks[i].def == "wpn_stone_knife":
-			bag.equip(i)
+	JourneyAid.give("wpn_stone_knife")
+	JourneyAid.wear("wpn_stone_knife")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_physics_priority = 100 # after the hero, who would lower the shield again
 	_tcp.connect_to_host("127.0.0.1", int(args.line))
@@ -41,7 +39,7 @@ func _physics_process(_dt: float) -> void:
 	if _parry > 0:
 		_parry -= 1
 		main.player.blocking = true
-		main.player.block_time = 0.05
+		main.player._block_t = 0.05
 
 
 func _process(_dt: float) -> void:
@@ -58,7 +56,7 @@ func _process(_dt: float) -> void:
 # ------------------------------------------------------------------ what it can be asked
 
 func see() -> Dictionary:
-	var p := main.player
+	var p: VillageHero = main.player
 	var friends := {}
 	for f: Friend in main.coop.friends.values():
 		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "worn": f.dress[1] if f.dress else "", "shown": f.visible, "drawn": f.figure.person.code, "fares": f.fares()}
@@ -112,12 +110,8 @@ func forget_seats() -> void:
 
 
 func put_on(item: String) -> void:
-	var bag := main.player.bag
-	bag.add(item, 1)
-	for i in bag.stacks.size():
-		if bag.stacks[i].def == item and not bag.stacks[i].equipped:
-			bag.equip(i)
-			return
+	JourneyAid.give(item)
+	JourneyAid.wear(item)
 
 
 ## As after a reconnection that was given up half-way, at a place where nobody is.
@@ -147,9 +141,7 @@ func screen(which: String) -> void:
 
 
 func stand(at: Vector3, way: Vector3) -> void:
-	main.player.global_position = at
-	main.player.velocity = Vector3.ZERO
-	main.player.face(way)
+	main.set_down(at, atan2(way.x, way.z))
 
 
 func walk(on: bool) -> void:
@@ -169,9 +161,12 @@ func strike() -> void:
 	main.player.strike()
 
 
-## With the ember Tanic gives, thrown ahead.
+## Tanic has seen the knife and given the ember for it.
+func meet_tanic() -> bool:
+	return JourneyAid.past_tanic()
+
+
 func throw_ember() -> bool:
-	main.player.progress.mark("ember")
 	main.player.mana = 100.0
 	return main.player.cast_ember()
 
@@ -188,7 +183,7 @@ func heal() -> void:
 func dig(times: int, along: float) -> void:
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
 	for i in times:
-		main.player.mine(hill + Vector3(11.5 - i * 0.3, 1.3, along), Vector3.RIGHT)
+		main.player.mine_at(hill + Vector3(11.5 - i * 0.3, 1.3, along), Vector3.RIGHT)
 
 
 func forge(what: StringName, data: Variant) -> void:
@@ -226,10 +221,11 @@ func fell_foe(n: int) -> void:
 ## Autosaves as the game does, and reads back what is on the disk: {rock, pos, xp}.
 func saved() -> Dictionary:
 	main.save()
-	var d := SaveGame.read(1)
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.path(0)))
+	var kept: Dictionary = d[Main.KEEPER]
 	var f := DigField.new()
-	f.from_data(d.dig)
-	return {"rock": hash(f.density), "pos": Vector3(d.player.pos[0], d.player.pos[1], d.player.pos[2]), "xp": d.player.progress.xp}
+	f.from_data(kept.dig)
+	return {"rock": hash(f.density), "pos": Zones.here(Vector2(kept.pos[0], kept.pos[2])) + Vector3(0, kept.pos[1], 0), "xp": int(d.characters[Game.hero].xp)}
 
 
 func aside(on: bool) -> void:

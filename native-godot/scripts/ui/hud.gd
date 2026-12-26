@@ -27,7 +27,7 @@ const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, 
 const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
 
-var player: Player
+var player: Node3D ## the hero: a VillageHero, or the deep's Delver
 var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
@@ -225,6 +225,8 @@ func _ready() -> void:
 	inner.add_child(_legend)
 	_edges()
 	player.bag.changed.connect(_draw_slots)
+	if player is VillageHero:
+		player.chose.connect(_draw_slots)
 	_draw_slots()
 	player.progress.changed.connect(_draw_worth)
 	_draw_worth()
@@ -507,7 +509,7 @@ func objective(text: String) -> void:
 
 
 func _draw_worth() -> void:
-	var p := player.progress
+	var p: Progress = player.progress
 	var next: int = GameData.level_xp[p.level()] if p.level() < GameData.level_xp.size() else 0
 	var was := _worth.text
 	_worth.text = "Level %d   %s   %d crowns" % [p.level(), "%d / %d XP" % [p.xp, next] if next else "%d XP" % p.xp, p.crowns]
@@ -563,7 +565,7 @@ func open(which: String) -> void:
 		"bag":
 			_title.text = "Backpack   %d / %d" % [player.bag.load_used(), GameData.load_limit]
 			for i in player.bag.stacks.size():
-				var s := player.bag.stacks[i]
+				var s: Dictionary = player.bag.stacks[i]
 				var name_: String = GameData.item(s.def).get("name", s.def)
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
 					if player.bag.equip(i):
@@ -784,16 +786,16 @@ func _draw_slots() -> void:
 	for i in Inventory.HOTBAR:
 		var p := _slots.get_child(i) as PanelContainer
 		var l := p.get_node("Name") as Label
-		var full := i < player.bag.stacks.size()
+		var full: bool = i < player.bag.stacks.size()
 		l.visible = full
 		p.size_flags_vertical = Control.SIZE_FILL if full else Control.SIZE_SHRINK_END
 		p.custom_minimum_size = Vector2(_slot_width, 56) if full else Vector2(22, 10)
 		p.add_theme_stylebox_override("panel", _slot_style if full else _empty_style)
 		if full:
-			var s := player.bag.stacks[i]
+			var s: Dictionary = player.bag.stacks[i]
 			l.text = str(GameData.item(s.def).get("name", s.def)) + (" %d" % s.count if s.count > 1 else "")
 			l.add_theme_color_override("font_color", BRIGHT if s.equipped else BONE)
-			if s.equipped:
+			if s.equipped or player is VillageHero and is_same(s, player.at_hand()):
 				p.add_theme_stylebox_override("panel", _held_style)
 
 

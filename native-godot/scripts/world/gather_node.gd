@@ -84,6 +84,13 @@ func take() -> bool:
 	return true
 
 
+## As the journey has it: so many are left, and so long until it has grown back.
+func keep(count: int, wait: float) -> void:
+	left = clampi(count, 0, most)
+	_wait = wait
+	_show()
+
+
 func renew() -> void:
 	left = most
 	_wait = 0.0

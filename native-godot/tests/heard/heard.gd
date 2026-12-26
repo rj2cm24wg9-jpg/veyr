@@ -114,10 +114,10 @@ func until(cue: String, most := 600) -> bool:
 	return false
 
 
-func put(p: Player, at: Vector3, way: Vector3) -> void:
-	p.global_position = at
-	p.velocity = Vector3.ZERO
-	p.face(way)
+## Without a height it is the ground there.
+func put(p: VillageHero, at: Vector3, way: Vector3) -> void:
+	p.set_down(at, atan2(way.x, way.z))
+	p.velocity = Vector2.ZERO
 	await frames(4)
 
 
@@ -139,7 +139,7 @@ func test_steps_follow_the_ground() -> void:
 	alone(m)
 	await frames(60)
 	same(count("step_"), 0, "standing still is silent")
-	for g: Array in [["step_dirt", Vector3(-1, 0.1, 12)], ["step_grass", Vector3(-12, 0.1, 20)], ["step_stone", m.world.ring + Vector3(0, 0.1, 6)]]:
+	for g: Array in [["step_dirt", Vector3(-1, 0.1, 12)], ["step_grass", Vector3(-12, 0.1, 20)], ["step_stone", (m.world.ring + Vector3(0, 0, 6)) * Vector3(1, 0, 1)]]:
 		await put(m.player, g[1], Vector3.FORWARD)
 		_log.clear()
 		var from := m.player.global_position
@@ -181,19 +181,19 @@ func test_a_swing_a_dodge_and_a_new_hand() -> void:
 func test_the_shield_and_a_wound() -> void:
 	var m := await start()
 	alone(m)
-	var p := m.player
+	var p: VillageHero = m.player
 	_log.clear()
 	p.take_hit(5, p.global_position + p.forward())
 	await frames(3)
 	same([count("hurt"), count("block"), count("parry")], [1, 0, 0], "a wound")
 	p.blocking = true
-	p.block_time = 5.0
+	p._block_t = 5.0
 	p.take_hit(5, p.global_position + p.forward())
-	same([count("hurt"), count("block"), count("parry")], [1, 1, 0], "the shield")
+	same([count("hurt"), count("block"), count("parry")], [2, 1, 0], "the shield, and the part of the blow it lets through (web: hurtPlayer)")
 	p.blocking = true
-	p.block_time = 0.01
+	p._block_t = 0.01
 	p.take_hit(5, p.global_position + p.forward())
-	same([count("hurt"), count("block"), count("parry")], [1, 1, 1], "a parry")
+	same([count("hurt"), count("block"), count("parry")], [2, 1, 1], "a parry lets nothing through")
 	_log.clear()
 	p.hp = 20.0
 	await frames(3)
@@ -202,7 +202,7 @@ func test_the_shield_and_a_wound() -> void:
 	same(count("pickup"), 1, "eating is heard")
 	_log.clear()
 	p.blocking = false
-	p.take_hit(9999, p.global_position + p.forward())
+	p.take_hit(roundi(p.max_hp) + 50, p.global_position + p.forward()) # the view shakes by the size of a blow, as in the web game
 	await frames(3)
 	same(count("death"), 1, "and falling")
 	await frames(200)
@@ -219,7 +219,7 @@ func test_a_goblin_is_heard_where_it_stands() -> void:
 		if g.kind == "goblin":
 			f = g
 	await alone(m, f)
-	await put(m.player, f.global_position + Vector3(0, 0.1, 9), Vector3.FORWARD)
+	await put(m.player, (f.global_position + Vector3(0, 0, 9)) * Vector3(1, 0, 1), Vector3.FORWARD)
 	check(await until("shriek"), "it cries when it sees the hero")
 	var at: Vector3 = all("shriek")[0][1]
 	check(at.distance_to(f.global_position) < 2.5, "from where it stands")
@@ -252,13 +252,13 @@ func test_cookie_and_her_music_box() -> void:
 	var m := await start()
 	await alone(m, m.boss)
 	var b := m.boss
-	await put(m.player, m.world.ring + Vector3(0, 0.1, 25), Vector3.FORWARD)
+	await put(m.player, (m.world.ring + Vector3(0, 0, 25)) * Vector3(1, 0, 1), Vector3.FORWARD)
 	await frames(120)
 	check(count("box_") > 2, "the music box, from the wood's edge")
 	var here: Vector3 = all("box_")[0][1]
 	check(Sound.ear().distance_to(here) < 2.1 and (here - Sound.ear()).normalized().dot(Sound.ear().direction_to(b.global_position)) > 0.95, "from her side")
 	var calm := Sound.beds.box_level
-	await put(m.player, m.world.ring + Vector3(0, 0.1, 10), Vector3.FORWARD)
+	await put(m.player, (m.world.ring + Vector3(0, 0, 10)) * Vector3(1, 0, 1), Vector3.FORWARD)
 	check(await until("bell_660"), "she rings when she sees the hero")
 	check(await until("charge"), "her blow is wound up first")
 	check(await until("thud"), "and comes down")
@@ -283,7 +283,7 @@ func test_cookie_and_her_music_box() -> void:
 func test_the_pick_in_the_rock() -> void:
 	var m := await start()
 	alone(m)
-	var p := m.player
+	var p: VillageHero = m.player
 	if not p.holding_pick():
 		p.swap()
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
@@ -295,7 +295,8 @@ func test_the_pick_in_the_rock() -> void:
 		for i in 12:
 			if count(want[1]) > 0 and (want[0] != DigField.COPPER or count("spent_copper") > 0):
 				break
-			p.mine(where, Vector3.ZERO)
+			JourneyAid.later(Player.SWING_TIME)
+			p.mine_at(where, Vector3.ZERO)
 			await frames(2)
 		check(count(want[1]) > 0, "%s sounds like %s" % [want[0], want[1]])
 	check(count("spent_copper") > 0 and count("pickup") > 0, "ore that comes loose falls and is taken up")
@@ -308,19 +309,33 @@ func test_a_poor_pick_skates() -> void:
 	var where := _find(m.world.site, DigField.BEDROCK)
 	await put(m.player, where + Vector3(0, 0, 1.0), Vector3.FORWARD)
 	_log.clear()
-	m.player.mine(where, Vector3.ZERO)
+	m.player.mine_at(where, Vector3.ZERO)
 	await frames(3)
 	same([count("block"), count("gather_"), count("deny")], [1, 0, 0], "iron on rock that will not give")
-	m.player.said.emit("Nothing to heal with.")
+	m.player.hp = 20.0
+	check(JourneyAid.take("cons_bandage", Game.count("cons_bandage")) and not m.player.heal(), "nothing to heal with")
 	await frames(3)
-	same(count("deny"), 1, "any other refusal")
+	same(count("deny"), 0, "is only said (web: quickHeal)")
+	if not m.player.holding_pick():
+		m.player.swap()
+	JourneyAid.fill()
+	_log.clear()
+	var stone := _find(m.world.site, DigField.STONE)
+	await put(m.player, stone + Vector3(0, 0, 1.0), Vector3.FORWARD)
+	for i in 6:
+		JourneyAid.later(Player.SWING_TIME)
+		m.player.mine_at(stone, Vector3.ZERO)
+		await frames(2)
+		if count("deny") > 0:
+			break
+	same(count("deny"), 1, "a full pack is refused")
 	await stop(m)
 
 
 func test_three_knocks_from_below() -> void:
 	var m := await start()
 	alone(m)
-	var p := m.player
+	var p: VillageHero = m.player
 	await put(p, GameData.from_web(1.0, -18.0) + Vector3(0, 0.1, 0), Vector3.FORWARD)
 	_log.clear()
 	check(p.progress.live("knocks"), "the first ore is answered")
@@ -645,11 +660,11 @@ func test_a_reward_is_heard_once_whoever_gives_it() -> void:
 	alone(m)
 	await frames(30)
 	_log.clear()
-	m.player.progress.gain(int(GameData.level_xp[2]))
+	JourneyAid.learn(int(GameData.level_xp[2]))
 	await frames(40)
 	same(count("reward"), 1, "a new level")
 	_log.clear()
-	m.player.progress.gain(int(GameData.level_xp[4]))
+	JourneyAid.learn(int(GameData.level_xp[4]))
 	if m.get(&"story") == null: # stands for the game's own, a moment later; with lane 4's story there is one
 		await frames(8)
 		Sound.play(&"reward")

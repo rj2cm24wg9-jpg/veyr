@@ -17,6 +17,7 @@ func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	SaveGame.folder = SAVES
+	Game.folder = SAVES
 	Settings.file = SAVES + "_settings.json" # never the player's own
 	var part := OS.get_cmdline_user_args()
 	await get_tree().process_frame
@@ -425,7 +426,10 @@ func test_dig_mesh_is_whole() -> void:
 
 func test_walk_look_and_views() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
+	# the road, which is free as far as the bell
+	m.set_down(m.world.spawn, PI)
+	await frames(20)
 	check(p.is_on_floor(), "stands on the ground")
 	var from := p.global_position
 	axis(JOY_AXIS_LEFT_Y, -1.0)
@@ -437,20 +441,20 @@ func test_walk_look_and_views() -> void:
 	check(p.velocity.length() > 6.0, "L3 sprints (%.2f)" % p.velocity.length())
 	press(JOY_BUTTON_LEFT_STICK, false)
 	axis(JOY_AXIS_LEFT_Y, 0.0)
-	var yaw := p.yaw.rotation.y
+	var yaw := p.cam_yaw
 	axis(JOY_AXIS_RIGHT_X, 1.0)
 	await frames(20)
 	axis(JOY_AXIS_RIGHT_X, 0.0)
-	check(p.yaw.rotation.y < yaw - 0.5, "right stick turns right")
+	check(angle_difference(yaw, p.cam_yaw) < -0.5, "right stick turns right")
 	press(JOY_BUTTON_RIGHT_STICK, true)
 	await frames(3)
 	press(JOY_BUTTON_RIGHT_STICK, false)
 	await frames(3)
-	check(p.first_person and not p.body.visible and p.camera.global_position.distance_to(p.yaw.global_position) < 0.3, "R3: first person")
+	check(p.first_person and not p.body.visible and p.camera.global_position.distance_to(p.eye()) < 0.3, "R3: first person")
 	press(JOY_BUTTON_RIGHT_STICK, true)
 	await frames(10)
 	press(JOY_BUTTON_RIGHT_STICK, false)
-	check(not p.first_person and p.camera.global_position.distance_to(p.yaw.global_position) > 2.0, "R3: third person")
+	check(not p.first_person and p.camera.global_position.distance_to(p.eye()) > 2.0, "R3: third person")
 	var breath := p.stamina
 	press(JOY_BUTTON_B, true)
 	await frames(3)
@@ -461,15 +465,14 @@ func test_walk_look_and_views() -> void:
 
 func test_mine_with_the_controller() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	press(JOY_BUTTON_Y, true)
 	await frames(3)
 	press(JOY_BUTTON_Y, false)
 	check(p.holding_pick(), "Y takes up the pick")
-	# walk onto the hill from the village side, then dig in toward its middle
+	# walk onto the hill, then dig in toward its middle
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
-	p.global_position = hill + Vector3(11.5, 3.0, 0)
-	p.face(Vector3.LEFT)
+	m.set_down(hill + Vector3(11.5, 3.0, 0), -PI / 2)
 	p.look(0, -0.15)
 	await frames(40)
 	var first := p.global_position
@@ -478,7 +481,7 @@ func test_mine_with_the_controller() -> void:
 	var slowest := 0.0
 	for i in 60 * 40:
 		# sweep the aim from side to side, as anyone widening a tunnel does
-		p.yaw.rotation.y = PI / 2 + 0.5 * sin(i * 0.012)
+		p.cam_yaw = -PI / 2 + 0.5 * sin(i * 0.012)
 		await get_tree().physics_frame
 		slowest = maxf(slowest, m.world.site.last_remesh_ms)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
@@ -494,9 +497,9 @@ func test_mine_with_the_controller() -> void:
 
 func test_way_out_of_a_pit() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
-	p.global_position = hill + Vector3(0, 9.5, 0)
+	m.set_down(hill + Vector3(0, 9.5, 0), PI)
 	await frames(60)
 	var top := p.global_position.y
 	for i in 5:
@@ -522,14 +525,14 @@ func test_first_ore_is_answered() -> void:
 	check(at.x >= 0, "there is copper")
 	m.player.swap()
 	for i in 8:
-		m.player.mine(m.world.site.to_global(Vector3(at) * DigField.CELL), Vector3.UP)
+		m.player.mine_at(m.world.site.to_global(Vector3(at) * DigField.CELL), Vector3.UP)
 	check(m.player.progress.beats.has("knocks"), "three knocks")
-	m.player.global_position = m.world.digging
+	m.set_down(m.world.digging, 0.0)
 	check(m._near().has("act"), "the old digging can be looked at")
 	m._near().act.call()
-	m.player.global_position = m.world.lid
+	m.set_down(m.world.lid, 0.0)
 	m._near().act.call()
-	m.player.global_position = m.world.wife + Vector3(-1.5, 0, 0)
+	m.set_down(m.world.wife + Vector3(-1.5, 0, 0), 0.0)
 	m._near().act.call()
 	check(m.player.progress.beats.has("home"), "the lid comes home")
 	await stop(m)
@@ -541,7 +544,7 @@ func test_a_poor_pick_says_so() -> void:
 	var at := f.material.find(DigField.COAL)
 	var p := Vector3i(at % f.size.x, at / (f.size.x * f.size.z), (at / f.size.x) % f.size.z)
 	m.player.swap()
-	m.player.mine(m.world.site.to_global(Vector3(p) * DigField.CELL), Vector3.ZERO)
+	m.player.mine_at(m.world.site.to_global(Vector3(p) * DigField.CELL), Vector3.ZERO)
 	same(f.density[at], 255, "a stone pick leaves coal alone")
 	check(m.hud._line.text.contains("coal"), "and the game says why: " + m.hud._line.text)
 	await stop(m)
@@ -549,7 +552,7 @@ func test_a_poor_pick_says_so() -> void:
 
 func test_block_and_parry() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	p.face(Vector3.FORWARD)
 	var front := p.global_position + Vector3.FORWARD
 	axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
@@ -559,16 +562,17 @@ func test_block_and_parry() -> void:
 	same(p.hp, 100.0, "costs nothing")
 	await frames(30)
 	same(p.take_hit(20, front), "block", "a later one")
-	same(p.hp, 93.0, "costs a third")
+	same(p.hp, 94.0, "costs what the shield lets through, 0.3 of it (Game.ts hurtPlayer)")
 	same(p.take_hit(20, p.global_position + Vector3.BACK), "hit", "from behind")
-	same(p.hp, 73.0, "costs all of it")
+	same(p.hp, 74.0, "costs all of it")
 	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await frames(3)
+	var hurt := p.hp
 	Pad.button(4, true)
 	Pad.button(1, true)
 	Pad.button(1, false)
 	Pad.button(4, false)
-	same(p.hp, 101.0 if p.progress.max_hp() > 100 else 100.0, "LB + B binds the wound")
+	same(p.hp, minf(p.progress.max_hp(), hurt + float(GameData.item("cons_bandage").heal)), "LB + B binds the wound")
 	same(p.bag.count_of("cons_bandage"), 1, "with one bandage")
 	p.take_hit(500, front)
 	same(p.hp, 0.0, "down")
@@ -579,13 +583,13 @@ func test_block_and_parry() -> void:
 
 func test_cookie_fight() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	check(m.boss != null and m.boss.boss_id == "cookie", "Cookie is the first boss")
 	# nobody comes to this fight without the knife that Tanic asks for
-	check(p.bag.add("wpn_stone_knife") == 1 and p.bag.equip(p.bag.stacks.size() - 1), "knife in hand")
+	JourneyAid.give("wpn_stone_knife")
+	check(JourneyAid.wear("wpn_stone_knife"), "knife in hand")
 	# stand and take it: the blow is shown before it lands
-	p.global_position = m.world.ring + Vector3(0, 0.1, 6)
-	p.face(Vector3.FORWARD)
+	m.set_down(m.world.ring + Vector3(0, 0.1, 6), PI)
 	var told := false
 	for i in 400:
 		await get_tree().physics_frame
@@ -593,10 +597,10 @@ func test_cookie_fight() -> void:
 		if p.hp < 100.0:
 			break
 	check(told and p.hp < 100.0, "it warns, then lands (%s)" % p.hp)
-	# now fight it with the trigger, guarding whenever it winds up
+	# now fight it with quick presses of the trigger, guarding whenever it winds up and keeping the breath for it
 	p.hp = 100.0
 	p.toggle_lock()
-	check(p.lock_on == m.boss, "locks on")
+	check(p.lock_on is OldFoe and (p.lock_on as OldFoe).foe == m.boss, "locks on")
 	var cookie := m.boss
 	for i in 60 * 120:
 		if not is_instance_valid(cookie) or not cookie.alive() or p.hp <= 0.0:
@@ -604,7 +608,7 @@ func test_cookie_fight() -> void:
 		var winding := cookie.state == SliceFoe.TELL
 		var near := p.global_position.distance_to(cookie.global_position) < 2.4
 		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding else 0.0)
-		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding else 0.0)
+		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding and p.stamina > 40.0 and i % 16 < 6 else 0.0)
 		axis(JOY_AXIS_LEFT_Y, 0.0 if near else -1.0)
 		await get_tree().physics_frame
 	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
@@ -646,46 +650,55 @@ func test_menus() -> void:
 
 
 func test_leave_and_come_back() -> void:
+	Main.saving = true
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
 	for i in 6:
 		m.world.site.dig_at(hill + Vector3(2, 5.5 - i * 0.6, 1), 1.0, 9)
-	p.bag.add("mat_copper", 7)
+	JourneyAid.give("mat_copper", 7)
 	p.progress.live("bell")
-	p.progress.defeat("cookie")
-	p.global_position = Vector3(3, 0.1, 9)
+	Game.at_once("felled", {"boss": "cookie"})
+	m.set_down(Vector3(3, 0.1, 9), PI + 0.7)
 	p.hp = 64
 	p.set_first_person(true)
 	same(m.save(), OK, "saves")
 	var dug := m.world.site.field.density.duplicate()
 	var bag := p.bag.to_data()
+	var hour := Game.hour
 	await stop(m)
-	Main.saving = true
 	m = await start()
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	p = m.player
 	check(m.world.site.field.density == dug, "the hill is as it was dug")
 	same(p.bag.to_data(), bag, "the pack")
-	same([p.hp, p.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
+	same([Game.sheet.hp, p.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
+	check(p.hp >= 64.0 and p.hp < 65.0, "and no more health than two a second since (%.2f)" % p.hp)
 	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss == null, "Cookie stays down")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
+	check(absf(angle_difference(p.yaw, PI + 0.7)) < 0.01, "looking the way they looked")
+	check(Game.hour >= hour and Game.hour < hour + 0.1, "and in the same hour (%.2f, was %.2f)" % [Game.hour, hour])
 	m._save_soon = false
 	p.progress.live("knocks")
 	check(m._save_soon, "a beat of the story is worth writing at once")
 	Main.saving = true
+	Game.keeps = true
 	m._begin_again()
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	check(p.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.boss != null, "a new journey starts clean")
-	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside"))
+	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside") and f.ends_with(".json"))
 	same(kept.size(), 1, "and the old one is set aside, not deleted")
-	_scribble(SaveGame.path(1), '{"a": 99, "version": 2}')
-	var code := Net.code
+	await stop(m)
+	# a file in our place that another version wrote while we played
 	Main.saving = true
+	m = await start()
+	_scribble(Game.path(0), '{"format": "veyrmarch-realm", "version": 99}')
+	var code := Net.code
 	m._begin_again()
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	check(code != "" and Net.code == code, "where the journey cannot be set aside, its world keeps its code")
+	same(FileAccess.get_file_as_string(Game.path(0)), '{"format": "veyrmarch-realm", "version": 99}', "and nothing is written over")
 	await stop(m)

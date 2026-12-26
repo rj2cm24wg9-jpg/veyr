@@ -18,6 +18,7 @@ var _since := 0.0
 var _turn: Dictionary = {} ## who -> how many times they have been spoken to
 var _level := 1
 var _fill := true ## the camp has not been filled since this journey was opened
+var _owed: Dictionary = {} ## what the realm was keeping for us when we last looked
 
 
 static func make(main_: Main) -> Story:
@@ -43,6 +44,7 @@ func begin() -> void:
 	_level = main.player.progress.level()
 	_turn.clear()
 	_fill = true
+	_owed = main.player.progress.owed.duplicate()
 	_clear_camp()
 	_signs()
 
@@ -52,7 +54,7 @@ func _process(dt: float) -> void:
 	if _since < TICK:
 		return
 	_since = 0.0
-	var p := main.player.progress
+	var p: Progress = main.player.progress
 	if main.player.hp <= 0.0:
 		return
 	_camp()
@@ -67,7 +69,7 @@ func _process(dt: float) -> void:
 
 ## "Level 3 reached", once for each time it is, or "": whoever shows a banner of its own says it there.
 func new_level() -> String:
-	var up := main.player.progress.level() > _level
+	var up: bool = main.player.progress.level() > _level
 	_level = main.player.progress.level()
 	return "Level %d reached" % _level if up else ""
 
@@ -77,20 +79,19 @@ func fell(f: SliceFoe) -> void:
 	var theirs := main.coop.visiting and f.global_position.distance_to(places.ground(QuestPlaces.CAMP)) < CAMP_WAKE
 	if (f in camp or theirs) and QuestBook.step(main.player.progress, "q_stilt_camp").get("k", "") == "reach":
 		_after("q_stilt_camp", QuestBook.pass_step(main.player.progress, main.player.bag, "q_stilt_camp", QuestPlaces.CAMP))
-	main.player.progress.count_kill(f.kind)
 
 
-## Gives what is owed, as far as the pack has room. The rest stays owed, and is saved.
-func hand_over() -> void:
-	var p := main.player.progress
-	for id: String in p.owed.keys():
-		var got := main.player.bag.add(id, int(p.owed[id]))
-		if got == 0:
-			continue
-		p.owed[id] -= got
-		if p.owed[id] <= 0:
-			p.owed.erase(id)
-		Fx.number("+%d %s" % [got, GameData.item(id).name], main.player.global_position + Vector3(0, 2.0, 0), "xp")
+## Shows what has come into the pack: `pay`, [[item, count]], and whatever was kept for us until there was room. The realm
+## hands it over; the rest stays owed, and is saved.
+func hand_over(pay: Array = []) -> void:
+	var due := _owed
+	for r: Array in pay:
+		due[r[0]] = int(due.get(r[0], 0)) + int(r[1])
+	_owed = main.player.progress.owed.duplicate()
+	for id: String in due:
+		var got := int(due[id]) - int(_owed.get(id, 0))
+		if got > 0:
+			Fx.number("+%d %s" % [got, GameData.item(id).name], main.player.global_position + Vector3(0, 2.0, 0), "xp")
 
 
 # ------------------------------------------------------------------ what Main asks
@@ -128,7 +129,7 @@ func card() -> Dictionary:
 
 ## Where the followed quest is, or null.
 func place() -> Variant:
-	var p := main.player.progress
+	var p: Progress = main.player.progress
 	var s := QuestBook.step(p, p.follow)
 	match s.get("k", ""):
 		"talk":
@@ -149,7 +150,7 @@ func place() -> Variant:
 
 ## The noticeboard and the journal: every quest that can be had here, each {id, name, about, state}.
 func notices() -> Array[Dictionary]:
-	var p := main.player.progress
+	var p: Progress = main.player.progress
 	var out: Array[Dictionary] = []
 	for id in QuestBook.HERE:
 		var d := QuestBook.def(id)
@@ -178,7 +179,7 @@ func follow(id: String) -> void:
 # ------------------------------------------------------------------ talking
 
 func _speak(v: Villager) -> void:
-	var p := main.player.progress
+	var p: Progress = main.player.progress
 	var who: String = GameData.npc(v.id).name
 	var at := v.global_position
 	v.body.talk(5.0)
@@ -213,9 +214,9 @@ func _after(id: String, what: String) -> void:
 		main.hud.say("%s: %s." % [QuestBook.def(id).name, QuestBook.step(main.player.progress, id).text], 5.0)
 		Sound.play(&"quest")
 		return
-	var p := main.player.progress
+	var p: Progress = main.player.progress
 	var last := new_level()
-	hand_over()
+	hand_over(QuestBook.def(id).rewards.items)
 	if not p.owed.is_empty():
 		last += (". " if last else "") + "You can carry no more of these yet. The rest is kept for you."
 	elif last == "":

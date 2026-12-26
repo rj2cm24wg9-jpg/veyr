@@ -13,6 +13,7 @@ func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
 	SaveGame.folder = SAVES
+	Game.folder = SAVES
 	Settings.file = SAVES + "_settings.json" # never the player's own, nor that of the tests beside this one
 	Settings.reset("Interface")
 	Settings.read()
@@ -93,16 +94,20 @@ func _clear_saves() -> void:
 
 ## Pushes the left stick until the hero stands near a place, turning as a player would. False if it takes too long.
 func walk(m: Main, to: Vector3, near := 1.9) -> bool:
-	var p := m.player
+	var p: VillageHero = m.player
 	var ok := false
+	var was := p.global_position
+	var aside := 0.0
 	axis(JOY_AXIS_LEFT_Y, -1.0)
 	for i in 60 * 40:
 		var way := (to - p.global_position) * Vector3(1, 0, 1)
 		if way.length() < near:
 			ok = true
 			break
-		# round whatever is in the way
-		p.face(way.rotated(Vector3.UP, 0.9 if p.is_on_wall() else 0.0))
+		if i % 10 == 9: # round whatever is in the way: less than half a walk was made
+			aside = 0.9 if p.global_position.distance_to(was) < 0.35 else 0.0
+			was = p.global_position
+		p.face(way.rotated(Vector3.UP, aside))
 		await get_tree().physics_frame
 	axis(JOY_AXIS_LEFT_Y, 0.0)
 	await frames(12)

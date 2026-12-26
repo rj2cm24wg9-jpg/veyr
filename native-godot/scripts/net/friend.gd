@@ -91,10 +91,11 @@ func fares() -> String:
 	return "away" if not live() else "down" if not alive() else ""
 
 
-static func report(p: Player) -> PackedFloat32Array:
+static func report(p: VillageHero) -> PackedFloat32Array:
 	var f := (BLOCKING if p.blocking else 0) | (DODGING if p.dodging() else 0)
 	var at := p.global_position
-	return PackedFloat32Array([at.x, at.y, at.z, p.body.rotation.y, p.hp, p.progress.max_hp(), f, p.swing_left()])
+	# a friend looks along its own -Z, the hero along +Z
+	return PackedFloat32Array([at.x, at.y, at.z, wrapf(p.yaw - PI, -PI, PI), p.hp, p.progress.max_hp(), f, p.swing_left()])
 
 
 ## Who a hero is and what they wear, to be sent. `look`: what was chosen for them.

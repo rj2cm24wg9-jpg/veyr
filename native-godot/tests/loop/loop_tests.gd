@@ -6,13 +6,13 @@ extends "res://tests/play_tests.gd"
 
 func test_the_loop_from_waking_to_the_pay() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	var gate := GameData.from_web(1, 31)
 	same(p.bag.count_of("wpn_stone_knife"), 0, "nobody wakes with the knife the quest asks for")
 	same([title(m), m.hud._mark.at], ["Read the noticeboard", m.world.board], "step 1, and the mark is over the board")
 	check(m.hud._mark.visible, "the mark can be seen")
 
-	check(await walk(m, m.world.board, 2.6), "walked to the board")
+	check(await walk(m, m.world.board, 2.4), "walked to the board")
 	same(prompt(m), "Read the noticeboard", "prompt")
 	await tap(JOY_BUTTON_X)
 	same(m.hud.screen, "board", "X opens it")
@@ -20,7 +20,7 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 	await tap(JOY_BUTTON_B)
 	same([m.hud.screen, title(m), m.hud._mark.at], ["", "Speak to Tanic", m.world.tanic], "step 2")
 
-	check(await walk(m, GameData.from_web(0.5, -4)) and await walk(m, GameData.from_web(-1.5, 8)) and await walk(m, m.world.tanic, 2.6), "walked to Tanic")
+	check(await walk(m, GameData.from_web(0.5, -4)) and await walk(m, GameData.from_web(-1.5, 8)) and await walk(m, m.world.tanic, 2.2), "walked to Tanic")
 	same(prompt(m), "Speak to Tanic", "prompt")
 	await tap(JOY_BUTTON_X)
 	check(m.hud._who.text == "Tanic" and m.hud._line.text.begins_with("You're awake."), "he speaks: " + m.hud._line.text)
@@ -51,7 +51,7 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 	same(p.bag.equipped("main").get("id", ""), "wpn_stone_knife", "straight into an empty hand")
 	same([title(m), m.hud._mark.at], ["Return to Tanic", m.world.tanic], "step 5")
 
-	check(await walk(m, gate) and await walk(m, GameData.from_web(0.5, 14)) and await walk(m, m.world.tanic, 2.6), "walked back")
+	check(await walk(m, gate) and await walk(m, GameData.from_web(0.5, 14)) and await walk(m, m.world.tanic, 2.2), "walked back")
 	same(prompt(m), "Show Tanic your knife", "prompt")
 	same([p.progress.xp, p.progress.crowns], [0, 0], "nothing is paid before he has seen it")
 	await tap(JOY_BUTTON_X)
@@ -67,14 +67,14 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 
 func test_the_board_is_not_a_gate() -> void:
 	var m := await start()
-	m.player.global_position = m.world.tanic + Vector3(2, 0.1, 0)
+	m.set_down(m.world.tanic + Vector3(2, 0.1, 0), PI)
 	await frames(5)
 	await tap(JOY_BUTTON_X)
 	# walking off in the middle agrees to nothing
-	m.player.global_position = m.world.spawn + Vector3(0, 0.1, 0)
+	m.set_down(m.world.spawn + Vector3(0, 0.1, 0), PI)
 	await frames(5)
 	check(m._lines.is_empty() and not m.player.progress.marks.has("talked"), "half a talk is no talk")
-	m.player.global_position = m.world.tanic + Vector3(2, 0.1, 0)
+	m.set_down(m.world.tanic + Vector3(2, 0.1, 0), PI)
 	await frames(5)
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
@@ -84,19 +84,21 @@ func test_the_board_is_not_a_gate() -> void:
 
 func test_a_full_pack_cannot_stop_the_knife() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	p.progress.mark("talked")
-	p.bag.add("mat_copper", 99)
+	JourneyAid.give("mat_copper", GameData.load_limit)
 	same(p.bag.room_for("mat_flint"), 0, "the pack is full")
 	for id: String in ["mat_flint", "mat_flint", "mat_wood"]:
 		var n: GatherNode = m.world.nodes.filter(func(g: GatherNode) -> bool: return g.item == id and g.left > 0)[0]
-		p.global_position = n.global_position + Vector3(0, 0.1, 1)
+		m.set_down(n.global_position + Vector3(0, 0.1, 1), PI)
 		await frames(40)
 		await tap(JOY_BUTTON_X)
+		await frames(30) # the hand reaches it a quarter of a second later
 	same(m._stage(), "make", "what the knife needs still fits")
 	var again: GatherNode = m.world.nodes[0]
 	var had := again.left
 	m._gather(again)
+	await frames(40)
 	same([p.bag.count_of("mat_flint"), again.left], [2, had], "but no more than that, and the ground keeps it")
 	await stop(m)
 
@@ -113,28 +115,27 @@ func test_nodes_run_out_and_come_back() -> void:
 
 func test_a_death_on_the_way_keeps_what_was_gathered() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	p.progress.mark("talked")
-	p.bag.add("mat_flint", 1)
-	p.global_position = m.world.nodes[0].global_position + Vector3(0, 0.1, 0)
+	JourneyAid.give("mat_flint")
+	m.set_down(m.world.nodes[0].global_position + Vector3(0, 0.1, 0), PI)
 	p.take_hit(500, p.global_position)
 	await frames(5)
 	same(prompt(m), "", "the dead gather nothing")
 	await frames(200)
-	check(p.hp > 0.0 and p.global_position.distance_to(m.world.spawn) < 1.0, "awake in Hearthfen")
+	check(p.hp > 0.0 and p.global_position.distance_to(m.land.anchors.wake) < 1.0, "awake in Hearthfen, by the bedroll")
 	same([m._stage(), p.bag.count_of("mat_flint")], ["gather", 1], "where the loop was")
 	await stop(m)
 
 
 func test_the_ember_burns() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	check(not p.cast_ember() and m.hud._line.text.contains("Tanic"), "no ember before Tanic gives one")
-	p.progress.finish_first_loop()
+	check(JourneyAid.past_tanic(), "Tanic has given it")
 	p.mana = p.progress.max_mana()
 	var goblin: SliceFoe = get_tree().get_nodes_in_group("foes").filter(func(f: SliceFoe) -> bool: return f.boss_id == "")[0]
-	p.global_position = goblin.global_position + Vector3(0, 0.1, 8)
-	p.face(Vector3.FORWARD)
+	m.set_down(goblin.global_position + Vector3(0, 0.1, 8), PI)
 	await frames(2)
 	var was := goblin.hp
 	var had := p.mana
@@ -149,10 +150,10 @@ func test_the_ember_burns() -> void:
 func test_it_is_kept_and_begins_again() -> void:
 	Main.saving = true
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	p.progress.mark("read")
 	p.progress.mark("talked")
-	p.bag.add("mat_flint", 2)
+	JourneyAid.give("mat_flint", 2)
 	same(m.save(), OK, "saves")
 	await stop(m)
 	m = await start()
@@ -185,7 +186,7 @@ func test_older_journeys_are_not_sent_back() -> void:
 
 func test_nothing_said_over_tanic_loses_his_words() -> void:
 	var m := await start()
-	m.player.global_position = m.world.tanic + Vector3(2, 0.1, 0)
+	m.set_down(m.world.tanic + Vector3(2, 0.1, 0), PI)
 	await frames(5)
 	await tap(JOY_BUTTON_X)
 	var first := m.hud._line.text
@@ -203,15 +204,15 @@ func test_nothing_said_over_tanic_loses_his_words() -> void:
 
 func test_the_pay_stays_up_while_he_talks_on() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	p.progress.mark("talked")
-	p.bag.add("wpn_stone_knife")
-	p.global_position = m.world.tanic + Vector3(2, 0.1, 0)
+	JourneyAid.give("wpn_stone_knife")
+	m.set_down(m.world.tanic + Vector3(2, 0.1, 0), PI)
 	await frames(5)
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	await tap(JOY_BUTTON_X)
-	p.global_position = m.world.spawn + Vector3(0, 0.1, 0)
+	m.set_down(m.world.spawn + Vector3(0, 0.1, 0), PI)
 	await frames(5)
 	check(m._lines.is_empty() and m.hud._banner.visible, "walking off leaves the pay up")
 	m._begin_again()
@@ -222,11 +223,12 @@ func test_the_pay_stays_up_while_he_talks_on() -> void:
 
 func test_nothing_made_or_gathered_can_choke_the_pack() -> void:
 	var m := await start()
-	var p := m.player
-	p.bag.add("mat_flint", Main.GATHER_MOST)
-	p.bag.add("mat_wood", 3)
+	var p: VillageHero = m.player
+	JourneyAid.give("mat_flint", Main.GATHER_MOST)
+	JourneyAid.give("mat_wood", 3)
 	var n: GatherNode = m.world.nodes.filter(func(g: GatherNode) -> bool: return g.item == "mat_flint")[0]
 	m._gather(n)
+	await frames(40)
 	same([p.bag.count_of("mat_flint"), n.left], [Main.GATHER_MOST, n.most], "enough is enough")
 	m._on_crafted(FirstLoop.recipe())
 	m._on_crafted(FirstLoop.recipe())
@@ -236,7 +238,7 @@ func test_nothing_made_or_gathered_can_choke_the_pack() -> void:
 
 func test_the_mark_and_the_pay_keep_clear_at_every_size() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	var was := [Settings.value("safe_area"), Settings.value("hud_scale")]
 	p.progress.mark("talked")
 	for safe: Variant in [0, 5, 10]:
@@ -264,12 +266,11 @@ func test_the_mark_and_the_pay_keep_clear_at_every_size() -> void:
 
 func test_the_ember_stops_at_what_the_hero_leans_on() -> void:
 	var m := await start()
-	var p := m.player
-	p.progress.finish_first_loop()
+	var p: VillageHero = m.player
+	check(JourneyAid.past_tanic(), "Tanic has given it")
 	p.mana = p.progress.max_mana()
 	var goblin: SliceFoe = get_tree().get_nodes_in_group("foes").filter(func(f: SliceFoe) -> bool: return f.boss_id == "")[0]
-	p.global_position = goblin.global_position + Vector3(0, 0.1, 5)
-	p.face(Vector3.FORWARD)
+	m.set_down(goblin.global_position + Vector3(0, 0.1, 5), PI)
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = BoxShape3D.new()
@@ -291,7 +292,7 @@ func test_the_deep_can_craft_and_says_where_it_is() -> void:
 	add_child(m)
 	await frames(10)
 	check(title(m).contains("m down"), "how deep: " + title(m))
-	var p := m.player
+	var p: Player = m.player
 	p.bag.take("wpn_stone_knife")
 	p.bag.add("mat_flint", 2)
 	p.bag.add("mat_wood", 1)

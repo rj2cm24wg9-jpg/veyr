@@ -27,7 +27,7 @@ var foes: Dictionary = {} ## number -> SliceFoe
 ## Whether our rock is the host's, for the connection page: "", "same" or "mended".
 var ground := ""
 
-var _own: Dictionary = {} ## what we left at home: {pos, yaw, dig}
+var _own: Dictionary = {} ## what we left at home, as Main.snapshot has it
 var _next := 1
 var _hero_wait := 0.0
 var _foes_wait := 0.0
@@ -50,9 +50,7 @@ func _ready() -> void:
 	Net.got.connect(_on_got)
 	main.world.site.swung.connect(_on_swung)
 	main.player.bag.changed.connect(_show_ourselves)
-	main.child_entered_tree.connect(func(n: Node) -> void:
-		if n is EmberBolt and not n is FriendBolt:
-			_on_thrown.call_deferred(n)) # once it is where it starts from
+	main.player.threw.connect(_on_thrown)
 
 
 func _exit_tree() -> void:
@@ -64,11 +62,7 @@ func _exit_tree() -> void:
 
 ## What belongs in our save: while we visit, our own hill and the place we left, not our friend's.
 func own(d: Dictionary) -> Dictionary:
-	if visiting:
-		d.player.pos = _own.pos
-		d.player.yaw = _own.yaw
-		d.dig = _own.dig
-	return d
+	return _own if visiting else d
 
 
 func heroes() -> Array[Node3D]:
@@ -88,8 +82,7 @@ func _on_entered() -> void:
 	if not visiting:
 		if Main.saving and main.player.hp > 0.0:
 			main.save()
-		var p := main.player.to_data()
-		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data()}
+		_own = main.snapshot()
 		visiting = true
 		arrived = false
 	for id: int in Net.roster:
@@ -164,18 +157,14 @@ func _add_friend(id: int) -> void:
 
 func _go_home() -> void:
 	_clear_foes()
-	var pos: Array = _own.pos
-	var yaw: float = _own.yaw
-	main.world.site.load_data(_own.dig)
+	var ours := _own
 	main.break_off()
 	if main.player.hp <= 0.0:
 		main.player.revive()
 	visiting = false
 	arrived = false
 	_own = {}
-	main.player.velocity = Vector3.ZERO
-	main.player.global_position = Vector3(pos[0], pos[1], pos[2])
-	main.player.yaw.rotation.y = yaw
+	main.restore(ours)
 	main._call_foes()
 	if Main.saving:
 		main.save()
@@ -228,8 +217,7 @@ func _puppet(paper: Array) -> void:
 	f.puppet = true
 	f.number = paper[0]
 	f.fell.connect(main._on_fell)
-	# a blow comes from where we stand; anything else was thrown
-	f.asked.connect(func(foe: SliceFoe, n: int, from: Vector3) -> void: Net.send(&"hit" if from == main.player.global_position else &"burn", [foe.number, n]))
+	f.asked.connect(func(foe: SliceFoe, n: int, _from: Vector3) -> void: Net.send(&"burn" if foe.burnt else &"hit", [foe.number, n]))
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
@@ -298,7 +286,7 @@ func _tell_party() -> void:
 
 
 func _dress() -> Array:
-	var look: Variant = main.player.get("look") # who was chosen in the character creator, once there is one
+	var look: Variant = Game.sheet.get("look") # who was chosen in the character creator, once there is one
 	return Friend.dress_of(look if look is Dictionary else {}, main.player.bag)
 
 
@@ -314,9 +302,9 @@ func _show_ourselves() -> void:
 
 
 ## We threw the ember.
-func _on_thrown(b: EmberBolt) -> void:
-	if is_instance_valid(b) and (arrived or not visiting):
-		Net.send(&"ember", [b.global_position, b.way])
+func _on_thrown(from: Vector3, way: Vector3) -> void:
+	if arrived or not visiting:
+		Net.send(&"ember", [from, way.normalized()])
 
 
 func _give_world(id: int) -> void:
@@ -507,9 +495,7 @@ func _arrive(d: Dictionary) -> void:
 		if _is_paper(paper):
 			_puppet(paper)
 	if not arrived:
-		var p := main.player
-		p.velocity = Vector3.ZERO
-		p.global_position = p.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0)
+		main.set_down(main.player.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0), main.player.yaw)
 		main.break_off()
 	arrived = true
 	ground = ""
@@ -529,8 +515,7 @@ func _lay(d: Dictionary) -> bool:
 	site.field.spare = ours
 	var p := main.player
 	if arrived and [0.3, 1.0, 1.6].any(func(up: float) -> bool: return site.field.solid(site.to_local(p.global_position + Vector3(0, up, 0)))):
-		p.velocity = Vector3.ZERO
-		p.global_position = p.home
+		main.set_down(p.home, p.yaw)
 		main.hud.say("The hill had closed around you. You are back in the village.")
 	return ok
 

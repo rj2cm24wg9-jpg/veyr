@@ -1,6 +1,7 @@
 class_name Main
 extends Node3D
-## Puts the village, the hero, the foes and The Second Bell together, and saves.
+## Puts the village, the hero, the foes and The Second Bell together. The journey itself - who we are, what we carry, what was
+## done - is Game's and its realm's (scripts/core/game.gd): here it is opened, asked and shown.
 
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
@@ -27,19 +28,31 @@ const AUTOSAVE := 45.0
 const SAVE_REST := 10.0
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
-const TALK_REACH := 3.2
-## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
+## What the web game calls somebody who has not said their name. The title screen asks for one (GB-GODOT-01, slice 8).
+const NAMELESS := "Walker"
+## The village's part of a journey, beside the realm's own tables: the hill as it was dug, and where exactly we stood.
+const KEEPER := "village"
+const FILLED_IN := "The hill has filled in since you were last here."
+## How near one stands to talk, to read the noticeboard, and to gather (web/src/game/Game.ts; the board: world/noticeboard-sight.ts).
+const TALK_REACH := 2.4
+const BOARD_REACH := 2.6
+const GATHER_REACH := 2.2
+## By hand, so that wood and flint can never crowd the ore out of a pack. Neither this nor "You already carry one." is the web
+## game's: both go when things can be dropped and sold here (GB-GODOT-01, slice 4).
 const GATHER_MOST := 10
 
 ## Tests turn this off, and save only where they say.
 static var saving := true
-static var slot := 1
+static var slot := 0
 static var _told := false
 
 ## File name without .gd -> the system's node.
 var systems: Dictionary[String, Node] = {}
 var world: Hearthfen
-var player: Player
+## What the hero stands on and walks against.
+var land: HomeLand
+## The hero: a VillageHero here, the deep's own Delver there (scripts/mining/delve.gd).
+var player: Node3D
 var hud: Hud
 var boss: SliceFoe
 var coop: Coop
@@ -55,28 +68,36 @@ var _yes := ""
 var _since_mark := 0.0
 var _save_soon := false
 var _steps := 0 ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
+var _news := "" ## what the player has to hear about their save
 
 
 func _ready() -> void:
 	Settings.apply_sound()
 	world = Hearthfen.new()
 	add_child(world)
-	player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
-	add_child(player)
-	player.site = world.site
-	player.home = world.spawn + Vector3(0, 0.1, 0)
-	player.global_position = player.home
-	player.set_first_person(false)
+	land = HomeLand.under(world, self)
+	_open_journey()
+	var hero := VillageHero.new()
+	player = hero
+	hero.site = world.site
+	hero.home = land.anchors["wake"]
+	hero.home_yaw = HomeLand.WAKE_YAW + Zones.turn()
+	var carried := JourneyBag.new()
+	var lived := JourneyProgress.new()
+	carried.follow_game()
+	lived.follow_game()
+	hero.bag = carried
+	hero.progress = lived
+	world.wilds.focus = hero
+	add_child(hero)
+	hero.set_first_person(false)
 	hud = Hud.new()
 	hud.player = player
 	add_child(hud)
-	var kept := SaveGame.read(slot) if saving else {}
-	if kept.is_empty():
-		player.give_starter(TO_BE_MADE)
-	else:
-		restore(kept)
+	var kept: Variant = Game.kept(KEEPER)
+	restore(kept if kept is Dictionary else {})
+	_ungrow()
 	_steps = _print()
-	world.wilds.focus = player
 	coop = Coop.new()
 	coop.main = self
 	add_child(coop)
@@ -84,10 +105,13 @@ func _ready() -> void:
 	add_child(story)
 	_make_systems()
 	_call_foes()
+	# whoever is asked for it needs the hero and the hill, so not before now
+	Game.keepers[KEEPER] = snapshot
 	Net.said.connect(hud.say.bind(6.0))
 	Net.knocked.connect(func(_id: int, _who: String) -> void: Pad.rumble(0.0, 0.3, 0.12))
 	Net.heard.connect(hud.told)
-	player.said.connect(hud.say)
+	Game.paid.connect(_show_pay)
+	player.said.connect(hud.say) # and what Game has to say with it
 	player.mined.connect(_on_mined)
 	player.died.connect(_on_died)
 	Pad.action.connect(_on_action)
@@ -113,8 +137,86 @@ func _ready() -> void:
 
 
 func _tell_of_the_save() -> void:
-	if SaveGame.told:
-		hud.say(SaveGame.told, 10.0)
+	if _news:
+		hud.say(_news, 10.0)
+
+
+func _exit_tree() -> void:
+	if world == null: # the deep, which has no journey
+		return
+	(player.bag as JourneyBag).let_go()
+	(player.progress as JourneyProgress).let_go()
+	Game.keepers.erase(KEEPER)
+	_put_away()
+
+
+## Closes the journey without writing it: what is worth keeping has been written before.
+func _put_away() -> void:
+	Game.keeps = false
+	Game.leave()
+
+
+## Goes on with the journey in our slot, or begins one there. Nothing that is on the disk is ever written over by this.
+func _open_journey() -> void:
+	Game.keeps = saving
+	# tests run faster than life
+	Game.game_time = not saving or DisplayServer.get_name() == "headless"
+	match Game.state_of(slot) if saving else &"nothing":
+		&"good", &"mended":
+			var wrong := Game.open(slot)
+			_news = Game.told
+			if wrong == "":
+				return
+			_set_aside_unread()
+		&"damaged":
+			_set_aside_unread()
+		&"newer":
+			_news = "This journey belongs to a newer version of the game. It is left as it is, and what you do now is not saved."
+			Game.keeps = false
+		&"empty":
+			if _take_up_old():
+				return
+	_new_journey()
+
+
+func _set_aside_unread() -> void:
+	_news = "This journey cannot be read. It is set aside, and a new one begins."
+	Game.keeps = Game.set_aside(slot) == OK
+
+
+## The journey of a package from before, if there is one.
+func _take_up_old() -> bool:
+	var old := OldJourney.read()
+	_news = OldJourney.told
+	if old.is_empty():
+		return false
+	var wrong := Game.adopt(slot, old)
+	if wrong:
+		push_warning("the old journey was not taken up: " + wrong)
+		_news = "The journey from before could not be taken up. It is left where it is, and a new one begins."
+	return wrong == ""
+
+
+func _new_journey() -> void:
+	var wrong := Game.begin(slot, NAMELESS, {}, aid())
+	if wrong:
+		push_error("no journey could be begun: " + wrong)
+
+
+## Gear a new journey is helped with until its opening gives it (GB-GODOT-13): the web game's starter kit, without what is to be made.
+static func aid() -> Array:
+	return GameData.starter_items.filter(func(s: Array) -> bool: return not TO_BE_MADE.has(s[0]))
+
+
+## What was gathered has not grown again.
+func _ungrow() -> void:
+	for n in world.nodes:
+		var was: Variant = Game.nodes.get(n.id)
+		var wait := Game.until(was.regrow_at) if was is Dictionary else 0.0
+		if wait > 0.0:
+			n.keep(int(was.left), wait)
+		else:
+			n.renew()
 
 
 func _make_systems() -> void:
@@ -153,7 +255,7 @@ func _process(dt: float) -> void:
 	_clock += dt
 	_since_save += dt
 	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and player.hp > 0.0:
-		save()
+		keep()
 	var here := player.global_position
 	# the bell waits for whoever is speaking
 	if _lines.is_empty() and _clock > float(GameData.story.firstToll) and here.distance_to(world.bell) < 32.0:
@@ -166,19 +268,33 @@ func _process(dt: float) -> void:
 		_point()
 	_since_mark += dt
 	var near := _near()
-	hud.prompt(near.get("label", ""))
+	var at_hand: Dictionary = player.at_hand() if player is VillageHero and near.is_empty() and player.hp > 0.0 else {}
+	hud.prompt("Use %s" % GameData.item(at_hand.def).name if at_hand else str(near.get("label", "")))
 	hud.boss(boss if is_instance_valid(boss) and boss.alive() and boss.state != SliceFoe.IDLE else null)
 
 
+## Game writes a journey by itself when the console puts us aside. The deep has none.
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0 and not Game.playing():
 		save()
 
 
+## Writes the journey and waits for the disk.
 func save() -> Error:
+	keep()
+	if not Game.keeps:
+		return ERR_FILE_UNRECOGNIZED
+	Game.save(true)
+	return Game.written
+
+
+## The same without waiting.
+func keep() -> void:
 	_since_save = 0.0
 	_save_soon = false
-	return SaveGame.write(slot, snapshot())
+	Game.beat()
+	Game.stir()
+	Game.save()
 
 
 ## A quest taken, a step done, a beat of the story, a boss beaten: worth keeping before the clock comes round.
@@ -190,20 +306,47 @@ func _note_step() -> void:
 
 
 func _print() -> int:
-	var p := player.progress.to_data()
-	return hash([p.get("quests"), p.get("sb"), p.get("marks"), p.get("flags")])
+	var p: Progress = player.progress
+	return hash([p.quests, p.beats, p.marks, p.flags])
 
 
+## The village's part of the journey, in the directions of the tables. While we visit a friend it is our own, not theirs.
 func snapshot() -> Dictionary:
-	return coop.own({"player": player.to_data(), "dig": world.site.field.to_data()})
+	var stands: bool = player.hp > 0.0
+	var stood: Vector3 = player.global_position if stands else player.home
+	var at := Zones.web(stood)
+	return coop.own({
+		"pos": [at.x, stood.y, at.y], "yaw": wrapf(float(player.yaw if stands else player.home_yaw) - Zones.turn(), -PI, PI),
+		"first": player.first_person, "dig": world.site.field.to_data(),
+	})
 
 
+## Lays the hill as it was and sets us down where we were: at the bedroll if the journey does not say. Who lay there gets up.
 func restore(d: Dictionary) -> void:
-	player.from_data(d.get("player", {}))
-	if not world.site.load_data(d.get("dig", {})):
+	var at: Vector3 = player.home
+	var facing: float = player.home_yaw
+	var pos: Variant = d.get("pos")
+	if pos is Array and pos.size() == 3 and pos.all(func(x: Variant) -> bool: return (x is float or x is int) and is_finite(x)):
+		at = Zones.here(Vector2(pos[0], pos[2])) + Vector3(0, pos[1], 0)
+		facing = float(d.get("yaw", 0.0)) + Zones.turn()
+	var dug: Variant = d.get("dig", {})
+	var whole := world.site.load_data(dug if dug is Dictionary else {})
+	if not d.is_empty() and (not whole or land.is_deep_in_rock(at)):
 		# the ground is whole again, so nobody may be left standing inside it
-		player.global_position = player.home
-		hud.say("The hill has filled in since you were last here.")
+		at = player.home
+		facing = player.home_yaw
+		_news += ("\n" if _news else "") + FILLED_IN
+		hud.say(FILLED_IN)
+	if player.hp <= 0.0:
+		player.revive()
+	set_down(at, facing)
+	if d.has("first"):
+		player.set_first_person(bool(d.first))
+
+
+## The game itself puts us somewhere.
+func set_down(at: Vector3, facing: float) -> void:
+	player.set_down(at, facing)
 
 
 func show_screen(which: String) -> void:
@@ -253,6 +396,8 @@ func _on_action(a: String, down: bool) -> void:
 		var near := _near()
 		if not near.is_empty():
 			near.act.call()
+		elif player is VillageHero:
+			player.use_selected()
 	elif NOT_YET.has(a):
 		hud.say(NOT_YET[a].says + " is not in the native prototype yet.")
 
@@ -265,7 +410,7 @@ func _on_pad_lost() -> void:
 
 ## What X would do here.
 func _near() -> Dictionary:
-	var p := player.progress
+	var p: Progress = player.progress
 	var here := player.global_position
 	if player.hp <= 0.0:
 		return {}
@@ -273,17 +418,17 @@ func _near() -> Dictionary:
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
 	var tanic := here.distance_to(world.tanic) < TALK_REACH
 	# while the first loop waits on Tanic, nobody talks over him
-	var somebody := {} if tanic and _stage() in ["read", "speak", "return"] else story.near(tanic or here.distance_to(world.wife) < 3.2)
+	var somebody := {} if tanic and _stage() in ["read", "speak", "return"] else story.near(tanic or here.distance_to(world.wife) < TALK_REACH)
 	if not somebody.is_empty():
 		return somebody
 	if tanic:
 		return {"label": "Show Tanic your knife" if _stage() == "return" else "Speak to Tanic", "act": _tanic}
-	if here.distance_to(world.board) < 3.0:
+	if here.distance_to(world.board) < BOARD_REACH:
 		return {"label": "Read the noticeboard", "act": func() -> void:
 			show_screen("board")
 			p.mark("read")
 			_objective()}
-	if here.distance_to(world.wife) < 3.2:
+	if here.distance_to(world.wife) < TALK_REACH:
 		if p.can_live("home"):
 			return {"label": "Give her the lid", "act": func() -> void: _live("home", "home")}
 		if p.can_live("hand"):
@@ -292,7 +437,7 @@ func _near() -> Dictionary:
 			p.live("bowl")
 			hud.say("\n".join(GameData.story.wife), 9.0)
 			_objective()}
-	if here.distance_to(world.digging) < 2.6 and p.can_live("lunch"):
+	if here.distance_to(world.digging) < TALK_REACH and p.can_live("lunch"):
 		return {"label": "An old digging", "act": func() -> void:
 			p.live("lunch")
 			hud.say("\n".join(GameData.story.words.lunch), 10.0)
@@ -303,7 +448,7 @@ func _near() -> Dictionary:
 		return {"label": "The bell", "act": func() -> void: hud.say("\n".join(GameData.story.words.rope), 7.0)}
 	var best: GatherNode = null
 	for n in world.nodes:
-		if n.left > 0 and here.distance_to(n.global_position) < (2.4 if best == null else here.distance_to(best.global_position)):
+		if n.left > 0 and here.distance_to(n.global_position) < (GATHER_REACH if best == null else here.distance_to(best.global_position)):
 			best = n
 	if best != null:
 		return {"label": best.words(), "act": _gather.bind(best)}
@@ -326,10 +471,20 @@ func _gather(n: GatherNode) -> void:
 		hud.say("Your pack is full.")
 		Sound.play(&"deny")
 		return
-	if not player.reach_down():
+	player.reach_down(_close_on.bind(n))
+
+
+## The hand has reached it.
+func _close_on(n: GatherNode) -> void:
+	if n.left <= 0: # a friend was quicker
+		return
+	var r := Game.at_once("gather", {"node": n.id})
+	if r.has("error"):
+		hud.say(str(r.error))
+		Sound.play(&"deny")
 		return
 	n.take()
-	player.bag.add(n.item, 1, must)
+	_point() # the bag has changed already, while this one still looked full
 	var name_: String = GameData.item(n.item).name
 	Fx.number("+1 " + name_, n.global_position + Vector3(0, 1.3, 0), "xp")
 	Fx.burst(8, n.global_position + Vector3(0, 0.4, 0), 2.0, Color(Hud.GOLD, 0.7), 0.5, 0.14)
@@ -340,17 +495,13 @@ func _gather(n: GatherNode) -> void:
 func _on_crafted(r: Dictionary) -> void:
 	# what is worn does not stack: spare ones would fill the pack and leave no room for what a boss gives
 	var spare: bool = GameData.item(r.out).slot != "none" and player.bag.count_of(r.out) > 0
-	var why := "You already carry one." if spare else player.bag.craft(r)
+	var why: String = "You already carry one." if spare else player.bag.craft(r)
 	if why:
 		hud.say(why)
 		Sound.play(&"deny")
 		return
 	Sound.play(&"craft")
 	_save_soon = true
-	if player.bag.equipped("main").is_empty():
-		for i in player.bag.stacks.size():
-			if player.bag.stacks[i].def == r.out and player.bag.equip(i):
-				break
 	show_screen("")
 	hud.say("%s made." % r.name, 5.0)
 
@@ -380,7 +531,7 @@ func _first_loop_done() -> void:
 	Fx.burst(24, player.global_position + Vector3.UP, 3.0, Color("ffb45e"), 0.9, 0.2, 2.0, 2.0)
 	Pad.rumble(0.3, 0.6, 0.25)
 	if saving:
-		save()
+		keep()
 
 
 func _talk(who: String, at: Vector3, lines: Array, then := Callable(), yes := "Done") -> void:
@@ -432,7 +583,7 @@ func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
 
 
 func _call_boss() -> void:
-	var id := player.progress.next_boss()
+	var id: String = player.progress.next_boss()
 	if BUILT.has(id):
 		boss = _spawn(BUILT[id], world.ring, id)
 
@@ -450,51 +601,64 @@ func _call_foes() -> void:
 
 func _on_fell(f: SliceFoe) -> void:
 	if f.boss_id == "":
-		player.progress.gain(int(GameData.foes[f.kind].xp))
-		story.fell(f)
-		Fx.number("+%d XP" % int(GameData.foes[f.kind].xp), f.global_position + Vector3(0, 1.8, 0), "xp")
+		story.fell(f) # a step it ends is over before the kill counts
+		var r := Game.at_once("felled", {"kind": f.kind})
+		if r.get("xp_gained", 0) > 0:
+			Fx.number("+%d XP" % int(r.xp_gained), f.global_position + Vector3(0, 1.8, 0), "xp")
+		Game.gained(r)
 		return
-	for r: Array in player.progress.defeat(f.boss_id):
-		player.progress.owe(r[0], int(r[1]))
-	story.hand_over()
+	# bosses are beaten in their order: a friend's further on is not ours yet
+	if player.progress.next_boss() == f.boss_id and Game.at_once("felled", {"boss": f.boss_id}).get("granted", false):
+		story.hand_over(GameData.bosses[f.boss_id].rewards)
 	hud.say("%s has fallen." % GameData.bosses[f.boss_id].name, 6.0)
 	if saving:
-		save()
+		keep()
 	if not coop.visiting: # there the host calls the next
 		_call_boss()
 	_objective()
 
 
+## What came out of a foe, over the hero who gets it.
+func _show_pay(what: Dictionary) -> void:
+	var up := 2.0
+	for d: Dictionary in what.get("drops", []):
+		Fx.number("+%d %s" % [int(d.n), GameData.item(d.item).name], player.global_position + Vector3(0, up, 0), "xp")
+		up += 0.3
+
+
 func _on_died() -> void:
 	_lines.clear()
-	hud.say("You wake in Hearthfen.", 5.0)
+	hud.say("You fell.", 5.0)
 	await get_tree().create_timer(2.5).timeout
 	if player.hp <= 0.0: # or something else has woken them since
 		player.revive()
+		hud.say("Hearthfen. Still breathing.", 5.0)
 		_save_soon = true
 
 
 func _begin_again() -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
-	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
+	if saving and (save() != OK or Game.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	Net.new_code()
-	player.bag.from_data([])
-	player.progress.from_data({})
-	player.give_starter(TO_BE_MADE)
-	player.revive()
-	world.site.load_data({})
-	for n in world.nodes:
-		n.renew()
+	Game.keepers.erase(KEEPER)
+	_put_away()
+	Game.keeps = saving
+	_new_journey()
 	_lines.clear()
 	hud.hush(true)
+	player.stand_up()
+	restore({})
+	_ungrow()
+	Game.keepers[KEEPER] = snapshot
 	boss = null
 	story.begin()
 	_call_foes()
 	_clock = 0.0
 	_objective()
+	keep()
 	hud.say("A new journey. The last one is set aside in the saves folder.")
 
 
@@ -513,9 +677,9 @@ func _next() -> Dictionary:
 
 ## After the first loop: what the road holds next.
 func _road() -> Dictionary:
-	var p := player.progress
+	var p: Progress = player.progress
 	if not p.beats.has("knocks"):
-		return {"title": "Take a pick to the copper hill", "where": "At the end of the quarry road"}
+		return {"title": "Take a pick to the copper hill", "where": "West of Hearthfen"}
 	if not p.flags.has("cookie"):
 		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
 	if p.next_boss():

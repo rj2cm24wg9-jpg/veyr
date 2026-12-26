@@ -328,7 +328,7 @@ func _menus() -> void:
 	same(m.hud.screen, "", "and out")
 	ok(not Pad.menu and not m.player.dodging(), "with nothing left over for play")
 	# the D-pad opens the bag and also moves through it
-	m.player.bag.add("mat_copper", 3)
+	JourneyAid.give("mat_copper", 3)
 	await press(JOY_BUTTON_DPAD_UP)
 	rows = MenuFocus.buttons(m.hud._list)
 	ok(m.hud.screen == "bag" and rows.size() > 2, "the bag has rows", rows.size())
@@ -465,7 +465,7 @@ func _every_screen_by_controller() -> void:
 	await press(JOY_BUTTON_START)
 	same(m.hud.screen, "", "Menu leaves from any depth")
 	# starting over asks first, and the safe answer is the one lit
-	m.player.bag.add("mat_copper", 5)
+	JourneyAid.give("mat_copper", 5)
 	await press(JOY_BUTTON_START)
 	await press(JOY_BUTTON_DPAD_UP)
 	await press(JOY_BUTTON_A)
@@ -483,7 +483,7 @@ func _every_screen_by_controller() -> void:
 	await press(JOY_BUTTON_A)
 	same([m.hud.screen, lit()], ["bag", MenuFocus.buttons(m.hud._list)[1]], "the row used is still lit")
 	await press(JOY_BUTTON_B)
-	m.player.bag.from_data([])
+	JourneyAid.empty()
 	m.show_screen("bag")
 	await frames(3)
 	ok(m.hud._legend.get_child_count() == 1, "an empty bag offers only Back", m.hud._legend.get_child_count())
@@ -529,7 +529,7 @@ func _held_and_pushed() -> void:
 	m.show_screen("")
 	await frames(2)
 	# the press that opens a screen is not a hold in it
-	m.player.bag.add("mat_copper", 3)
+	JourneyAid.give("mat_copper", 3)
 	_hold(JOY_BUTTON_DPAD_UP, true)
 	await frames(60)
 	ok(m.hud.screen == "bag" and lit() == MenuFocus.buttons(m.hud._list)[0], "a long press opens the bag and does no more")
@@ -565,7 +565,7 @@ func _held_and_pushed() -> void:
 	Settings.reset("Controller")
 	# far down a long bag, the thing just used stays in sight
 	for i in 14:
-		m.player.bag.stacks.append({"def": m.player.bag.stacks[0].def, "count": 1, "equipped": false})
+		JourneyAid.give(m.player.bag.stacks[0].def)
 	m.show_screen("bag")
 	await frames(4)
 	MenuFocus.buttons(m.hud._list)[-1].grab_focus() # up from the top row closes the bag
@@ -651,7 +651,7 @@ func _reads_from_a_sofa() -> void:
 	m.set_process(false) # it would put the boss bar away again
 	for id: String in ["mat_copper", "mat_coal", "mat_iron", "mat_stone"]:
 		if GameData.item(id):
-			m.player.bag.add(id, 12)
+			JourneyAid.give(id, 12)
 	Settings.put("show_speed", true)
 	Perf._label.text = "60 fps   16.7 ms\nslowest 1% 100.0 ms\n600 of 600 late\ngraphics 100.0 ms\nscripts 100.0 ms\n1000 draws\npicture 100%"
 	for size: int in [80, 100, 140, 1000 + 100, 1000 + 140]: # past a thousand, on a wide screen

@@ -321,6 +321,8 @@ func _foes(ash: Console, bea: Console) -> void:
 func _embers_fly(ash: Console, bea: Console, g: int) -> void:
 	var at: Vector3 = ash.see().foes[g].pos
 	var had: float = ash.see().foes[g].hp
+	for c: Console in [ash, bea]: # both, or Cookie's quest would later pay one of them alone
+		ok(c.ask(["meet_tanic"]), c.name + " has the ember from Tanic")
 	bea.ask(["forge", &"burn", [g, 14]])
 	OS.delay_msec(200)
 	same(ash.see().foes[g].hp, had, "no burn without an ember")

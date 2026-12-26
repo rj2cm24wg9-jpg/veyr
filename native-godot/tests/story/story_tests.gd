@@ -6,11 +6,11 @@ extends "res://tests/play_tests.gd"
 ## A journey just past Tanic's pay, with this much experience.
 func after_tanic(xp := 80) -> Main:
 	var m := await start()
-	m.player.bag.add("wpn_stone_knife")
-	m.player.progress.finish_first_loop()
-	m.player.progress.xp = xp
-	m.player.progress.changed.emit()
-	await frames(15)
+	check(JourneyAid.past_tanic(), "Tanic has paid")
+	await frames(3) # the pay comes with the step after his
+	same(m.player.progress.xp, 80, "his 80")
+	JourneyAid.learn(xp - m.player.progress.xp)
+	await frames(12)
 	m.hud.hush(true)
 	return m
 
@@ -18,14 +18,12 @@ func after_tanic(xp := 80) -> Main:
 ## Puts the hero in front of somebody, wherever they have walked to.
 func before(m: Main, id: String) -> void:
 	var v: Villager = m.story.people[id]
-	m.player.global_position = v.global_position + Vector3(0, 0.1, 1.6)
-	m.player.velocity = Vector3.ZERO
+	m.set_down(v.global_position + Vector3(0, 0.1, 1.6), PI)
 	await frames(15)
 
 
 func put(m: Main, web: Vector2) -> void:
-	m.player.velocity = Vector3.ZERO
-	m.player.global_position = m.story.places.ground(web) + Vector3(0, 0.3, 0)
+	m.set_down(m.story.places.ground(web) + Vector3(0, 0.3, 0), PI)
 	await frames(30)
 
 
@@ -36,7 +34,7 @@ func _floor(m: Main, who: Node3D) -> float:
 
 func test_penn_from_asking_to_paying() -> void:
 	var m := await after_tanic()
-	var p := m.player
+	var p: VillageHero = m.player
 	var penn: Villager = m.story.people.penn
 	check(penn._sign.visible, "a gold mark over whoever has work")
 	check(await walk(m, GameData.from_web(3, -8)), "past the board")
@@ -48,10 +46,10 @@ func test_penn_from_asking_to_paying() -> void:
 	await tap(JOY_BUTTON_X)
 	same([m.hud._who.text, m.hud._line.text, prompt(m)], ["Old Penn", QuestBook.def("q_penn").offer[0], "I'll do it"], "he asks, and X agrees")
 	var aside := p.global_position
-	p.global_position += Vector3(0, 0, 8)
+	m.set_down(aside + Vector3(0, 0, 8), PI)
 	await frames(5)
 	check(p.progress.quests.is_empty(), "walking off is a no")
-	p.global_position = aside
+	m.set_down(aside, PI)
 	await before(m, "penn")
 	await tap(JOY_BUTTON_X)
 	await tap(JOY_BUTTON_X)
@@ -60,11 +58,11 @@ func test_penn_from_asking_to_paying() -> void:
 	for i in 12:
 		if p.bag.count_of("mat_fibre") >= 4:
 			break
-		p.global_position = m.hud._mark.at + Vector3(0, 0.1, 1)
+		m.set_down(m.hud._mark.at + Vector3(0, 0.1, 1), PI)
 		await frames(12)
 		same(prompt(m), "Gather fibre", "at the mark")
 		await tap(JOY_BUTTON_X)
-		await frames(30)
+		await frames(40)
 	same([m.hud._mark.at, m.hud._card._shown.where], [penn.global_position, "Take it to Old Penn"], "then back to him")
 	await before(m, "penn")
 	same(prompt(m), "Give Old Penn the fibre", "prompt")
@@ -81,19 +79,19 @@ func test_penn_from_asking_to_paying() -> void:
 
 func test_mara_mabry_and_bramble_ask_from_level_two() -> void:
 	var m := await after_tanic()
-	var p := m.player
+	var p: VillageHero = m.player
 	for id: String in ["mara", "v3", "bramble"]:
 		await before(m, id)
 		await tap(JOY_BUTTON_X)
 		same(prompt(m), "Done", id + " only talks at level 1")
 		await tap(JOY_BUTTON_X)
-	p.progress.gain(60)
+	JourneyAid.learn(60)
 	await frames(15)
 	await before(m, "mara")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	same([p.progress.follow, m.hud._mark.at != null], ["q_mara", true], "Mara's copper")
-	p.bag.add("mat_copper", 4)
+	JourneyAid.give("mat_copper", 4)
 	await frames(3)
 	await before(m, "mara")
 	same(prompt(m), "Give Mara the copper", "prompt")
@@ -118,7 +116,7 @@ func test_mara_mabry_and_bramble_ask_from_level_two() -> void:
 	check(QuestBook.done(p.progress, "q_first_hearth"), "done")
 	same(p.progress.owed, {"cons_bandage": 1} as Dictionary, "a fifth bandage is more than anyone may carry, so it is kept")
 	p.hp = 40.0
-	check(p.bag.take("cons_bandage"), "one used")
+	check(JourneyAid.take("cons_bandage"), "one used")
 	await frames(15)
 	same([p.bag.count_of("cons_bandage"), p.progress.owed.size()], [4, 0], "and handed over when there is room")
 	await stop(m)
@@ -126,7 +124,7 @@ func test_mara_mabry_and_bramble_ask_from_level_two() -> void:
 
 func test_the_bridge_is_walked_not_only_marked() -> void:
 	var m := await after_tanic(140)
-	var p := m.player
+	var p: VillageHero = m.player
 	await before(m, "bramble")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
@@ -146,8 +144,8 @@ func test_the_bridge_is_walked_not_only_marked() -> void:
 
 func test_edda_and_the_camp_on_stilts() -> void:
 	var m := await after_tanic(260)
-	var p := m.player
-	p.progress.count_kill("goblin")
+	var p: VillageHero = m.player
+	Game.at_once("felled", {"kind": "goblin"})
 	await before(m, "v2")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
@@ -177,7 +175,7 @@ func test_edda_and_the_camp_on_stilts() -> void:
 
 func test_the_journal_chooses_what_to_follow() -> void:
 	var m := await after_tanic(140)
-	var p := m.player
+	var p: VillageHero = m.player
 	check(QuestBook.take_up(p.progress, "q_penn") and QuestBook.take_up(p.progress, "q_mara"), "two at once")
 	same(title(m), "Bring Mara four copper", "the last one taken")
 	await tap(JOY_BUTTON_DPAD_LEFT)
@@ -198,10 +196,10 @@ func test_the_journal_chooses_what_to_follow() -> void:
 func test_quests_are_kept_and_begin_again() -> void:
 	Main.saving = true
 	var m := await after_tanic(140)
-	var p := m.player
+	var p: VillageHero = m.player
 	QuestBook.take_up(p.progress, "q_mara")
-	p.bag.add("mat_copper", 2)
-	p.progress.count_kill("goblin")
+	JourneyAid.give("mat_copper", 2)
+	Game.at_once("felled", {"kind": "goblin"})
 	same(m.save(), OK, "saves")
 	await stop(m)
 	m = await start()
@@ -228,7 +226,7 @@ func test_a_save_from_elsewhere_does_no_harm() -> void:
 	p.from_data({"xp": 10, "marks": ["read"]})
 	same([p.quests, p.follow], [{}, ""], "a save from before quests")
 	var m := await after_tanic()
-	m.player.progress.quests = {"q_from_later": {"s": 2, "b": 0, "done": false}, "q_mara": {"s": -4, "b": 0, "done": false}}
+	JourneyAid.remember("quests", {"q_from_later": {"s": 2, "b": 0, "done": false}, "q_mara": {"s": -4, "b": 0, "done": false}})
 	m.story.follow("q_from_later")
 	await frames(40)
 	same(title(m), "Take a pick to the copper hill", "played, the road is shown instead")
@@ -243,7 +241,7 @@ func test_nobody_walks_through_a_wall() -> void:
 	body.radius = 0.3
 	body.height = 1.6
 	q.shape = body
-	var but: Array[RID] = [m.player.get_rid()]
+	var but: Array[RID] = [(m.player as VillageHero)._stands.get_rid()]
 	for v: Villager in m.story.people.values():
 		but.append(v.get_rid())
 	q.exclude = but
@@ -263,7 +261,7 @@ func test_nobody_walks_through_a_wall() -> void:
 
 func test_a_quest_taken_before_tanic_is_followed() -> void:
 	var m := await start()
-	var p := m.player
+	var p: VillageHero = m.player
 	p.progress.mark("read")
 	p.progress.mark("talked")
 	QuestBook.take_up(p.progress, "q_penn")
@@ -272,9 +270,10 @@ func test_a_quest_taken_before_tanic_is_followed() -> void:
 	m.story.follow("")
 	await frames(3)
 	same(title(m), "Gather flint", "or Tanic, when the journal says the road")
-	p.bag.add("mat_fibre", 4)
+	JourneyAid.give("mat_fibre", 4)
+	await before(m, "penn")
 	m.story._after("q_penn", QuestBook.pass_step(p.progress, p.bag, "q_penn", Vector2.ZERO, "penn"))
-	p.bag.add("wpn_stone_knife")
+	JourneyAid.give("wpn_stone_knife")
 	m._first_loop_done()
 	await frames(40)
 	same((m.hud._banner_rows.get_child(0) as Label).text, "First notice done", "a level does not cover Tanic's pay")
@@ -286,8 +285,8 @@ func test_the_board_shows_its_button() -> void:
 	var m := await start()
 	for tanic: bool in [false, true]:
 		if tanic:
-			m.player.progress.finish_first_loop()
-			m.player.progress.xp = 300
+			JourneyAid.past_tanic()
+			JourneyAid.learn(220)
 		m.show_screen("board")
 		await frames(6)
 		var row := MenuFocus.buttons(m.hud._list)[0]
@@ -299,16 +298,19 @@ func test_the_board_shows_its_button() -> void:
 
 func test_a_pack_full_of_stone_does_not_end_a_quest() -> void:
 	var m := await after_tanic(140)
-	var p := m.player
-	p.bag.equip(0)
+	var p: VillageHero = m.player
+	JourneyAid.wear("wpn_stone_pick")
 	check(p.holding_pick(), "pick in hand")
-	p.bag.add("mat_stone", 40)
+	JourneyAid.give("mat_stone", 40)
 	QuestBook.take_up(p.progress, "q_penn")
 	QuestBook.take_up(p.progress, "q_mara")
 	var flax: GatherNode = m.world.nodes.filter(func(n: GatherNode) -> bool: return n.item == "mat_fibre")[0]
+	m.set_down(flax.global_position + Vector3(0, 0.1, 1), PI)
 	m._gather(flax)
+	await frames(40)
 	same(p.bag.count_of("mat_fibre"), 1, "fibre is still picked up")
 	# dig at the copper there is, wherever it lies in this hill
+	m.set_down(GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(14, 0.1, 0), -PI / 2)
 	var f := p.site.field
 	for i in 60:
 		if p.bag.count_of("mat_copper") >= 4:
@@ -317,7 +319,8 @@ func test_a_pack_full_of_stone_does_not_end_a_quest() -> void:
 		if at == null:
 			break
 		for blow in 8:
-			p.mine(p.site.to_global(at), Vector3.ZERO)
+			p.mine_at(p.site.to_global(at), Vector3.ZERO)
+			JourneyAid.later(Player.SWING_TIME)
 	check(p.bag.count_of("mat_copper") >= 4, "and copper: %d" % p.bag.count_of("mat_copper"))
 	check(p.bag.count_of("mat_stone") == 40, "but no more stone")
 	await stop(m)
@@ -337,7 +340,7 @@ func _copper(f: DigField, nth: int) -> Variant:
 func test_the_camp_can_always_be_finished() -> void:
 	Main.saving = true
 	var m := await after_tanic(260)
-	var p := m.player
+	var p: VillageHero = m.player
 	await put(m, Vector2(-20, 24))
 	m.story.camp[0].take_hit(999, p.global_position)
 	await frames(15)
@@ -364,13 +367,13 @@ func test_the_camp_can_always_be_finished() -> void:
 
 func test_the_boss_pay_waits_for_room() -> void:
 	var m := await after_tanic()
-	var p := m.player
-	while p.bag.stacks.size() < Inventory.SLOTS:
-		p.bag.stacks.append({"def": "wpn_stone_knife", "count": 1, "equipped": false})
+	var p: VillageHero = m.player
+	JourneyAid.fill()
+	same(p.bag.stacks.size(), Inventory.SLOTS, "no place left")
 	m.boss.take_hit(999999, p.global_position)
 	await frames(5)
 	check(p.progress.flags.has("cookie") and p.progress.owed.has("key_cookie_core"), "nothing Cookie leaves is lost: %s" % p.progress.owed)
-	p.bag.stacks.resize(10)
+	check(JourneyAid.take("wpn_iron_mace", Inventory.SLOTS - 10), "and then there is room")
 	await frames(15)
 	same([p.bag.count_of("key_cookie_core"), p.progress.owed], [1, {}], "it is handed over")
 	await before(m, "sera")
@@ -381,7 +384,7 @@ func test_the_boss_pay_waits_for_room() -> void:
 
 func test_tanic_is_never_talked_over() -> void:
 	var m := await start()
-	m.player.global_position = m.world.tanic + Vector3(2, 0.1, 0)
+	m.set_down(m.world.tanic + Vector3(2, 0.1, 0), PI)
 	(m.story.people.child1 as Villager).global_position = m.player.global_position + Vector3(0.8, 0, 0)
 	await frames(5)
 	same(prompt(m), "Speak to Tanic", "a child at your elbow does not take his place")

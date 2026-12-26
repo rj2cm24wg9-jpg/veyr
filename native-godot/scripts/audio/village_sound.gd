@@ -23,8 +23,6 @@ const BOX_DIES := 2.5
 ## Seconds after the first ore: three knocks, then the bank slips (web: world/second-bell.ts).
 const KNOCKS: Array[float] = [1.7, 2.7, 3.7]
 const SLIP := 5.6
-## The two roads, on the web's map: hearthfen.gd draws them there.
-const ROADS: Array[Rect2] = [Rect2(-0.6, -36.0, 3.2, 100.0), Rect2(3.0, -1.0, 28.0, 3.0)]
 const RING := 11.0
 ## Seconds the game is given to sound its own reward or quest before it is done for it.
 const PATIENCE := 0.3
@@ -49,7 +47,7 @@ class Feet:
 
 
 var main: Main
-var hero: Player
+var hero: Node3D
 
 var _screen := ""
 var _since := TICK
@@ -68,10 +66,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main = get_parent()
 	hero = main.player
-	var own := HeroSound.new()
-	own.hero = hero
-	own.world = main.world
-	add_child(own)
+	if hero is Player: # the deep's
+		var own := HeroSound.new()
+		own.hero = hero
+		own.world = main.world
+		add_child(own)
+	else: # hero/hero.gd sounds by itself, but for the rock
+		hero.mined.connect(_on_mined)
 	_learn()
 	hero.progress.changed.connect(_on_progress)
 	Sound.heard.connect(func(cue: StringName, _at: Variant) -> void:
@@ -85,7 +86,8 @@ func _ready() -> void:
 			_dug.append([r, where]))
 		main.world.site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void:
 			_dug.pop_back()) # said right after: that one was ours, which HeroSound hears
-		Sound.set_fires([GameData.from_web(10.5, 7.5) + Vector3(0, 1.1, 0), main.world.lookout + Vector3(1.8, 2.5, 0)])
+		Sound.set_fires(PackedVector3Array(GameData.table("hearthfen_anchors").fires.map(func(f: Array) -> Vector3:
+			return GameData.from_web(f[0], f[2]) + Vector3(0, f[1], 0))))
 
 
 func _exit_tree() -> void:
@@ -124,6 +126,17 @@ func _process(dt: float) -> void:
 			Sound.play(cue, null, 0.7 if cue == &"quest" else 1.0)
 
 
+## The pick of a VillageHero, who says in the result what came of it.
+func _on_mined(r: Dictionary, where: Vector3) -> void:
+	if r.skated and not r.changed: # too hard for this pick
+		Sound.play(&"block", where, 0.5, 1.35)
+		return
+	if r.full > 0:
+		Sound.play(&"deny")
+	if HeroSound.rock(r, where, hero.site) and r.got > 0:
+		Sound.play(&"pickup")
+
+
 func _on_setting(_id: String) -> void:
 	if _screen == "options":
 		Hearing.click(0.8)
@@ -152,7 +165,7 @@ func _covered(at: Vector3) -> bool:
 	return false
 
 
-## What is underfoot, by the shapes that hearthfen.gd draws.
+## What is underfoot: the hill's own rock and soil, the stones of the ring, and else what the land says.
 static func ground(world: Hearthfen, at: Vector3) -> String:
 	if world == null:
 		return "stone"
@@ -167,10 +180,7 @@ static func ground(world: Hearthfen, at: Vector3) -> String:
 		return "dirt" if field.material_near(p) == DigField.SOIL else "stone"
 	if at.distance_to(world.ring) < RING:
 		return "stone"
-	for road in ROADS:
-		if road.has_point(Vector2(-at.x, -at.z)):
-			return "dirt"
-	return "grass"
+	return world.surface_at(at.x, at.z)
 
 
 # ---------------------------------------------------------------- the fight
@@ -217,7 +227,7 @@ func _learn() -> void:
 
 
 func _on_progress() -> void:
-	var p := hero.progress
+	var p: Progress = hero.progress
 	if p.beats.size() < _beats.size() or p.level() < _level or p.flags.size() < _flags: # a new journey
 		_knocking = -1.0
 		_due.clear()

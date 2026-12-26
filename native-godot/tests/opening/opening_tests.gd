@@ -105,7 +105,7 @@ func _in_the_game() -> void:
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
 	ok(m.find_child("Curtain", true, false) == null, "no curtain where nobody watches")
-	var health := m.player.hp
+	var health: float = m.player.hp
 	var c := Curtain.before("Hearthfen", m.player.camera, func() -> bool: return m.world.wilds.is_settled)
 	m.add_child(c)
 	var stood := false

@@ -96,13 +96,12 @@ func test_the_roads_can_be_walked() -> void:
 	m.boss.queue_free()
 	for f: Node in get_tree().get_nodes_in_group("foes"):
 		f.queue_free()
-	var p := m.player
+	var p: VillageHero = m.player
 	var paths: Dictionary = GameData.table("layout").layout
 	# which road, how far it goes, and whether that is measured along x or z
 	for road: Array in [["north to Cookie's door", paths.PATH_MAIN, 163.0, 1], ["east to the Green Gate", paths.PATH_EAST, 103.5, 0]]:
 		var line: Array = road[1].filter(func(q: Array) -> bool: return q[road[3]] < road[2] and q[road[3]] > 8.0)
-		p.global_position = m.world.ground(Vector2(line[0][0], line[0][1])) + Vector3(0, 0.1, 0)
-		p.velocity = Vector3.ZERO
+		m.set_down(m.world.ground(Vector2(line[0][0], line[0][1])) + Vector3(0, 0.1, 0), 0.0)
 		await frames(5)
 		var low := INF
 		var far := 0
@@ -146,24 +145,26 @@ func test_walk_out_and_come_back_to_it() -> void:
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
 	var w := m.world.wilds
-	var p := m.player
+	var p: VillageHero = m.player
 	var t := Time.get_ticks_usec()
 	await w.settled
 	print("BENCH first land: %d squares in %.0f ms" % [w.shown.size(), (Time.get_ticks_usec() - t) / 1000.0])
-	# west along the foot of the forest at a run, through what was never made solid before
+	# west along the foot of the forest at a run, through what was never made solid before and where no tree stands
 	p.controls = false
-	p.global_position = m.world.ground(Vector2(60, 36)) + Vector3(0, 0.1, 0)
+	m.set_down(m.world.ground(Vector2(66, 82)) + Vector3(0, 0.1, 0), 0.0)
 	await frames(5)
 	var low := INF
 	var worst := 0
-	var way := (m.world.ground(Vector2(-34, 104)) - p.global_position) * Vector3(1, 0, 1)
+	var way := (m.world.ground(Vector2(-86, 119)) - p.global_position) * Vector3(1, 0, 1)
+	var from := p.global_position
 	for i in 60 * 40:
-		p.velocity = Vector3(way.normalized().x * 8, p.velocity.y, way.normalized().z * 8)
+		p.velocity = Vector2(way.x, way.z).normalized() * 8.0 / exp(-14.0 / 60.0) # what the hero makes of it with no stick is 8 m/s
 		await get_tree().physics_frame
 		low = minf(low, p.global_position.y - w.shape.height(p.global_position.x, p.global_position.z))
 		worst = maxi(worst, w.solid.size())
-		if p.global_position.x > 30.0:
+		if p.global_position.distance_to(from) > 111.0:
 			break
+	check(p.global_position.distance_to(from) > 111.0, "as far as the end: %s" % (p.global_position * Vector3(-1, 1, -1)))
 	check(low > -0.35, "never under the ground: %.2f" % low)
 	check(worst <= 72, "few colliders: %d" % worst)
 	check(w.made_on_the_spot <= 8, "threads were ahead of the walk: %d made on the spot" % w.made_on_the_spot)

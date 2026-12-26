@@ -57,6 +57,8 @@ static func _s(p: Progress, id: String) -> int:
 
 
 static func take_up(p: Progress, id: String) -> bool:
+	if p is JourneyProgress: # there the realm keeps the records
+		return (p as JourneyProgress).take_up(id)
 	if not may(p, id):
 		return false
 	p.quests[id] = _at(p, id, 0)
@@ -106,6 +108,8 @@ static func met(p: Progress, bag: Inventory, id: String, web: Vector2, npc := ""
 ## Passes a step that is met, taking what it asks for. "" nothing happened, "step", or "done" when that was the last and
 ## it has been paid.
 static func pass_step(p: Progress, bag: Inventory, id: String, web: Vector2, npc := "") -> String:
+	if p is JourneyProgress:
+		return (p as JourneyProgress).pass_step(bag, id, web, npc)
 	if not met(p, bag, id, web, npc):
 		return ""
 	var s := step(p, id)

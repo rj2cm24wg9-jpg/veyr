@@ -110,8 +110,8 @@ surfaces (X: 42) and 4 for the HUD, and 31 (37) finer ones beside the picture. A
 program of the kind that is made while drawing. It does make one for the HUD when Controls is first opened, and one (X: two) for a
 surface, which is new with the caves: on S and One it comes with the first blow in the grass.
 
-The new look makes 50 for surfaces before the curtain is gone on S and One, where package 1 makes 29, and 39 finer ones. After it, all
-the way to Cookie, only the one for Controls.
+The new look makes 50 for surfaces before the curtain is gone (X: 67) where package 1 makes 29 (42), and 39 (42) finer ones. After it,
+all the way to Cookie, it makes the one for Controls and two finer ones beside the picture, so nothing waits for them.
 
 ## What holds the main thread
 

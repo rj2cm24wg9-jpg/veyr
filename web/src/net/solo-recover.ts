@@ -1,3 +1,5 @@
+import { DeviceSilent } from "./within.ts";
+
 /**
  * Opening the single player save when something is wrong with it. The rule throughout: nothing the player might
  * want back is overwritten. A snapshot that will not open is set aside, the copy that last opened is used, and if
@@ -27,24 +29,32 @@ export type SaveDeps<D, S extends { dump: Blob }> = {
 
 export type OpenedSave<D, S> = { db: D; health: SaveHealth; durable: boolean; swap: S | null };
 
+/** For a failure that may be passed over: silence is not one (see DeviceSilent). */
+const unlessSilent =
+  <T>(instead: T) =>
+  (e: unknown): T => {
+    if (e instanceof DeviceSilent) throw e;
+    return instead;
+  };
+
 export async function openSave<D, S extends { dump: Blob }>(deps: SaveDeps<D, S>): Promise<OpenedSave<D, S>> {
   const { snaps, open } = deps;
   const inMemory = async (health: SaveHealth): Promise<OpenedSave<D, S>> => ({ db: await open(), health, durable: false, swap: null });
   // twice: a console short of memory can fail to open a sound save once
-  const tryOpen = (dump: Blob) => open(dump).catch(() => open(dump)).catch(() => null);
+  const tryOpen = (dump: Blob) => open(dump).catch((e) => (e instanceof DeviceSilent ? Promise.reject(e) : open(dump))).catch(unlessSilent(null));
   const result = (db: D, health: SaveHealth, swap: S | null = null) => ({ db, health, durable: true, swap });
   let restoreFailed = false;
   try {
-    const swap = await deps.staged.get().catch(() => null);
+    const swap = await deps.staged.get().catch(unlessSilent(null));
     if (swap) {
       const db = await tryOpen(swap.dump);
       if (db) {
-        const old = await snaps.get("db").catch(() => null);
-        if (old) await snaps.put("prev", old).catch(() => {});
+        const old = await snaps.get("db").catch(unlessSilent(null));
+        if (old) await snaps.put("prev", old).catch(unlessSilent(undefined));
         return result(db, "ok", swap);
       }
       restoreFailed = true;
-      await deps.staged.clear().catch(() => {});
+      await deps.staged.clear().catch(unlessSilent(undefined));
     }
     const fine: SaveHealth = restoreFailed ? "restore-failed" : "ok";
     const snap = await snaps.get("db");
@@ -57,7 +67,8 @@ export async function openSave<D, S extends { dump: Blob }>(deps: SaveDeps<D, S>
       // it must be safely aside before anything may be written over it
       try {
         await snaps.put("damaged", snap);
-      } catch {
+      } catch (e) {
+        if (e instanceof DeviceSilent) throw e;
         return inMemory("unreadable");
       }
     }
@@ -78,7 +89,9 @@ export async function openSave<D, S extends { dump: Blob }>(deps: SaveDeps<D, S>
       return result(db, fine);
     }
     return result(await open(), deps.hadSave ? "lost" : fine);
-  } catch {
+  } catch (e) {
+    // it did not answer: nothing is known about the save, so no empty world is shown in its place
+    if (e instanceof DeviceSilent) throw e;
     // storage that cannot be read may still hold the save: write nothing
     return inMemory(deps.hadSave ? "unreadable" : "memory");
   }

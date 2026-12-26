@@ -1,3 +1,4 @@
+import { PART_MS, within } from "./within";
 import { RealmError, getBackend, type Backend } from "./backend";
 import { ensureIdent, readIdent, writeIdent, type Ident, type KeyStore } from "./ident";
 
@@ -122,7 +123,7 @@ export class Realm {
 
   /** The private world database on this device (single player). */
   static async openSolo(): Promise<Realm> {
-    const { soloBackend } = await import("./solo");
+    const { soloBackend } = await within(import("./solo"), PART_MS, "Single Player");
     return new Realm(await soloBackend(), KEY + ".solo");
   }
 

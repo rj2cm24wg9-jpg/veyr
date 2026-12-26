@@ -1,6 +1,6 @@
 // A loading screen that never ends must not be the end: the realm is made silent, and the player (SIMULATED
 // controller, not a real console) is told where it stopped and can go on: the realm or save that never answers, a game
-// file that never arrives, a store that never writes, and no WebGL at all.
+// file that never arrives, a store or database that stops answering, and no WebGL at all.
 //   npm run mp:build && node scripts/xbox-stall.mjs [--out dir]
 import { mkdirSync } from "node:fs";
 import { arg, open, tap } from "./lib/harness.mjs";
@@ -90,6 +90,56 @@ await scenario("no WebGL", () => {
   check("no WebGL: says so", await until(() => h.page.evaluate(() => /could not start WebGL/.test(document.querySelector(".vm-error")?.textContent ?? "")), 30000));
   await h.page.screenshot({ path: `${out}/no-webgl.png` });
   check("no WebGL: A starts again", await h.restarts());
+});
+/** The device with a save on it: one character, `name`, in Single Player. */
+async function withSave(h, name) {
+  await h.page.goto(stack.url); await h.page.waitForSelector(".vm-title");
+  await tap(h.page, /^Single Player/);
+  await until(() => h.page.evaluate(() => [...document.querySelectorAll("button")].some((b) => /New Character/.test(b.textContent))), 120000);
+  await tap(h.page, /New Character/);
+  await h.page.fill(".vm-creator input", name);
+  await tap(h.page, /^(Create|Wake in Hearthfen)$/);
+  if (!(await until(() => h.page.evaluate((n) => [...document.querySelectorAll(".vm-card b")].some((b) => b.textContent === n), name), 120000))) throw new Error("the character was not made");
+}
+const text = (h, sel) => h.page.evaluate((s) => document.querySelector(s)?.textContent ?? "", sel);
+
+await scenario("store stops answering", () => {
+  window.__veyrStallMs = 600_000;
+  if (!sessionStorage.getItem("mute")) return;
+  window.__veyrStoreMs = 4000;
+  const real = indexedDB.open.bind(indexedDB);
+  indexedDB.open = (name, v) => (window.__heard || name !== "veyrmarch-solo-snapshot" ? real(name, v) : {});
+}, async (h) => {
+  await withSave(h, "Ysolt");
+  await h.page.evaluate(() => sessionStorage.setItem("mute", "1"));
+  await h.page.reload(); await h.page.waitForSelector(".vm-title");
+  await tap(h.page, /^Single Player/);
+  const said = await until(async () => /did not answer/.test(await text(h, ".vm-root")) && (await text(h, ".vm-panel-screen")), 60000);
+  check("store stops answering: it ends in words, not a wait", said, said?.slice(0, 200));
+  check("store stops answering: no empty character list is shown in its place", !/No characters yet/.test(said ?? ""));
+  await h.page.screenshot({ path: `${out}/store-silent.png` });
+  await h.page.evaluate(() => (window.__heard = true));
+  await h.page.waitForTimeout(1500);
+  const lit = () => h.page.evaluate(() => [...document.querySelectorAll("button")].filter((b) => [...b.attributes].some((a) => /^data-pad(?!-first)/.test(a.name))).map((b) => b.textContent.trim()).join());
+  check("store answers again: the controller is on Try again, not the ✕", await until(async () => (await lit()) === "Try again", 20000), await lit());
+  await h.press(0);
+  check("store answers again: A on Try again brings back the same character", await until(async () => /Ysolt/.test(await text(h, ".vm-cards")), 120000));
+});
+
+await scenario("database stops answering", () => {
+  window.__veyrStallMs = 600_000;
+  const real = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (m, ...rest) { if (window.__mute && m?.op === "query") return; return real.call(this, m, ...rest); };
+}, async (h) => {
+  await withSave(h, "Ysolt");
+  await tap(h.page, /New Character/);
+  await h.page.fill(".vm-creator input", "Brannoc");
+  await h.page.evaluate(() => (window.__mute = true));
+  await tap(h.page, /^(Create|Wake in Hearthfen)$/);
+  const said = await until(async () => /did not answer/.test(await text(h, ".vm-creator .vm-err")) && (await text(h, ".vm-creator .vm-err")), 90000);
+  check("database stops answering: making a character ends in words", said, said);
+  await h.press(1);
+  check("database stops answering: B leaves the creator", await until(() => h.page.evaluate(() => !document.querySelector(".vm-creator input")), 30000));
 });
 console.log(`${results.filter(Boolean).length}/${results.length} (simulated controller, local realm)`);
 stack.stop();

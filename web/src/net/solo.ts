@@ -1,12 +1,13 @@
 import { IdbFs, PGlite } from "@electric-sql/pglite";
 import { connectDb, type SoloDb } from "./solo-db-port";
+import { openSave, type SaveHealth, type SnapKey } from "./solo-recover";
+import { DeviceSilent, idbOp, LOCK_MS, OPEN_MS, QUERY_MS, STORE_MS, within } from "./within";
 import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
 import { backfillSoloCrafts } from "./solo-crafts";
 import { soloPortalSeed } from "./solo-portal-seed";
 import { createSaver } from "./solo-save";
-import { openSave, type SaveHealth, type SnapKey } from "./solo-recover";
 import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
@@ -73,7 +74,7 @@ const MAGIC = new TextEncoder().encode("VEYRSAVE\n");
 /** A backup file is "VEYRSAVE", a line of JSON, then the database dump. */
 export async function readBackup(file: Blob): Promise<{ ident: string; dump: Blob }> {
   const bad = new RealmError("That is not a Veyrmarch save file.");
-  const top = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+  const top = new Uint8Array(await within(file.slice(0, 4096).arrayBuffer(), STORE_MS, "That file"));
   for (let i = 0; i < MAGIC.length; i++) if (top[i] !== MAGIC[i]) throw bad;
   const end = top.indexOf(10, MAGIC.length);
   if (end < 0) throw bad;
@@ -94,26 +95,18 @@ function staged(op: "get"): Promise<Staged | null>;
 function staged(op: "put", v: Staged): Promise<null>;
 function staged(op: "clear"): Promise<null>;
 function staged(op: "get" | "put" | "clear", v?: Staged): Promise<Staged | null> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open("veyrmarch-restore", 1);
-    open.onupgradeneeded = () => open.result.createObjectStore("s");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite");
-      const st = tx.objectStore("s");
-      const req = op === "get" ? st.get("next") : op === "put" ? st.put(v, "next") : st.delete("next");
-      tx.oncomplete = () => {
-        db.close();
-        resolve(op === "get" ? ((req.result as Staged | undefined) ?? null) : null);
-      };
-      tx.onerror = tx.onabort = () => {
-        db.close();
-        reject(tx.error);
-      };
-    };
-  });
+  return idbOp<unknown>(
+    () => indexedDB.open("veyrmarch-restore", 1),
+    "s",
+    op === "get" ? "readonly" : "readwrite",
+    (st) => (op === "get" ? st.get("next") : op === "put" ? st.put(v, "next") : st.delete("next")),
+    storeMs(),
+    "This device's storage",
+  ).then((got) => (op === "get" ? ((got as Staged | undefined) ?? null) : null));
 }
+
+/** A browser test may shorten the wait; players cannot reach this from a link. */
+const storeMs = () => (globalThis as { __veyrStoreMs?: number }).__veyrStoreMs ?? STORE_MS;
 
 /**
  * The save is one compressed snapshot of the whole database (PGlite's dumpDataDir), kept as a single
@@ -123,31 +116,14 @@ const SNAP_DB = "veyrmarch-solo-snapshot";
 function snapshotStore(op: "get", key?: SnapKey): Promise<Blob | null>;
 function snapshotStore(op: "put", key: SnapKey, v: Blob): Promise<null>;
 function snapshotStore(op: "get" | "put", key: SnapKey = "db", v?: Blob): Promise<Blob | null> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open(SNAP_DB, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore("s");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      // a throw in here (the store refusing the value, the database closing) must reject, not leave the save hanging
-      try {
-        const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite", { durability: "strict" });
-        const st = tx.objectStore("s");
-        const req = op === "get" ? st.get(key) : st.put(v, key);
-        tx.oncomplete = () => {
-          db.close();
-          resolve(op === "get" ? ((req.result as Blob | undefined) ?? null) : null);
-        };
-        tx.onerror = tx.onabort = () => {
-          db.close();
-          reject(tx.error);
-        };
-      } catch (e) {
-        db.close();
-        reject(e);
-      }
-    };
-  });
+  return idbOp<unknown>(
+    () => indexedDB.open(SNAP_DB, 1),
+    "s",
+    op === "get" ? "readonly" : "readwrite",
+    (st) => (op === "get" ? st.get(key) : st.put(v, key)),
+    storeMs(),
+    "This device's storage",
+  ).then((got) => (op === "get" ? ((got as Blob | undefined) ?? null) : null));
 }
 
 /** Whether this device has a save in the file-per-file store that single player used before snapshots. */
@@ -285,12 +261,12 @@ let opened: Promise<SoloBackend> | null = null;
 export function soloBackend(): Promise<SoloBackend> {
   if (opened) return opened;
   opened = (async () => {
-    await holdTabLock();
+    await within(holdTabLock(), LOCK_MS, "Single Player");
     const save = await openSave<SoloDb, Staged>({
       staged: { get: () => staged("get"), clear: () => staged("clear") },
       snaps: { get: (k) => snapshotStore("get", k), put: (k, v) => snapshotStore("put", k, v) },
-      open: openProved,
-      legacy: legacyDump,
+      open: (dump) => within(openProved(dump), OPEN_MS, "The save database"),
+      legacy: () => within(legacyDump(), OPEN_MS, "The old save"),
       hadSave: hadSave(),
     });
     const pg = save.db, durable = save.durable, swapped = !!save.swap;
@@ -309,17 +285,19 @@ export function soloBackend(): Promise<SoloBackend> {
       }
     }
     const version = hash(schemaSql + seedSql + soloPortalSeed);
-    await pg.exec("create table if not exists vm_solo_meta (k text primary key, v text not null)");
-    const have = await pg.query<{ v: string }>("select v from vm_solo_meta where k = 'schema'");
+    /** each step of getting the database ready has a limit, and a step past it ends the opening */
+    const step = <T>(p: Promise<T>) => within(p, OPEN_MS, "The save database");
+    await step(pg.exec("create table if not exists vm_solo_meta (k text primary key, v text not null)"));
+    const have = await step(pg.query<{ v: string }>("select v from vm_solo_meta where k = 'schema'"));
     if (have.rows[0]?.v !== version) {
-      await pg.exec(schemaSql);
-      await pg.exec(seedSql);
-      await pg.exec(soloPortalSeed);
-      await pg.query("insert into vm_solo_meta (k, v) values ('schema', $1) on conflict (k) do update set v = excluded.v", [version]);
+      await step(pg.exec(schemaSql));
+      await step(pg.exec(seedSql));
+      await step(pg.exec(soloPortalSeed));
+      await step(pg.query("insert into vm_solo_meta (k, v) values ('schema', $1) on conflict (k) do update set v = excluded.v", [version]));
     }
     let chain = Promise.resolve();
     const queue = <T>(fn: () => Promise<T>) => {
-      const p = chain.then(fn);
+      const p = chain.then(() => within(fn(), QUERY_MS, "The save database"));
       chain = p.then(() => {}, () => {});
       return p;
     };
@@ -346,7 +324,7 @@ export function soloBackend(): Promise<SoloBackend> {
     const CODEX = "veyrmarch.codex.";
     const upsert = "insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v";
     const kept = new Map<string, string>();
-    for (const r of (await pg.query<{ k: string; v: string }>("select k, v from vm_solo_meta where k like 'codex.%'")).rows) kept.set(r.k.slice(6), r.v);
+    for (const r of (await step(pg.query<{ k: string; v: string }>("select k, v from vm_solo_meta where k like 'codex.%'"))).rows) kept.set(r.k.slice(6), r.v);
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
@@ -355,14 +333,15 @@ export function soloBackend(): Promise<SoloBackend> {
         const best = newerCodex(kept.get(id), localStorage.getItem(k));
         if (best && best !== kept.get(id)) {
           kept.set(id, best);
-          await pg.query(upsert, ["codex." + id, best]);
+          await step(pg.query(upsert, ["codex." + id, best]));
         }
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof DeviceSilent) throw e;
       /* local storage blocked: the save's own copies stand */
     }
     // GP-maker (P2): this save is on this device, so its craft counts start from the device's codexes (never lowered)
-    await backfillSoloCrafts(pg, kept);
+    await step(backfillSoloCrafts(pg, kept));
     const waiting = new Map<string, string>();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const flush = () => {
@@ -474,12 +453,13 @@ export function soloBackend(): Promise<SoloBackend> {
         // prove the file opens as a save before anything here is touched
         const probe = new PGlite({ loadDataDir: dump });
         try {
-          await probe.waitReady;
-          await probe.query("select count(*) from vm_solo_meta");
-        } catch {
+          await within(probe.waitReady, OPEN_MS, "That save");
+          await within(probe.query("select count(*) from vm_solo_meta"), QUERY_MS, "That save");
+        } catch (e) {
+          if (e instanceof DeviceSilent) throw e;
           throw new RealmError("That file could not be opened as a Veyrmarch save. Nothing was changed.");
         } finally {
-          await probe.close().catch(() => {});
+          void probe.close().catch(() => {}); // not waited for: one that never opened never closes
         }
         // The swap happens on the next page load, before the save is opened: it cannot be cleared while in use.
         await staged("put", { ident, dump });
@@ -498,11 +478,15 @@ export function soloBackend(): Promise<SoloBackend> {
   return opened;
 }
 
+let haveLock = false;
+
 /**
  * One tab at a time: each tab would load its own copy of the database and write it back over
  * the other's. The lock is held for the life of the page (browsers without Web Locks skip this).
  */
 function holdTabLock(): Promise<void> {
+  // this page already has it: opening again after a failure must not find "another tab" that is only itself
+  if (haveLock) return Promise.resolve();
   const locks = (navigator as Navigator & { locks?: LockManager }).locks;
   if (!locks?.request) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
@@ -512,6 +496,7 @@ function holdTabLock(): Promise<void> {
           reject(new RealmError("Single Player is already open in another tab or window. Close it there, then try again."));
           return undefined;
         }
+        haveLock = true;
         resolve();
         return new Promise<void>(() => {});
       })

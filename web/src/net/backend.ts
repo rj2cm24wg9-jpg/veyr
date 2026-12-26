@@ -6,6 +6,8 @@
  *     WebSocket relay. Chosen with ?realm=local or ?realm=ws://host:port.
  */
 
+import { PART_MS, within } from "./within";
+
 export type PresenceMeta = {
   /** connection id, unique per open world session */
   cid: string;
@@ -64,14 +66,14 @@ export function getBackend(): Promise<Backend | null> {
     }
     if (local) {
       const url = local === "local" ? `ws://${location.hostname}:8787` : local;
-      const { localBackend } = await import("./local");
+      const { localBackend } = await within(import("./local"), PART_MS, "The realm");
       return localBackend(url);
     }
     const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
     // the publishable key (sb_publishable_…) is public by design; the legacy anon key also works
     const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
     if (!url || !key) return null;
-    const { supabaseBackend } = await import("./supabase");
+    const { supabaseBackend } = await within(import("./supabase"), PART_MS, "The realm");
     return supabaseBackend(url, key);
   })();
   // a failed download (offline for a moment) must not stick until the page reloads

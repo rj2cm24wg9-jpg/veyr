@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { GameApi } from "../game/Game";
 import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
@@ -307,8 +307,9 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
     );
   } else if (phase === "error") {
     const lost = solo ? null : onlineStatusLabel(null);
+    // its own key: the loading screen's ✕ is not carried over with the controller's highlight on it
     body = (
-      <>
+      <Fragment key="error">
         {head("Play", back)}
         {lost && <p className="vm-sub" role="status" aria-label={lost}>{lost}</p>}
         <p className="vm-err">{err}</p>
@@ -316,11 +317,11 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           <button className="vm-mbtn" onClick={back}>
             Back
           </button>
-          <button className="vm-mbtn primary" onClick={() => void start()}>
+          <button className="vm-mbtn primary" data-pad-first onClick={() => void start()}>
             Try again
           </button>
         </div>
-      </>
+      </Fragment>
     );
   } else if (phase === "worlds" && char)
     body = (

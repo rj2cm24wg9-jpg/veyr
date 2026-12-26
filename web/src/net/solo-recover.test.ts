@@ -1,3 +1,4 @@
+import { DeviceSilent } from "./within.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openSave, type SnapKey } from "./solo-recover.ts";
@@ -93,4 +94,29 @@ test("a save from before snapshots is carried over", async () => {
   const d = device({ legacy: "old" });
   assert.deepEqual(brief(await d.run()), ["old", "ok", true]);
   assert.equal(await d.text("db"), "old");
+});
+
+test("a save that does not answer is not a damaged or a missing one: nothing is written", async () => {
+  const good = new Blob(["good"]);
+  for (const slow of ["staged", "read", "open", "legacy"] as const) {
+    const wrote: string[] = [];
+    let opens = 0;
+    const silent = () => Promise.reject(new DeviceSilent("It"));
+    await assert.rejects(
+      openSave({
+        staged: { get: async () => (slow === "staged" ? silent() : null), clear: async () => void wrote.push("clear") },
+        snaps: {
+          get: async (k) => (slow === "read" ? silent() : k === "db" && slow === "open" ? good : null),
+          put: async (k) => void wrote.push(k),
+        },
+        open: async () => (slow === "open" ? (opens++, silent()) : "db"),
+        legacy: async () => (slow === "legacy" ? silent() : null),
+        hadSave: true,
+      }),
+      DeviceSilent,
+      slow,
+    );
+    assert.deepEqual(wrote, [], slow);
+    if (slow === "open") assert.equal(opens, 1, "not tried again as if it had failed");
+  }
 });

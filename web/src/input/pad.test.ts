@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LB, PAD_DEFAULTS, PadLayers, PadReader, PadReturn, SHIFT, assistTurn, padActionFor, padActions, padCode, padLabel, parsePadBindings, parsePadSettings, rebindPad, stick, type PadLike } from "./pad.ts";
+import { LB, PAD_DEFAULTS, PadLayers, PadReader, SHIFT, assistTurn, padActionFor, padActions, padCode, padLabel, parsePadBindings, parsePadSettings, rebindPad, stick, type PadLike } from "./pad.ts";
 
 const pad = (index: number, down: number[] = [], axes = [0, 0, 0, 0]): PadLike => ({
   index, connected: true, axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i), value: down.includes(i) ? 1 : 0 })),
@@ -13,7 +13,7 @@ test("every action has its own button to begin with", () => {
 });
 
 test("the assignment's own buttons are the defaults", () => {
-  const want = { attack: 7, block: 6, hotNext: 5, hotPrevious: 4, sprint: 10, perspective: 11, dodge: 1, interact: 2, swap: 3, bag: 8, craft: 13, journal: 14, map: 15, pause: 9, gear: 12 };
+  const want = { attack: 7, block: 6, hotNext: 5, hotPrevious: 4, sprint: 10, perspective: 11, dodge: 1, interact: 2, swap: 3, bag: 12, craft: 13, journal: 14, map: 15, pause: 9, gear: 8 };
   for (const [a, c] of Object.entries(want)) assert.equal(padCode(a as "attack", {}), c, a);
 });
 
@@ -37,18 +37,6 @@ test("stored bindings that would share a button are dropped", () => {
   assert.deepEqual(parsePadBindings('{"dodge":0,"lock":1,"nonsense":3}'), { dodge: 0, lock: 1 });
   assert.deepEqual(parsePadBindings("not json"), {});
   assert.deepEqual(parsePadBindings("null"), {});
-});
-
-test("a layout saved while View was equipment is kept, not dropped", () => {
-  // Quick heal had been moved onto View, which sent equipment to LB + B
-  const kept = parsePadBindings(JSON.stringify({ heal: 8, gear: SHIFT + 1 }));
-  assert.deepEqual([padCode("heal", kept), padCode("gear", kept), padCode("bag", kept)], [8, SHIFT + 1, 12]);
-  // the backpack had been moved to RB, which sent the next slot to D-pad up
-  const other = parsePadBindings('{"bag":5,"hotNext":12}');
-  assert.deepEqual([padCode("bag", other), padCode("hotNext", other), padCode("gear", other)], [5, 12, 8]);
-  // nothing to do with either button: the new places apply
-  const free = parsePadBindings('{"dodge":0,"lock":1}');
-  assert.deepEqual([padCode("bag", free), padCode("gear", free)], [8, 12]);
 });
 
 test("settings are kept inside their ranges", () => {
@@ -112,21 +100,3 @@ test("aim assist only nudges, and only near the middle of the view", () => {
 });
 
 test("labels name the layer", () => assert.equal(padLabel(SHIFT + 1), "LB + B"));
-
-test("the press that answers a lost controller does nothing else", () => {
-  const back = new PadReturn(), r = new PadReader();
-  const take = (...down: number[]) => back.take(r.read([pad(0, down)], PAD_DEFAULTS));
-  assert.equal(take(0), false, "nothing was lost");
-  take();
-  back.lose();
-  assert.equal(take(), false, "it is back, untouched");
-  assert.deepEqual([take(1), take(1), take()], [true, true, true], "pressed, held, let go");
-  assert.equal(take(1), false, "the next press is the player's");
-});
-
-test("a lost controller answered by touch or keys costs no later press", () => {
-  const back = new PadReturn();
-  back.lose();
-  back.clear();
-  assert.equal(back.take({ down: new Set([0]), pressed: [0] }), false);
-});

@@ -1,0 +1,8 @@
+{
+"over":{"wet":0.5,"storm":0.6,"fog":0.55,"wind":0.3,"snap":true},
+"kingdom":{"wet":0.42,"storm":0.55,"fog":0.35,"wind":0.42,"snap":true},
+"hunt":{"wet":0.56,"storm":0.55,"fog":0.8,"wind":0.26,"snap":true},
+"mire":{"wet":0.66,"storm":0.5,"fog":0.95,"wind":0.14},
+"keep":{"wet":1,"storm":0.85,"fog":0.1,"wind":0.6,"floor":0.7},
+"waste":{"wet":0,"storm":0,"fog":0.35,"wind":0.7}
+}

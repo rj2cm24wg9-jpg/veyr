@@ -1,16 +1,14 @@
 // Every menu by controller. It works on whatever screen is open: the controls already on it are the stops, so a new
 // menu needs nothing special. The highlight is `data-pad-focus` (React leaves unknown attributes alone).
 import type { PadFrame } from "./pad";
-import { Repeat, nearest, type Dir } from "./spatial.ts";
+import { Repeat, nearest, type Dir } from "./spatial";
 
 /** Screens that take the controller, nearest the player last. */
 const ROOTS = [".vm-title", ".vm-creator", ".earth-panel", ".vm-talk-wrap", ".vm-panel-screen", ".vm-home-modal", ".vm-reward", ".vm-dead", ".vm-platform", ".vm-osk", ".vm-qr"];
 const STOPS = "button:not(:disabled), input:not(:disabled):not([type=file]), select:not(:disabled), summary, [role=button][tabindex='0']";
-const FIRST = [".vm-osk-key", "[data-pad-first]", ".vm-item", ".vm-reply", ".vm-craft-pick", ".vm-card.sel .primary", ".vm-card .primary", ".primary", "[aria-pressed=true]"];
+const FIRST = [".vm-osk-key", "[data-pad-first]", ".vm-item", ".vm-reply", ".vm-craft-pick", ".vm-card .primary", ".primary", "[aria-pressed=true]"];
 const SHOWN = ".vm-item[aria-pressed=true], .vm-craft-pick[aria-pressed=true]";
 const NO_BACK = ".vm-dead, .vm-title, .vm-platform";
-/** Even on those, a screen's own Back button still answers B ("Which Xbox is this?"). */
-const stays = (root: Element) => root.matches(NO_BACK) && !root.querySelector("[aria-label=Back]");
 const MARK = "data-pad-focus";
 
 const shown = (el: Element) => {
@@ -40,7 +38,7 @@ export class PadMenu {
   /** a menu has the controller */
   open = false;
   /** B leaves this menu */
-  get leaves() { return !!this.root && !stays(this.root); }
+  get leaves() { return !!this.root && !this.root.matches(NO_BACK); }
   private root: HTMLElement | null = null;
   private at: HTMLElement | null = null;
   private detail = false;
@@ -50,11 +48,8 @@ export class PadMenu {
   private repeat = new Repeat();
   /** a button has been pressed since this menu opened */
   private touched = false;
-  /** the field the letters were opened for: the highlight goes back to it */
-  private typing: HTMLElement | null = null;
 
-  private editText: (el: HTMLInputElement) => void;
-  constructor(editText: (el: HTMLInputElement) => void) { this.editText = editText; }
+  constructor(private editText: (el: HTMLInputElement) => void) {}
 
   private stops(root: HTMLElement) {
     // a card with buttons of its own is not a stop as well: the buttons inside it could never be reached
@@ -71,9 +66,6 @@ export class PadMenu {
     if (isText(el)) (document.activeElement as HTMLElement | null)?.blur?.();
     else el.focus({ preventScroll: true });
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
-    // moving onto a character's card shows that character, as tapping the card does
-    const card = el.closest<HTMLElement>(".vm-card[role=button]:not(.sel)");
-    if (card) card.click();
     // moving onto an item or recipe shows it, as touching it does
     if (el.matches(".vm-item, .vm-craft-pick") && el.getAttribute("aria-pressed") !== "true") el.click();
   }
@@ -86,8 +78,7 @@ export class PadMenu {
   private settle(root: HTMLElement) {
     // a list that arrives late (characters, worlds) takes the highlight, as long as the player has not moved it
     if (!this.touched && this.at?.matches(".vm-icon, .vm-creator-actions .primary") && root.contains(this.at)) {
-      const all = this.stops(root);
-      const late = all.find((el) => el.matches(".vm-card.sel .primary")) ?? all.find((el) => el.matches(".vm-card .primary"));
+      const late = this.stops(root).find((el) => el.matches(".vm-card .primary"));
       if (late) return this.focus(late);
     }
     if (this.at && this.at.isConnected && root.contains(this.at) && !(this.at as HTMLButtonElement).disabled && shown(this.at)) {
@@ -114,8 +105,7 @@ export class PadMenu {
       const active = document.activeElement as HTMLElement | null;
       next = active && all.includes(active) && !isClose(active) ? active : undefined;
       for (const s of FIRST) next ??= all.find((el) => el.matches(s));
-      // never the cross: while a list loads there is nothing else, and it would stay there for the next A to leave by
-      next ??= all.find((el) => !isClose(el));
+      next ??= all.find((el) => !isClose(el)) ?? all[0];
     }
     if (next) this.focus(next);
   }
@@ -150,7 +140,7 @@ export class PadMenu {
     const at = this.at;
     if (root.matches(".vm-talk-wrap") && !at) return root.querySelector<HTMLElement>(".vm-talk")?.click();
     if (!at) return;
-    if (isText(at)) return this.editText((this.typing = at));
+    if (isText(at)) return this.editText(at);
     if (at.matches(".vm-item, .vm-craft-pick") && at.getAttribute("aria-pressed") === "true") {
       const act = [...(root.querySelector(".vm-detail")?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])].filter(shown);
       const main = act.find((b) => b.matches(".primary")) ?? act[0];
@@ -161,7 +151,7 @@ export class PadMenu {
   }
 
   private back(root: HTMLElement) {
-    if (stays(root)) return;
+    if (root.matches(NO_BACK)) return;
     // out of an item's details, back to the item
     if (this.at?.closest(".vm-detail")) {
       const item = root.querySelector<HTMLElement>(SHOWN);
@@ -194,10 +184,8 @@ export class PadMenu {
       return this.open;
     }
     if (root !== this.root) {
-      const typed = this.root?.matches(".vm-osk") ? this.typing : null;
       this.clear();
       this.touched = false;
-      if (typed && root.contains(typed)) this.focus(typed);
     }
     this.settle(root);
     this.root = root;
@@ -215,7 +203,7 @@ export class PadMenu {
     for (const b of f.pressed) {
       if (b === 0) this.confirm(root);
       else if (b === 1) this.back(root);
-      else if (b === 9) this.back(root); // on the letters, Menu is Done, as on the console's own
+      else if (b === 9 && !root.matches(".vm-osk")) this.back(root);
       else if (b === 4 || b === 5) {
         if (!root.matches(".vm-osk")) this.cycle(root, ".vm-tabs button", b === 5 ? 1 : -1);
       } else if (b === 6 || b === 7) this.cycle(root, ".vm-bag-cats button", b === 7 ? 1 : -1);

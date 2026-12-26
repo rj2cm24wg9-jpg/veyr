@@ -1,0 +1,56 @@
+# What is in the native game that somebody made
+
+The manifest that goes with every Xbox package. Whoever adds, replaces or takes out a model, picture, sound or font changes the
+row here in the same commit. Order of choice for 3D: an existing model from the project's Google Drive (Meshy or other),
+finished in Blender; built in code only where that looks or runs better, and the row says why. Models have their full record
+in `data/models.json` (file, maker, licence, source, what was changed, triangles): `tests/models` checks it, and Menu, Credits
+shows it in the game.
+
+## 3D
+
+| What | Name and place | Source | Licence | Why this and not a model from Drive |
+| --- | --- | --- | --- | --- |
+| Fallen limbs that give wood | `art/gather/over_prop_limb_a.glb`, 1,400 triangles | Drive: "Moss Covered Fallen Log", Meshy Community; finished in Blender (`tools/models/gather.py`) | CC BY 4.0, credited in the game | From Drive |
+| Flint | `art/gather/over_rock_flint_a.glb`, 2,520 triangles | Drive: "Rock 09", Jenelle van Heerden, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
+| Nettles that give fibre | `art/gather/over_plant_nettle_a.glb`, 2,938 triangles | Drive: "Nettle Plant", Rob Tuytel and Rico Cilliers, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
+| Hearthfen's ten people | `art/people/` 9 bodies, 4,062 to 10,000 triangles | Drive and the web game: 5 by Meshy, 4 by Mint; rigged and given clips in Blender (`tools/people`) | CC BY 4.0, credited in the game; CC0 1.0 | From Drive. The four by Mint stand in Mint's own free library (github.com/mintdotgg/free-3d-models, `catalog.json`), which Mint releases under CC0 (mint.gg/3d-model-licenses) |
+| The stilt camp's fire and shelters, the shrine and hearth stones, Penn's hives | `art/places/` 4, 382 to 2,600 triangles | Drive: Meshy (2), Poly Haven (1); the project's own (1); finished in Blender (`tools/places`) | CC BY 4.0, credited in the game; CC0 1.0; the project's own | From Drive |
+| Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
+| Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
+| Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
+| Hills, trees, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
+
+## Pictures and letters
+
+| What | Name and place | Source | Licence |
+| --- | --- | --- | --- |
+| Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
+| App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |
+| Letters | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
+
+## Sound
+
+Every file with its source page: `AUDIO_ASSET_CREDITS.md`, `Docs/audio/SFX_MANIFEST.md`, `Docs/audio/AUDIO_MANIFEST.md`.
+
+| What | Files (`audio/`) | Source | Licence |
+| --- | --- | --- | --- |
+| Music: Veyrmarch Chronicle, The Forgotten Kingdom, War of the Veyrmarch, The Grave King's Awakening | `music/` 4 | ElevenLabs Music, the owner's account | Starter plan terms, `Docs/audio/RIGHTS_ELEVENLABS.md`. **Held: not in the package until the owner confirms the licence** |
+| Music: Battle Theme A, Battle Theme B for RPG, Sinister Boss Appears! | `music/cc0-*` 3 | cynicmusic, opengameart.org | CC0 1.0 |
+| Effects and ambience not named below, 57 files | `sfx/`, `amb/amb_*` | ElevenLabs Sound Effects, the owner's account | `Docs/audio/RIGHTS_ELEVENLABS_SFX.md`. **Held: not in the package until the owner confirms the licence** |
+| Steps on grass and stone 3 to 5 | `sfx/step_grass_*`, `sfx/step_stone_*` | Fantozzi, opengameart.org | CC0 1.0 |
+| Steps on earth 3 to 5, `chop_3`, `ui_2`, `ui_3`, `deny_1`, `deny_2` | `sfx/` | Kenney, kenney.nl | CC0 1.0 |
+| Steps on wood 3 to 5 | `sfx/step_wood_*` | TinyWorlds, opengameart.org | CC0 1.0 |
+| `chop_4`, `chop_5`, `mine_3` to `mine_5`, `hit_l_4`, `hit_l_5`, `hit_h_3`, `hit_h_4`, `block_2`, `block_3`, `wolf_1`, `drip_1`, `drip_2` | `sfx/` | rubberduck, opengameart.org | CC0 1.0 |
+| `wolf_2`; `thunder_1` | `sfx/` | CaveboyTup; WuxiaScrub, opengameart.org | CC0 1.0 |
+| Instruments, themes, noise beds, and what plays where a recording is held | `synth/`, `themes/`, the rest of `amb/` | the game's own synthesiser | the project's own |
+
+What is held is listed in `exclude_filter` in `export_presets.cfg`. Once the owner has confirmed a licence, take the files out of
+that list and credit them in `AUDIO_ASSET_CREDITS.md`; `tests/audio` holds the two lists to each other.
+
+## Programs in the package
+
+| What | Source | Licence |
+| --- | --- | --- |
+| The engine | Godot 4.8, with the platform layer in `xbox-native/engine` | MIT |
+| Shader compiler | Mesa NIR 25.3.1, from godotengine/godot-nir-static | MIT and others (Mesa's licence file) |
+| `Microsoft.VCLibs.x64.14.00.appx` | Microsoft, from the Windows SDK | redistributable by Microsoft's terms |

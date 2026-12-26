@@ -1,0 +1,35 @@
+name: old unity code
+
+# legacy/unity is kept, not developed. Its rules library and tests still build, so a change there is checked.
+on:
+  push:
+    branches: ["**"]
+    paths: ["legacy/unity/**", ".github/workflows/legacy-unity.yml", "!**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legacy-unity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim:
+    name: sim, server, client core, Unity compile checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: legacy/unity
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      # Builds the shared libraries as netstandard2.1 / C# 9 (Unity's limits), the Unity
+      # assemblies against the hand-written API declarations, and the test projects.
+      - run: dotnet build sim/Veyrmarch.sln -c Release
+      - run: dotnet test sim/Veyrmarch.sln -c Release --no-build
+      - run: dotnet run --project sim/Veyr.Check -c Release --no-build
+      - run: dotnet run --project sim/Veyr.Loop -c Release --no-build

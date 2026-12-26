@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameApi, Hud } from "../game/Game";
-import { LB, PAD_ACTIONS, PadReturn, SHIFT, padActions, padCode, padFrame, pollPad, setInputMethod } from "../input/pad";
+import { LB, PAD_ACTIONS, SHIFT, padActions, padCode, padFrame, padLabel, pollPad, setInputMethod } from "../input/pad";
 import { PadMenu } from "../input/padMenu";
-import { PadPlay, type PadUi } from "../input/padPlay";
-import { padPrompts } from "../input/padPrompts";
+import { PadPlay, isWork, type PadUi } from "../input/padPlay";
 import { isXbox } from "../input/platform";
 import { usePad, usePlatform } from "../input/usePad";
-import { PadButton } from "./PadGlyph";
+import { PadButton, PadGlyph } from "./PadGlyph";
 import { PadKeyboard } from "./PadKeyboard";
+import { padLockHint } from "./padLockHint";
 
 /** Set while the binding editor waits for a button: that press belongs to it, not to the menu. */
 export const padCapture: { take: ((code: number) => void) | null } = { take: null };
@@ -34,7 +34,6 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
     let wasLeaves = false;
     let marked = false;
     const menu = new PadMenu(setField);
-    const back = new PadReturn();
     if (isXbox()) setInputMethod("pad");
     // asks Edge on Xbox for the buttons themselves rather than its own cursor; browsers without it ignore this
     try { (navigator as Navigator & { gamepadInputEmulation?: string }).gamepadInputEmulation = "gamepad"; } catch { /* read-only there */ }
@@ -48,8 +47,6 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
         play?.release();
         // on a television there may be nothing else to press, so the game waits rather than play on alone
         if (isXbox() || hud?.pad) {
-          // in play the game pauses, and the next press carries on; in a menu that press could buy or close something
-          if (hud?.mode !== "play") back.lose();
           setLost(true);
           if (hud?.mode === "play") api?.press("pause");
         }
@@ -65,9 +62,8 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
         setInputMethod("pad");
         setLost(false);
       }
-      if (back.take(f)) return;
       const using = hud?.pad ?? isXbox();
-      if (padCapture.take && f.on) {
+      if (padCapture.take) {
         if (f.pressed.length || f.released.length) captured = true;
         // LB waits for its partner; let go alone, it is itself
         const b = f.pressed.find((x) => x !== LB);
@@ -85,8 +81,6 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
       const inMenu = menu.step(f, dt, using || f.pressed.length > 0);
       if (menu.leaves !== wasLeaves) setLeaves((wasLeaves = menu.leaves));
       if (!api || !hud) return;
-      // the chosen hero turns with the right stick, as by dragging
-      if (inMenu && f.rx && document.querySelector(".vm-select")) api.spinPreview(f.rx * dt * 3);
       if (playApi !== api) {
         play = new PadPlay(api, { open: (what) => now.current.open(what) });
         playApi = api;
@@ -97,8 +91,8 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
       if (show !== wasLayer) setLayer((wasLayer = show));
     };
     raf = requestAnimationFrame(tick);
-    const key = (e: KeyboardEvent) => { if (!e.isTrusted) return; back.clear(); setInputMethod("keys"); setLost(false); };
-    const pointer = (e: PointerEvent) => { if (!e.isTrusted) return; back.clear(); setInputMethod(e.pointerType === "touch" ? "touch" : "keys"); setLost(false); };
+    const key = (e: KeyboardEvent) => { if (!e.isTrusted) return; setInputMethod("keys"); setLost(false); };
+    const pointer = (e: PointerEvent) => { if (!e.isTrusted) return; setInputMethod(e.pointerType === "touch" ? "touch" : "keys"); setLost(false); };
     // a mouse only counts once it is really moved: some browsers send a stray move when the page changes under it
     const mouse = (e: MouseEvent) => { if (e.isTrusted && Math.hypot(e.movementX, e.movementY) > 6 && padFrame().down.size === 0) setInputMethod("keys"); };
     window.addEventListener("keydown", key, true);
@@ -129,14 +123,47 @@ export function PadLayer({ api, hud, open }: { api: GameApi | null; hud: Hud | n
   );
 }
 
+const Hint = ({ children, text, label }: { children: React.ReactNode; text: string; label?: string }) =>
+  label ? <span role="img" aria-label={label}><span aria-hidden="true">{children} {text}</span></span> : <span>{children} {text}</span>;
+
 /** What the buttons do here and now, along the bottom of the television. */
 function PadHints({ hud, leaves }: { hud: Hud; leaves: boolean }) {
   const xbox = usePlatform() === "xbox";
   if (!xbox) return null;
-  const { menu, prompts } = padPrompts(hud, leaves);
+  const { mode, home } = hud;
+  if (mode === "play" && !home?.chest && !hud.earth?.open) {
+    if (home?.building)
+      return (
+        <div className="vm-pad-hints" aria-hidden="true">
+          <Hint text={home.removing ? "Remove" : "Place"}><PadButton code={0} /></Hint>
+          <Hint text="Rotate"><PadButton code={3} /></Hint>
+          <Hint text={home.removing ? "Build" : "Salvage"}><PadButton code={2} /></Hint>
+          <Hint text="Piece"><PadButton code={4} /><PadButton code={5} /></Hint>
+          <Hint text="Distance"><PadButton code={12} /><PadButton code={13} /></Hint>
+          <Hint text="Leave"><PadButton code={1} /></Hint>
+        </div>
+      );
+    const work = isWork(hud.prompt) && !hud.combat;
+    const lock = padLockHint(hud.locked, padLabel(padCode("lock")));
+    return (
+      <div className="vm-pad-hints">
+        <Hint text={work ? `Hold: ${hud.prompt.split(" ")[0].toLowerCase()}` : "Attack"}><PadGlyph action="attack" /></Hint>
+        <Hint text="Hold: block"><PadGlyph action="block" /></Hint>
+        <Hint text="Dodge"><PadGlyph action="dodge" /></Hint>
+        <Hint text="Switch"><PadGlyph action="swap" /></Hint>
+        {(hud.combat || hud.locked) && <Hint text={lock.text} label={lock.label}><PadGlyph action="lock" /></Hint>}
+        <Hint text="More"><PadButton code={LB} /></Hint>
+      </div>
+    );
+  }
+  const tabs = mode === "bag" || mode === "journal" || mode === "shop";
   return (
-    <div className={menu ? "vm-pad-hints is-menu" : "vm-pad-hints"} aria-hidden="true">
-      {prompts.map(({ text, codes }) => <span key={text}>{codes.map((c) => <PadButton key={c} code={c} />)} {text}</span>)}
+    <div className="vm-pad-hints is-menu" aria-hidden="true">
+      <Hint text="Select"><PadButton code={0} /></Hint>
+      {leaves && <Hint text="Back"><PadButton code={1} /></Hint>}
+      {mode === "bag" && <Hint text="Use, equip or craft"><PadButton code={2} /></Hint>}
+      {tabs && <Hint text="Section"><PadButton code={4} /><PadButton code={5} /></Hint>}
+      {mode === "bag" && <Hint text="Category"><PadButton code={6} /><PadButton code={7} /></Hint>}
     </div>
   );
 }

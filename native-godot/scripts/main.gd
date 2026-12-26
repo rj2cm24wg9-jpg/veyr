@@ -871,12 +871,9 @@ func chart() -> Dictionary:
 	if hud.goal() != null:
 		put.call("goal", str(_next().get("title", "")), hud.goal())
 	var seen := Survey.read(p.survey.get(ZONE, ""))
-	var folk: Array = [["tanic", world.tanic], ["edda", world.wife]]
 	for v: Villager in story.people.values():
-		folk.append([v.id, v.global_position])
-	for f: Array in folk:
-		if Survey.seen(seen, GameData.table("zones")[ZONE].bounds, -f[1].x, -f[1].z):
-			put.call("npc", "The miner's wife" if f[0] == "edda" else str(GameData.npc(f[0]).name), f[1])
+		if Survey.seen(seen, GameData.table("zones")[ZONE].bounds, -v.global_position.x, -v.global_position.z):
+			put.call("npc", str(GameData.npc(v.id).name), v.global_position)
 	for f: Friend in coop.friends.values():
 		if f.live():
 			put.call("ally", f.who, f.global_position)

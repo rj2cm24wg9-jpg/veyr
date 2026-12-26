@@ -61,6 +61,10 @@ func test_the_map_shows_what_is_known() -> void:
 	check(page.spot(Hearthfen.BOARD_AT.x, 100).y < board.y and page.spot(100, Hearthfen.BOARD_AT.y).x > board.x, "north is up and east on the right, as on the web game's")
 	await press_once(JOY_BUTTON_DPAD_RIGHT)
 	same(m.hud.screen, "", "the button that opened it closes it")
+	m.set_down(m.world.tanic + Vector3(0, 0.3, 2), m.player.yaw)
+	var names: Array = m.chart().marks.filter(func(d: Dictionary) -> bool: return d.k == "npc").map(func(d: Dictionary) -> String: return d.label)
+	same(names.count("Tanic"), 1, "everybody is on it once")
+	check(names.all(func(n: String) -> bool: return n != "" and names.count(n) == 1), "and by their own name: %s" % [names])
 	await stop(m)
 
 

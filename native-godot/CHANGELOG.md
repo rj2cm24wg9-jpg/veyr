@@ -4,12 +4,21 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
+  the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
+  menu) sets it aside if you want a new one.
+- **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
+  damaged save says that it was mended from its last good copy, and the damaged file is kept.
 - **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
   graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this
   version starts there. Not proven on a console yet.
 - **Start:** on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
 - **Start:** a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
 - **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
+- **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
+  Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
+- **Three caves** to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper
+  Pick. A hoard and a rune stone in each, names and warnings as you go in, and more caves under them.
 - **Things to gather** are real models: a mossy fallen log, split flint, nettles.
 - **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,

@@ -30,6 +30,8 @@ consoles printed is kept in `LAB_OUT`. It is no part of `tests/run.sh`. A FAIL i
 | `homestead` | Both have a home: out of sight while they play together, whole and on its own ground when they part |
 | `seams` | Both work the same ore in the open land: each their own, paid the same |
 | `bosses` | Cookie and Bram, both in the ring, both strike, the friend strikes last; on a good line and a poor one |
+| `fights` | Both bosses from the first blow to the last, between two homes; takes minutes |
+| `rescue` | Each pulls the other up, on three lines; and twice the friend's line is out for 3 s, before a rescue and under one |
 | `dug` | Joining a hill that has been dug for many evenings |
 | `long` | Two players who do whatever comes to mind, with bad moments, for `LAB_SECONDS` |
 | `patience` | By name only: the silences again with other numbers in the game, to see which would help |

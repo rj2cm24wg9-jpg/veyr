@@ -14,7 +14,7 @@ const OUTSIDE := "11.0.0.2" ## the host's home as the other home sees it
 ## From the hill's middle to its foot, on the ground. A little nearer is inside the hill, and that is hollow: whoever is put
 ## there falls through the land and wakes in the village.
 const FOOT := Vector3(14.2, 0.6, 0)
-const CASES := ["home", "deaf", "apart", "silence", "cable", "moved", "crash", "far", "forward", "strangers", "line", "tunnel", "homestead", "seams", "bosses", "dug", "long"]
+const CASES := ["home", "deaf", "apart", "silence", "cable", "moved", "crash", "far", "forward", "strangers", "line", "tunnel", "homestead", "seams", "bosses", "fights", "rescue", "dug", "long"]
 
 class Far:
 	extends Console
@@ -861,7 +861,9 @@ func _homestead() -> void:
 	for i in 6:
 		why[bea.ask(["dig_down", under])] = true
 		OS.delay_msec(450)
-	OS.delay_msec(1200)
+	var read: String = bea.see().speech
+	ok(read.contains("home"), "and the friend reads why the ground does not give", [read])
+	until(bea, "and sees it whole again", func(_d: Dictionary) -> bool: return bea.ask(["ground_at", under]) > under.y - 0.4, 12.0)
 	ok(ash.ask(["ground_at", under]) > under.y - 0.4, "a friend cannot dig the ground from under the host's house", "it lies %.1f m lower; the friend was told %s" % [under.y - ash.ask(["ground_at", under]), why.keys()])
 	bea.ask(["leave"])
 	for c: Console in [ash, bea]:
@@ -979,6 +981,133 @@ func _one_boss(ash: Console, bea: Console, kind: String, how: String) -> void:
 		c.ask(["heal"])
 		c.ask(["stand", Vector3(-1.5 if c == ash else 1.5, 0.1, 20), Vector3.FORWARD])
 	tell("        %s%d experience each; drawn at most %.1f m from where he is" % [how, xp[ash], apart])
+
+
+# ------------------------------------------------------------------ both bosses from the first blow to the last
+
+## Nothing is shortened: both strike with the knife they came with until he falls. Whoever is low is healed, for the lab has no
+## thumbs to dodge with; how often is told. So it shows that a whole fight holds between two consoles, not how hard it is.
+func _fights() -> void:
+	homes(["a:forward=%d" % Net.PORT, "delay=30", "jitter=20", "loss=1"])
+	var ash := bring("Ash", "a")
+	var bea := bring("Bea", "b")
+	ash.ask(["open"])
+	if come_in(ash, bea, ["join", OUTSIDE]) < 0.0:
+		ok(false, "they play together", words(bea))
+		return
+	for kind: String in ["cookie", "bram"]:
+		_whole_fight(ash, bea, kind)
+
+
+func _whole_fight(ash: Console, bea: Console, kind: String) -> void:
+	var is_it := func(d: Dictionary) -> bool: return d.foes.values().any(func(f: Dictionary) -> bool: return f.kind == kind)
+	var h := until(ash, kind + " is there", is_it)
+	until(bea, kind + ": for the friend too", is_it)
+	var n: int = h.foes.keys().filter(func(k: int) -> bool: return h.foes[k].kind == kind)[0]
+	var xp := {ash: h.xp, bea: bea.see().xp}
+	var side := {ash: Vector3(-1.0, 0.2, 1.3), bea: Vector3(1.0, 0.2, 1.3)}
+	var whole: float = h.foes[n].max
+	var healed := {ash: 0, bea: 0}
+	var phases := {ash: {}, bea: {}}
+	var health := 0.0 ## the most the two consoles ever differed about his
+	var apart := 0.0
+	var back := 0 ## times he was whole again: he began anew
+	var least := whole
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < 420000:
+		var a := ash.see()
+		if not a.foes.has(n):
+			break
+		if a.foes[n].hp > least + 1.0:
+			back += 1
+		least = a.foes[n].hp
+		var b := bea.see()
+		if b.foes.has(n):
+			health = maxf(health, absf(b.foes[n].hp - a.foes[n].hp))
+			apart = maxf(apart, b.foes[n].pos.distance_to(a.foes[n].pos))
+		for c: Console in [ash, bea]:
+			var s: Dictionary = a if c == ash else b
+			if s.foes.has(n):
+				phases[c][s.foes[n].get("phase", 0)] = true
+				c.ask(["stand", s.foes[n].pos + side[c], Vector3.FORWARD])
+			if s.hp < 60.0:
+				healed[c] += 1
+				c.ask(["heal"])
+		OS.delay_msec(60)
+		for c: Console in [ash, bea]:
+			c.ask(["strike"])
+		OS.delay_msec(300)
+	var took := (Time.get_ticks_msec() - t) / 1000.0
+	for c: Console in [ash, bea]:
+		var s := until(c, "%s falls for %s after a whole fight" % [kind, c.name], func(d: Dictionary) -> bool: return d.flags.has(kind) and not is_it.call(d))
+		xp[c] = s.xp - xp[c]
+	ok(xp[ash] >= (400 if kind == "cookie" else 700) and bea.see().friends.size() == 1, kind + ": both are paid, and still together", [xp[ash], xp[bea]])
+	ok(back == 0, kind + ": he never begins anew under their blows", back)
+	tell("        %s: %d health in %.0f s; healed %d and %d times; phases seen %s and %s; experience %d and %d; the consoles differed by at most %d health and %.1f m" % [kind, int(whole), took, healed[ash], healed[bea], phases[ash].keys(), phases[bea].keys(), xp[ash], xp[bea], int(health), apart])
+	for c: Console in [ash, bea]:
+		c.ask(["heal"])
+		c.ask(["stand", Vector3(-1.5 if c == ash else 1.5, 0.1, 20), Vector3.FORWARD])
+
+
+# ------------------------------------------------------------------ help for a friend, over a line between two homes
+
+## Each pulls the other up, and once the friend's line breaks while they lie there.
+func _rescue() -> void:
+	for l: Array in [["a home network", ["a:forward=%d" % Net.PORT, "delay=1"]], ["two homes, 30+20 ms, 1 %", ["a:forward=%d" % Net.PORT, "delay=30", "jitter=20", "loss=1"]], ["a poor line, 100+60 ms, 4 %", ["a:forward=%d" % Net.PORT, "delay=100", "jitter=60", "loss=4"]]]:
+		homes(l[1])
+		_part = "%s_" % str(l[0]).left(6).replace(" ", "")
+		var how: String = l[0] + ": "
+		var ash := bring("Ash", "a")
+		var bea := bring("Bea", "b")
+		ash.ask(["open"])
+		if come_in(ash, bea, ["join", OUTSIDE]) < 0.0:
+			ok(false, how + "they play together", words(bea))
+			return
+		var here := Vector3(-1.0, 0.1, 14.0)
+		for both: Array in [[ash, bea], [bea, ash]]:
+			_pulled_up(both[0], both[1], here, how)
+			ash.ask(["later", 100.0])
+		# their line breaks while they lie there: once before anybody helps, once with Ash's hand on them
+		for helping: bool in [false, true]:
+			var case := how + ("the line breaks under a rescue: " if helping else "the line breaks before one: ")
+			ash.ask(["later", 100.0])
+			for c: Array in [[ash, Vector3.ZERO], [bea, Vector3(1.5, 0, 0)]]:
+				c[0].ask(["heal"])
+				c[0].ask(["stand", here + c[1], Vector3.FORWARD])
+			until(ash, case + "both stand there", func(d: Dictionary) -> bool: return who(d, "Bea").pos.distance_to(here + Vector3(1.5, 0, 0)) < 0.5)
+			bea.ask(["die"])
+			until(ash, case + "Bea lies there", func(d: Dictionary) -> bool: return d.offer == "Revive Bea (hold)")
+			if helping:
+				ash.ask(["hold", true])
+				until(bea, case + "Ash is at it", func(d: Dictionary) -> bool: return d.by == "Ash")
+			var was: int = bea.see().id
+			pull(bea)
+			OS.delay_msec(3000)
+			plug(bea, GUEST_AT)
+			var t := Time.get_ticks_msec()
+			until(bea, case + "she is back, and still down", func(d: Dictionary) -> bool: return d.state == Net.GUEST and d.id != was and d.arrived and d.down, 25.0)
+			var back := (Time.get_ticks_msec() - t) / 1000.0
+			ash.ask(["hold", false]) # a new press, as thumbs do when nothing goes on
+			until(ash, case + "Ash can help", func(d: Dictionary) -> bool: return who(d, "Bea").get("id", 0) != was and d.offer == "Revive Bea (hold)")
+			ash.ask(["hold", true])
+			until(bea, case + "she stands again", func(d: Dictionary) -> bool: return d.hp > 0.0 and not d.down, 12.0)
+			ash.ask(["hold", false])
+			tell("        %sback %.1f s after the cable, up after %.1f s" % [case, back, (Time.get_ticks_msec() - t) / 1000.0])
+		_send_home()
+
+
+func _pulled_up(helper: Console, fallen: Console, here: Vector3, how: String) -> void:
+	for c: Array in [[helper, Vector3.ZERO], [fallen, Vector3(1.5, 0, 0)]]:
+		c[0].ask(["heal"])
+		c[0].ask(["stand", here + c[1], Vector3.FORWARD])
+	until(helper, how + "%s sees %s there" % [helper.name, fallen.name], func(d: Dictionary) -> bool: return who(d, fallen.name).pos.distance_to(here + Vector3(1.5, 0, 0)) < 0.5)
+	fallen.ask(["die"])
+	until(helper, how + "%s can help" % helper.name, func(d: Dictionary) -> bool: return d.offer == "Revive %s (hold)" % fallen.name)
+	var t := Time.get_ticks_msec()
+	helper.ask(["hold", true])
+	until(fallen, how + "%s stands again" % fallen.name, func(d: Dictionary) -> bool: return d.hp > 0.0 and not d.down, 12.0)
+	helper.ask(["hold", false])
+	tell("        %s%s was up after %.1f s" % [how, fallen.name, (Time.get_ticks_msec() - t) / 1000.0])
 
 
 # ------------------------------------------------------------------ a world that has been dug for many evenings

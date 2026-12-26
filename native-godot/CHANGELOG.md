@@ -29,6 +29,18 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Sound:** free recordings play in place of the ones that wait for their licence, chosen to sound like them: birds and wind are heard
   again, and swings, wounds, parries, the anvil and the quest horn are real sounds instead of made ones. Crickets, rain and the stream
   are ready for the night, the weather and the river.
+- **Picture:** on a Series X the game is drawn at 2560 x 1440 again, as in the web game.
+- **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
+- **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
+- **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
+- **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
+  again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
+  only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
+- **The Xbox menu:** the press that closes it no longer dodges or chooses in the game, and a direction held as it opens no longer
+  runs on through the page. Not proven on a console yet.
+- **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
+  healing, and step the hotbar as well.
+- **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
 
 ## 0.2.29.0 (26 December 2026)
 
@@ -85,27 +97,9 @@ Both consoles need this version: it does not play together with 0.2.18.0 or olde
   processor, not on a console yet (`tests/hud/measure`).
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
-- **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
-  rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
-  key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,
-  the picks and the three knocks from under the hill, and music for a calm and for a fight.
-- **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
-- **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. Free recordings play in their
-  place, chosen to sound like them: birds and wind are heard again, and swings, wounds, parries, the anvil and the quest horn are
-  real sounds instead of made ones. Crickets, rain and the stream are ready for the night, the weather and the river.
-- **Picture:** on a Series X the game is drawn at 2560 x 1440 again, as in the web game.
-- **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
-- **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
-- **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
+- **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
+  free recordings play in their place.
 - **Speed:** the picture's size and detail follow the console's own frame time.
-- **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
-  again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
-  only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
-- **The Xbox menu:** the press that closes it no longer dodges or chooses in the game, and a direction held as it opens no longer
-  runs on through the page. Not proven on a console yet.
-- **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
-  healing, and step the hotbar as well.
-- **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
 
 ## 0.2.9.0 and before
 

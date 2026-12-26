@@ -3,8 +3,9 @@
 # Every copy is an app of its own, in an app container of its own, with the package's capabilities. Program, engine and game
 # files are the package's, to the byte; beside them lies override.cfg, which names two_consoles.tscn as the first scene.
 # The copies are put aside, taken up again and quit by the system, as from an Xbox's home screen.
+# -Graphics is given to every copy: '--rendering-method gl_compatibility' is what an Xbox One gets.
 # What it cannot show: a console, its graphics, a router. Two apps on one machine may only meet with a loopback exemption.
-param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Tests, [Parameter(Mandatory)][string]$Godot, [string]$Yard = 'C:\two', [int]$Minutes = 25)
+param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Tests, [Parameter(Mandatory)][string]$Godot, [string]$Graphics, [string]$Yard = 'C:\two', [int]$Minutes = 25)
 $ErrorActionPreference = 'Stop'
 $names = 'Ash', 'Bea', 'Cole', 'Dun', 'Eve'
 $Godot = (Resolve-Path $Godot).Path
@@ -64,7 +65,7 @@ function Carry-Out([string]$Order) {
       Keep-Logs $n
       New-Item -ItemType Directory -Force $a.State | Out-Null
       Remove-Item "$($a.State)\logs\start.log" -ErrorAction SilentlyContinue
-      Set-Content "$($a.State)\engine-arguments.txt" "-- $rest"
+      Set-Content "$($a.State)\engine-arguments.txt" "$Graphics -- $rest".Trim()
       Start-Process "shell:AppsFolder\$($a.Family)!App"
       $find = { $a.Process = Get-Process Veyrmarch -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$($a.Folder)\*" } | Select-Object -First 1; $a.Process }
       Wait-For $find "$n was not started by Windows" 30 | Out-Null
@@ -144,4 +145,5 @@ if ($result.Matches[0].Groups[1].Value -ne 'PASS') { throw $result.Line }
 if (Get-ChildItem proof\*-crash.txt) { throw 'A copy crashed.' }
 if (@($logs | Select-String -Pattern 'was not ready in time')) { throw 'A copy was not ready in time to be put aside: a console would have cut it off.' }
 if ($errors) { throw "$($errors.Count) errors were printed in the copies." }
+if ($Graphics -match 'gl_compatibility' -and @($logs | Where-Object { -not (Select-String -Path $_.FullName -Pattern 'Renderer: Compatibility') })) { throw 'A copy did not use the Compatibility renderer.' }
 $result.Line

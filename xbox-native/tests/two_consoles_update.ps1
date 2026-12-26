@@ -26,12 +26,12 @@ function Install([string]$Folder) {
   catch { Get-AppxLog | Select-Object -First 15 | Format-List Message | Out-Host; throw }
 }
 # Starts what is installed and quits it from the home screen a moment later, which is when it saves.
-function Play([string]$Name) {
+function Play([string]$Name, [string]$Arguments = '--disable-render-loop') {
   $app = Get-AppxPackage Veyrmarch.Game
   $script:state = "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)\LocalState"
   New-Item -ItemType Directory -Force $state | Out-Null
   Remove-Item "$state\logs\start.log" -ErrorAction SilentlyContinue
-  Set-Content "$state\engine-arguments.txt" '--disable-render-loop' # there is no graphics card here: a picture takes half a minute
+  Set-Content "$state\engine-arguments.txt" $Arguments # there is no graphics card here: a picture takes half a minute
   Start-Process "shell:AppsFolder\$($app.PackageFamilyName)!App"
   $found = @{}
   Wait-For { $found.It = Get-Process Veyrmarch -ErrorAction SilentlyContinue | Select-Object -First 1; $found.It } 'Windows did not start it' 30 | Out-Null
@@ -125,6 +125,15 @@ Check ((Lost $state) -eq '') 'the newer version goes on with all of it' (Lost $s
 $new = (Added $state) -split ', ' -ne ''
 "      new in its journey: $($new -join ', ')"
 Check ((Hash "$save.bak") -eq $before) 'and keeps the older file beside its own' ''
+if (Select-String -Path proof\update-updated.log -Pattern 'Renderer: ') { # it can choose: what an Xbox One gets draws on Direct3D 11
+  Check ([bool](Select-String -Path proof\update-updated.log -Pattern 'D3D12 .* Forward\+')) 'on a newer graphics card it runs on Direct3D 12, Forward+' ''
+  $was = (Get-Item $save).LastWriteTime
+  Play 'compatibility' '--rendering-method gl_compatibility'
+  Check ([bool](Select-String -Path proof\update-compatibility.log -Pattern 'OpenGL ES 3\.0.*Compatibility.*Direct3D11')) 'with the Compatibility renderer it runs on Direct3D 11' ''
+  Check ((Get-Item $save).LastWriteTime -gt $was -and (Lost $state) -eq '') 'saves there, and nothing of the journey is lost' (Lost $state)
+  Play 'compatibility-again' '--rendering-method gl_compatibility'
+  Check ((Lost $state) -eq '') 'and opens that save again' (Lost $state)
+}
 Copy-Item "$state\saves" kept\after -Recurse
 
 "---- $from over $to, as it is"

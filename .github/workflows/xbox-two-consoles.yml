@@ -59,7 +59,7 @@ jobs:
           done
 
   play:
-    name: "play together: ${{ matrix.which == 'run' && 'the package' || 'the one it replaces' }}${{ matrix.round > 1 && format(', round {0}', matrix.round) || '' }}"
+    name: "play together: ${{ matrix.which == 'run' && 'the package' || 'the one it replaces' }}${{ matrix.round > 1 && format(', round {0}', matrix.round) || '' }}${{ matrix.graphics && ', as on an Xbox One' || '' }}"
     needs: which
     runs-on: windows-2025
     timeout-minutes: 45
@@ -69,6 +69,7 @@ jobs:
         which: [run, from]
         round: [1, 2, 3]
         exclude: [{ which: from, round: 2 }, { which: from, round: 3 }]
+        include: [{ which: run, round: 4, graphics: --rendering-method gl_compatibility }]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -97,10 +98,38 @@ jobs:
           Expand-Archive godot.zip godot
       - name: play
         shell: powershell
-        run: xbox-native\tests\two_consoles.ps1 -Folder ship -Tests game\native-godot\tests\net -Godot godot\Godot_v4.8-stable_win64_console.exe
+        run: xbox-native\tests\two_consoles.ps1 -Folder ship -Tests game\native-godot\tests\net -Godot godot\Godot_v4.8-stable_win64_console.exe -Graphics '${{ matrix.graphics }}'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: "two-consoles-${{ matrix.which }}-${{ matrix.round }}", path: proof }
+
+  tour:
+    name: "as on an Xbox One: ${{ matrix.name }}"
+    needs: which
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: village tunnel and menus, show: shots.tscn, with: performance }
+          - { name: a cave, show: cave_shots.tscn, with: performance cave_mosshollow }
+          - { name: a fight, show: fight/shots/fight_shots.tscn }
+          - { name: Cookie strikes, show: fight/shots/fight_shots.tscn, with: cookie }
+          - { name: Cookie and Bram, show: bosses/shots/loop_shots.tscn }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, sparse-checkout: xbox-native/tests }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, ref: "${{ needs.which.outputs.run_commit }}", path: game, sparse-checkout: native-godot/tests }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: Veyrmarch_xbox, path: ship, run-id: "${{ needs.which.outputs.run }}", github-token: "${{ github.token }}" }
+      - name: tour
+        shell: powershell
+        run: xbox-native\tests\two_consoles_tour.ps1 -Folder ship -Game game\native-godot -Show ${{ matrix.show }} -With '${{ matrix.with }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: "tour-${{ matrix.name }}", path: proof }
 
   update:
     name: update and way back

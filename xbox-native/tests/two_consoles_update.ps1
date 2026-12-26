@@ -122,7 +122,8 @@ Check (@(Get-AppxPackage Veyrmarch.Game).Count -eq 1) 'one app, not two' ''
 Check ((Hash $save) -eq $before) 'the update did not touch the journey' (Lost $state)
 Play 'updated'
 Check ((Lost $state) -eq '') 'the newer version goes on with all of it' (Lost $state)
-"      new in its journey: $(Added $state)"
+$new = (Added $state) -split ', ' -ne ''
+"      new in its journey: $($new -join ', ')"
 Check ((Hash "$save.bak") -eq $before) 'and keeps the older file beside its own' ''
 Copy-Item "$state\saves" kept\after -Recurse
 
@@ -149,6 +150,11 @@ $there = (Get-AppxPackage Veyrmarch.Game).InstallLocation
 foreach ($f in $files) { Check ((Hash "$there\$f") -eq (Hash "kept\parts\$f")) "$f is $from's, to the byte" '' }
 Play 'back'
 Check ((Lost $state) -eq '') 'all of the journey goes on, nothing was uninstalled' (Lost $state)
+$words = @{ 'home' = 'what you built at home, and your chests with everything in them'; 'player.progress.survey' = 'the map of where you have walked'; 'dig.deep' = 'what you dug outside the copper hill' }
+$left = (Added $state) -split ', '
+$forgot = @($new | Where-Object { $left -notcontains $_ } | ForEach-Object { if ($words[$_]) { $words[$_] } else { $_ } })
+$warning = if ($forgot) { "YOU LOSE, if you go back: $($forgot -join '; '). The older game does not know it. Take what you want to keep out of your chests and into your bag first.`n`n" }
+"      forgotten by the older game: $($forgot -join '; ')"
 
 "---- the way back by hand: the saves copied out, the app uninstalled, $from installed, the saves put back"
 Get-AppxPackage Veyrmarch.Game | Remove-AppxPackage
@@ -162,9 +168,9 @@ foreach ($copy in 'after', 'before') {
   Check ((Lost $state -JourneyOnly) -eq '') "the copy made $copy the update is taken up" (Lost $state -JourneyOnly)
 }
 [IO.File]::WriteAllText("$pwd\back\ROLLBACK.txt", (@"
-GOING BACK TO THE GAME OF $from, WITH YOUR JOURNEY KEPT
+GOING BACK TO THE GAME OF $from
 
-Beside this text is the game of $from, to the byte, under the number $again. That is higher than $to, so it goes over it. The file of $from itself would be refused, and uninstalling deletes your journey.
+$warningBeside this text is the game of $from, to the byte, under the number $again. That is higher than $to, so it goes over it. The file of $from itself would be refused, and uninstalling deletes your journey.
 
 Do this on both consoles: whoever plays together has the same version.
 
@@ -172,7 +178,7 @@ Do this on both consoles: whoever plays together has the same version.
 2. Copy the saves first: File explorer, Veyrmarch Godot, LocalState, saves. Download slot_1.json and slot_1.json.bak.
 3. My games & apps, Add. Choose $($m.Name), then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. DO NOT UNINSTALL the game first.
 4. In Dev Home choose Veyrmarch Godot, press View, View details. The version is $again and App type is GAME.
-5. Start it. Your journey goes on where it was.
+5. Start it. Your journey goes on where it was$(if ($forgot) { ', without what is named above' }).
 
 The next package goes over this one in the same way, if its number is higher than $again.
 

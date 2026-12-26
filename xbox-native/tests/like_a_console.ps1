@@ -31,6 +31,7 @@ if ($Listen) {
 }
 if ($failed) { throw $failed }
 if (-not ($own -match '^A device is made')) { throw 'The app did not use the stand-in.' }
+if ($with.Loss -and -not ($own -match '^As ordered')) { throw 'The graphics card was lost, but not by order.' }
 if ($Order -like 'shader *') {
   $refused = @(Select-String "proof\$Name-logs\start.log" -Pattern 'The graphics driver refused the shader (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value.TrimEnd(',') })
   "---- $($refused.Count) times a shader was refused: $(($refused | Sort-Object -Unique) -join ', ')"

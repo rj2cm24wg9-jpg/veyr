@@ -6,9 +6,15 @@ const GRASS := Vector2(-40, -100) ## open ground, nothing dug
 const PIT := Vector2(-152, 20)
 
 
+## One frame of play. Headless ones take no time at all, and the threads that draw the rock need some.
+func _step() -> void:
+	OS.delay_msec(3)
+	await frames(1)
+
+
 func _settled(m: Main) -> void:
 	for i in 900:
-		await frames(1)
+		await _step()
 		if m.world.site.land.ready_at(m.player.global_position) and m.world.wilds.is_settled:
 			return
 		if i > 240 and not m.player.is_physics_processing():
@@ -54,8 +60,8 @@ func test_who_stood_in_their_own_pit_still_does() -> void:
 	await _settled(m)
 	for i in 5:
 		m.world.site.dig_at(Vector3(PIT.x, _height(m, PIT) - i * 0.6, PIT.y), 1.0, 9)
-	for i in 900: # the hole has to be drawn before anybody falls into it
-		await frames(1)
+	for i in 3000: # the hole has to be drawn before anybody falls into it
+		await _step()
 		if m.player.global_position.y < _height(m, PIT) - 1.0 and m.player.is_on_floor():
 			break
 	await frames(60)
@@ -99,5 +105,60 @@ func test_who_was_in_a_cave_still_is() -> void:
 	await _settled(m)
 	await frames(60)
 	near(m.player.global_position.distance_to(stood), 0.0, 0.5, "and it holds")
+	Main.saving = false
+	await stop(m)
+
+
+## The save is laid first and the land opens after it: whoever stands freely in a boss's ring is where they were, and whoever
+## the ground of Bram's had closed over stands on it.
+func test_a_ring_when_the_land_opens_after_the_save() -> void:
+	Main.saving = true
+	var m := await start()
+	for at: Vector2 in [Vector2(m.world.ring.x + 4.0, m.world.ring.z), Vector2(-35, -114)]: # beside what stands in the middle
+		m.player.global_position = Vector3(at.x, maxf(_height(m, at), 0.0) + 0.3, at.y)
+		await _settled(m)
+		await frames(60)
+		check(m.player.is_on_floor(), "a floor in the ring at %s" % at)
+		var stood := m.player.global_position
+		# Cookie's ring has a floor that was built, the same in every version: nobody can have been saved under it
+		for under: float in ([0.0, 0.8] if at.x == -35.0 else [0.0]):
+			same(m.save(), OK, "saved")
+			var d := SaveGame.read(1)
+			d.player.pos = [stood.x, stood.y - under, stood.z]
+			SaveGame.write(1, d)
+			await stop(m)
+			m = await start()
+			if under == 0.0:
+				near(m.player.global_position.distance_to(stood), 0.0, 0.05, "free in the ring at %s: not moved" % at)
+			await _settled(m)
+			await frames(60)
+			near(m.player.global_position.distance_to(stood), 0.0, 0.25, "%.1f m under the ring at %s: on its floor" % [under, at])
+			check(m.player.is_on_floor(), "and standing")
+	Main.saving = false
+	await stop(m)
+
+
+## The same hero goes to a friend's world and home again. Without a second console: Coop's own steps, in its own order.
+func test_who_was_shut_in_can_join_a_friend_and_come_home() -> void:
+	Main.saving = true
+	var m := await start()
+	var friends: Dictionary = m.world.site.field.to_data().duplicate(true)
+	_moved(m, GRASS, -0.8)
+	await stop(m)
+	m = await start()
+	var p := m.player.to_data()
+	m.coop._own = {"pos": p.pos, "yaw": p.yaw, "dig": m.world.site.field.to_data()}
+	m.coop.visiting = true
+	m.coop.arrived = false
+	m.coop._arrive({"dig": friends, "foes": []})
+	check(m.coop.arrived, "the friend's world is here")
+	check(m.player.global_position.distance_to(m.player.home) < 8.0, "in the village, as every guest")
+	await frames(60)
+	m.coop._go_home()
+	await _settled(m)
+	await frames(60)
+	near(m.player.global_position.y, _height(m, GRASS), 0.25, "home again, on the grass")
+	near(Vector2(m.player.global_position.x, m.player.global_position.z).distance_to(GRASS), 0.0, 0.5, "where the journey was saved")
+	check(m.player.is_on_floor(), "and standing")
 	Main.saving = false
 	await stop(m)

@@ -229,7 +229,7 @@
 "game/world/noticeboard-sight.ts":{"tables":["world_places"]},
 "game/world/noticeboard.ts":{"tables":["world_places"]},
 "game/world/oath_verge.ts":{"tables":["world_places"]},
-"game/world/overworld.ts":{"tables":["gather_nodes","hearthfen_anchors"]},
+"game/world/overworld.ts":{"tables":["gather_nodes","hearthfen_anchors","second_bell"]},
 "game/world/pine.ts":{"account":"logic only"},
 "game/world/props.ts":{"tables":["world_places"]},
 "game/world/protectedAnchors.ts":{"tables":["protected"]},

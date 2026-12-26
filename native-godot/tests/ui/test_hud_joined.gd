@@ -431,7 +431,8 @@ func test_the_journal_is_what_was_lived() -> void:
 	await use("pause")
 	m.player.mined.emit({"removed": 1, "drops": {"mat_copper": 1}, "broke": {DigField.COPPER: 1}}, m.player.global_position)
 	await frames(2)
-	check(m.player.progress.beats.has("knocks") and words(m).contains(GameData.story.words.knocks), "the first ore is answered from below: " + words(m))
+	check(m.player.progress.beats.has("knocks"), "the first ore is answered from below")
+	check(await until(func() -> bool: return words(m).contains(GameData.story.words.knocks), 8.0), "and told, with the first knock: " + words(m))
 	await stop(m)
 
 

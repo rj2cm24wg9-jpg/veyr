@@ -46,6 +46,33 @@ and 0 in the world. The packaged `bridge.js` keeps only the latest state, so a p
 cover this. No package is needed if the game remembers presses from the shell's messages (`web/src/input`); otherwise
 `bridge.js` has to hold them. Headless frame lengths are not the console's: whether Charlie's console drops presses is unknown.
 
+### Remaining headless checks on `main` (`d74ba132`)
+
+**Godot is the primary engine, Xbox first; the web build that 0.1.6.0 opens is fallback and reference.** This is a record of
+that web build, not a call for web work. Run on 25 Dec 2026 in headless Chromium, drawing in software: counts and behaviour,
+never console speed. "Before" is `9b6b446e`, the last commit before the Safe Startup fix (#289).
+
+| Check | Result | Class |
+| --- | --- | --- |
+| Benchmark method | pass | |
+| Benchmark, Low, views 1-6 | pass: at most 89 draw calls, 219,838 triangles, 0 shadow triangles (limits 120, 250,000, 0) | |
+| Campaign simulator | pass | |
+| Endings; character sheet | pass | |
+| Music | pass, 32 of 32 | |
+| Music in a fight | stuck once between title and world (628 s), then passed in full on a rerun | Intermittent, **not new**: Before stuck too, in its one run |
+| Location notice: desktop, phone, phone-wide | pass, 9 of 9 each. CI failed this job or the map on `029a03fe` | Known family; no failure in these runs |
+| Map: desktop, phone | pass | |
+| Map: phone-wide | **FAIL** 2 of 2: the interaction prompt and minimap at 844x390 | Pre-existing: the same line on Before |
+| Black-frame: Low, desktop-dpr1, both passes | pass, no bad frame | |
+| Black-frame: every other leg | **not run**: about 30 CI jobs of up to 75 minutes. CI on `main` is cancelled by each merge, so most have no recent result | Unknown |
+| `sim/` (.NET) | not run here, no `dotnet`. CI passed it on `9b6b446e`, and nothing in `sim/` has changed since | |
+
+**The stuck entry** stopped after the first click at the title, with no page error. The cause was not traced. It resembles "loads
+indefinitely" on the Series X, but nothing links the two.
+
+**Needs the Series X, if 0.1.6.0 is still being tested:** whether a world opens after closing and reopening, and more than once
+in a row; whether quick taps register in the world; the app type and `renderer.json`. Headless cannot answer any of them.
+
 ## If a line says FAIL
 
 Each `FAIL` has a `Next:` line under it. **Never uninstall** to fix one: Single Player worlds would be lost.

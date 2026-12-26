@@ -59,6 +59,7 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[down]` | With a friend about, a hero at 0 health is down, not dead (`scripts/net/downed.gd`, lane 6 at `f6d10090`) | no | no |
 | `[free]` | Free recordings stand in for the held ones (`audio/free/`, sound lane at `30702cf2`): the birds are heard | no | no |
 | `[back]` | The way back lies beside it. Without: the tool was run with `--way-back-later`, because the package was accepted first | no | no |
+| `[captions]` | Captions: Off, Speech, All sounds (`settings.gd`, `70dddd36`) | no | no |
 | `[late]` | The host takes a guest's blow that comes before the word of where they stand (`coop.gd`, `87803267`) | no | no |
 | `[told]` | The game says when a journey was mended or cannot be read (`save_game.gd`) | no | no |
 | `[saves]` | A save that does not open or cannot be written is told and tried again (`37a7de39`) | no | no |

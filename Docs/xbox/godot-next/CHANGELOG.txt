@@ -62,9 +62,10 @@ SOUND
 [free]- Where a recording waits for its licence, a free one chosen to sound like it plays: birds, wind, swings, shields, wounds, the anvil, the goblins' growl and the quest horn.
 [not free]- The birds are among the recordings that wait for their licence, so they are silent.
 - You hear a friend's steps, blows and digging from where they are.
-[settings]- A shriek, a growl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
+[not captions][settings]- A shriek, a growl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
 [settings]- The sound sliders in Settings now change the sound. Before, they did nothing.
-[not settings]- A shriek, a growl or a bell is also written at the right edge, with the side it came from. Options, Screen, Subtitles turns it off.
+[captions]- Captions has three steps, on the menu page where the text size is: Off, Speech, All sounds. It begins at Speech. Choose All sounds to read shrieks, growls, bells, knocks, blocks and Cookie's key at the right edge, with the side they come from.
+[not captions][not settings]- A shriek, a growl or a bell is also written at the right edge, with the side it came from. Options, Screen, Subtitles turns it off.
 [not settings]- The sliders Music, Effects and Surroundings in Options, Sound now change the sound of the village. Before, they did nothing there.
 [not settings]
 [not settings]THE SAME AS IN 0.2.18.0
@@ -98,6 +99,7 @@ WHAT WAS JOINED FOR THIS PACKAGE (branch {BRANCH}, commit {COMMIT})
 - The console's other stops (crash lane, 3e27787f and later)
 - What is heard in Hearthfen (sound lane), with the change that lets it be heard when the game is really started (927ffb40)
 [free]- The free recordings that stand in for the held ones (sound lane, 30702cf2)
+[captions]- Captions in three steps (70dddd36)
 [pad]- The controller that comes back (controller lane, 2412851d)
 [saves]- The save that is told and tried again (37a7de39)
 [late]- The guest's blows on a slow network (87803267)

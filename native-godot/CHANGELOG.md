@@ -38,6 +38,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
 - **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
 - **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
+- **Captions in a fight:** with All sounds, every blow of a goblin is told in words, not only the first in six seconds.
 - **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
   again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
   only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.

@@ -582,6 +582,7 @@ func test_cookie_fight() -> void:
 	var m := await start()
 	var p: VillageHero = m.player
 	check(m.boss != null and m.boss.boss_id == "cookie", "Cookie is the first boss")
+	(m.boss as BossFoe).dice.seed = 1 # the same fight every time; the thumb below reads the ground, it does not guess
 	# nobody comes to this fight without the knife that Tanic asks for
 	JourneyAid.give("wpn_stone_knife")
 	check(JourneyAid.wear("wpn_stone_knife"), "knife in hand")

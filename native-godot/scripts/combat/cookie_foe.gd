@@ -57,14 +57,14 @@ func _next(far: float) -> String:
 	if _call_in <= 0.0 and standing().size() < _most_toys():
 		return "call"
 	if _on_box:
-		return "slam" if randf() < 0.45 else "beam"
-	if phase == 2 and far < 6.0 and randf() < 0.55:
+		return "slam" if dice.randf() < 0.45 else "beam"
+	if phase == 2 and far < 6.0 and dice.randf() < 0.55:
 		return "spin"
-	if phase == 2 and far > 4.0 and randf() < 0.6:
+	if phase == 2 and far > 4.0 and dice.randf() < 0.6:
 		return "beam"
 	if far < 3.4:
 		return "peck"
-	if far > 5.5 and randf() < 0.65:
+	if far > 5.5 and dice.randf() < 0.65:
 		return "slide"
 	return ""
 
@@ -81,7 +81,7 @@ func _called() -> void:
 			if not up.any(func(f: SliceFoe) -> bool: return f.kind == kind_):
 				call_up(kind_, 1)
 	elif up.is_empty():
-		call_up("soldier" if randf() < 0.7 else "mouse", 1)
+		call_up("soldier" if dice.randf() < 0.7 else "mouse", 1)
 
 
 ## Somebody that green who comes alone is let off lightly.

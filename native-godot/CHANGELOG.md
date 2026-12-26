@@ -59,6 +59,7 @@ that package left it: what was earned since is kept, but only this version and l
   twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
 - **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
   and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
+- **Sound:** the game could stop without a word right after a long hitch, while a sound was being mixed. It no longer does.
 - **Your journey:** if the land is higher in a new version where you saved, you stand on top of it. Before, you could be shut in the
   ground with no way out.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and

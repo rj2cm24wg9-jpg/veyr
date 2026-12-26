@@ -55,3 +55,30 @@ func test_from_cookie_to_the_next() -> void:
 	await frames(3)
 	check(m.player.progress.flags.has("cookie") and (m.boss == null or not is_instance_valid(m.boss) or m.boss.boss_id != "cookie"), "it is kept: Cookie does not stand up again")
 	await stop(m)
+
+
+## In a friend's world the card and the mark lead only to a boss who stands there.
+func test_a_guest_who_is_further_along() -> void:
+	var m := await start()
+	var p: VillageHero = m.player
+	JourneyAid.past_tanic()
+	p.progress.live("knocks")
+	for stage: String in ["read", "talked", "ember"]:
+		p.progress.mark(stage)
+	m.coop.visiting = true # the host's Cookie still stands
+	Game.at_once("felled", {"boss": "cookie"})
+	m._point()
+	same([m._road().title, m._road().where], [Main.ROADS.bram.title, "He waits in your own world"], "a guest past Cookie is told where Bram is")
+	check(m.hud._mark.at == null, "and no mark leads to an empty grove")
+	m._call_foes()
+	await frames(2)
+	m._point()
+	same(m._road(), Main.ROADS.bram, "once the host's Bram stands there, the card leads to him")
+	same(m.hud._mark.at, m.lair("bram"), "and the mark")
+	JourneyAid._reach(func(r: Realm) -> void: r.world.flags.erase(GameData.bosses.cookie.flag))
+	p.progress._show() # and the other way round
+	m._point()
+	same([m._road().title, m._road().where], ["Answer Cookie", "He waits in your own world"], "a guest behind the host is told where Cookie is")
+	check(m.hud._mark.at == null, "with no mark on an empty ring")
+	m.coop.visiting = false
+	await stop(m)

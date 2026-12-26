@@ -43,6 +43,7 @@ func _picture(id: String) -> void:
 	pool.height = 0.01
 	pool.cap_bottom = false
 	_effect(pool, preload("res://shaders/watch/rainstone.gdshader")).position.y = 0.064
+	_grove()
 
 
 func _effect(mesh: Mesh, shader: Shader) -> MeshInstance3D:
@@ -61,3 +62,33 @@ func _display(mesh: Mesh, paint: Material) -> MeshInstance3D:
 	piece.visibility_range_end = 48.0
 	add_child(piece)
 	return piece
+
+
+func _grove() -> void:
+	# Follow the same world coordinates as the Warden, independent of encounter state.
+	var bram: Dictionary = GameData.bosses.bram
+	var centre := GameData.from_web(bram.x, bram.z)
+	var world := (get_parent() as Main).world
+	centre.y = world.wilds.shape.height(centre.x, centre.z)
+	var veil := CylinderMesh.new()
+	veil.top_radius = float(bram.r) + 2.5
+	veil.bottom_radius = veil.top_radius
+	veil.height = 8.0
+	veil.cap_top = false
+	veil.cap_bottom = false
+	var grove := _effect(veil, preload("res://shaders/watch/grove.gdshader"))
+	grove.name = "Grove"
+	grove.global_position = centre
+	# Rake the bark and antlers from behind, clear of the player's approach.
+	var rim := SpotLight3D.new()
+	rim.light_color = Color("ffb15e")
+	rim.light_energy = 5.0
+	rim.spot_range = 15.0
+	rim.spot_angle = 39.0
+	rim.shadow_enabled = false
+	rim.distance_fade_enabled = true
+	rim.distance_fade_begin = 24.0
+	rim.distance_fade_length = 10.0
+	grove.add_child(rim)
+	rim.position = Vector3(-4.6, 3.9, -5.2)
+	rim.look_at(centre + Vector3.UP * 1.5)

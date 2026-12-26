@@ -1,0 +1,11 @@
+# The repository sends pictures and sounds to Git LFS. A build machine that checks out without LFS then packs text
+# pointers instead of pictures, so nothing under native-godot/ uses it.
+*.png -filter -diff -merge -text
+*.webp -filter -diff -merge -text
+*.ogg -filter -diff -merge -text
+*.wav -filter -diff -merge -text
+*.mp3 -filter -diff -merge -text
+*.glb -filter -diff -merge -text
+*.res -filter -diff -merge -text
+*.scn -filter -diff -merge -text
+*.bin -filter -diff -merge -text

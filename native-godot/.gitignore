@@ -1,0 +1,9 @@
+# Godot's import cache and local export output
+.godot/
+builds/
+export_credentials.cfg
+*.translation
+# signing material never belongs in the repository
+*.p12
+*.mobileprovision
+*.keystore

@@ -112,8 +112,10 @@ func walk(m: Main, to: Vector3, near := 1.9) -> bool:
 ## Walks up to somebody, who may be walking too, until X would speak with them and not with a neighbour.
 func meet(m: Main, id: String) -> bool:
 	var who: Villager = m.story.people[id]
+	_others_walk(m, id, true)
 	for i in 12:
 		if prompt(m) == "Talk · " + GameData.npc(id).name:
+			_others_walk(m, id, false)
 			return true
 		if i == 0:
 			await walk(m, who.global_position, 1.4)
@@ -123,6 +125,13 @@ func meet(m: Main, id: String) -> bool:
 		m.player.face((who.global_position - m.player.global_position) * Vector3(1, 0, 1))
 		await frames(6)
 	return false
+
+
+## Stops everybody but one, or lets them go on: a child who runs up as X goes down would be spoken to instead.
+func _others_walk(m: Main, id: String, on: bool) -> void:
+	for v: Villager in m.story.people.values():
+		if v.id != id:
+			v.set_physics_process(on)
 
 
 func prompt(m: Main) -> String:

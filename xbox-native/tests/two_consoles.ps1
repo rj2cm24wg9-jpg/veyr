@@ -38,7 +38,7 @@ if ($LASTEXITCODE) { throw 'makeappx could not take the package apart' }
 foreach ($f in 'AppxSignature.p7x', 'AppxBlockMap.xml', '[Content_Types].xml', 'AppxMetadata') { Remove-Item -LiteralPath "$Yard\parts\$f" -Recurse -ErrorAction SilentlyContinue }
 
 # The tests know their consoles as a class of the project. A package leaves the tests out, so here the class is a file beside them.
-$lines = [IO.File]::ReadAllText((Join-Path $Tests 'net_tests.gd'))
+$lines = [IO.File]::ReadAllText((Resolve-Path (Join-Path $Tests 'net_tests.gd'))).Replace("`r`n", "`n") # git on Windows ends lines its own way
 if (-not $lines.StartsWith("extends Node`n")) { throw 'net_tests.gd does not begin as it did: look at the line that is put into it here.' }
 [IO.File]::WriteAllText("$Yard\driver\net_tests.gd", $lines.Replace("extends Node`n##", "extends Node`nconst TestConsole = preload(`"console.gd`")`n##"))
 Copy-Item (Join-Path $Tests 'console.gd'), "$PSScriptRoot\two_consoles.gd", "$PSScriptRoot\two_consoles.tscn" "$Yard\driver"

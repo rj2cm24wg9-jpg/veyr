@@ -42,6 +42,10 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
 [settings]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
 
+[caves]UNDER THE GRASS
+[caves]- The pick goes into the ground nearly everywhere outside the village, down and sideways, and what you dig stays dug. Roads, quest places and Cookie's ring stay whole.
+[caves]- Three caves to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper Pick. In each a hoard and a rune stone.
+[caves]
 [pad]CONTROLLER
 [pad]- A button still held when the controller comes back, or when the Xbox menu closes, does nothing until you let it go and press it again. Before, it could close the page or strike.
 [pad]- LB with another button counts as one press. Before, LB with B could dodge instead of heal.

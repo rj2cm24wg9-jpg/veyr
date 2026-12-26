@@ -59,6 +59,7 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[large]` | The game file is above 125,000,000 bytes, more than twice 0.2.18.0 | no | yes |
 | `[down]` | With a friend about, a hero at 0 health is down, not dead (`scripts/net/downed.gd`, lane 6 at `f6d10090`) | no | no |
 | `[free]` | Free recordings stand in for the held ones (`audio/free/`, sound lane at `30702cf2`): the birds are heard | no | no |
+| `[caves]` | Three caves can be walked into and the land can be dug (`scripts/dig/caves.gd`, mining lane at `d34b22aa`) | no | no |
 | `[pad]` | A controller that comes back needs a fresh press (`scripts/input/pad_hold.gd`, controller lane at `afd94905`) | no | no |
 | `[report]` | After a crash in play the next start opens the report page by itself (`xbox-native/host/last_start.h`, crash lane at `a1856d79`) | no | no |
 
@@ -74,7 +75,6 @@ Look at these by hand, because no mark knows them:
 - Birds, but no word of crickets, rain or the stream: the hour in the village stands still by day, without weather, and its ground has no water until lane 1's
   land is joined (`village_sound.gd`).
 - "Nobody speaks aloud yet" (`KNOWN ISSUES.txt`): true while no recording of a spoken line lies in `native-godot/audio`.
-- "The caves … no way leads into them yet" (`KNOWN ISSUES.txt`): true while nothing but the tests opens `scenes/deep.tscn`.
 - "Tried on Windows with these very files" (`ROLLBACK.txt`): true when `SHA256SUMS.txt` in the artifact `ship` of the same pipeline run names the
   checksum of the new package. Neither check looks at that yet.
 - The two `[not settings]` lines on a friend who drops out (`KNOWN ISSUES.txt`): tried by the readiness session in `main`'s game at `1d9553fa`. Lane 6

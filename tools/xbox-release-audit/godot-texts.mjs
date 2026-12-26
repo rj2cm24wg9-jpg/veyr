@@ -45,6 +45,7 @@ export function facts({ at, names, size }) {
     people: names.some((n) => n.startsWith("art/heroes/")),
     free: names.some((n) => n.startsWith("audio/free/")),
     down: names.some((n) => n.startsWith("scripts/net/downed.")),
+    caves: names.some((n) => n.startsWith("scripts/dig/caves.")),
     pad: names.some((n) => n.startsWith("scripts/input/pad_hold.")),
     report,
     large: size > 125_000_000,

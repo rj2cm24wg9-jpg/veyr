@@ -179,7 +179,7 @@ foreach ($copy in 'after', 'before') {
 [IO.File]::WriteAllText("$pwd\back\ROLLBACK.txt", (@"
 GOING BACK TO THE GAME OF $from
 
-$warningBeside this text is the game of $from, to the byte, under the number $again. That is higher than $to, so it goes over it. The file of $from itself would be refused, and uninstalling deletes your journey.
+${warning}Beside this text is the game of $from, to the byte, under the number $again. That is higher than $to, so it goes over it. The file of $from itself would be refused, and uninstalling deletes your journey.
 
 Do this on both consoles: whoever plays together has the same version.
 

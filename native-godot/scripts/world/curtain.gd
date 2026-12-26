@@ -5,6 +5,8 @@ extends CanvasLayer
 ## first, alone, so that this wait has a picture, and it lifts when the land stands. Behind it everything a first fight
 ## would draw for the first time is drawn once, so that the first blow does not stop the game.
 
+signal lifted
+
 const ALONE := 2 ## pictures of the curtain by itself, before the world is drawn at all
 const CALM := 6 ## pictures of the finished land before it is shown
 const SHORTEST := 1.1 ## seconds from the rehearsal: its number is gone after one, and a title that only flickers is a fault
@@ -66,6 +68,7 @@ func _process(dt: float) -> void:
 	if _lifting:
 		_face.modulate.a -= dt / LIFT
 		if _face.modulate.a <= 0.0:
+			lifted.emit()
 			queue_free()
 		return
 	_drawn += 1

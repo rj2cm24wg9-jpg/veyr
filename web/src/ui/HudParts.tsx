@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { WornMark } from "./WornMark";
+import { lineCount } from "./trackerCount";
+import { NEWS_MS } from "./useFold";
+import { useMedia } from "./useMedia";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
@@ -61,7 +64,20 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
     const t = window.setTimeout(() => setRest(true), 14000);
     return () => window.clearTimeout(t);
   }, [title, sub]);
+  // a landscape phone opens each new objective for a moment, so where to go is read once, then folds it again
+  const phone = useMedia(SHORT_PHONE);
+  useEffect(() => {
+    try {
+      if (!phone || localStorage.getItem(TRACKER_KEY) !== null) return;
+    } catch {
+      return;
+    }
+    setOpen(true);
+    const t = window.setTimeout(() => setOpen(false), NEWS_MS);
+    return () => window.clearTimeout(t);
+  }, [phone, title]);
   const shown = open && !rest;
+  const count = shown ? null : lineCount(sub);
   const toggle = () => {
     setRest(false);
     if (open && rest) return;
@@ -77,6 +93,7 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       <button type="button" className="vm-tracker-head" aria-expanded={shown} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${shown ? "Hide" : "Show"} the quest details`} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
+        {count && <small className="vm-tracker-count">{count.have}/{count.n}</small>}
         <i className="vm-tracker-chev" aria-hidden="true" />
       </button>
       {open && sub && <span id="vm-tracker-details">{sub}</span>}

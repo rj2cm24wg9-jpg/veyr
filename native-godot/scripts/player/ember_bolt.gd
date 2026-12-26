@@ -54,6 +54,6 @@ func _physics_process(dt: float) -> void:
 
 func _burst(at: Vector3) -> void:
 	Fx.burst(24, at, 5.0, Color("ff8a30"), 0.5, 0.3, 1.0, 2.0)
-	Sound.play(&"burn")
+	Sound.play(&"burn", at if self is FriendBolt else null) # our own is always near
 	set_physics_process(false)
 	queue_free()

@@ -109,12 +109,14 @@ func walk(m: Main, to: Vector3, near := 1.9) -> bool:
 	return ok
 
 
-## Walks up to somebody, who may be walking too, until X would speak with them and not with a neighbour.
+## Walks up to somebody, who may be walking too, until X would speak with them and not with a neighbour. Well inside the
+## reach: from its edge they can walk away between the prompt and the press.
 func meet(m: Main, id: String) -> bool:
 	var who: Villager = m.story.people[id]
 	_others_walk(m, id, true)
 	for i in 12:
-		if prompt(m) == "Talk · " + GameData.npc(id).name:
+		var off := (who.global_position - m.player.global_position) * Vector3(1, 0, 1)
+		if prompt(m) == "Talk · " + GameData.npc(id).name and off.length() < Main.TALK_REACH - 0.4:
 			_others_walk(m, id, false)
 			return true
 		if i == 0:

@@ -24,6 +24,13 @@ static func chain(rows: Array[Button], round_ := true) -> void:
 		b.focus_next = rows[down].get_path()
 		b.focus_neighbor_left = b.get_path()
 		b.focus_neighbor_right = b.get_path()
+		at_once(b)
+
+
+## A acts as it goes down, as in the web game. Waiting for it to come up loses the choice when the other thumb is on the
+## D-pad again before that, or when news has the page drawn anew.
+static func at_once(b: Button) -> void:
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 
 
 ## Something must always be lit, or a controller has nothing to press. True if it had to be put back.

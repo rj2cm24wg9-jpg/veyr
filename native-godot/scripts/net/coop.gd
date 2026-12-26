@@ -18,6 +18,10 @@ const HIT_REST := 0.2 ## seconds: the quickest swing there is takes 0.31, and th
 ## Swings may arrive together after a hiccup, but not more than an arm can make.
 const DIGS := 25.0
 const DIGS_A_SECOND := 3.0
+## A boss that fell this many seconds ago is told of again to whoever was in that fight and comes back now.
+const FALL_KEPT := 60.0
+## A lost connection is noticed late: who went this many seconds after the fall may not have heard of it either.
+const NOTICED := 20.0
 
 var main: Main
 var rescue := Rescue.new() ## who has fallen, and who pulls them up
@@ -42,6 +46,9 @@ var _embers := {} ## friend -> when they last threw one
 var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
 var _mended: Dictionary = {} ## host: id -> msec
 var _worn: Array = [] ## what we last told of who we are and what we wear
+var _struck: Dictionary = {} ## host: number of a boss -> the names of the friends who struck him
+var _left: Dictionary = {} ## host: name -> [msec when they went, whether that was from the arena of a boss who stood]
+var _fallen: Array = [] ## host: [msec, paper, the names of those who earned him] of each boss that fell
 
 
 func _ready() -> void:
@@ -112,6 +119,7 @@ func _on_joined(id: int) -> void:
 		main.hold() # a world with a friend in it does not wait for us
 		_meet()
 		_give_world(id)
+		_tell_fallen(id)
 		for other: int in friends:
 			if other != id:
 				if friends[other].dress:
@@ -123,6 +131,7 @@ func _on_joined(id: int) -> void:
 func _on_parted(id: int) -> void:
 	rescue.parted(id)
 	if friends.has(id):
+		_went(friends[id])
 		(friends[id] as Friend).queue_free()
 		friends.erase(id)
 		_ground_under_friends()
@@ -134,6 +143,8 @@ func _on_parted(id: int) -> void:
 
 
 func _on_closed(_why: String) -> void:
+	for f: Friend in friends.values():
+		_went(f) # their connection may have broken before, and we had not noticed
 	rescue.closed()
 	_drop_friends()
 	_purse.clear()
@@ -185,6 +196,7 @@ func _go_home() -> void:
 	_own = {}
 	main.restore(ours)
 	main._call_foes()
+	main._objective()
 	if Main.saving:
 		main.save()
 	Net.note("back in our own world")
@@ -211,13 +223,54 @@ func know(f: Node3D) -> void:
 func forget(f: Node3D) -> void:
 	if foes.get(f.number) == f:
 		foes.erase(f.number)
+		_struck.erase(f.number)
 		if not visiting:
 			Net.send(&"gone", f.number)
 
 
 func _on_foe_fell(f: Node3D) -> void:
 	foes.erase(f.number)
-	Net.send(&"fell", f.number)
+	if not f is SliceFoe or not f.boss_id:
+		Net.send(&"fell", f.number)
+		return
+	var now := Time.get_ticks_msec()
+	var names: Array = _struck.get(f.number, [])
+	_struck.erase(f.number)
+	for x: Friend in friends.values():
+		if _beside(x, f.boss_id) and x.who not in names:
+			names.append(x.who)
+		Net.send(&"fell" if x.who in names else &"felled", f.number, x.id)
+	for n: String in _left:
+		if _left[n][1] and now - _left[n][0] < FALL_KEPT * 1000.0 and n not in names:
+			names.append(n)
+	_fallen.append([now, _paper(f), names])
+
+
+## A boss belongs to whoever struck him or stands in his arena, as in the web game; not to a friend at home in the village.
+func _beside(f: Friend, boss: String) -> bool:
+	return f.trail.last.distance_to(main.world.ring) <= float(GameData.bosses[boss].reach)
+
+
+func _strikes(f: Friend, foe: Node3D) -> void:
+	if foe is SliceFoe and foe.boss_id and f.who not in _struck.get_or_add(foe.number, []):
+		_struck[foe.number].append(f.who)
+
+
+func _went(f: Friend) -> void:
+	if not visiting:
+		var b := main.boss
+		_left[f.who] = [Time.get_ticks_msec(), is_instance_valid(b) and b.alive() and _beside(f, b.boss_id)]
+
+
+## Whose connection broke before the end of a boss has not heard of it, and is told when they come back, however late. Whoever
+## came in only after the fight is not. Nobody is paid twice: `Progress.defeat` sees to that.
+func _tell_fallen(id: int) -> void:
+	var n := Net.name_of(id)
+	for f: Array in _fallen:
+		if n in f[2] and _left.has(n) and _left[n][0] < f[0] + NOTICED * 1000.0:
+			Net.send(&"foe", f[1], id)
+			Net.send(&"fell", f[1][0], id)
+	_left.erase(n)
 
 
 ## Who the foes have to do with now.
@@ -241,6 +294,8 @@ func _puppet(paper: Array) -> void:
 		return
 	if not GameData.foes.has(paper[1]):
 		return
+	if paper[2] and r[6] <= 0.0 and main.player.progress.flags.has(GameData.bosses[paper[2]].flag):
+		return # he fell before we came back, and we have him behind us
 	var f := SliceFoe.make(paper[1], Vector3(r[0], r[1], r[2]), main.player, paper[2])
 	f.puppet = true
 	f.number = paper[0]
@@ -434,6 +489,7 @@ func _hit(f: Friend, foe: Node3D, n: int, heavy: bool) -> void:
 		return
 	_hits[key] = now
 	# no harder than this weapon in the hands of a hero of their level, which their health tells
+	_strikes(f, foe) # first: this may be the blow that fells him
 	_strike(f, foe, clampi(n, 1, VillageHero.heaviest(w, 1 + roundi((f.max_hp - 100.0) / 9.0))), heavy, false)
 
 
@@ -463,6 +519,7 @@ func _burn(f: Friend, foe: Node3D, n: int) -> void:
 	if lit.is_empty() or not _stands(foe) or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
 		return
 	lit.pop_front()
+	_strikes(f, foe)
 	_strike(f, foe, clampi(n, 1, roundi(EmberBolt.HURT * float(GameData.table("combat").staff.EMBER_BASE.power))), false, true)
 
 
@@ -549,6 +606,15 @@ func _from_host(what: StringName, data: Variant) -> void:
 					f.fall()
 				else:
 					f.die()
+		&"felled":
+			# by others, while we were elsewhere: he still waits for us in our own world
+			if data is int and foes.has(data):
+				var f: SliceFoe = foes[data]
+				foes.erase(data)
+				f.fell.disconnect(main._on_fell)
+				f.fall()
+				main.hud.say("%s has fallen here. In your own world he still waits." % GameData.bosses[f.boss_id].name, 6.0)
+				main._objective()
 		&"gone":
 			if data is int and foes.has(data):
 				var f: Node3D = foes[data]
@@ -590,6 +656,7 @@ func _arrive(d: Dictionary) -> void:
 		main.set_down(main.player.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0), main.player.yaw)
 		main.break_off()
 	arrived = true
+	main._objective() # whom the road leads to may not be here
 	ground = ""
 	main.hold()
 	_worn = []

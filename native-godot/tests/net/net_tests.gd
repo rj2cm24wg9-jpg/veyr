@@ -13,7 +13,14 @@ class Console:
 	var folder := ""
 
 	func ask(what: Array) -> Variant:
+		tell(what)
+		return told(what)
+
+	## Asked, and not waited for: `told` hears the answer.
+	func tell(what: Array) -> void:
 		line.put_var(what)
+
+	func told(what: Array = []) -> Variant:
 		var end := Time.get_ticks_msec() + 20000
 		while Time.get_ticks_msec() < end:
 			(line.stream_peer as StreamPeerTCP).poll()

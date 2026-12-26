@@ -14,7 +14,7 @@ class CaveConsole:
 		return {"arrived": main.coop.arrived, "visiting": main.coop.visiting, "state": Net.state, "sum": f.sum, "edits": f.edits.size(), "walls": f.walls.size(),
 			"ready": main.world.site.land.ready_at(main.player.global_position) and main.world.wilds.is_settled, "quartz": main.player.bag.count_of("mat_dusk_quartz"), "pos": main.player.global_position}
 
-	func take_up(id: String) -> void:
+	func grip(id: String) -> void:
 		var bag: Inventory = main.player.bag
 		if bag.count_of(id) == 0:
 			JourneyAid.give(id)
@@ -83,7 +83,7 @@ func _play() -> void:
 	var bea := two[1]
 	var is_ready := func(d: Dictionary) -> bool: return d.ready
 	for c in two:
-		c.ask(["take_up", "wpn_stone_pick"])
+		c.ask(["grip", "wpn_stone_pick"])
 		c.ask(["go", PIT + Vector3(0 if c == ash else 3, 0, 0)])
 		settle(c, c.name + " stands on the grass", is_ready)
 		c.ask(["delve", 3 if c == ash else 1, 0.0])
@@ -107,7 +107,7 @@ func _play() -> void:
 	bea.ask(["lose"])
 	ok(land(bea).sum != land(ash).sum, "a lost swing leaves two grounds")
 	settle(bea, "and they are mended", func(d: Dictionary) -> bool: return d.sum == land(ash).sum)
-	bea.ask(["take_up", "wpn_copper_pick"])
+	bea.ask(["grip", "wpn_copper_pick"])
 	bea.ask(["at_wall"])
 	settle(bea, "the guest stands before Moss Hollow", is_ready)
 	OS.delay_msec(500)

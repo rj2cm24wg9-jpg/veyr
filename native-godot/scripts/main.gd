@@ -719,6 +719,7 @@ func _begin_again() -> void:
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	Net.new_code()
+	coop._fallen.clear()
 	_shut = false
 	Game.keepers.erase(KEEPER)
 	_put_away()
@@ -761,7 +762,7 @@ func _road() -> Dictionary:
 	if not p.beats.has("knocks"):
 		return {"title": "Take a pick to the copper hill", "where": "West of Hearthfen"}
 	if not p.flags.has("cookie"):
-		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
+		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen" if _cookie_here() else "He waits in your own world"}
 	if p.next_boss():
 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
 	return {}
@@ -785,9 +786,14 @@ func _point() -> void:
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
-			elif not player.progress.flags.has("cookie"):
+			elif not player.progress.flags.has("cookie") and _cookie_here():
 				at = world.ring
 	hud.mark(at)
+
+
+## In the world of a friend who has beaten him nobody stands in the ring.
+func _cookie_here() -> bool:
+	return not coop.visiting or is_instance_valid(boss) and boss.alive()
 
 
 ## The nearest place that still has some of an item to pick up, or null.

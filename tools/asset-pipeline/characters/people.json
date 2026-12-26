@@ -197,7 +197,9 @@
    "mouth/mouth-upperlip-volume-incr": 0.2,
    "mouth/mouth-lowerlip-volume-incr": 0.2
   },
-  "skin": "toigo_light_skin_male_bronze",
+  "skin": "young_caucasian_male",
+  "tone": [0.93, 0.83, 0.72],
+  "relief": 0.6,
   "eyes": "brown",
   "eyebrows": "eyebrow001",
   "hair": "short01",
@@ -236,7 +238,9 @@
    "mouth/mouth-lowerlip-volume-incr": 0.15,
    "neck/neck-scale-horiz-incr": 0.15
   },
-  "skin": "toigo_light_skin_female_freckles",
+  "skin": "young_caucasian_female",
+  "tone": [0.97, 0.89, 0.8],
+  "freckles": 0.5,
   "eyes": "grey",
   "eyebrows": "eyebrow010",
   "hair": "braid01",

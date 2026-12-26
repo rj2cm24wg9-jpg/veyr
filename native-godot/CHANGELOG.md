@@ -45,6 +45,13 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   name and distance says where they are when they are out of sight.
 - **Playing together:** on a slow home network the rock no longer jumps back after a guest's swing, and a guest's blow or ember is no
   longer lost because the host had not yet heard where they stand.
+- **A lost connection** is found again sooner: a guest who hears nothing for four seconds joins again by themselves, and after a
+  short gap in the network nobody is cut off any more when it is already back.
+- **When the host closes the world** or goes to the Xbox home screen, the guest is told, also when their picture stutters just then.
+- **Cookie with a friend:** he belongs to whoever struck him or stood in his ring, as in the browser game, not to a friend at home in
+  the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
+  beaten him the game no longer leads to an empty ring.
+- **Another version:** the host is told too when a console with another version wants to come in.
 - **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
   Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
 - **Three caves** to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper
@@ -54,7 +61,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Sound:** free recordings play in place of the ones that wait for their licence, chosen to sound like them: birds and wind are heard
   again, and swings, wounds, parries, the anvil and the quest horn are real sounds instead of made ones. Crickets, rain and the stream
   are ready for the night, the weather and the river.
-- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Options, Interface,
+- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Settings, Interface,
   Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
   bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
 - **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
@@ -71,6 +78,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
   healing, and step the hotbar as well.
 - **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
+- **The five people** each wear clothes of their own: a quilted coat, a hooded tunic, a leather jerkin, a waistcoat, a laced tunic with a
+  sash. The menu's Credits page names whose work they are.
 
 ## 0.2.29.0 (26 December 2026)
 

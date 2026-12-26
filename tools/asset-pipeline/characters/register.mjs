@@ -11,8 +11,8 @@ const DATE = "2026-12-24", RIGHTS = "Docs/art/RIGHTS_PEOPLE.md", rows = [], ligh
 
 // The browser version's ten people files are those of 24 December, in the clothes and the beard they had then. The game (Godot) has others: people.json and outfits.json.
 for (const id of ["hallam", "edric", "aldric", "corin", "isolde"]) {
-  const p = people[id], stem = `shared_player_${id}_a`, full = tris(stem), low = tris(stem + "_lod1"), Name = id[0].toUpperCase() + id.slice(1), toigo = p.skin.startsWith("toigo"), beard = id === "aldric";
-  if (toigo !== ["corin", "isolde"].includes(id)) throw new Error(id + ": the skin changed, check the rights file");
+  // the browser files are older than people.json: these two still wear MargaretToigo's skins there
+  const p = people[id], stem = `shared_player_${id}_a`, full = tris(stem), low = tris(stem + "_lod1"), Name = id[0].toUpperCase() + id.slice(1), toigo = ["corin", "isolde"].includes(id), beard = id === "aldric";
   const open = beard ? "clothes, beard and moustache" : "clothes";
   const row = (lod) => ({
     path: `models/${stem}${lod ? "_lod1" : ""}.glb`, source_url: "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",

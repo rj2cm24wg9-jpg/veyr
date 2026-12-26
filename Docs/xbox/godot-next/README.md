@@ -64,7 +64,8 @@ would also block the way to the right one. 0.2.7.0 and 0.2.8.0, still loose in R
 | Tries the update over 0.2.18.0 on Windows and makes the way back | Pipeline session (`.github/workflows/xbox-two-consoles.yml`, artifact `rollback`) |
 | Accepts or refuses the package and its way back | Validation session: `xbox/docs/ACCEPT_GODOT.md`, with `accept-native.mjs` and `way-back.mjs` in `xbox/validate/`. It must say ACCEPTED for the very file that goes to Drive, each time |
 | Knows what is held | Bundling session: `Docs/programme/XBOX-BUNDLE.md`. Its guard must find nothing held in it (`tools/xbox-bundle/guard.mjs`) |
-| Fills in these texts and uploads | Release session (this folder) |
+| Fills in these texts, makes the whole set ready, looks at the folder afterwards | Release session (this folder) |
+| Uploads every package to the private Drive | Muse. Charlie only installs, from Safari on an iPhone, and is never asked to upload or add a file |
 
 ## One text for two games
 
@@ -84,6 +85,7 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[captions]` | Captions: Off, Speech, All sounds (`settings.gd`, `70dddd36`) | no | no |
 | `[calm]` | Play together: a knock on every page, a second A hits nothing, the letter board loses no letter (`together_page.gd`, `4c9ba063`; package 3) | no | no |
 | `[loop]` | Hearthfen's rounds and the Second Bell (`scripts/story/second_bell.gd`; package 3) | no | no |
+| `[home]` | Building, map, equipment, Bram and what came with them (`scripts/build/home.gd`; package 3) | no | no |
 | `[late]` | The host takes a guest's blow that comes before the word of where they stand (`coop.gd`, `87803267`) | no | no |
 | `[told]` | The game says when a journey was mended or cannot be read (`save_game.gd`) | no | no |
 | `[saves]` | A save that does not open or cannot be written is told and tried again (`37a7de39`) | no | no |
@@ -97,9 +99,7 @@ correction from that is in the texts. A console has seen none of it, and nobody 
 
 Look at these by hand, because no mark knows them:
 
-- Two small faults of package 2 (`KNOWN ISSUES.txt`): the goblin's blow without a written warning, and the short stop when a friend is first seen. The merge owner
-  says that the first is cured for package 3: take it out when the package holds the cure. The other five go by themselves with `[calm]`.
-- The hero stuck at the mouth of Moss Hollow (`KNOWN ISSUES.txt`): cured by `9de6cc23`, meant for package 3. Take it out when the package holds that commit.
+- The short stop when a friend is first seen (`KNOWN ISSUES.txt`): take it out when somebody has seen it gone.
 - "Goblins, Cookie, houses … simple shapes" (`KNOWN ISSUES.txt`): true while `native-godot/ASSETS.md` says Greybox for them.
 - The way to the goblins and the copper hill (`3 - CHARLIE TEST.txt`, steps 8 and 11): changes when lane 1's land is joined.
 - "The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out" (`KNOWN ISSUES.txt`): true until Charlie has decided about them.
@@ -137,6 +137,8 @@ and belongs to them. With other menus, ask them again. The older one, `76ae2bbb`
 `LICENCES.txt` is the one in the 0.2.18.0 folder, as long as the engine and its parts are the same. The tool adds the licences of the game's own fonts.
 
 ## Drive
+
+Muse uploads. The gate: `godot` green on the packaged commit, every "like a console" job of its `xbox-native` run passed, the package accepted, and the Windows run over the version before passed. Until all of it holds, nothing goes to Drive and nothing is called ready.
 
 Upload only after the hand-over, into a **new** folder in Ready to Install, with `ONLY FOR GOING BACK` as a folder inside it. Upload the game file
 first and check its size, so that no "missing file" note is needed. Then **read Drive itself**: list the folder, compare every size, read the texts

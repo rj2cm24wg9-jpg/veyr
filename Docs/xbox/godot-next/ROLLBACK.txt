@@ -27,7 +27,8 @@ ON BOTH CONSOLES, because whoever plays together needs the same version
    Not your journey? Quit, do not play on, and say so. Keep these copies and the ones from before the update.
 
 [not settings]{OLDER} keeps its saves in the same form, so it reads this version's.
-[settings]{OLDER} reads this version's saves. It cuts your name to 16 letters, puts a few options back to what it knows, and forgets your world's code. Keep your copy.
+[home]{OLDER} reads this version's saves, but it knows no homestead. As soon as it saves, your home, chests with all that is in them, bed, the list of recipes you have found and the map you have walked are lost, and stay lost when you update again. Take what you want to keep out of the chests first. Your copy of step 2 still has everything.
+[not home][settings]{OLDER} reads this version's saves. It cuts your name to 16 letters, puts a few options back to what it knows, and forgets your world's code. Keep your copy.
 [caves]What you dug in the copper hill stays. 0.2.51.0 and older know no other digging: go back to one of those, and holes and caves you opened elsewhere are lost as soon as it saves, and stay lost when you update again. If you saved underground you wake in the village. Your copy of step 2 still has them. If {VERSION} still runs, stand on the grass, not in a hole, and choose Menu, Save before step 2.
 Tried on Windows with these very files: {OLDER}, then {VERSION} over it, then {BACK} over that, and the journey was still there. It has not been tried on a console.
 The next package will have a higher number than {BACK} and goes over it in the same way.

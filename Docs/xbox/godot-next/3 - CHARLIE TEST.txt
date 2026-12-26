@@ -44,7 +44,8 @@ PART 2. EACH CONSOLE ALONE (A is enough)
 [settings]   Left stick walks. Press it once to run; the run ends when you let the stick go. Right stick looks.
    RT attacks, and digs with the pick. LT blocks. A locks on to a foe. B dodges. X talks, reads and gathers. D-pad up is the bag, down crafting, left the journal. Menu pauses.
    Y changes between weapon and pick; LB and RB do the same along the hotbar. A new journey has only the pick: the first Y takes it in the hand, and then these three do nothing until you have made the Stone Knife. That is right.
-   View, D-pad right, and LB with A only say that something is not in the game yet. That is right.
+[not home]   View, D-pad right, and LB with A only say that something is not in the game yet. That is right.
+[home]   View is your equipment, D-pad right the map, and LB held with Y is building (B leaves it). LB held with A, or with D-pad down, only says that something is not in the game yet. That is right.
    Turn the controller off. Expect: the pause menu comes up. Turn it on: it answers again.
 [pad]   The first press then may do nothing: it only tells the game that you are back. That is right.
 
@@ -56,6 +57,7 @@ PART 2. EACH CONSOLE ALONE (A is enough)
 
 7. A VILLAGE QUEST. Someone with a gold stone over the head has work. Good first one: Old Penn, "Smoke and Bees". X hears him out and agrees. Gather 4 fibre (nettles by the paths), then go back to him: X gives it.
    Expect: 60 XP and 15 crowns, once. Did that one before? Take any other with a gold stone and write its name.
+[home]   Time left? Gather 2 wood, hold LB and press Y, and place a floor outside the village. Quit fully and start again. Expect: it stands where you put it. Write it under step 7.
 
 8. SOUND. Stand still in the village, then walk on the road and on grass, swing, gather, and open the menu. Then follow the road past the noticeboard, through the village to the gap in the fence. Do not walk straight on from there: between the lamps ahead sits Cookie, the boss, and he wakes when you come near. Go half left: one goblin stands there by itself. Fight it. The two on the right are for step 11: these three come back only when the game is started anew.
 [captions][settings]   Before you go: Menu, Settings, RB to the page Interface, Captions: All sounds. It begins at Speech, and then no sound is written.

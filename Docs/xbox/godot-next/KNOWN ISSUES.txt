@@ -42,19 +42,24 @@ IF YOU SEE IT
 [not calm][settings]- "Your world is open again." can come while the network is still away. Wait until your friend is back.
 [not calm][settings]- Writing with the letter board: a letter counts when you let A go, so very quick typing can lose one. Press a little slower.
 [not calm][settings]- The pictures of the buttons sit slightly off the middle of their rows.
-[captions]- With Captions on All sounds, a goblin's blow may not be written if its last one was less than six seconds ago. The orange mark on the ground still shows every blow, and Cookie's are always written.
-[caves]- A journey last saved in 0.2.51.0 or older far out in the forest, exactly where the cave Moss Hollow now opens, can load with the hero stuck in the ground. Nothing is lost: keep the journey and do not choose Start again. Save in Hearthfen before you update, and it cannot happen.
+[not home][captions]- With Captions on All sounds, a goblin's blow may not be written if its last one was less than six seconds ago. The orange mark on the ground still shows every blow, and Cookie's are always written.
+[not home][caves]- A journey last saved in 0.2.51.0 or older far out in the forest, exactly where the cave Moss Hollow now opens, can load with the hero stuck in the ground. Nothing is lost: keep the journey and do not choose Start again. Save in Hearthfen before you update, and it cannot happen.
 
 NOT IN THE GAME YET
-- Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
-- Map, equipment page, steed, building and earthworks: their buttons say so.
+[not home]- Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
+[home]- Cookie and Bram can be fought. Shift Below, Keeper of Tolls and Boe keep their places in the order.
+[not home]- Map, equipment page, steed, building and earthworks: their buttons say so.
+[home]- Steed and earthworks: their buttons say so.
+[home]- The map shows no dug ground, cave mouths or shops, and there is no travel from it.
 [not caves]- The caves of the browser game: no way leads into them yet.
-[caves]- Only one of the browser game's caves can be walked into: Moss Hollow. Fernhollow Burrow and the Bramble Grotto open when the real Hearthfen land is in. It is not dark in the cave yet, and no spiders or bats live there.
+[not home][caves]- Only one of the browser game's caves can be walked into: Moss Hollow. Fernhollow Burrow and the Bramble Grotto open when the real Hearthfen land is in. It is not dark in the cave yet, and no spiders or bats live there.
+[home][caves]- Only one of the browser game's caves can be walked into: Moss Hollow. Fernhollow Burrow and the Bramble Grotto open when the real Hearthfen land is in. No spiders or bats live there yet.
 [settings]- Nobody speaks aloud yet. What people say is written. So the slider "Voices" in Settings, Sound does nothing.
 [not settings]- Nobody speaks aloud yet. What people say is written. So the slider "Voices of the realm" in Options, Sound does nothing.
-[people]- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
+[not home][people]- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
+[home][people]- Models: the heroes and friends, Hearthfen's people, Bram, the camp and things to gather are real models. Goblins, Cookie and the houses are still simple shapes.
 [people]- The hero is chosen by the save. There is no page to choose one of the five people yet.
-[not people]- Models: Hearthfen's people, the camp and things to gather are real models. You, your friends, goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
+[not home][not people]- Models: Hearthfen's people, the camp and things to gather are real models. You, your friends, goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
 - One save slot. It is not the browser game's save.
 [loop]- The creek, its footbridge and the forest paths are not here yet, though some words name them. Two of the five quests therefore send you to other places than in the browser game.
 [loop]- The day stands still, so the bell's three daily tolls do not come yet.
@@ -62,6 +67,8 @@ NOT IN THE GAME YET
 SMALLER
 - The world, foes and rock live on the host's console. When the host leaves, everybody goes home.
 - Flint, wood, villagers and quests are each console's own while playing together.
+[home]- Players do not build together. While friends are in your world your home is out of sight and out of reach, as in the browser game.
+[home]- A friend who digs under the host's house is refused, and nothing says why.
 - Cookie falls once in each journey. Whoever still has him before them must open the world: with a friend who has beaten him the ring is empty, though the card still points there.
 [not settings]- A friend who drops out just before Cookie falls gets nothing for him. He is not lost: the friend opens the world, and you beat him there together.
 [not settings]- A console that is switched off or loses the network is noticed late: its hero stands still for up to 16 seconds. When the network is back, you are together again without doing anything.

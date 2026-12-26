@@ -21,6 +21,23 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [people]HEROES
 [people]- You are one of the browser game's five people, in the armour you wear, and no longer a simple shape. You walk, run, roll, swing, dig and fall as they do.
 [people]- The clothes and the beard you held back on 26 December are not in it. {WHAT THE FIVE WEAR INSTEAD}
+[home]
+[home]BOSSES AND FIGHTING
+[home]- Bram, Warden of the Giant Forest, is the second boss. He waits at the ruined shrine north of Hearthfen once Cookie has fallen; the card and the mark lead there. He gives his Thorn Maul and his Heartwood, once.
+[home]- Cookie fights as in the browser game, with a slide, a spin, a burning look, tin toys and his music box. Every blow is drawn on the ground first.
+[home]- Four amber slivers close on a foe about to strike. Press LT as they meet and the blow is parried; "Strike now" says how long your next blow hits harder. If it goes wrong you are told why.
+[home]- Blows are felt: a number over the foe, a short stop, sparks at the shield, a rumble. Rumble and shake can be turned down in Settings.
+[home]- With Captions on All sounds, every blow of a goblin is written.
+[home]
+[home]BUILDING, CRAFTING, MAP
+[home]- Building: hold LB and press Y. Thirty pieces, each once you have had its materials in hand. A places, Y turns, LB and RB choose, X takes down, B leaves. The panel says why a piece may not stand.
+[home]- A home: a bed to wake in, chests, a fire that gives health back, and nine stations that can be improved.
+[home]- Crafting at a bench: Hearthfen's bench and forge and the hunters' fire are open. The page says what is missing and where to gather it, and makes several at once.
+[home]- Equipment (View): what you wear and what you carry for each place, marked Better, Worse or Same.
+[home]- Map (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked.
+[home]- Thirteen seams of stone, copper and tin stand by the quarry road and beyond. They grow back in two and a half minutes.
+[home]- It is dark in the cave but for lanterns, crystals and glow-caps.
+[home]- If the land is higher in a new version where you saved, you stand on top of it. Before, you could be shut in the ground.
 [loop]
 [loop]HEARTHFEN AND ITS STORY
 [loop]- The people of Hearthfen walk their rounds at the browser game's pace. They go round houses, stop for you, turn, and talk for as long as you listen.

@@ -19,6 +19,7 @@ node native-godot/tools/export_data.mjs --check        # fails if the shared dat
 godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
 godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder    # the first loop, step by step
 godot --path native-godot res://tests/story/shots/story_shots.tscn -- /absolute/folder    # the villagers and their quests
+godot --path native-godot res://tests/hud/measure/hud_cost.tscn    # what HUD and menus ask of the graphics card; needs a screen or xvfb
 ```
 
 A curtain (`scripts/world/curtain.gd`) stands before the world until the land is made and the graphics card has its programs for a

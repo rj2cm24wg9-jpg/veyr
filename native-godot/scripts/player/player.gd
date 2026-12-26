@@ -546,14 +546,21 @@ static func put_in_hand(hand: Node3D, was: Node3D, w: Dictionary) -> Node3D:
 	return it
 
 
+## Who our hero is (PersonLook.kept): seen at once, kept with the journey and told to friends.
+func be(who: Dictionary) -> void:
+	figure.be(PersonLook.kept(who))
+
+
 func to_data() -> Dictionary:
 	return {
+		"look": figure.look,
 		"pos": [global_position.x, global_position.y, global_position.z], "yaw": yaw.rotation.y, "hp": hp,
 		"first": first_person, "bag": bag.to_data(), "progress": progress.to_data(),
 	}
 
 
 func from_data(d: Dictionary) -> void:
+	be(SaveGame.part(d, "look", {}))
 	bag.from_data(SaveGame.part(d, "bag", []))
 	progress.from_data(SaveGame.part(d, "progress", {}))
 	var p: Array = SaveGame.part(d, "pos", [])

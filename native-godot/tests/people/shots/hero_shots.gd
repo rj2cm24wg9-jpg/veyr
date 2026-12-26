@@ -33,7 +33,7 @@ func _ready() -> void:
 
 func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 	if s.has("who"):
-		p.figure.be({"who": s["who"]})
+		p.be({"who": s["who"]})
 	if s.has("wear"):
 		p.bag.stacks.clear()
 		for id: String in s["wear"]:

@@ -395,3 +395,65 @@ func test_the_other_weapon_is_on_the_back() -> void:
 	p.bag.equip(0)
 	check(body._away == "" and body._away_thing == null, "nothing there with one weapon")
 	p.queue_free()
+
+
+## Whoever is chosen is there at once, after a reload, and on a friend's console.
+func test_the_chosen_hero_lasts() -> void:
+	var make := func() -> Player:
+		var p: Player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+		add_child(p)
+		return p
+	var p: Player = make.call()
+	check(p.figure.person.who == &"hallam" and p.to_data().look == {}, "nobody chosen is Hallam")
+	for who: StringName in PersonLook.CAST:
+		p.be({"who": who})
+		check(p.figure.person.who == who and p.to_data().look == PersonLook.CAST[who], "%s, by name" % who)
+		var kept: Dictionary = JSON.parse_string(JSON.stringify(p.to_data()))
+		var q: Player = make.call()
+		q.from_data(kept)
+		check(q.figure.person.who == who and q.to_data().look == p.to_data().look, "%s after a reload" % who)
+		var told := Friend.dress_of(q.figure.look, q.bag)
+		check(Friend.can_wear(told) and Array(told[0]) == Friend.LOOK.map(func(k: String) -> int: return PersonLook.CAST[who][k]), "%s for a friend" % who)
+		q.free()
+	p.be({"who": "isolde", "hairColor": 1, "beard": 1})
+	check(p.figure.person.who == &"isolde" and p.figure.look.hairColor == 1 and p.figure.look.beard == 0, "their colours can be changed, not who they are")
+	for bad: Variant in [null, "isolde", [], {"body": "x"}, {"who": 7}, {"skin": -99999}]:
+		var d := p.to_data()
+		d.look = bad
+		p.from_data(d)
+		check(PersonLook.PEOPLE.has(p.figure.person.who), "a damaged look (%s) is somebody" % str(bad))
+	var old := p.to_data()
+	old.erase("look")
+	p.from_data(old)
+	check(p.figure.person.who == &"hallam", "a journey from before looks were kept")
+	p.free()
+
+
+## The foot that bears them stays where it stands, at any speed they go.
+func test_feet_do_not_slide() -> void:
+	var f := HeroFigure.new()
+	add_child(f)
+	while not f.ready_to_show():
+		await frames(1)
+	var body := f.person.skeleton
+	for speed: float in [1.4, GameData.walk_speed, GameData.sprint_speed]:
+		f.set_move(speed, 0.0)
+		var slid := 0.0
+		var n := 0
+		var was: Array[Vector3] = []
+		for i in 180:
+			f.position.z += speed / 60.0
+			await frames(1)
+			var now: Array[Vector3] = []
+			for side: String in ["Left", "Right"]:
+				now.append(body.global_transform * body.get_bone_global_pose(body.find_bone(side + "ToeBase")).origin)
+			if i > 60:
+				var low := 0 if now[0].y < now[1].y else 1
+				if now[low].y < 0.05:
+					slid += absf(now[low].z - was[low].z) * 60.0
+					n += 1
+			was = now
+		print("speed %.1f: the standing foot moves %.2f m/s over %d frames" % [speed, slid / maxi(1, n), n])
+		check(n > 20 and slid / n < speed * 0.25, "at %.1f m/s" % speed)
+	f.queue_free()
+

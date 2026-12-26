@@ -70,6 +70,19 @@ static func of(look: Dictionary) -> StringName:
 	return &"aldric" if beard == 1 else &"hallam"
 
 
+## The six numbers of a look and nothing else, as they are kept and sent: {} for a hero nobody chose. `look` may also name one
+## of the five ({"who": "isolde"}) and change skin, hairColor and coat; what it does not say is that person's own.
+static func kept(look: Dictionary) -> Dictionary:
+	if look.is_empty():
+		return {}
+	var own := CAST[of(look)]
+	var out := {}
+	for key: String in own:
+		var n := _number(look, key)
+		out[key] = n if n >= 0 and not (look.has("who") and key in ["body", "hair", "beard"]) else int(own[key])
+	return out
+
+
 ## Skin, hair colour and coat of a kept look, -1 for their own.
 static func choice(look: Dictionary) -> Vector3i:
 	return Vector3i(_number(look, "skin"), _number(look, "hairColor"), _number(look, "coat"))

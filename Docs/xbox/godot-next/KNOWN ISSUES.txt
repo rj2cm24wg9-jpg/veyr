@@ -9,7 +9,7 @@ NOT PROVEN
 [one]- On an Xbox One: the first start is slow, and the picture may get less sharp by itself when the console falls behind. How fast it plays there is not known.
 [one]- On an Xbox One a tunnel that you dig yourself is very dark. In the copper hill it is only a brown blur.
 [one]- Started again and again on Windows, the game never crashed. In the strictest of those tests a few starts did not finish in time; from the logs Windows had paused the hidden window. If a start hangs on your console, wait three minutes, then send start.log.
-[one]- Keep the game open while it loads, above all the first time. If the picture stays dark after you left the game while it was loading, quit it and start it again.
+[one]- You can leave the game while it loads and come back. That was tried on Windows, not yet on a console. If the picture stays dark, quit it and start it again.
 [one]- Foes that you strike may stop rocking back. Starting the game again brings it back.
 - Frame rate, load time, how the controller feels: not measured on a console.
 - Two consoles: tested as separate games over real network connections on one computer, never on two consoles.

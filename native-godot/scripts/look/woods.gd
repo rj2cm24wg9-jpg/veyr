@@ -9,6 +9,20 @@ const KINDS := {
 const SIZE := {"oak": 0.72, "beech": 0.85, "pine": 0.85, "young": 1.0, "snag": 0.8}
 const SUNK := 0.12 ## a trunk stands in the ground, not on it
 
+## Near by a tree is seen in its own shape. Further off it borrows one, so that there are few different ones to draw:
+## turned so that its limbs lie nearest to where its own were, and stretched to its own height.
+## Own shape: [whose it borrows, turn in 48ths of a circle, wide]. Whatever is not here keeps its own.
+const BORROWS := {
+	"oak_0": ["oak_3", 32, 1.04], "oak_2": ["oak_3", 11, 1.07], "beech_0": ["beech_1", 26, 1.04], "beech_2": ["beech_1", 0, 1.15],
+	"pine_1": ["pine_0", 30, 0.86], "pine_3": ["pine_0", 13, 1.09], "young_0": ["young_1", 24, 1.14], "young_2": ["young_1", 1, 1.12],
+}
+## Far off these do too. pine_2 never does: it is a Scots pine, bare up to its crown, and the others are spruces.
+const BORROWS_FAR := {"oak_1": ["oak_3", 30, 0.92]}
+## The shadow of a crown on the ground is any crown's: a birch's for all that have leaves, this much wider.
+const SHADES := {"oak": ["beech_1", 2.0], "beech": ["beech_1", 1.05], "young": ["beech_1", 0.7], "pine": ["pine_0", 1.0], "pine_2": ["beech_1", 1.35], "snag": ["snag_0", 1.0]}
+
+static var _dressed: Dictionary = {} ## own shape -> [[shape by detail], shape of the shadow, [a Basis for each]]
+
 
 ## The two kinds of a square: pines on some hills, oak and birch between them.
 static func kinds(square: Vector2i) -> Array[String]:
@@ -39,8 +53,25 @@ static func stand(square: Vector2i, at: Array[Transform3D]) -> Stand:
 				# a turn of its own where the place gives none
 				var turn := Basis(Vector3.UP, float(absi(hash(at[i].origin)) % 628) / 100.0)
 				mine.append(Transform3D(at[i].basis * turn.scaled(Vector3.ONE * s), at[i].origin - Vector3(0, SUNK, 0)))
-		out.append([mine, range(3).map(func(d: int) -> Mesh: return Look.mesh("trees", "%s_%d" % [two[k], d]))])
+		out.append([mine] + dressed(two[k]))
 	return Stand.make(out, true)
+
+
+## What a tree of this shape is drawn as: near, further off, far off and as a shadow.
+static func dressed(own: String) -> Array:
+	if not _dressed.has(own):
+		var shade: Array = SHADES.get(own, SHADES[own.get_slice("_", 0)])
+		var middle: Array = BORROWS.get(own, [own, 0, 1.0])
+		var far: Array = BORROWS_FAR.get(own, middle)
+		var shapes: Array[Mesh] = []
+		var fits: Array[Basis] = []
+		for b: Array in [[own, 0, 1.0, 0], middle + [1], far + [2], [shade[0], 0, shade[1], 2]]:
+			var m := Look.mesh("trees", "%s_%d" % [b[0], b[3]])
+			var high := Look.mesh("trees", own + "_0").get_aabb().end.y / m.get_aabb().end.y if b[0] != own else 1.0
+			shapes.append(m)
+			fits.append(Basis(Vector3.UP, TAU * b[1] / 48.0).scaled(Vector3(b[2], high, b[2])))
+		_dressed[own] = [shapes.slice(0, 3), shapes[3], fits]
+	return _dressed[own]
 
 
 ## A MultiMesh buffer as places.
@@ -73,4 +104,5 @@ static func far(square: Vector2i, buffer: PackedFloat32Array) -> MultiMeshInstan
 ## Bushes, ferns, stones and flowers: one kind of bed to a square.
 static func beds(square: Vector2i, at: Array[Transform3D], wooded: bool) -> Stand:
 	var which := posmod(hash(square), 5) if wooded else 5 + posmod(hash(square), 3)
-	return Stand.make([[at, [Look.mesh("beds", "bed_%d_0" % which), Look.mesh("beds", "bed_%d_1" % which)]]], false)
+	var coarse := Look.mesh("beds", "bed_%d_1" % which)
+	return Stand.make([[at, [Look.mesh("beds", "bed_%d_0" % which), coarse], coarse, [Basis(), Basis(), Basis()]]], false)

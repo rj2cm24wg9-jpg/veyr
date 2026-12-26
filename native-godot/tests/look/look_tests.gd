@@ -89,44 +89,244 @@ func test_the_ways_are_free() -> void:
 
 func test_every_trunk_has_one_tree() -> void:
 	var w := await _village()
-	var stands := w.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Stand and n.get_parent() == w)
+	var stands := _stands(w)
 	check(stands.size() > 20, "the wood is in squares: %d" % stands.size())
 	var trunks := {}
 	for b in w.get_children():
 		var shape := (b.get_child(0) as CollisionShape3D).shape as BoxShape3D if b is StaticBody3D and b.get_child(0) is CollisionShape3D else null
 		if shape and is_equal_approx(shape.size.y, 5.0):
-			trunks[Vector2i(roundi(b.position.x * 100), roundi(b.position.z * 100))] = 0
+			trunks[_spot(b.position)] = true
 	check(trunks.size() > 200, "trunks: %d" % trunks.size())
 	for eye: Vector3 in [Vector3(-1.5, 2, 23), GameData.from_web(5, 50), Vector3(-60, 2, 40)]:
-		for k in trunks:
-			trunks[k] = 0
+		for s: Stand in stands:
+			s.refresh(eye, 60.0)
+		var drawn := _drawn("trees")
+		check(drawn.twice == 0, "each tree is drawn once: %d are drawn again" % drawn.twice)
+		check(drawn.shaded_twice == 0, "one shadow a tree at most: %d throw two" % drawn.shaded_twice)
 		var near := 0
+		var told := {}
 		for s: Stand in stands:
 			if not s.wood:
 				continue
-			s.refresh(eye, 60.0)
-			var shadows := 0
-			var drawn := 0
-			for n: MultiMeshInstance3D in s.get_children():
-				if n.visible and n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-					shadows += n.multimesh.visible_instance_count
-				elif n.visible:
-					drawn += n.multimesh.visible_instance_count
-			check(drawn == s.count(), "each tree of a square is drawn once: %d of %d" % [drawn, s.count()])
-			check(shadows <= s.count(), "one shadow a tree at most")
 			var right := 0
+			var alike := 0
+			var shadows := 0
 			for t: Array in s.showing():
 				var at: Vector3 = t[0]
-				var key := Vector2i(roundi(at.x * 100), roundi(at.z * 100))
+				var key := _spot(at)
 				check(trunks.has(key), "a tree without a trunk at %s" % at)
-				trunks[key] = trunks.get(key, 0) + 1
+				check(not told.has(key), "two trees on one trunk at %s" % at)
+				told[key] = true
 				var far := Vector2(at.x - eye.x, at.z - eye.z).length()
-				near += int(t[1] == 0)
-				right += int((t[1] == 0) == (far < Stand.near()) and (t[1] == 2) == (far >= Stand.middle_reach()))
+				var want := 0 if far < Stand.near() else (1 if far < Stand.middle_reach() else 2)
+				near += int(want == 0)
+				right += int(t[1] == want and drawn.shows.has(key) and drawn.shows[key].detail == want)
+				alike += int(drawn.shows.has(key) and _is_like(s, at, drawn.shows[key]))
+				shadows += int(drawn.shades.has(key) == (far < 72.0) and (not drawn.shades.has(key) or drawn.shades[key].at.origin.distance_to(at) < 0.01))
 			check(right == s.count(), "each shows the shape for its distance: %d of %d" % [right, s.count()])
-		check(trunks.values().all(func(n: int) -> bool: return n == 1), "every trunk has one tree from %s" % eye)
+			check(alike == s.count(), "each keeps its kind, its place and its size: %d of %d" % [alike, s.count()])
+			check(shadows == s.count(), "whatever the sun's map can hold throws a shadow: %d of %d" % [shadows, s.count()])
+		check(drawn.shows.keys().all(func(k: Vector2i) -> bool: return told.has(k)), "nothing is drawn that no square knows of")
+		check(drawn.shades.keys().all(func(k: Vector2i) -> bool: return told.has(k)), "nor any shadow")
+		check(trunks.size() == drawn.shows.size() and trunks.size() == told.size(), "every trunk has one tree from %s: %d of %d" % [eye, drawn.shows.size(), trunks.size()])
 		check(near < 40, "few fine trees at once: %d" % near)
 	w.free()
+
+
+func test_undergrowth_shrinks_away() -> void:
+	Settings.put("preset", "performance")
+	var w := await _village()
+	var beds := _stands(w).filter(func(s: Stand) -> bool: return not s.wood)
+	check(beds.size() > 20, "the undergrowth is in squares: %d" % beds.size())
+	var small := 0
+	for eye: Vector3 in [GameData.from_web(-48, 30), GameData.from_web(-46, 31), GameData.from_web(1.5, 44), Vector3(0, 2, 0)]:
+		for s: Stand in beds:
+			s.refresh(eye, 60.0)
+		var drawn := _drawn("beds")
+		check(drawn.twice == 0 and drawn.shaded_twice == 0, "each bed is drawn once and throws one shadow")
+		var wrong := 0
+		var there := 0
+		for s: Stand in beds:
+			for k: Array in s._kinds:
+				for t: Transform3D in k[0]:
+					var at := s.to_global(t.origin)
+					var far := Vector2(at.x - eye.x, at.z - eye.z).length()
+					var reach := Stand.MIDDLE_LOW / sqrt(2.0)
+					var is_: Dictionary = drawn.shows.get(_spot(at), {})
+					if far >= reach:
+						wrong += int(not is_.is_empty())
+						continue
+					there += 1
+					var left := clampf((reach - far) / 8.0, 0.02, 1.0)
+					small += int(left < 1.0)
+					if is_.is_empty() or is_.detail != int(far >= Stand.FINE_LOW / sqrt(2.0)):
+						wrong += 1
+					elif absf(is_.at.basis.y.length() / t.basis.y.length() - left) > 0.001:
+						wrong += 1
+		check(wrong == 0, "%d beds are wrong from %s" % [wrong, eye])
+		check(there == drawn.shows.size(), "%d beds within reach, %d drawn" % [there, drawn.shows.size()])
+	check(small > 20, "some are on their way out: %d" % small)
+	Settings.put("preset", "auto")
+	w.free()
+
+
+## A square may be in the scene and not to be seen yet: the land shows a new set of them all at once.
+func test_only_what_is_shown_is_drawn() -> void:
+	check(Stand.pools().is_empty(), "nothing is left of the lands before: %d" % Stand.pools().size())
+	var at: Array[Transform3D] = []
+	for i in 9:
+		at.append(Transform3D(Basis(Vector3.UP, i).scaled(Vector3.ONE * (0.8 + i * 0.1)), Vector3(i * 3.0, 0, 5)))
+	var under := Node3D.new()
+	under.position = Vector3(100, 2, -40)
+	under.visible = false
+	under.add_child(Woods.stand(Vector2i(3, -2), at))
+	add_child(under)
+	Stand.look_round(under.position)
+	check(_things() == 0, "a hidden square is not drawn: %d" % _things())
+	for i in 2:
+		under.visible = true
+		var drawn := _drawn("trees")
+		check(drawn.shows.size() == 9 and drawn.shades.size() == 9 and _things() == 18, "all of it is there at once when it is shown: %d" % _things())
+		for t in at:
+			check(drawn.shows.has(_spot(under.position + t.origin)), "a tree stands at %s" % t.origin)
+		under.visible = false
+		check(_things() == 0, "and gone when it is hidden: %d" % _things())
+	under.visible = true
+	remove_child(under)
+	check(_things() == 0 and Stand.pools().is_empty(), "nothing is kept for a square that has left")
+	add_child(under)
+	check(_things() == 18, "it may come back")
+	under.free()
+	check(Stand.pools().is_empty(), "nothing is left over")
+	for i in 2:
+		var w := await _village()
+		Stand.look_round(Vector3.ZERO, 1000)
+		check(_things() > 400, "a land has its trees each time it is made: %d" % _things())
+		w.free()
+		check(Stand.pools().is_empty(), "and takes them with it: %d are left" % Stand.pools().size())
+
+
+func test_the_wood_is_a_few_draws() -> void:
+	Settings.put("preset", "performance")
+	var w := await _village()
+	var foot := Node3D.new()
+	add_child(foot)
+	w.wilds.focus = foot
+	for v: Array in [["the village gate", 1.5, -26.0, 25], ["the edge of the wood", 1.5, 44.0, 30], ["the deep wood", -48.0, 30.0, 30], ["the hills", -46.0, 140.0, 25]]:
+		foot.position = GameData.from_web(v[1], v[2])
+		await frames(4)
+		while not w.wilds.is_settled:
+			await get_tree().process_frame
+		Stand.look_round(foot.position, 1000)
+		var seen := 0
+		var shades := 0
+		var tris := 0
+		for p: Stand.Pool in Stand.pools():
+			if p.used:
+				seen += int(not p.shade)
+				shades += int(p.shade)
+				tris += _tris(p.shape) * p.used * (int(Settings.preset().shadow_splits) if p.shade else 1)
+		# a shape's shadows go into the sun's map once for each of its parts
+		var all := seen + shades * int(Settings.preset().shadow_splits)
+		print("BENCH trees and undergrowth from %s: %d draws (%d shapes, %d shadows), %d triangles" % [v[0], all, seen, shades, tris])
+		check(seen >= 5, "there are trees from %s: %d shapes" % [v[0], seen])
+		check(all <= v[3], "from %s: %d draws, %d at most" % [v[0], all, v[3]])
+	foot.free()
+	Settings.put("preset", "auto")
+	w.free()
+
+
+## Walks out of the village's wood into the hills as the game does, a few squares a frame while the land comes and goes.
+func test_the_wood_keeps_up_with_a_walk() -> void:
+	Settings.put("preset", "performance")
+	var w := await _village()
+	w.set_process(false)
+	var foot := Node3D.new()
+	add_child(foot)
+	w.wilds.focus = foot
+	var from := GameData.from_web(-48, 30)
+	var way := (from * Vector3(1, 0, 1)).normalized()
+	var spent := 0
+	var worst := 0
+	var steps := 0
+	for leg in 4:
+		for i in 600:
+			foot.position = from + way * (steps / 60.0 * 5.0)
+			steps += 1
+			var t := Time.get_ticks_usec()
+			Stand.look_round(foot.position)
+			t = Time.get_ticks_usec() - t
+			spent += t
+			worst = maxi(worst, t)
+			await get_tree().process_frame
+		# the eye stops: every square has had its turn within a quarter of a second or so
+		for i in 30:
+			Stand.look_round(foot.position)
+			await get_tree().process_frame
+		var stands := w.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Stand and (n as Stand).is_visible_in_tree() and (n as Stand).wood)
+		var drawn := _drawn("trees")
+		var wrong := 0
+		var trees := 0
+		for s: Stand in stands:
+			for t: Array in s.showing():
+				trees += 1
+				var far := Vector2(t[0].x - foot.position.x, t[0].z - foot.position.z).length()
+				var is_: Dictionary = drawn.shows.get(_spot(t[0]), {})
+				# a square is looked at again after two metres
+				var fits := func(give: float) -> bool: return is_.detail == (0 if far + give < Stand.near() else (1 if far + give < Stand.middle_reach() else 2))
+				if is_.is_empty() or is_.at.origin.distance_to(t[0]) > 0.01 or not (fits.call(-Stand.STEP) or fits.call(0.0) or fits.call(Stand.STEP)):
+					wrong += 1
+		check(trees > 300, "trees all round after %d m: %d" % [steps / 12, trees])
+		check(wrong == 0 and drawn.twice == 0, "%d of %d are wrong after %d m, %d drawn twice" % [wrong, trees, steps / 12, drawn.twice])
+		check(drawn.shows.size() == trees, "nothing is left behind: %d drawn, %d stand there" % [drawn.shows.size(), trees])
+	print("BENCH looking round while walking 200 m: %.3f ms a frame, %.3f at worst" % [spent / 1000.0 / steps, worst / 1000.0])
+	foot.free()
+	Settings.put("preset", "auto")
+	w.free()
+
+
+func _stands(w: Hearthfen) -> Array[Node]:
+	return w.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Stand and n.get_parent() == w)
+
+
+func _spot(at: Vector3) -> Vector2i:
+	return Vector2i(roundi(at.x * 100), roundi(at.z * 100))
+
+
+## All that is drawn for the squares, shadows too.
+func _things() -> int:
+	return Stand.pools().reduce(func(sum: int, p: Stand.Pool) -> int: return sum + p.used, 0)
+
+
+## What is drawn of one file's shapes, by its place: {kind, detail, mesh, at}, and how many things are drawn more than once.
+func _drawn(file: String) -> Dictionary:
+	var names := {}
+	for n: String in Look.shapes(file):
+		names[Look.mesh(file, n)] = n
+	var out := {"shows": {}, "shades": {}, "twice": 0, "shaded_twice": 0}
+	for p: Stand.Pool in Stand.pools():
+		if not names.has(p.shape):
+			continue
+		var n: String = names[p.shape]
+		for i in p.used:
+			var key := _spot(p.at[i].origin)
+			var into: Dictionary = out.shades if p.shade else out.shows
+			if into.has(key):
+				out["shaded_twice" if p.shade else "twice"] += 1
+			into[key] = {"kind": n.get_slice("_", 0), "detail": int(n.get_slice("_", 2)), "mesh": p.shape, "at": p.at[i]}
+	return out
+
+
+## A tree may be drawn in the shape of another, but not as another kind, nor elsewhere, nor taller or lower than it is.
+func _is_like(s: Stand, at: Vector3, is_: Dictionary) -> bool:
+	for k: Array in s._kinds:
+		for t: Transform3D in k[0]:
+			if s.to_global(t.origin).distance_to(at) < 0.001:
+				var own: String = Look.shapes("trees").find_key(k[1][0])
+				var high := (k[1][0] as Mesh).get_aabb().end.y * t.basis.y.length()
+				var shown := (is_.mesh as Mesh).get_aabb().end.y * (is_.at as Transform3D).basis.y.length()
+				return is_.mesh == k[1][is_.detail] and is_.kind == own.get_slice("_", 0) and is_.at.origin.distance_to(at) < 0.01 and absf(shown / high - 1.0) < 0.06
+	return false
 
 
 func test_grass_grows_on_grass() -> void:

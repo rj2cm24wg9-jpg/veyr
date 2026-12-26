@@ -9,7 +9,7 @@ extends CanvasLayer
 signal resumed
 signal saved
 signal restarted
-signal crafted(recipe: Dictionary)
+signal crafted(recipe: Dictionary, times: int)
 
 const FOOD := {"well_fed": Color("7b9847"), "satisfied": Color("6f8a40"), "hungry": Color("b8792c"), "starving": Color("a93a2f")}
 const INK := Ui.SOOT
@@ -34,6 +34,11 @@ var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
 var came_from := ""
+## Asked when crafting opens: where the hero stands and what can be made there (Builder.workplace). Unset: by hand.
+var places := Callable()
+var home: Home
+## The chest that is open, by its place on the grid.
+var chest := ""
 
 var _health := ProgressBar.new()
 var _breath := ProgressBar.new()
@@ -76,6 +81,8 @@ var _frame_safe := MarginContainer.new()
 var _line_room := 760.0
 var _boss_id := ""
 var shop: ShopPage ## the counter we stand at, while its page is open
+## The recipe made last: crafting opens on it again.
+var _made := ""
 ## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
 var _bring := 0
 var _list_room := Vector2(640, 470)
@@ -111,6 +118,9 @@ func _ready() -> void:
 	Settings.changed.connect(func(id: String) -> void:
 		if id in ["safe_area", "hud_scale"]:
 			_edges())
+	var edge := HurtEdge.new()
+	edge.hero = player
+	root.add_child(edge) # under everything that is read
 	root.add_child(safe)
 	var page := _page
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -177,6 +187,7 @@ func _ready() -> void:
 	_boss.visible = false
 	_banner.visible = false
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	_banner.add_theme_stylebox_override("panel", _box(0.74, 0.0, 0, PLATE_SIDE, 6)) # the ground the web game gives it
 	_banner.add_child(_banner_rows)
 	top.add_child(_banner)
 	var door := HBoxContainer.new()
@@ -524,6 +535,15 @@ func step(card: Dictionary) -> void:
 	_card.tell(card)
 
 
+## The signs of a fight lie under everything else on the HUD.
+func add_sign(s: FightSigns) -> void:
+	s.camera = player.camera
+	s.over = _slots.get_parent()
+	var root := _safe.get_parent()
+	root.add_child(s)
+	root.move_child(s, 0)
+
+
 ## The place the step is about, or null.
 func mark(at: Variant) -> void:
 	_mark.at = at
@@ -534,15 +554,19 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 	for c in _banner_rows.get_children():
 		_banner_rows.remove_child(c)
 		c.queue_free()
-	for r: Array in [[title, Ui.TITLE, BRIGHT], [pay, Ui.HUD, BONE], [next, Ui.SMALL, StepCard.DIM]]:
+	var room := _banner.custom_minimum_size.x - PLATE_SIDE * 2.0
+	for r: Array in [[title, Ui.SERIF, Ui.TITLE, Ui.HEAD, BRIGHT], [pay, Ui.SANS, Ui.HUD, Ui.SMALL, BONE], [next, Ui.SANS, Ui.SMALL, Ui.SMALL, StepCard.DIM]]:
+		# rather smaller letters than one more line: the box has to stay over the hero's head
+		var letters: int = r[2]
+		while letters > r[3] and (r[1] as Font).get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > room:
+			letters -= 1
 		var l := Label.new()
 		l.text = r[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_font_size_override("font_size", r[1])
-		l.add_theme_color_override("font_color", r[2])
-		if r[0] == title:
-			l.add_theme_font_override("font", Ui.SERIF)
+		l.add_theme_font_override("font", r[1])
+		l.add_theme_font_size_override("font_size", letters)
+		l.add_theme_color_override("font_color", r[4])
 		_banner_rows.add_child(l)
 	_banner_left = seconds
 
@@ -580,8 +604,16 @@ func _draw_worth() -> void:
 	var next: int = GameData.level_xp[p.level()] if p.level() < GameData.level_xp.size() else 0
 	var was := _worth.text
 	_worth.text = "Level %d   %s   %d crowns" % [p.level(), "%d / %d XP" % [p.xp, next] if next else "%d XP" % p.xp, p.crowns]
-	if was and was != _worth.text:
+	if was != _worth.text if was else p.xp > 0: # also when a journey is gone on with
 		_worth_left = 6.0
+
+
+## Something of its own at the right of the picture.
+func pin(part: Control) -> void:
+	_page.add_child(part)
+	part.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	part.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	part.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
 func prompt(text: String) -> void:
@@ -629,6 +661,7 @@ func open(which: String) -> void:
 	_scroll.scroll_vertical = 0
 	_to_come = []
 	_opened = Engine.get_process_frames()
+	_scroll.follow_focus = true
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
@@ -648,15 +681,16 @@ func open(which: String) -> void:
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
 		"craft":
-			_title.text = "Crafting, by hand"
-			for r: Dictionary in GameData.rows("recipes"):
-				if r.station != "hand":
-					continue
-				var needs := FirstLoop.needs_of(r, player.bag)
-				var ready := needs.all(func(n: Dictionary) -> bool: return n.have >= n.n)
-				_button("%s%s\n%s" % [r.name, "   ready" if ready else "", ",  ".join(needs.map(func(n: Dictionary) -> String: return "%s %d / %d" % [n.name, n.have, n.n]))], crafted.emit.bind(r))
-				if not ready:
-					(_list.get_child(-1) as Button).add_theme_color_override("font_color", StepCard.DIM)
+			var place: Dictionary = places.call() if places.is_valid() else {}
+			_title.text = place.name if place.get("name", "") else "Crafting, by hand"
+			var crafts := CraftPage.make(player.bag, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0), _made, place)
+			_made = ""
+			crafts.turned.connect(_draw_legend)
+			crafts.wanted.connect(func(r: Dictionary, times: int) -> void:
+				_made = r.id
+				crafted.emit(r, times))
+			_scroll.follow_focus = false # its own list moves
+			_list.add_child(crafts)
 		"shop":
 			_title.text = shop.title()
 			var goods := shop.rows(player.bag, player.progress.crowns)
@@ -666,6 +700,13 @@ func open(which: String) -> void:
 					(_list.get_child(-1) as Button).add_theme_color_override("font_color", StepCard.DIM)
 			if goods.is_empty():
 				_text(shop.nothing())
+		"chest":
+			var store := ChestPage.make(home, chest, player.bag, _list_room)
+			store.turned.connect(func() -> void:
+				_title.text = store.title()
+				_draw_legend())
+			store.refused.connect(say)
+			_list.add_child(store)
 		"board":
 			_title.text = "Hearthfen noticeboard"
 			var bell: Dictionary = FirstLoop.data().BELL
@@ -750,7 +791,7 @@ func open(which: String) -> void:
 				_scroll.follow_focus = not anew
 				_bring = 3)
 			_list.add_child(page)
-	if not which in ["options", "together", "talk"]:
+	if not which in ["options", "together", "talk", "craft", "chest"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():
@@ -813,6 +854,10 @@ func _draw_legend() -> void:
 	for c in _list.get_children():
 		if c is TogetherPage:
 			says = (c as TogetherPage).hints()
+		elif c is CraftPage:
+			says = (c as CraftPage).hints()
+		elif c is ChestPage:
+			says = (c as ChestPage).hints()
 	# a button and its word stay together when there are too many for one line
 	for s: Array in says:
 		var pair := HBoxContainer.new()

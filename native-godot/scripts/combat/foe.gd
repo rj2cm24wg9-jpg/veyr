@@ -1,7 +1,7 @@
 class_name SliceFoe
 extends CharacterBody3D
 ## One fighter with one honest blow: it closes in, shows the blow for `tell` seconds, strikes where it was aiming, then
-## stands open. Goblins and Cookie both run on this; only their numbers and shape differ.
+## stands open. Goblins and Cookie both run on this; only their numbers and shape differ. Bram (bram.gd) has moves of his own.
 
 signal fell(foe: SliceFoe)
 ## A puppet was struck: its host has to say what that did.
@@ -38,7 +38,14 @@ var _mark: MeshInstance3D
 
 
 static func make(p_kind: String, at: Vector3, p_target: Node3D, p_boss := "") -> SliceFoe:
-	var f := SliceFoe.new()
+	var own := "res://scripts/combat/%s_foe.gd" % p_boss
+	var f: SliceFoe
+	if p_kind == "bram":
+		f = Bram.new()
+	elif p_boss and ResourceLoader.exists(own):
+		f = (load(own) as GDScript).new()
+	else:
+		f = SliceFoe.new()
 	f.kind = p_kind
 	f.boss_id = p_boss
 	f.target = p_target
@@ -65,10 +72,7 @@ func _ready() -> void:
 	add_child(shape)
 	_body = Node3D.new()
 	add_child(_body)
-	if kind == "cookie":
-		_cookie()
-	else:
-		_goblin()
+	_build()
 	# where the blow will fall, on the ground
 	_mark = MeshInstance3D.new()
 	_mark.mesh = _fan(float(_hit.size), float(_hit.half))
@@ -162,8 +166,16 @@ func _strike(hero: Node3D) -> void:
 	if hero is Friend:
 		if hero.alive():
 			(hero as Friend).struck.emit(hero, self, int(_hit.dmg))
-	elif hero.take_hit(int(_hit.dmg), global_position) == "parry":
+	elif hero.take_hit(int(_hit.dmg), global_position, called()) == "parry":
 		parried()
+
+
+## What it is called, or "" when nobody has a name for it.
+func called() -> String:
+	var boss := boss_id if boss_id else kind
+	if GameData.bosses.has(boss):
+		return GameData.bosses[boss].name
+	return GameData.table("codex").codex.BEASTS.get("goblin" if kind == "called" else kind, {}).get("name", "")
 
 
 ## A parry leaves it open for a second longer. A friend's arrives a moment after the blow.
@@ -260,6 +272,18 @@ func _enter(s: int) -> void:
 	_landed = false
 
 
+func _build() -> void:
+	match kind:
+		"cookie":
+			_cookie()
+		"soldier":
+			_soldier()
+		"mouse":
+			_mouse()
+		_:
+			_goblin()
+
+
 func _goblin() -> void:
 	var skin := Color("7c8a4e")
 	Kit.put(_body, Kit.tube(0.17, 0.3, 0.7, 8), Vector3(0, 0.6, 0), Color("6a4a38"))
@@ -268,6 +292,33 @@ func _goblin() -> void:
 		Kit.put(_body, Kit.tube(0.0, 0.07, 0.3, 5), Vector3(s * 0.27, 1.16, 0), skin, Vector3(0, 0, -s * 1.3))
 		Kit.put(_body, Kit.ball(0.035), Vector3(s * 0.08, 1.13, -0.2), Kit.AMBER, Vector3.ZERO, 3.0)
 	Kit.put(_body, Kit.box(Vector3(0.04, 0.06, 0.45)), Vector3(0.3, 0.72, -0.3), Kit.BONE)
+
+
+## One of Cookie's toys: a tin soldier with a tall hat, a key in its back and a bayonet.
+func _soldier() -> void:
+	var red := Color("8e2f35")
+	Kit.put(_body, Kit.tube(0.2, 0.24, 0.5, 10), Vector3(0, 0.72, 0), red)
+	Kit.put(_body, Kit.ball(0.17), Vector3(0, 1.1, 0), Kit.BONE)
+	Kit.put(_body, Kit.tube(0.17, 0.15, 0.34, 10), Vector3(0, 1.36, 0), Kit.SOOT)
+	Kit.put(_body, Kit.box(Vector3(0.26, 0.05, 0.04)), Vector3(0, 0.98, 0.2), Kit.GOLD)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.tube(0.08, 0.09, 0.48, 8), Vector3(s * 0.11, 0.24, 0), Kit.SOOT)
+		Kit.put(_body, Kit.tube(0.06, 0.06, 0.42, 6), Vector3(s * 0.27, 0.76, -0.08), red, Vector3(0.5, 0, 0))
+		Kit.put(_body, Kit.ball(0.03), Vector3(s * 0.06, 1.13, -0.15), Kit.AMBER, Vector3.ZERO, 3.0)
+	Kit.put(_body, Kit.box(Vector3(0.05, 0.07, 0.8)), Vector3(0.24, 0.72, -0.35), Kit.TIMBER)
+	Kit.put(_body, Kit.tube(0.0, 0.03, 0.36, 5), Vector3(0.24, 0.74, -0.9), Kit.BONE, Vector3(-PI / 2, 0, 0))
+
+
+## And a mouse on wheels.
+func _mouse() -> void:
+	Kit.put(_body, Kit.ball(0.2), Vector3(0, 0.22, 0.05), Kit.STONE)
+	Kit.put(_body, Kit.tube(0.02, 0.13, 0.28, 8), Vector3(0, 0.22, -0.22), Kit.STONE, Vector3(-PI / 2, 0, 0))
+	Kit.put(_body, Kit.box(Vector3(0.2, 0.1, 0.03)), Vector3(0, 0.48, 0.12), Kit.GOLD)
+	Kit.put(_body, Kit.tube(0.015, 0.02, 0.45, 5), Vector3(0, 0.2, 0.42), Kit.COPPER, Vector3(PI / 2, 0, 0))
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.ball(0.08), Vector3(s * 0.11, 0.38, -0.08), Kit.STONE)
+		Kit.put(_body, Kit.ball(0.03), Vector3(s * 0.07, 0.28, -0.25), Kit.AMBER, Vector3.ZERO, 3.0)
+		Kit.put(_body, Kit.tube(0.08, 0.08, 0.04, 10), Vector3(s * 0.17, 0.08, 0.05), Kit.TIMBER, Vector3(0, 0, PI / 2))
 
 
 ## Evil Toy Penguin Caller Cookie, in the round: soot coat, bone belly, a gold winding key and a red bow.

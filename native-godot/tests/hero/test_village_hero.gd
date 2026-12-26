@@ -296,7 +296,7 @@ func test_what_x_would_use_is_shown() -> void:
 	check(p.hp >= 78.0 and p.bag.count_of("cons_bandage") == 1, "and X does it (%.1f)" % p.hp)
 	m.set_down(m.world.tanic + Vector3(2, 0.1, 0), 0.0)
 	await frames(10)
-	same(m.hud._prompt.text, "Speak to Tanic", "somebody in front comes first")
+	same(m.hud._prompt.text, "Talk · Tanic", "somebody in front comes first")
 	await stop(m)
 
 

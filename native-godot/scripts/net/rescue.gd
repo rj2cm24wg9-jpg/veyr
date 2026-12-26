@@ -380,8 +380,10 @@ func _fight() -> bool:
 
 
 func _in_ring(who: int) -> bool:
-	var to := _place(who) - coop.main.world.ring
-	return _fight() and Vector2(to.x, to.z).length() <= float(GameData.bosses[coop.main.boss.boss_id].reach)
+	if not _fight():
+		return false
+	var to := _place(who) - coop.main.lair(coop.main.boss.boss_id)
+	return Vector2(to.x, to.z).length() <= float(GameData.bosses[coop.main.boss.boss_id].reach)
 
 
 func _judge() -> void:

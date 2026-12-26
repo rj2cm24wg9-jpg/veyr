@@ -529,14 +529,9 @@ func test_first_ore_is_answered() -> void:
 	for i in 8:
 		m.player.mine_at(m.world.site.to_global(Vector3(at) * DigField.CELL), Vector3.UP)
 	check(m.player.progress.beats.has("knocks"), "three knocks")
-	m.set_down(m.world.digging, 0.0)
-	check(m._near().has("act"), "the old digging can be looked at")
-	m._near().act.call()
-	m.set_down(m.world.lid, 0.0)
-	m._near().act.call()
-	m.set_down(m.world.wife + Vector3(-1.5, 0, 0), 0.0)
-	m._near().act.call()
-	check(m.player.progress.beats.has("home"), "the lid comes home")
+	check(not m.second_bell.slipped(), "and the bank still holds")
+	await frames(345)
+	check(m.second_bell.slipped(), "until it slips")
 	await stop(m)
 
 
@@ -604,18 +599,25 @@ func test_cookie_fight() -> void:
 	p.toggle_lock()
 	check(p.lock_on is OldFoe and (p.lock_on as OldFoe).foe == m.boss, "locks on")
 	var cookie := m.boss
-	for i in 60 * 120:
+	for i in 60 * 240:
 		if not is_instance_valid(cookie) or not cookie.alive() or p.hp <= 0.0:
 			break
-		var winding := cookie.state == SliceFoe.TELL
-		var near := p.global_position.distance_to(cookie.global_position) < 2.4
-		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding else 0.0)
-		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding and p.stamina > 40.0 and i % 16 < 6 else 0.0)
-		axis(JOY_AXIS_LEFT_Y, 0.0 if near else -1.0)
+		# read the ground as a player does: out of a circle or from under a toy, behind the guard for the rest
+		var b := cookie as BossFoe
+		var far := p.global_position.distance_to(b.global_position)
+		var winding := b.state in [SliceFoe.TELL, SliceFoe.STRIKE] and b.move != "call"
+		var back := winding and (b.move == "spin" and far < 4.6 or b.move == "slam" and p.global_position.distance_to(b._spot) < 4.8)
+		var aside := b._drops.any(func(d: Dictionary) -> bool: return d.left > 0.0 and p.global_position.distance_to(d.at) < 2.2)
+		var near := far < (2.4 if b.global_position.y < 1.0 else 3.2)
+		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding and not back else 0.0)
+		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding and not aside and p.stamina > 40.0 and i % 16 < 6 else 0.0)
+		axis(JOY_AXIS_LEFT_Y, 1.0 if back else 0.0 if near else -1.0)
+		axis(JOY_AXIS_LEFT_X, 1.0 if aside else 0.0)
+		if p.hp < 50.0 and p.bag.count_of("cons_bandage") > 0:
+			p.heal()
 		await get_tree().physics_frame
-	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	axis(JOY_AXIS_LEFT_Y, 0.0)
+	axis(JOY_AXIS_LEFT_X, 0.0)
+	print("     Cookie took the hero to %d; he had %d left, in phase %d" % [p.hp, cookie.hp if is_instance_valid(cookie) else 0.0, (cookie as BossFoe).phase if is_instance_valid(cookie) else 0])
 	check(p.progress.flags.has("cookie"), "Cookie falls (hero left with %d)" % p.hp)
 	for id: String in ["wpn_cookie_blade", "wpn_cookie_pick", "key_cookie_core"]:
 		same(p.bag.count_of(id), 1, id)
@@ -678,7 +680,7 @@ func test_leave_and_come_back() -> void:
 	same([p.progress.crowns, p.first_person], [80, true], "crowns and view")
 	var most := 64.01 + 2.0 * float(GameData.table("hunger").hunger.EFFECTS.well_fed.hpRegen) * p._clock # nobody mends faster by themselves
 	check(Game.sheet.hp >= 64.0 and p.hp >= Game.sheet.hp and p.hp <= most, "health, and what has mended since (%.2f, at most %.2f)" % [p.hp, most])
-	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss == null, "Cookie stays down")
+	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss.boss_id == "bram", "Cookie stays down, and Bram is next")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
 	check(absf(angle_difference(p.yaw, PI + 0.7)) < 0.01, "looking the way they looked")
 	check(Game.hour >= hour and Game.hour < hour + 0.1, "and in the same hour (%.2f, was %.2f)" % [Game.hour, hour])

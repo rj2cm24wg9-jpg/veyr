@@ -184,7 +184,7 @@ func _play() -> void:
 	var ash := c[0]
 	var bea := c[1]
 	var cole := c[2]
-	for part: Callable in [_find_and_join.bind(ash, bea), _presence.bind(ash, bea), _foes.bind(ash, bea), _rock.bind(ash, bea), _far_camp.bind(ash, bea),
+	for part: Callable in [_find_and_join.bind(ash, bea), _presence.bind(ash, bea), _foes.bind(ash, bea), _bram.bind(ash, bea), _rock.bind(ash, bea), _far_camp.bind(ash, bea),
 			_third.bind(ash, bea, cole), _chat.bind(ash, bea, cole), _menus.bind(ash, bea), _saves.bind(ash, bea),
 			_put_aside.bind(ash, bea, cole), _network_blips.bind(ash, bea, cole), _turned_away.bind(ash, bea), _home_again.bind(ash, bea), _other_way_round.bind(ash, bea, cole)]:
 		var t := Time.get_ticks_msec()
@@ -330,6 +330,57 @@ func _foes(ash: Console, bea: Console) -> void:
 	s = ash.see()
 	b = bea.see()
 	same([s.xp, b.xp - xp - 12], [due, due], "with the same reward")
+
+
+## The second boss, met by the guest alone: the host stays in the village.
+func _bram(ash: Console, bea: Console) -> void:
+	var is_bram := func(d: Dictionary) -> bool: return d.foes.values().any(func(f: Dictionary) -> bool: return f.kind == "bram")
+	var h := until(ash, "after Cookie comes Bram", is_bram)
+	until(bea, "for the guest as well", is_bram)
+	var n: int = h.foes.keys().filter(func(k: int) -> bool: return h.foes[k].kind == "bram")[0]
+	same(h.foes[n].max, float(CombatRules.boss_hp(GameData.bosses.bram, 2)), "a boss for two")
+	var glade: Vector3 = ash.ask(["glade"])
+	ok(bea.see().foes[n].centre.distance_to(glade) < 0.01, "in the same grove", bea.see().foes[n])
+	bea.ask(["heal"])
+	var whole: float = bea.see().hp
+	bea.ask(["stand", glade + Vector3(0, 0.3, 5), Vector3.FORWARD])
+	until(ash, "he wakes for the guest", func(d: Dictionary) -> bool: return foe(d, n).get("now", 0) == Bram.INTRO and foe(d, n).target == "Bea")
+	var s := until(bea, "who hears it", func(d: Dictionary) -> bool: return d.speech.contains("Now the old wood cuts back"))
+	ok(s.foes[n].puppet, "from a Bram the host moves")
+	until(ash, "he fights", func(d: Dictionary) -> bool: return foe(d, n).get("now", 0) > Bram.INTRO)
+	var seen := {}
+	var least := INF
+	for i in 300: # he may have to walk round the altar first
+		s = bea.see()
+		seen[s.foes[n].now] = true
+		least = minf(least, s.hp)
+		if s.hp < 50.0:
+			bea.ask(["heal"])
+		if least < whole and [Bram.WIND, Bram.CHARGE_TELL].any(func(m: int) -> bool: return seen.has(m)):
+			break
+		OS.delay_msec(50)
+	ok([Bram.WIND, Bram.CHARGE_TELL].any(func(m: int) -> bool: return seen.has(m)), "the guest sees his blow coming", seen)
+	ok(least < whole, "and feels it", [least, whole])
+	bea.ask(["heal"])
+	ash.ask(["hurt_foe", n, int(h.foes[n].max * 0.55)])
+	var angry := func(d: Dictionary) -> bool: return foe(d, n).get("phase", 1) == 2 and d.foes.values().any(func(f: Dictionary) -> bool: return f.kind == "called")
+	until(ash, "at half he calls a goblin", angry)
+	until(bea, "for the guest as well", angry)
+	until(ash, "and rages", func(d: Dictionary) -> bool: return foe(d, n).now not in [Bram.ENRAGE, Bram.INTRO])
+	bea.ask(["heal"])
+	ash.ask(["press", n])
+	until(bea, "the roots answer under the guest", func(d: Dictionary) -> bool: return foe(d, n).get("roots", 0) == 1)
+	bea.ask(["heal"])
+	var xp: int = bea.see().xp
+	var hxp: int = ash.see().xp
+	ash.ask(["fell_foe", n])
+	var fallen := func(d: Dictionary) -> bool: return d.flags.has("bram") and not d.foes.values().any(func(f: Dictionary) -> bool: return f.kind in ["bram", "called"])
+	s = until(ash, "he falls, and his goblin goes", fallen)
+	same(s.xp - hxp, 700, "the host is paid")
+	s = until(bea, "for the guest as well", fallen)
+	same(s.xp - xp, 700, "and so is the guest")
+	bea.ask(["heal"])
+	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 
 
 func _embers_fly(ash: Console, bea: Console, g: int) -> void:
@@ -481,9 +532,9 @@ func _put_aside(ash: Console, bea: Console, cole: Console) -> void:
 	until(bea, "the host's console goes to its home screen: the guest waits", func(d: Dictionary) -> bool: return d.state == Net.JOINING and d.visiting)
 	same(bea.ask(["saved"]).rock, home, "their own hill still safe")
 	var there := bea.see()
-	bea.ask(["swap"])
+	var held: String = bea.ask(["take_up", "wpn_stone_pick"])
 	bea.ask(["dig", 6, 4.0])
-	bea.ask(["swap"])
+	bea.ask(["take_up", held]) # she has more than one weapon by now, so a swap would not bring this one back
 	same([bea.see().rock, bea.see().bag], [there.rock, there.bag], "and the friend's gives nothing until they are back")
 	ash.ask(["aside", false])
 	for c: Console in [bea, cole]:

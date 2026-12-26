@@ -252,7 +252,7 @@ func _box(dt: float) -> void:
 	if his and b.alive():
 		_run_down = 0.0
 		_box_at = b.global_position + Vector3.UP
-	elif _run_down < BOX_DIES and (his or _run_down > 0.0):
+	elif _run_down < BOX_DIES and (his or _run_down > 0.0 or hero.progress.flags.has("cookie")): # the next boss is called at once
 		_run_down += dt
 	else:
 		_run_down = BOX_DIES

@@ -51,6 +51,13 @@ static func past_tanic() -> bool:
 	return not (Game.at_once("char_flag", {"flag": "talked"}).has("error") or Game.at_once("char_flag", {"flag": "ember"}).has("error"))
 
 
+## A homestead as a save might hold it, or none.
+static func home(plot: Variant) -> void:
+	_reach(func(r: Realm) -> void:
+		r._put(r.homesteads, Game.hero, r.read_plot(plot))
+		r._touch(&"homestead", Game.hero))
+
+
 ## Seconds go by for the realm and for nobody else.
 static func later(seconds: float) -> void:
 	Game.realm.set_now(Game.realm.now() + int(seconds * 1e6))

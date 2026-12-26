@@ -40,7 +40,7 @@ func test_the_last_packages_journey_goes_on() -> void:
 		["cons_bandage", 4, false], ["mat_copper", 7, false], ["mat_stone", 12, false], ["wpn_stone_knife", 1, true], ["arm_cloth", 1, true], ["mat_leather", 2, false]],
 		"the pack as it was, the clothes everybody came in, and what waited for room")
 	same([p.progress.marks.has("ember"), p.max_mana > 0.0, p.progress.kills.get("goblin")], [true, true, 5], "the ember, and what was fought")
-	same([p.progress.flags.has("cookie"), m.boss == null], [true, true], "Cookie stays down")
+	same([p.progress.flags.has("cookie"), m.boss.boss_id], [true, "bram"], "Cookie stays down")
 	same([p.progress.beats.has("bell"), p.progress.beats.has("knocks")], [true, true], "what was heard")
 	check(QuestBook.active(p.progress, "q_penn") and QuestBook.done(p.progress, "q_bell"), "the quests, where they stood")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0 and p.first_person, "where the hero stood, and how they looked at it: %s" % p.global_position)

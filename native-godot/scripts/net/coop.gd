@@ -204,6 +204,10 @@ func _go_home() -> void:
 
 # ------------------------------------------------------------------ foes
 
+func _on_warned(at: Vector3, r: float, t: float, f: SliceFoe) -> void:
+	Net.send(&"warn", [f.number, at, r, t])
+
+
 ## Main tells us of every boss it makes, `Foes` of everybody else and of each that stands again.
 func know(f: Node3D) -> void:
 	if visiting:
@@ -213,6 +217,8 @@ func know(f: Node3D) -> void:
 		_next += 1
 		f.fell.connect(_on_foe_fell)
 	foes[f.number] = f
+	if f is BossFoe and not f.warned.is_connected(_on_warned):
+		f.warned.connect(_on_warned.bind(f))
 	if not friends.is_empty():
 		if f is SliceFoe:
 			f.meet(heroes())
@@ -248,7 +254,7 @@ func _on_foe_fell(f: Node3D) -> void:
 
 ## A boss belongs to whoever struck him or stands in his arena, as in the web game; not to a friend at home in the village.
 func _beside(f: Friend, boss: String) -> bool:
-	return f.trail.last.distance_to(main.world.ring) <= float(GameData.bosses[boss].reach)
+	return f.trail.last.distance_to(main.lair(boss)) <= float(GameData.bosses[boss].reach)
 
 
 func _strikes(f: Friend, foe: Node3D) -> void:
@@ -307,6 +313,8 @@ func _puppet(paper: Array) -> void:
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
+	if f is BossFoe:
+		main._listen(f)
 	if f.boss_id:
 		main.boss = f
 
@@ -544,7 +552,8 @@ func _dig(f: Friend, d: Array) -> void:
 	p.at = now
 	var where: Vector3 = d[0]
 	if p.left < 1.0 or not where.is_finite() or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
-			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)):
+			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)) \
+			or main.world.site.keep.is_valid() and main.world.site.keep.call(where):
 		# their rock is a swing ahead of ours now, so they are given ours again
 		Net.note("a swing of %s's was refused" % f.who)
 		_mend(f.id)
@@ -624,9 +633,15 @@ func _from_host(what: StringName, data: Variant) -> void:
 					f.queue_free()
 				else:
 					Foes.forget(f)
+		&"warn": # something is about to come down
+			if _list(data, [TYPE_INT, TYPE_VECTOR3, TYPE_FLOAT, TYPE_FLOAT]) and foes.get(data[0]) is BossFoe and (data[1] as Vector3).is_finite():
+				(foes[data[0]] as BossFoe).warn(data[1], clampf(data[2], 0.5, 6.0), clampf(data[3], 0.1, 6.0))
 		&"blow":
 			if _list(data, [TYPE_INT, TYPE_INT, TYPE_VECTOR3]) and main.player.take_hit(maxi(0, data[1]), data[2]) == "parry":
 				Net.send(&"parry", data[0])
+		&"roots":
+			if _list(data, [TYPE_INT, TYPE_VECTOR3]) and foes.get(data[0]) is Bram and (data[1] as Vector3).is_finite():
+				(foes[data[0]] as Bram).roots(data[1])
 		&"dig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				main.world.site.dig_for_friend(data[0], data[1], data[2])

@@ -66,12 +66,12 @@ func _counts(moments: Array, who: bool, folder: String) -> void:
 
 
 func _begin(moment: String) -> void:
-	var p := main.player
-	p.global_position = p.home
+	var p: VillageHero = main.player
+	main.set_down(p.home, p.yaw)
 	p.face(Vector3(0.3, 0, 1))
 	for id: String in ["mat_wood", "mat_flint", "mat_fibre"]:
 		if p.bag.count_of(id) == 0:
-			p.bag.add(id, 3)
+			JourneyAid.give(id, 3)
 	match moment:
 		"run":
 			_stick(-1.0)
@@ -85,7 +85,7 @@ func _begin(moment: String) -> void:
 			hud.finished("First notice done", "35 XP   12 crowns   Ember", "Level 2. Next: the copper hill", 60.0)
 	if moment in SCREENS:
 		for i in 12:
-			p.bag.add(["mat_wood", "mat_flint", "mat_fibre", "mat_stone"][i % 4], 1)
+			JourneyAid.give(["mat_wood", "mat_flint", "mat_fibre", "mat_stone"][i % 4], 1)
 		main.show_screen(moment)
 	await _wait(40)
 

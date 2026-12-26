@@ -48,6 +48,10 @@ static func as_realm(old: Dictionary) -> Dictionary:
 	me["items"] = _bag(SaveGame.part(was, "bag", []), lived.crowns)
 	out["codexes"] = {id: {"read": lived.marks.has("read"), "sb": lived.beats, "follow": lived.follow,
 		"fd": lived.marks.filter(func(m: String) -> bool: return m.left(2) in ["c_", "s_"]), "mg": lived.marks.filter(func(m: String) -> bool: return m.begins_with("v_"))}}
+	var built: Dictionary = SaveGame.part(old, "home", {}) # package 3's first homesteads
+	if not built.is_empty():
+		out["homesteads"] = {id: Home._whole(built)}
+		out["codexes"][id]["rc"] = SaveGame.part(built, "rc", [])
 	out[Main.KEEPER] = _village(was, SaveGame.part(old, "dig", {}))
 	return out
 

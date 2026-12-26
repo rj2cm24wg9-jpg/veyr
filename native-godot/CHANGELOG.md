@@ -42,6 +42,21 @@ that package left it: what was earned since is kept, but only this version and l
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
 - **Playing together:** a guest's third blow, riposte and stab in the back count for what they are.
+- **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning
+  look across the ring, and tin toys that he rings for. At the end he climbs his music box, toys fall where you stand, and he throws
+  himself down at you. Every blow is drawn on the ground first; when he is dizzy, strike. Leave the ring and he starts over. Friends in
+  a shared world see the same moves.
+- **Bram, Warden of the Giant Forest,** can be fought: the second boss, at the ruined shrine in the forest, once Cookie has fallen.
+  The card and the mark lead there. He swings his maul in runs of two, then three, then four, charges, and from half his health leaps;
+  roots come up under whoever stands close, and goblins answer him. Every blow lies red on the ground before it lands. Leave his
+  grove and he begins again. He gives his Thorn Maul and his Heartwood, once. With friends he has more health and all of you are paid.
+- **Fighting:** four amber slivers close on a goblin or Cookie about to strike and meet in a star: raise the shield (LT) as they meet
+  and the blow is parried. A plaque then says "Strike now" with the time that is left, and your next blow hits 1.6 times as hard,
+  twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
+- **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
+  and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
+- **Your journey:** if the land is higher in a new version where you saved, you stand on top of it. Before, you could be shut in the
+  ground with no way out.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
@@ -71,10 +86,40 @@ that package left it: what was earned since is kept, but only this version and l
   bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
 - **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
   without a button press. A cry or a line half said is not finished on return.
+- **Building:** LB + Y. Thirty pieces from a floor to a well, each once you have had its materials in hand. A or RT places, Y turns, LB and
+  RB choose, the D-pad reaches further, X takes down for half the price, B leaves. The piece shows green where it may stand, and the
+  panel says why where it may not. What you build is solid, saved with your journey, and nobody can dig the ground from under it.
+- **Home:** a bed to wake in, chests, a fire that gives health back, and nine stations that make their own things and can be improved.
+  A bed and a fire make a camp; the panel says what a village wants.
+- **Crafting at a bench:** Hearthfen's bench and forge and the hunters' fire are open. Stand there and press X at yours, or D-pad down.
+  While friends are in your world your home is out of sight and out of reach, as in the first version of the game.
+- **Crafting:** the page stays open for the next thing, still on what you made. Left and right choose how many, A makes them all. Beside
+  the list it says what is ready or missing, what is short first and where to gather it, and when the pack has no room. What you
+  carry already can be equipped there.
+- **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
+  with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
+- **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
+- **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
+  lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
+  turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
+- **The first hearth** has its rune stone in the forest. X reads what they carved on it.
+- **X goes to what you look at:** between two people it is the one you face. In first person you look at a thing to use it.
+- **Tanic** gives the ember with all of his words, and the game says what to do next: "Show Tanic your knife."
+- **The Second Bell** plays as in the web game. The bell with the cut rope rings by itself, once for whoever stands by it, and
+  the miner's wife takes the second bowl off the table when the mine goes quiet. The first copper you break is answered by three knocks,
+  the creek bank slips, and one light leads on: the old digging, the ring in the wheel ruts, the lid of his tin, his stool.
+- **At the bell and the well:** look at the cut rope, then toss a pebble at the bell; a drink gives 15 health.
+- **The Journal** says where to look next.
+- **The noticeboard** is read when you stand up to it and look at it.
+- **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
+  rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
+  key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,
+  the picks and the three knocks from under the hill, and music for a calm and for a fight.
 - **Picture:** on a Series X the game is drawn at 2560 x 1440 again, as in the web game.
 - **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
 - **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
 - **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
+- **Captions in a fight:** with All sounds, every blow of a goblin is told in words, not only the first in six seconds.
 - **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
   again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
   only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
@@ -88,6 +133,12 @@ that package left it: what was earned since is kept, but only this version and l
 - **Playing together, the host's network:** "Your world is open again." now waits until the network really is back.
 - **Play together, the menu:** a friend who knocks is announced on every page of it. A quick second press of A no longer gives up your own
   knocking or answers the next friend: a row that slides under the thumb by itself waits a third of a second.
+- **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
+  world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
+- **Fighting:** the edges of the picture redden when a blow lands, and beat slowly while your health is low. The healing button takes
+  a bandage first, then the weakest thing that heals, and says how many are left. When you fall, you are told what felled you.
+- **A finished quest** is told in a smaller box at the top, and the world shows through it. With the largest letters it no
+  longer hides your hero.
 
 ## 0.2.29.0 (26 December 2026)
 

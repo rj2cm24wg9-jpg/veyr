@@ -273,6 +273,10 @@ func _rule_find(a: Dictionary) -> Dictionary:
 			cave = c
 			for v: Dictionary in GameData.rows("veins"):
 				row = v if v.id == what else row
+	for f: Dictionary in GameData.table("explore").explore.FINDS:
+		if f.id == what and f.kind == "stone" and row.is_empty(): # a rune stone under the open sky, and not in a cave
+			cave = {"host": f.zone, "x": f.x, "z": f.z}
+			row = f
 	if row.is_empty():
 		return _refuse("There is nothing like that")
 	var wall: bool = row.kind == "vein"

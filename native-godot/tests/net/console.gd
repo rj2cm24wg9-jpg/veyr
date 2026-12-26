@@ -70,6 +70,8 @@ func see() -> Dictionary:
 			foes[n] = {"kind": f.kind, "key": f.key, "pos": f.global_position, "hp": float(f.hp), "max": float(f.max_hp), "state": f.state, "puppet": f.puppet, "target": f.victim.friend.who if is_instance_valid(f.victim) and f.victim is FriendFighter else "me"}
 			continue
 		foes[n] = {"kind": f.kind, "pos": f.global_position, "hp": f.hp, "max": f.max_hp, "state": f.state, "puppet": f.puppet, "target": f.target.get("who") if f.target is Friend else "me"}
+		if f is Bram:
+			foes[n].merge({"now": f.now, "phase": f.phase, "centre": f.centre, "roots": f._roots.size()})
 	return {
 		"state": Net.state, "roster": Net.roster.values().map(func(r: Dictionary) -> String: return r.name), "id": Net.me(),
 		"worlds": Net.finder.worlds.values(), "pos": p.global_position, "hp": p.hp, "xp": p.progress.xp, "flags": p.progress.flags,
@@ -165,6 +167,16 @@ func swap() -> String:
 	return main.player.bag.equipped("main").id
 
 
+## Takes this in hand, and tells what was there.
+func take_up(id: String) -> String:
+	var bag: Inventory = main.player.bag
+	var was: String = bag.equipped("main").id
+	for i in bag.stacks.size():
+		if bag.stacks[i].def == id:
+			bag.equip(i)
+	return was
+
+
 func strike() -> void:
 	main.player.strike()
 
@@ -254,6 +266,19 @@ func _hurt(f: Node3D, by: int) -> void:
 func hasten() -> void:
 	for f in Foes.all:
 		f._again = minf(f._again, 0.0)
+
+
+func hurt_foe(n: int, much: int) -> void:
+	_hurt(main.coop.foes[n], much)
+
+
+## Bram's roots are due.
+func press(n: int) -> void:
+	(main.coop.foes[n] as Bram)._pressed = 99.0
+
+
+func glade() -> Vector3:
+	return main.world.glade
 
 
 ## Autosaves as the game does, and reads back what is on the disk: {rock, pos, xp, hp}.

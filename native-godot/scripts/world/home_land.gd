@@ -202,6 +202,8 @@ func _floor(x: float, z: float, y: float, ground: float) -> float:
 	var from := Vector3(x, y + STEP, z)
 	var hill := x > _hill.position.x and x < _hill.end.x and z > _hill.position.z and z < _hill.end.z
 	var dug := hill or _is_open(x, z, y)
+	if not dug and _site is DigLand and _under() == null:
+		dug = y < ground - UNDER # a journey opens before its rock is laid: who was kept in a pit is not lifted out of it
 	if not is_finite(y):
 		from.y = _hill.end.y if hill else maxf(ground, _planks(x, z)) + HEAD
 		y = from.y - STEP

@@ -24,6 +24,9 @@ var progress: Progress = Progress.new()
 var site: DigSite
 ## Off while the rock belongs to a friend's console that has not let us in yet.
 var may_dig := true
+var building := false ## the buttons place pieces: no blow, guard or dodge. Walking and looking go on
+var felled_by := "" ## the name of whatever struck the last blow, if it has one
+var _whose := ""
 ## Which way we look when we wake at home.
 var home_yaw := 0.0
 var hp: float:
@@ -57,6 +60,11 @@ func _ready() -> void:
 	fell.connect(func(_killer: String) -> void: died.emit())
 	tools.append(_dig_ahead)
 	_stand_in_the_way()
+
+
+## What a ray or a piece being placed has to look past.
+func get_rid() -> RID:
+	return _stands.get_rid()
 
 
 ## Foes walk round the hero, who is moved by `Land` and not by the physics of bodies.
@@ -126,6 +134,8 @@ func is_on_floor() -> bool:
 # ------------------------------------------------------------------ buttons
 
 func _on_action(a: String, down: bool) -> void:
+	if building and down and a != "perspective":
+		return
 	super(a, down)
 	if not down or not controls or dead or downed:
 		return
@@ -378,8 +388,11 @@ func fair_game() -> bool:
 
 
 ## A blow coming in, from Cookie or from the console that moves the foes. Returns "dodge", "parry", "block" or "hit".
-func take_hit(damage: int, from: Vector3) -> String:
+## `whose` is its name, if it has one.
+func take_hit(damage: int, from: Vector3, whose := "") -> String:
+	_whose = whose
 	hurt(damage, from, {"parryable": true, "source": _who_strikes(from)})
+	_whose = ""
 	return met_with
 
 
@@ -437,6 +450,7 @@ func underfoot() -> StringName:
 # ------------------------------------------------------------------ falling, rising, being kept
 
 func _fall(killer: String) -> void:
+	felled_by = _whose if _whose else str(GameData.foes.get(killer, {}).get("name", ""))
 	action = ""
 	_put_by_or_take_up() # whoever falls has what they carry beside them, and the body lies down after that
 	super(killer)

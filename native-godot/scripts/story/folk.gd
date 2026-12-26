@@ -5,6 +5,8 @@ extends Node3D
 
 const TALL := 1.72 ## how tall every body is made
 const STRIDE := 1.34 ## how fast the walk goes at that height, in metres a second
+const RUNNING := 3.6 ## and the run, for the bodies that have one
+const HURRY := 2.0 ## faster than this is a run (web/src/game/engine/gait.ts)
 const SEEN := 95.0
 const STILL := 45.0 ## past this nobody sees them breathe
 const BLEND := 0.3
@@ -13,7 +15,6 @@ var state := ""
 
 var _clips: AnimationPlayer
 var _bones: Skeleton3D
-var _talking := 0.0
 
 static var _coats: Dictionary[String, StandardMaterial3D] = {}
 
@@ -47,18 +48,13 @@ func hold(side: String, thing: Node3D) -> void:
 	at.add_child(thing)
 
 
-## Speaks for a while, unless walking.
-func talk(seconds: float) -> void:
-	_talking = seconds
-
-
-## Every frame: how fast it walks (0 stands) and whether somebody is there to look at.
-func live(dt: float, pace: float, company := false) -> void:
-	_talking = maxf(0.0, _talking - dt)
-	if pace > 0.05:
-		act("Walk", pace / (STRIDE * scale.x))
-	else:
-		act("Talk" if _talking > 0.0 else ("Look" if company else "Idle"))
+## Every frame: how fast it walks, or what it does where it stands.
+func live(pace: float, standing := "Idle") -> void:
+	if pace < 0.05:
+		act(standing)
+		return
+	var runs := pace > HURRY and _clips.has_animation("Run")
+	act("Run" if runs else "Walk", clampf(pace / ((RUNNING if runs else STRIDE) * scale.x), 0.4, 1.8))
 
 
 func act(clip: String, speed := 1.0) -> void:

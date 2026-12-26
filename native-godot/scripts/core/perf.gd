@@ -27,6 +27,7 @@ var _cpu := 0.0
 var _scripts := 0.0
 var _physics := 0.0
 var _drawn := DisplayServer.get_name() != "headless"
+var _card_tells := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 var _told := false ## the graphics card has said how long it needs
 var _high := 0.0
 var _low := 0.0
@@ -67,7 +68,8 @@ func _process(_dt: float) -> void:
 	var ms := (now - _last) / 1000.0 if _last else 0.0
 	_last = now
 	var view := get_tree().root.get_viewport_rid()
-	var card := RenderingServer.viewport_get_measured_render_time_gpu(view)
+	# in Compatibility it is no answer: nothing at all, or on Direct3D 11 a number of half a million years
+	var card := RenderingServer.viewport_get_measured_render_time_gpu(view) if _card_tells else 0.0
 	if card > 0.0 and not _told: # without this line in a console's log the picture cannot follow what the card can do
 		_told = true
 		print("The graphics card says how long it needs: %.1f ms for one of its first pictures." % card)

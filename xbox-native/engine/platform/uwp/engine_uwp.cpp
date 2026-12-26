@@ -27,7 +27,8 @@ extern "C" __declspec(dllexport) int32_t veyr_engine_main(const VeyrHost *p_host
 	p_host->stage("choosing the renderer");
 	String why = "asked for";
 	const bool compatibility = asked.has("gl_compatibility") || needs_compatibility_uwp(why);
-	print_line(vformat("Renderer: %s, %s.", compatibility ? "Compatibility" : "the full one or Mobile", why));
+	// Straight to the host: the engine's own log does not write yet.
+	p_host->log(vformat("Renderer: %s, %s.", compatibility ? "Compatibility" : "the full one or Mobile", why).utf8().get_data(), 0);
 	if (compatibility) {
 		// "Simpler graphics" asks for Mobile. This is simpler still, and the two do not go together.
 		const int method = asked.find("--rendering-method");

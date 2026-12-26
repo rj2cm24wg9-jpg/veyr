@@ -3,9 +3,8 @@ import * as THREE from "three";
 import { makeMaterials } from "/src/game/engine/materials.ts";
 import { Colliders } from "/src/game/world/collide.ts";
 import { Batch } from "/src/game/engine/kit.ts";
-import { DIGGING, LID } from "/src/game/data/second-bell.ts";
 import { barrel, bellFrame, bench, cabbages, cart, crate, fence, Frame, hay, lamp, palisade, put, sack, skep, smithy, trough, woodpile, workbench, type Ctx } from "/src/game/world/props.ts";
-import { SecondBell, secondBellSet } from "/src/game/world/second-bell.ts";
+import { secondBellSet } from "/src/game/world/second-bell.ts";
 import { LOFT, YardProps } from "/src/game/world/yard-props.ts";
 import { doves } from "/src/game/world/hearthfen-doves.ts";
 import { DOVE_MESH, WING_MESH } from "/src/game/world/hearthfen-doves-meshes.ts";
@@ -63,10 +62,16 @@ export async function village() {
     for (const p of ctx.smoke.slice(had)) hearth.set(p, homeTurn((o as { seed: number }).seed));
     return home;
   });
-  const second = secondBellSet(ctx, homes[2], BELL.x - 6.5, BELL.z);
+  // The Second Bell lays its own things and makes them solid (scripts/story/second_bell.gd): her table, the bell, the ruts. Only
+  // the bell's frame and the cut rope under it are the village's: pieces 15 to 17 of the set.
+  const told = fresh();
+  let piece = 0;
+  told.batch.add = (...a: Parameters<Batch["add"]>) => { if (piece >= 15 && piece <= 17) ctx.batch.add(...a); piece++; };
+  secondBellSet(told, homes[2], BELL.x - 6.5, BELL.z);
+  if (piece !== 24) throw new Error("the bell's set has " + piece + " pieces, not 24: look at what they are");
   smithy(ctx, 10.5, 7.5, -Math.PI / 2);
   workbench(ctx, 6.6, 15.5, Math.PI - 0.15);
-  const bell = bellFrame(ctx, BELL.x - 6.5, BELL.z, 0.2);
+  bellFrame({ ...ctx, col: told.col }, BELL.x - 6.5, BELL.z, 0.2);
   buildWell(ctx);
   buildMarket(ctx);
   palisade(ctx, VILLAGE.x, VILLAGE.z, VILLAGE.r, [Math.PI / 2, -Math.PI / 2, 0], 2.8);
@@ -95,11 +100,11 @@ export async function village() {
   put(ctx, "metal", new THREE.BoxGeometry(0.16, 0.16, 0.06), chest, 0, 0.55, 0.31, 0, 0, 0, 0xb87333);
   ctx.col.box(-8.3, -16, 1.1, 0.7, 0.25 + Math.PI / 2);
   await noticeboard(ctx);
-  const boards = await signs(ctx), told = await story(ctx, bell, second), lamps = walk(ctx.lamps, MARKET.stall);
+  const boards = await signs(ctx), lamps = walk(ctx.lamps, MARKET.stall);
   const { shapes, kept, worn } = cut(ctx, "hearthfen", CELL, true, lamps.map((p) => (hangs(p) ? p : null)));
   const spot = (p: { x: number; y: number; z: number }) => [-p.x, p.y, -p.z].map(near);
   return {
-    shapes: [...shapes, boards.shape, ...told.shapes, ...(await props())],
+    shapes: [...shapes, boards.shape, ...(await props())],
     notes: {
       smoke: ctx.smoke.map((p) => [...spot(p), hearth.get(p) ?? -1]), // when its fire is built up for the evening; -1 for the forge's
       fires: ctx.fires.map(spot),
@@ -109,10 +114,10 @@ export async function village() {
       glows: ctx.glows.map((g) => [...spot(g), g.size, g.color.toString(16).padStart(6, "0"), g.turn ?? -1, lamps.findIndex((p) => p.x === g.x && p.y === g.y && p.z === g.z)]),
       // the loft can be climbed there and has a height; everything else is as high as a person's chest
       solids: [...solids(ctx.col), [-(LOFT.x0 + LOFT.x1) / 2, -(LOFT.z0 + LOFT.z1) / 2, LOFT.x1 - LOFT.x0, LOFT.z1 - LOFT.z0, 0, LOFT.up].map(near)],
-      story: told.places, triangles: kept,
+      triangles: kept,
     },
     pictures: { signs: boards.sheet },
-    raw: { hearthfen_plan: plan(ctx.col, worn) },
+    raw: { hearthfen_plan: plan([ctx.col, told.col], worn) },
     sizes: { hearthfen_plan: [SIZE, SIZE] },
   };
 }
@@ -156,34 +161,6 @@ async function signs(ctx: Ctx) {
   pen.drawImage(odd, x, y, w, h, OTHER[0], OTHER[1], w, h);
   const shape: Shape = { name: "signs", geo: geo.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI)), uv: (i) => [uv.getX(i), 1 - uv.getY(i)], uv2: () => [0, 0] };
   return { shape, sheet };
-}
-
-/** What the Second Bell moves about, each at its own origin, and where it belongs; and the bell itself with its cut rope. */
-async function story(ctx: Ctx, bell: THREE.Object3D, at: ReturnType<typeof secondBellSet>) {
-  const metal = bell.children[0] as THREE.Mesh, own = metal.geometry.getAttribute("position").count, root = new THREE.Group(), none = () => {};
-  await loadModel("/models/over_prop_tinlid_a.glb"); // so that the lid is there as soon as it is asked for
-  new SecondBell({
-    root, bell, at, material: new THREE.MeshBasicMaterial(), ground: () => 0, solid: none, toll: none, knock: none, dust: none, ripple: none, shake: none, say: none, lift: none, lived: () => false, live: none,
-  });
-  await new Promise((r) => setTimeout(r, 200));
-  bell.updateMatrixWorld(true);
-  const all = metal.geometry.clone().applyMatrix4(metal.matrixWorld);
-  ctx.batch.add("metal", ctx.M.metal, only(all, 0, own));
-  ctx.batch.add("flat", ctx.M.flat, only(all, own, all.getAttribute("position").count));
-  const shapes: Shape[] = [];
-  for (const name of ["bowl", "hand", "digging", "lid"]) {
-    const c = fresh(), from = root.getObjectByName("second-bell-" + name)!, home = new THREE.Matrix4();
-    if (name === "lid") from.position.set(0, 0, 0), from.rotation.set(0, 0, 0), from.scale.setScalar(1), from.updateMatrixWorld(true);
-    from.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) c.batch.add("flat", c.M.flat, plainly(m.geometry, name === "lid" ? m.matrixWorld : home));
-    });
-    const made = cut(c, "bell_" + name, Infinity, false).shapes.map((q) => ({ ...q, name: "bell_" + name }));
-    if (made.length !== 1) throw new Error("the story's " + name + " is missing");
-    shapes.push(...made);
-  }
-  const spot = (p: { x: number; y: number; z: number }, turn = 0) => [near(-p.x), near(p.y), near(-p.z), near(turn + Math.PI)];
-  return { shapes, places: { bowl: spot(at.bowl), stool: spot(at.stool, at.face), hand: spot(at.print, at.face), digging: spot({ x: DIGGING.x, y: 0, z: DIGGING.z }, DIGGING.face), lid: spot({ x: LID.x, y: 0, z: LID.z }) } };
 }
 
 /** A model's corners as plain numbers (they are packed small in the file), moved by `m`. */
@@ -243,7 +220,7 @@ const SIZE = 512, LAND = 64;
  * The village floor seen from above, 64 m across, as the ground shader reads it: how far it is trodden to bare earth
  * (web/src/game/world/hearthfen-ground.ts lays patches there), and the shade at the foot of things.
  */
-function plan(col: Colliders, worn: THREE.BufferGeometry[]) {
+function plan(cols: Colliders[], worn: THREE.BufferGeometry[]) {
   const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!;
   c.width = c.height = SIZE;
   g.fillStyle = "#000"; g.fillRect(0, 0, SIZE, SIZE);
@@ -261,7 +238,7 @@ function plan(col: Colliders, worn: THREE.BufferGeometry[]) {
     shade(x, z, w + 0.5, d + 0.5, turn, 0.95, 0.5);
     shade(x, z, w + 2.2, d + 2.4, turn, 0.4, 0.9);
   }
-  for (const s of solids(col)) {
+  for (const s of cols.flatMap(solids)) {
     const [x, z] = [-s[0], -s[1]];
     if (Math.hypot(x, z) > 31) continue;
     if (s.length === 3) shade(x, z, s[2] * 2.6, s[2] * 2.6, 0, 0.7, 0.18, true);

@@ -51,7 +51,7 @@ func test_walls_stand_where_they_did() -> void:
 		for c: Vector2 in [Vector2.ZERO, Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			var p := at + turn * Vector3(c.x * (h[2] / 2.0 - 0.3), 1.0, c.y * (h[3] / 2.0 - 0.3))
 			check(_solid(w, p, 0.05), "the house at %s has a wall at %s" % [at, p])
-	for p: Array in [["the well", w.well], ["the forge", w.forge], ["the bell", w.bell], ["the board", w.board], ["Tanic", w.tanic]]:
+	for p: Array in [["the well", w.well], ["the forge", w.forge], ["the board", w.board]]:
 		check(_solid(w, p[1] + Vector3(0, 0.6, 0), 0.05), p[0] + " is solid")
 	for i in 64:
 		var a := TAU * i / 64.0
@@ -86,14 +86,6 @@ func test_everything_is_where_the_original_has_it() -> void:
 		check(top >= p[3] - 0.01, "%s stands at %.1f, %.1f: something %.2f m high is drawn, %.2f wanted" % [p[0], p[1], p[2], top, p[3]])
 		if p[4]:
 			check(_solid(w, at + Vector3(0, 0.6, 0), 0.3), "%s at %.1f, %.1f is solid" % [p[0], p[1], p[2]])
-	# the wife's table stands before her own house, turned with it, and she behind it
-	var table := GameData.from_web(-18.5, -1.0) + Basis(Vector3.UP, PI / 2 + 0.15 + PI) * Vector3(-1.6, 0, 4.2)
-	var seen := 0
-	for q in drawn:
-		seen += int(Vector2(q.x - table.x, q.z - table.z).length() < 0.8 and q.y > 0.7 and q.y < 1.05)
-	check(seen > 60, "her table is laid: %d points on it" % seen)
-	check(_solid(w, table + Vector3(0, 0.5, 0), 0.2), "her table is solid")
-	check(w.wife.distance_to(table) < 1.6 and not _solid(w, w.wife + Vector3(0, 0.9, 0), 0.25), "she stands at it, %.2f m from its middle" % w.wife.distance_to(table))
 	w.free()
 
 

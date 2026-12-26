@@ -19,6 +19,7 @@ for s, side in (("l", "Left"), ("r", "Right")):
     for a, b in (("Shoulder", "clavicle"), ("Arm", "upperarm"), ("ForeArm", "lowerarm"), ("Hand", "hand"), ("UpLeg", "upperleg"), ("Leg", "lowerleg"), ("Foot", "foot"), ("ToeBase", "toes")):
         NAMES[side + a] = f"{b}.{s}"
 CLIPS = {"Idle": "Idle_6", "Look": "Idle_11", "Walk": "Walking", "Talk": "Talk"}
+RUN = {"Run": "Running"}  # for those whose round has them run: "clips": "runs"
 
 
 def curves(act):
@@ -59,7 +60,7 @@ def donor(_models, _name):
 def ground(arm):
     """Some of the clips were drawn a hand's breadth off the floor, and figure.py would take that for a jump: each is set down."""
     sc = bpy.context.scene; feet = [f"{b}.{s}" for b in ("foot", "toes") for s in "lr"]; rest = {b: (arm.matrix_world @ arm.data.bones[b].head_local).z for b in feet}
-    for clip in CLIPS.values():
+    for clip in [*CLIPS.values(), *RUN.values()]:
         act = bpy.data.actions[clip]; arm.location = (0, 0, 0); arm.animation_data.action = act
         if act.slots: arm.animation_data.action_slot = act.slots[0]
         first, last = (int(f) for f in act.frame_range); up = []
@@ -73,6 +74,7 @@ plain = F.load
 
 def load(path, spec):
     o, k, fix, look = plain(path, spec); h = spec.get("hair")
+    for a in list(bpy.data.actions): bpy.data.actions.remove(a)  # a sculpt's own clips, by the same names as the donor's
     if h:  # locks that stand out like spikes are laid closer to the head
         for v in o.data.vertices:
             x = v.co.x / k
@@ -92,9 +94,9 @@ def load(path, spec):
 
 F.kit, F.load = donor, load
 F.LOOPS = F.LOOPS + ("Look", "Talk")
-F.SETS["folk"] = ("folk", tuple(CLIPS))
+F.SETS["folk"] = ("folk", tuple(CLIPS)); F.SETS["runs"] = ("folk", (*CLIPS, *RUN))
 if __name__ == "__main__":
     book = json.load(open(specs)); os.makedirs(stage, exist_ok=True)
     for name in only.split(","):
-        spec = {"clips": "folk", "from": CLIPS, "narrow": 0, "calm": 0, **book[name]}
+        spec = {"clips": "folk", "from": {**CLIPS, **RUN}, "narrow": 0, "calm": 0, **book[name]}
         F.make(name, spec, raw, "", stage)

@@ -1,7 +1,7 @@
 class_name TogetherPage
 extends VBoxContainer
-## Playing together, for a stick and two buttons: open our world, find or type in a friend's, see who is here, write to
-## them, and read what the network did.
+## Playing together, for a stick and two buttons: open our world, find a friend's or type in its code, let in whoever knocks,
+## see who is here, write to them, and read what the network did.
 
 ## Back to the game.
 signal done
@@ -10,14 +10,18 @@ signal turned
 ## It is being drawn anew (true), and stands again with a row lit (false).
 signal drawn(anew: bool)
 
-const GOLD := Color("c79a45")
-const PALE := Color("a79fae")
+const GOLD := Ui.GOLD
+const PALE := Ui.DUST
 const PHRASES := ["Hello!", "Come to me.", "Wait for me.", "Follow me.", "Help!", "Ready.", "Well fought.", "Let us dig.", "I must go. Farewell!"]
-const TITLES := {"main": "Play together", "talk": "Write to friends", "write": "Write to friends", "name": "Your name", "address": "A friend's address", "details": "Connection details"}
+const TITLES := {"main": "Play together", "talk": "Write to friends", "write": "Write to friends", "name": "Your name", "code": "Enter world code", "advanced": "Advanced", "address": "A friend's address", "details": "Connection details"}
+## Where B leads from each of the others.
+const UP := {"write": "talk", "address": "advanced", "details": "advanced"}
 
 ## "main" or "talk": the view it opened with, which B leaves.
 var root := "main"
 var view := ""
+## Opened because somebody knocks: once everybody has been answered it is back to the game.
+var at_door := false
 
 var _room := Vector2(600, 400)
 var _note := ""
@@ -71,7 +75,7 @@ func takes(a: String) -> bool:
 	if _board and _board.takes(a):
 		return true
 	if (a == "dodge" or a == "pause" and not Pad.using_pad) and view != root: # B, or Esc
-		go("talk" if view == "write" else "main")
+		go(UP.get(view, "main"))
 		return true
 	if a == "talk" and not Pad.using_pad: # Enter opens this page, but in here it chooses
 		return true
@@ -106,7 +110,7 @@ func _on_changed() -> void:
 
 
 func _on_found(worlds: Array[Dictionary]) -> void:
-	var short := func(w: Dictionary) -> Array: return [w.address, w.port, w.name, w.players, w.proto]
+	var short := func(w: Dictionary) -> Array: return [w.address, w.port, w.name, w.code, w.players, w.proto]
 	var news := worlds.map(short) != _worlds.map(short)
 	_worlds = worlds.duplicate(true)
 	if news and view == "main":
@@ -133,7 +137,11 @@ func _show(lit: String) -> void:
 		"write": _letters("", Net.TEXT_MAX, "Send", _send)
 		"name": _letters(Net.my_name, Net.NAME_MAX, "Keep", func(t: String) -> void:
 			Net.rename(t)
-			go("main"))
+			go("main"), PadBoard.NAME)
+		"code": _letters("", Net.CODE, "Join", func(t: String) -> void:
+			_note = Net.join_code(t)
+			go("main"), PadBoard.CODE, "Six letters and numbers, from the friend who made the world.")
+		"advanced": _advanced()
 		"address": _letters(Net.last_address if Net.last_address else _near_us(), 21, "Join", func(t: String) -> void:
 			_note = Net.join(t)
 			go("main"), PadBoard.NUMBERS)
@@ -142,8 +150,11 @@ func _show(lit: String) -> void:
 	var rows := _rows()
 	if not rows.is_empty():
 		MenuFocus.chain(rows)
-		# a row that has gone hands over to the first, never to whatever now stands in its place: that may be "Close my world"
+		# a row that has gone hands over to the first, never to whatever now stands in its place: that may be "Close my world".
+		# Nor to "Let ... in": whoever is let in is somebody the host has read the name of.
 		var at := 0
+		while lit and str(rows[at].get_meta("row")).begins_with("in ") and at < rows.size() - 1:
+			at += 1
 		for i in rows.size():
 			if str(rows[i].get_meta("row")) == lit:
 				at = i
@@ -156,34 +167,40 @@ func _rows() -> Array[Button]:
 
 
 func _main() -> void:
+	for id: int in Net.asking:
+		var who: String = Net.asking[id].name
+		_text("%s wants to join" % who, GOLD)
+		_row("in %d" % id, "Let %s in" % who, _answer.bind(id, true))
+		_row("out %d" % id, "Not now", _answer.bind(id, false))
 	if _note:
 		_text(_note, GOLD)
 	match Net.state:
 		Net.ALONE:
 			_text("Up to four consoles on the same home network can share a world.")
-			_row("open", "Open my world to friends", func() -> void:
+			_row("open", "Open my world", func() -> void:
 				_note = Net.open()
 				_again())
 			for w in _worlds:
 				var same: bool = w.proto == Net.proto
 				var full: bool = w.players >= w.max
-				_row("world " + str(w.address), "%s's world   (%s)" % [w.name if w.name else "A friend", "%d of %d%s" % [w.players, w.max, ", full" if full else ""] if same else "another version of the game"], func() -> void:
+				_row("world " + str(w.address), "%s   (%s)" % [Net.named(w.name if w.name else "A friend"), "%d of %d%s" % [w.players, w.max, ", full" if full else ""] if same else "another version of the game"], func() -> void:
 					_note = Net.join("%s:%d" % [w.address, w.port])
 					_again())
 			if _worlds.is_empty():
 				_text("Looking for open worlds on this network...", PALE)
-			_row("address", "Join by address", go.bind("address"))
+			_row("code", "Enter world code", go.bind("code"))
 			_row("name", "Your name:  " + Net.my_name, go.bind("name"))
 		Net.JOINING:
-			_text("Knocking at %s..." % Net.last_address)
+			_text(Net.waiting_for())
 			_row("cancel", "Give up", Net.leave)
 		_:
 			if Net.shut():
 				_text("The network went away. Your world opens again when it is back.")
 			elif Net.is_host():
-				_text("Your world is open. Friends will find it, or can join by address:  " + _where_we_are())
+				_code(Net.code)
+				_text("Give this code to your friends. They also find your world by itself, in their list.")
 			else:
-				_text("You are in %s's world. What you earn here is yours; your own hill waits as you left it." % Net.name_of(1))
+				_text("You are in %s. What you earn here is yours; your own hill waits as you left it." % Net.realm())
 			_text("Here: " + ", ".join(Net.roster.values().map(func(r: Dictionary) -> String: return str(r.name))))
 			_row("talk", "Write to friends", go.bind("talk"))
 			if Net.is_host():
@@ -193,7 +210,28 @@ func _main() -> void:
 				_row("close", "Press again to close it for everybody" if _sure_of == 1 else "Close my world", _close)
 			else:
 				_row("close", "Go back to my own world", Net.leave)
+	_row("advanced", "Advanced", go.bind("advanced"))
+
+
+## What only somebody whose consoles do not find each other needs.
+func _advanced() -> void:
+	_text("This console's address:  " + _where_we_are())
+	if Net.state == Net.ALONE:
+		_row("address", "Join by address", go.bind("address"))
 	_row("details", "Connection details", go.bind("details"))
+
+
+func _answer(id: int, yes: bool) -> void:
+	Net.answer(id, yes)
+	if at_door and Net.asking.is_empty():
+		done.emit()
+
+
+## A world's code, to be read out across a room.
+func _code(code: String) -> void:
+	var l := _text(code, GOLD)
+	l.add_theme_font_override("font", Ui.SERIF)
+	l.add_theme_font_size_override("font_size", Ui.TITLE)
 
 
 func _talk() -> void:
@@ -212,8 +250,9 @@ func _talk() -> void:
 		_row(p, p, _send.bind(p))
 
 
-func _letters(start: String, most: int, finish: String, act: Callable, lines: Array = PadBoard.LETTERS) -> void:
+func _letters(start: String, most: int, finish: String, act: Callable, lines: Array = PadBoard.LETTERS, empty := "") -> void:
 	_board = PadBoard.make(start, most, finish, _room, lines)
+	_board.empty = empty
 	_board.done.connect(act)
 	add_child(_board)
 
@@ -266,7 +305,7 @@ func _row(id: String, words: String, act: Callable) -> void:
 	add_child(b)
 
 
-func _text(words: String, color := Color("e8e0d0")) -> Label:
+func _text(words: String, color := Ui.BONE) -> Label:
 	var l := Label.new()
 	l.text = words
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

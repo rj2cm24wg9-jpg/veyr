@@ -36,24 +36,31 @@ var controls := true
 var blocking := false
 var block_time := 0.0
 var lock_on: SliceFoe
+var safe := 0.0 ## seconds in which nothing hurts: somebody has just pulled us up
+var hands := false ## they are at something, so what holds the arm is no blow
+var open_to_harm := 1.0 ## how much worse a blow is just now
 var home := Vector3.ZERO
 var lowest := -20.0 ## whoever is under this has fallen out of the world and wakes at home; Digging opens the land under it
 
 var _pitch := -0.18
 var _swing := 0.0
 var _landed := false
+var _toward := Vector3.ZERO ## what the hands are at
 var _dodge := 0.0
 var _dodge_dir := Vector3.ZERO
 var _tired := 0.0
 var _ember_wait := 0.0
-var _held_item: Node3D
-var _hand: Node3D
+## Who we are on screen: one of the five people, in what the bag has equipped.
+var figure: HeroFigure
+var _blow := 0
 
 
 func _ready() -> void:
 	floor_block_on_wall = false
 	arm.add_excluded_object(get_rid())
-	_hand = build(body, Color("5a3438"))
+	figure = HeroFigure.new()
+	figure.rotation.y = PI # a person looks along +Z, this body walks along its own -Z
+	body.add_child(figure)
 	# a lantern at the belt, for the dark of a tunnel
 	var glow := OmniLight3D.new()
 	glow.light_color = Kit.AMBER
@@ -61,7 +68,7 @@ func _ready() -> void:
 	glow.omni_range = 6.0
 	glow.position = Vector3(0, 1.3, 0)
 	add_child(glow)
-	bag.changed.connect(_show_held)
+	bag.changed.connect(_dress)
 	camera.fov = Settings.value("fov")
 	camera.far = Settings.preset().far
 	Settings.changed.connect(func(id: String) -> void:
@@ -72,7 +79,7 @@ func _ready() -> void:
 	Pad.action.connect(_on_action)
 
 
-## The hero's shape, ours and a friend's alike. Returns the hand that holds things.
+## A plain shape for a friend's hero, until Friend wears a HeroFigure too. Returns the hand that holds things.
 static func build(on: Node3D, cloak: Color) -> Node3D:
 	Kit.put(on, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
 	Kit.put(on, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
@@ -174,6 +181,7 @@ func _physics_process(dt: float) -> void:
 	if blocking or _swing > 0.0:
 		speed *= 0.45
 	_tired = maxf(0.0, _tired - dt)
+	safe = maxf(0.0, safe - dt)
 	_ember_wait = maxf(0.0, _ember_wait - dt)
 	mana = minf(progress.max_mana(), mana + 3.0 * dt)
 	if running:
@@ -195,9 +203,15 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector3.ZERO
 	_attack(live, dt)
 	var way := want if lock_on == null and _swing <= 0.0 and not blocking else forward()
+	if hands and _toward:
+		way = _toward
+	if _dodge > 0.0:
+		way = _dodge_dir
 	if way.length() > 0.1:
-		body.rotation.y = lerp_angle(body.rotation.y, atan2(-way.x, -way.z), 1.0 - exp(-14.0 * dt))
-	_hand.rotation.x = -1.9 * sin(PI * clampf(_swing / SWING_TIME, 0.0, 1.0))
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(-way.x, -way.z), 1.0 - exp((-30.0 if _dodge > 0.0 else -14.0) * dt))
+	var going := Vector3(velocity.x, 0, velocity.z).rotated(Vector3.UP, -body.rotation.y)
+	figure.stance = &"block" if blocking else &"idle"
+	figure.set_move(-going.z, -going.x)
 
 
 ## A low ledge ahead with room above it: hop onto it.
@@ -222,6 +236,7 @@ func dodge() -> bool:
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	_dodge_dir = Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y).normalized() if stick.length() > 0.2 else -forward()
 	_dodge = DODGE_TIME
+	figure.play_for(&"dodge", DODGE_TIME)
 	_spend(DODGE_COST, 0.6)
 	return true
 
@@ -237,6 +252,8 @@ func dodging() -> bool:
 func _attack(live: bool, dt: float) -> void:
 	if _swing > 0.0:
 		_swing -= dt
+		if hands and _swing <= 0.0:
+			_put_by(false)
 		if not _landed and _swing <= SWING_TIME - HIT_AT:
 			_landed = true
 			strike()
@@ -246,6 +263,8 @@ func _attack(live: bool, dt: float) -> void:
 			_spend(cost * (0.5 if holding_pick() else 1.0), 0.5)
 			_swing = SWING_TIME
 			_landed = false
+			_blow = (_blow + 1) % 2
+			figure.play_for(&"mine" if holding_pick() else &"light1" if _blow else &"light2", SWING_TIME, HIT_AT)
 
 
 ## The moment a swing lands: whoever is in its arc, and if nobody is and a pick is held, the rock it points at.
@@ -299,7 +318,7 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 
 ## A blow coming in. Returns "dodge", "parry", "block" or "hit".
 func take_hit(damage: int, from: Vector3) -> String:
-	if hp <= 0.0 or dodging():
+	if hp <= 0.0 or dodging() or safe > 0.0:
 		return "dodge"
 	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
 	if blocking and facing and block_time <= CombatRules.PARRY_WINDOW:
@@ -308,14 +327,23 @@ func take_hit(damage: int, from: Vector3) -> String:
 	var shield := not bag.equipped("off").is_empty()
 	var held_off := blocking and facing and stamina > 0.0
 	var n := CombatRules.strike(damage, false, 1.0, held_off, shield, _defence())
+	if open_to_harm != 1.0:
+		n = maxi(1, roundi(n * open_to_harm))
 	if held_off:
 		_spend(damage * 0.9, 0.7)
 	hp = maxf(0.0, hp - n)
 	var how := "block" if held_off else "hit"
 	hurt.emit(n, how)
+	if how == "hit":
+		figure.flash()
 	if hp <= 0.0:
 		lock_on = null
+		if hands:
+			_put_by(false)
+		figure.die()
 		died.emit()
+	elif how == "hit" and _swing <= 0.0:
+		figure.play_for(&"hurt", 0.35)
 	return how
 
 
@@ -357,9 +385,32 @@ func cast_ember() -> bool:
 func reach_down() -> bool:
 	if _swing > 0.0 or _dodge > 0.0 or blocking:
 		return false
-	_swing = SWING_TIME
-	_landed = true # nothing is struck by it
+	busy(SWING_TIME)
+	figure.play_for(&"gather", 0.7)
 	return true
+
+
+## The hands are at something for so long, and the body turns to it: nothing is struck, held off or thrown meanwhile.
+## 0 lets go of it.
+func busy(seconds: float, toward := Vector3.ZERO) -> void:
+	_swing = seconds
+	_landed = true
+	_toward = toward * Vector3(1, 0, 1)
+	_put_by(seconds > 0.0)
+	if hands:
+		figure.play_for(&"gather", seconds)
+	else:
+		figure.stop()
+
+
+## What is held is out of the way while the hands are at something: people kneel and reach with empty hands only.
+func _put_by(away: bool) -> void:
+	hands = away
+	if away:
+		figure.hold(&"main", &"")
+		figure.hold(&"shield", &"")
+	else:
+		_dress()
 
 
 func swap() -> void:
@@ -419,8 +470,16 @@ func revive() -> void:
 	hp = progress.max_hp()
 	stamina = progress.max_stamina()
 	mana = progress.max_mana()
+	figure.renew()
 	global_position = home
 	velocity = Vector3.ZERO
+
+
+## On our feet where we lie, with a part of our health, and nothing hurts for some seconds.
+func stand_up(part: float, seconds: float) -> void:
+	hp = maxf(1.0, roundf(progress.max_hp() * part))
+	safe = seconds
+	figure.renew()
 
 
 func _weapon() -> Dictionary:
@@ -440,11 +499,12 @@ func _spend(n: float, wait: float) -> void:
 	_tired = maxf(_tired, wait)
 
 
-func _show_held() -> void:
-	_held_item = put_in_hand(_hand, _held_item, bag.equipped("main"))
+func _dress() -> void:
+	if not hands: # else as soon as they are free
+		figure.dress(bag.equipped)
 
 
-## Puts a weapon's shape in a hand in place of what was there, and returns it.
+## Puts a weapon's plain shape in a friend's hand in place of what was there, and returns it.
 static func put_in_hand(hand: Node3D, was: Node3D, w: Dictionary) -> Node3D:
 	if was:
 		was.queue_free()
@@ -466,13 +526,13 @@ func to_data() -> Dictionary:
 
 
 func from_data(d: Dictionary) -> void:
-	bag.from_data(d.get("bag", []))
-	progress.from_data(d.get("progress", {}))
-	var p: Array = d.get("pos", [])
-	if p.size() == 3:
+	bag.from_data(SaveGame.part(d, "bag", []))
+	progress.from_data(SaveGame.part(d, "progress", {}))
+	var p: Array = SaveGame.part(d, "pos", [])
+	if p.size() == 3 and p.all(func(n: Variant) -> bool: return n is float and is_finite(n)):
 		global_position = Vector3(p[0], p[1], p[2])
-	yaw.rotation.y = float(d.get("yaw", 0.0))
-	hp = clampf(float(d.get("hp", 100.0)), 1.0, progress.max_hp())
+	yaw.rotation.y = float(SaveGame.part(d, "yaw", 0.0))
+	hp = clampf(float(SaveGame.part(d, "hp", 100.0)), 1.0, progress.max_hp())
 	stamina = progress.max_stamina()
 	mana = progress.max_mana()
-	set_first_person(bool(d.get("first", false)))
+	set_first_person(SaveGame.part(d, "first", false))

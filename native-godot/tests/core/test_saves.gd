@@ -144,3 +144,82 @@ func test_a_start_with_the_journey_shut() -> void:
 	_allow()
 	same(SaveGame.write(1, m.snapshot()), OK, "and the new journey is saved")
 	await stop(m)
+
+
+func _put(p: String, text: String) -> void:
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+## Killed between the two renames: the old save is the copy already, the new one still has its working name.
+func test_a_save_cut_off_at_the_last_moment_is_finished() -> void:
+	_two()
+	_put(SaveGame.path(1) + ".tmp", '{"version": 1, "xp": 800}')
+	DirAccess.rename_absolute(SaveGame.path(1), SaveGame.path(1) + ".bak")
+	same(int(SaveGame.read(1).get("xp", 0)), 800, "the newest journey, not the copy")
+	same(SaveGame.told, "", "nothing was lost, so nothing is told")
+	same(SaveGame.write(1, {"xp": 801}), OK, "it goes on")
+	same(int(SaveGame.read(1).xp), 801, "from there")
+	DirAccess.remove_absolute(SaveGame.path(1))
+	_put(SaveGame.path(1) + ".tmp", '{"version": 1, "x')
+	check(int(SaveGame.read(1).get("xp", 0)) > 0 and SaveGame.told.contains("last good copy"), "half a new one is no save: the copy is, and that is said")
+
+
+## A leftover of a save that failed is no journey while the real one is there, nor after a new one was begun.
+func test_a_leftover_never_comes_back() -> void:
+	_two()
+	_put(SaveGame.path(1) + ".tmp", '{"version": 1, "xp": 5}')
+	same(int(SaveGame.read(1).get("xp", 0)), 792, "the save counts")
+	same(SaveGame.set_aside(1), OK, "a new journey")
+	same(SaveGame.read(1), {}, "and then a crash before its first save: neither the copy nor the leftover comes back")
+
+
+func test_begin_again_is_saved_at_once() -> void:
+	_two()
+	Main.saving = true
+	var m := await start()
+	m._begin_again()
+	Main.saving = false
+	Engine.max_fps = 0
+	await stop(m)
+	var d := SaveGame.read(1)
+	check(not d.is_empty() and int(d.get("player", {}).get("progress", {}).get("xp", -1)) == 0, "the new journey is on the disk before anything else can happen")
+
+
+## Closed while lying dead: what was earned is kept, and the hero wakes in the village.
+func test_closing_while_dead_keeps_the_journey() -> void:
+	Main.saving = true
+	var m := await start()
+	m.player.progress.xp = 77
+	m.player.global_position = m.player.home + Vector3(6, 0, 0)
+	m.player.hp = 0.0
+	m._notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	await stop(m)
+	var kept: Dictionary = SaveGame.read(1).get("player", {})
+	same(int(kept.get("progress", {}).get("xp", 0)), 77, "what was earned is kept")
+	m = await start()
+	Main.saving = false
+	Engine.max_fps = 0
+	check(m.player.hp > 50.0 and m.player.global_position.distance_to(m.player.home) < 2.0, "up again in the village")
+	await stop(m)
+
+
+## Something in the file that is not what it should be costs that one thing, never the start or the rest of the journey.
+func test_a_spoiled_part_costs_only_itself() -> void:
+	SaveGame.write(1, {"player": {"pos": null, "yaw": null, "hp": "x", "first": null, "bag": null,
+		"progress": {"xp": 55, "crowns": null, "flags": null, "sb": 3, "marks": null, "follow": null}}, "dig": null})
+	Main.saving = true
+	var m := await start()
+	Main.saving = false
+	Engine.max_fps = 0
+	same(m.player.progress.xp, 55, "what can be read is there")
+	check(m.player.global_position.distance_to(m.player.home) < 2.0 and m.player.hp > 0.0, "the hero stands in the village")
+	await stop(m)
+	SaveGame.write(1, {"player": {"pos": [null, 1, 2], "progress": {"xp": 56}}})
+	Main.saving = true
+	m = await start()
+	Main.saving = false
+	Engine.max_fps = 0
+	same(m.player.progress.xp, 56, "nor does half a place")
+	await stop(m)

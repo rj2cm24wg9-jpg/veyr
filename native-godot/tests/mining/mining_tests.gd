@@ -267,8 +267,8 @@ func play() -> void:
 	for i in 60 * 25:
 		p.yaw.rotation.y = 0.45 * sin(i * 0.012)
 		await get_tree().physics_frame
-		if i % 4 == 0 and DisplayServer.get_name() == "headless":
-			OS.delay_msec(1)
+		if DisplayServer.get_name() == "headless" and not (m.site._tasks.is_empty() and m.site._dirty.is_empty()):
+			OS.delay_msec(2) # as in settle(): the threads that draw what was struck need real time
 	Input.action_release("move_forward")
 	Pad.send("attack", false)
 	await settle(m)

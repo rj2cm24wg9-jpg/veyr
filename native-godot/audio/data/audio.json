@@ -12,37 +12,39 @@
      "files": [
       [
        "sfx/swing_l_1.ogg",
-       1.0745
+       1.3943
       ],
       [
        "sfx/swing_l_2.ogg",
-       0.9307
+       1.0247
       ]
      ],
      "gain": 0.45,
      "rate": 1,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/swing_light_own_1.ogg",
-       0.12428
+       "free/swing_l_1.ogg",
+       2.477
       ],
       [
-       "synth/swing_light_own_2.ogg",
-       0.16201
+       "free/swing_l_2.ogg",
+       2.10753
       ],
       [
-       "synth/swing_light_own_3.ogg",
-       0.10822
+       "free/swing_l_3.ogg",
+       1.86871
       ]
      ],
-     "gain": 1,
+     "gain": 0.45,
      "rate": 1,
-     "spread": 0
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ]
   },
@@ -56,37 +58,39 @@
      "files": [
       [
        "sfx/swing_h_1.ogg",
-       1.1264
+       1.1943
       ],
       [
        "sfx/swing_h_2.ogg",
-       0.8878
+       1.0516
       ]
      ],
      "gain": 0.6,
      "rate": 1,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/swing_heavy_own_1.ogg",
-       0.32071
+       "free/swing_h_1.ogg",
+       1.01284
       ],
       [
-       "synth/swing_heavy_own_2.ogg",
-       0.32137
+       "free/swing_h_2.ogg",
+       1.04522
       ],
       [
-       "synth/swing_heavy_own_3.ogg",
-       0.2984
+       "free/swing_h_3.ogg",
+       0.86335
       ]
      ],
-     "gain": 1,
+     "gain": 0.6,
      "rate": 1,
-     "spread": 0
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ]
   },
@@ -100,28 +104,29 @@
      "files": [
       [
        "sfx/hit_l_1.ogg",
-       0.5981
+       0.5952
       ],
       [
        "sfx/hit_l_2.ogg",
-       0.5
+       0.4993
       ],
       [
        "sfx/hit_l_3.ogg",
-       1.0178
+       1.0313
       ],
       [
        "sfx/hit_l_4.ogg",
-       2
+       2.0116
       ],
       [
        "sfx/hit_l_5.ogg",
-       1.685
+       1.7186
       ]
      ],
      "gain": 0.7,
      "rate": 1,
-     "spread": 0.12
+     "spread": 0.12,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -154,28 +159,29 @@
      "files": [
       [
        "sfx/hit_l_1.ogg",
-       0.5981
+       0.5952
       ],
       [
        "sfx/hit_l_2.ogg",
-       0.5
+       0.4993
       ],
       [
        "sfx/hit_l_3.ogg",
-       1.0178
+       1.0313
       ],
       [
        "sfx/hit_l_4.ogg",
-       2
+       2.0116
       ],
       [
        "sfx/hit_l_5.ogg",
-       1.685
+       1.7186
       ]
      ],
      "gain": 0.7,
      "rate": 0.85,
-     "spread": 0.12
+     "spread": 0.12,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -208,24 +214,25 @@
      "files": [
       [
        "sfx/hit_h_1.ogg",
-       0.9374
+       1.0296
       ],
       [
        "sfx/hit_h_2.ogg",
-       0.6648
+       0.6981
       ],
       [
        "sfx/hit_h_3.ogg",
-       1.2992
+       1.3134
       ],
       [
        "sfx/hit_h_4.ogg",
-       1.2351
+       1.2462
       ]
      ],
      "gain": 0.85,
      "rate": 1,
-     "spread": 0.12
+     "spread": 0.12,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -258,24 +265,25 @@
      "files": [
       [
        "sfx/hit_h_1.ogg",
-       0.9374
+       1.0296
       ],
       [
        "sfx/hit_h_2.ogg",
-       0.6648
+       0.6981
       ],
       [
        "sfx/hit_h_3.ogg",
-       1.2992
+       1.3134
       ],
       [
        "sfx/hit_h_4.ogg",
-       1.2351
+       1.2462
       ]
      ],
      "gain": 0.85,
      "rate": 0.85,
-     "spread": 0.12
+     "spread": 0.12,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -308,16 +316,17 @@
      "files": [
       [
        "sfx/hurt_1.ogg",
-       0.7953
+       0.7822
       ],
       [
        "sfx/hurt_2.ogg",
-       1.2574
+       1.3267
       ]
      ],
      "gain": 0.6,
      "rate": 1,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -335,16 +344,28 @@
     {
      "files": [
       [
-       "synth/hurt_own_1.ogg",
-       0.85718
+       "free/hurt_1.ogg",
+       1.90271
       ],
       [
-       "synth/hurt_own_2.ogg",
-       0.90029
+       "free/hurt_2.ogg",
+       1.79087
       ],
       [
-       "synth/hurt_own_3.ogg",
-       0.76629
+       "free/hurt_3.ogg",
+       1.84577
+      ]
+     ],
+     "gain": 0.6,
+     "rate": 1,
+     "spread": 0.1,
+     "flat": 0.7071
+    },
+    {
+     "files": [
+      [
+       "synth/hurt.ogg",
+       0.37196
       ]
      ],
      "gain": 1,
@@ -363,20 +384,21 @@
      "files": [
       [
        "sfx/block_1.ogg",
-       0.6569
+       0.6928
       ],
       [
        "sfx/block_2.ogg",
-       1.2741
+       1.2831
       ],
       [
        "sfx/block_3.ogg",
-       1.1949
+       1.2251
       ]
      ],
      "gain": 0.7,
      "rate": 1,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ]
   },
@@ -390,16 +412,17 @@
      "files": [
       [
        "sfx/crit_1.ogg",
-       0.9166
+       0.9399
       ],
       [
        "sfx/crit_2.ogg",
-       1.0909
+       1.1192
       ]
      ],
      "gain": 0.8,
      "rate": 1,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -417,16 +440,28 @@
     {
      "files": [
       [
-       "synth/crit_own_1.ogg",
-       0.95907
+       "free/crit_1.ogg",
+       2.6181
       ],
       [
-       "synth/crit_own_2.ogg",
-       0.98859
+       "free/crit_2.ogg",
+       2.44865
       ],
       [
-       "synth/crit_own_3.ogg",
-       0.91114
+       "free/crit_3.ogg",
+       2.07662
+      ]
+     ],
+     "gain": 0.8,
+     "rate": 1,
+     "spread": 0.06,
+     "flat": 0.7071
+    },
+    {
+     "files": [
+      [
+       "synth/crit.ogg",
+       0.40429
       ]
      ],
      "gain": 1,
@@ -445,37 +480,39 @@
      "files": [
       [
        "sfx/parry_1.ogg",
-       1.075
+       1.1533
       ],
       [
        "sfx/parry_2.ogg",
-       0.9302
+       0.9734
       ]
      ],
      "gain": 0.75,
      "rate": 1,
-     "spread": 0.04
+     "spread": 0.04,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/parry_own_1.ogg",
-       0.88726
+       "free/parry_1.ogg",
+       1.81731
       ],
       [
-       "synth/parry_own_2.ogg",
-       0.86887
+       "free/parry_2.ogg",
+       1.62494
       ],
       [
-       "synth/parry_own_3.ogg",
-       0.91766
+       "free/parry_3.ogg",
+       1.58692
       ]
      ],
-     "gain": 1,
+     "gain": 0.75,
      "rate": 1,
-     "spread": 0
+     "spread": 0.04,
+     "flat": 0.7071
     }
    ]
   },
@@ -489,37 +526,39 @@
      "files": [
       [
        "sfx/dodge_1.ogg",
-       1.2096
+       1.1988
       ],
       [
        "sfx/dodge_2.ogg",
-       0.8267
+       0.8175
       ]
      ],
      "gain": 0.5,
      "rate": 1,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/dodge_own_1.ogg",
-       0.10397
+       "free/dodge_1.ogg",
+       1.80911
       ],
       [
-       "synth/dodge_own_2.ogg",
-       0.12628
+       "free/dodge_2.ogg",
+       1.95306
       ],
       [
-       "synth/dodge_own_3.ogg",
-       0.10929
+       "free/dodge_3.ogg",
+       1.82042
       ]
      ],
-     "gain": 1,
+     "gain": 0.5,
      "rate": 1,
-     "spread": 0
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ]
   },
@@ -533,16 +572,17 @@
      "files": [
       [
        "sfx/death_1.ogg",
-       0.8294
+       1.0029
       ],
       [
        "sfx/death_2.ogg",
-       1.2058
+       1.7939
       ]
      ],
      "gain": 0.8,
      "rate": 1,
-     "spread": 0
+     "spread": 0,
+     "flat": 0.7071
     }
    ],
    "own": [
@@ -577,37 +617,39 @@
      "files": [
       [
        "sfx/ember_1.ogg",
-       1.1998
+       1.2118
       ],
       [
        "sfx/ember_2.ogg",
-       0.8335
+       0.8499
       ]
      ],
      "gain": 0.65,
      "rate": 1,
-     "spread": 0.03
+     "spread": 0.03,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/ember_own_1.ogg",
-       0.54868
+       "free/ember_1.ogg",
+       1.77968
       ],
       [
-       "synth/ember_own_2.ogg",
-       0.54294
+       "free/ember_2.ogg",
+       1.95049
       ],
       [
-       "synth/ember_own_3.ogg",
-       0.54523
+       "free/ember_3.ogg",
+       1.8164
       ]
      ],
-     "gain": 1,
+     "gain": 0.65,
      "rate": 1,
-     "spread": 0
+     "spread": 0.03,
+     "flat": 0.7071
     }
    ]
   },
@@ -648,16 +690,17 @@
      "files": [
       [
        "sfx/thud_1.ogg",
-       0.9559
+       0.9727
       ],
       [
        "sfx/thud_2.ogg",
-       1.0461
+       1.1119
       ]
      ],
      "gain": 0.75,
      "rate": 1,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -675,16 +718,28 @@
     {
      "files": [
       [
-       "synth/thud_own_1.ogg",
-       0.99684
+       "free/thud_1.ogg",
+       2.41766
       ],
       [
-       "synth/thud_own_2.ogg",
-       0.94204
+       "free/thud_2.ogg",
+       3.00626
       ],
       [
-       "synth/thud_own_3.ogg",
-       0.93143
+       "free/thud_3.ogg",
+       2.83751
+      ]
+     ],
+     "gain": 0.75,
+     "rate": 1,
+     "spread": 0.1,
+     "flat": 0.7071
+    },
+    {
+     "files": [
+      [
+       "synth/thud.ogg",
+       0.47114
       ]
      ],
      "gain": 1,
@@ -768,28 +823,29 @@
      "files": [
       [
        "sfx/step_grass_1.ogg",
-       1.0722
+       1.1119
       ],
       [
        "sfx/step_grass_2.ogg",
-       0.5
+       0.4986
       ],
       [
        "sfx/step_grass_3.ogg",
-       1.233
+       1.3055
       ],
       [
        "sfx/step_grass_4.ogg",
-       1.1311
+       1.1887
       ],
       [
        "sfx/step_grass_5.ogg",
-       1.3565
+       1.4462
       ]
      ],
      "gain": 0.22,
      "rate": 1,
-     "spread": 0.16
+     "spread": 0.16,
+     "flat": 0.7071
     }
    ]
   },
@@ -803,28 +859,29 @@
      "files": [
       [
        "sfx/step_dirt_1.ogg",
-       1.5389
+       1.5474
       ],
       [
        "sfx/step_dirt_2.ogg",
-       1.0673
+       1.0679
       ],
       [
        "sfx/step_dirt_3.ogg",
-       0.8291
+       0.9986
       ],
       [
        "sfx/step_dirt_4.ogg",
-       1.0097
+       1.0719
       ],
       [
        "sfx/step_dirt_5.ogg",
-       0.7272
+       0.786
       ]
      ],
      "gain": 0.28,
      "rate": 1,
-     "spread": 0.16
+     "spread": 0.16,
+     "flat": 0.7071
     }
    ]
   },
@@ -838,28 +895,29 @@
      "files": [
       [
        "sfx/step_stone_1.ogg",
-       1.6172
+       1.6934
       ],
       [
        "sfx/step_stone_2.ogg",
-       0.7899
+       0.7926
       ],
       [
        "sfx/step_stone_3.ogg",
-       0.8456
+       0.8786
       ],
       [
        "sfx/step_stone_4.ogg",
-       0.949
+       1.0041
       ],
       [
        "sfx/step_stone_5.ogg",
-       0.9756
+       1.0339
       ]
      ],
      "gain": 0.28,
      "rate": 1,
-     "spread": 0.16
+     "spread": 0.16,
+     "flat": 0.7071
     }
    ]
   },
@@ -873,28 +931,29 @@
      "files": [
       [
        "sfx/step_wood_1.ogg",
-       1.1235
+       1.1244
       ],
       [
        "sfx/step_wood_2.ogg",
-       1.0937
+       1.0922
       ],
       [
        "sfx/step_wood_3.ogg",
-       1.0026
+       1.008
       ],
       [
        "sfx/step_wood_4.ogg",
-       0.7459
+       0.7531
       ],
       [
        "sfx/step_wood_5.ogg",
-       1.0883
+       1.0885
       ]
      ],
      "gain": 0.28,
      "rate": 1,
-     "spread": 0.16
+     "spread": 0.16,
+     "flat": 0.7071
     }
    ]
   },
@@ -908,28 +967,29 @@
      "files": [
       [
        "sfx/chop_1.ogg",
-       0.7465
+       0.7476
       ],
       [
        "sfx/chop_2.ogg",
-       1.445
+       1.4968
       ],
       [
        "sfx/chop_3.ogg",
-       1.0249
+       1.137
       ],
       [
        "sfx/chop_4.ogg",
-       1.1344
+       1.1448
       ],
       [
        "sfx/chop_5.ogg",
-       0.7974
+       0.8043
       ]
      ],
      "gain": 0.6,
      "rate": 1,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     }
    ]
   },
@@ -943,37 +1003,39 @@
      "files": [
       [
        "sfx/fibre_1.ogg",
-       0.7434
+       0.7731
       ],
       [
        "sfx/fibre_2.ogg",
-       1.3452
+       1.4016
       ]
      ],
      "gain": 0.6,
      "rate": 1,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/gather_fibre_own_1.ogg",
-       0.17401
+       "free/fibre_1.ogg",
+       1.81295
       ],
       [
-       "synth/gather_fibre_own_2.ogg",
-       0.18587
+       "free/fibre_2.ogg",
+       1.32037
       ],
       [
-       "synth/gather_fibre_own_3.ogg",
-       0.1577
+       "free/fibre_3.ogg",
+       1.37162
       ]
      ],
-     "gain": 1,
+     "gain": 0.6,
      "rate": 1,
-     "spread": 0
+     "spread": 0.1,
+     "flat": 0.7071
     }
    ]
   },
@@ -987,28 +1049,29 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.62,
      "rate": 0.86,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -1041,28 +1104,29 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.6,
      "rate": 0.94,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -1095,28 +1159,29 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.56,
      "rate": 1.12,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -1149,28 +1214,29 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.6,
      "rate": 1,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     }
    ]
   },
@@ -1184,43 +1250,45 @@
      "files": [
       [
        "sfx/chop_1.ogg",
-       0.7465
+       0.7476
       ],
       [
        "sfx/chop_2.ogg",
-       1.445
+       1.4968
       ],
       [
        "sfx/chop_3.ogg",
-       1.0249
+       1.137
       ],
       [
        "sfx/chop_4.ogg",
-       1.1344
+       1.1448
       ],
       [
        "sfx/chop_5.ogg",
-       0.7974
+       0.8043
       ]
      ],
      "gain": 0.57,
      "rate": 0.82,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
        "sfx/thud_1.ogg",
-       0.9559
+       0.9727
       ],
       [
        "sfx/thud_2.ogg",
-       1.0461
+       1.1119
       ]
      ],
      "gain": 0.55,
      "rate": 0.9,
-     "spread": 0.08
+     "spread": 0.08,
+     "flat": 0.7071
     }
    ],
    "own": [
@@ -1228,47 +1296,49 @@
      "files": [
       [
        "sfx/chop_1.ogg",
-       0.7465
+       0.7476
       ],
       [
        "sfx/chop_2.ogg",
-       1.445
+       1.4968
       ],
       [
        "sfx/chop_3.ogg",
-       1.0249
+       1.137
       ],
       [
        "sfx/chop_4.ogg",
-       1.1344
+       1.1448
       ],
       [
        "sfx/chop_5.ogg",
-       0.7974
+       0.8043
       ]
      ],
      "gain": 0.57,
      "rate": 0.82,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
-       "synth/spent_wood_own_1.ogg",
-       0.22469
+       "free/thud_1.ogg",
+       2.41766
       ],
       [
-       "synth/spent_wood_own_2.ogg",
-       0.24595
+       "free/thud_2.ogg",
+       3.00626
       ],
       [
-       "synth/spent_wood_own_3.ogg",
-       0.23536
+       "free/thud_3.ogg",
+       2.83751
       ]
      ],
-     "gain": 1,
-     "rate": 1,
-     "spread": 0
+     "gain": 0.55,
+     "rate": 0.9,
+     "spread": 0.08,
+     "flat": 0.7071
     }
    ]
   },
@@ -1282,37 +1352,39 @@
      "files": [
       [
        "sfx/fibre_1.ogg",
-       0.7434
+       0.7731
       ],
       [
        "sfx/fibre_2.ogg",
-       1.3452
+       1.4016
       ]
      ],
      "gain": 0.57,
      "rate": 0.82,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/spent_fibre_own_1.ogg",
-       0.14917
+       "free/fibre_1.ogg",
+       1.81295
       ],
       [
-       "synth/spent_fibre_own_2.ogg",
-       0.13763
+       "free/fibre_2.ogg",
+       1.32037
       ],
       [
-       "synth/spent_fibre_own_3.ogg",
-       0.13767
+       "free/fibre_3.ogg",
+       1.37162
       ]
      ],
-     "gain": 1,
-     "rate": 1,
-     "spread": 0
+     "gain": 0.57,
+     "rate": 0.82,
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ]
   },
@@ -1326,43 +1398,45 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.589,
      "rate": 0.705,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
        "sfx/thud_1.ogg",
-       0.9559
+       0.9727
       ],
       [
        "sfx/thud_2.ogg",
-       1.0461
+       1.1119
       ]
      ],
      "gain": 0.35,
      "rate": 1.25,
-     "spread": 0.08
+     "spread": 0.08,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -1389,42 +1463,63 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.589,
      "rate": 0.705,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
-       "synth/spent_iron_own_1.ogg",
-       0.20135
+       "free/thud_1.ogg",
+       2.41766
       ],
       [
-       "synth/spent_iron_own_2.ogg",
-       0.18212
+       "free/thud_2.ogg",
+       3.00626
       ],
       [
-       "synth/spent_iron_own_3.ogg",
-       0.1918
+       "free/thud_3.ogg",
+       2.83751
+      ]
+     ],
+     "gain": 0.35,
+     "rate": 1.25,
+     "spread": 0.08,
+     "flat": 0.7071
+    },
+    {
+     "files": [
+      [
+       "synth/spent_iron_1.ogg",
+       0.06051
+      ],
+      [
+       "synth/spent_iron_2.ogg",
+       0.06041
+      ],
+      [
+       "synth/spent_iron_3.ogg",
+       0.0629
       ]
      ],
      "gain": 1,
@@ -1443,43 +1538,45 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.57,
      "rate": 0.771,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
        "sfx/thud_1.ogg",
-       0.9559
+       0.9727
       ],
       [
        "sfx/thud_2.ogg",
-       1.0461
+       1.1119
       ]
      ],
      "gain": 0.35,
      "rate": 1.25,
-     "spread": 0.08
+     "spread": 0.08,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -1506,42 +1603,63 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.57,
      "rate": 0.771,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
-       "synth/spent_copper_own_1.ogg",
-       0.18798
+       "free/thud_1.ogg",
+       2.41766
       ],
       [
-       "synth/spent_copper_own_2.ogg",
-       0.18622
+       "free/thud_2.ogg",
+       3.00626
       ],
       [
-       "synth/spent_copper_own_3.ogg",
-       0.17483
+       "free/thud_3.ogg",
+       2.83751
+      ]
+     ],
+     "gain": 0.35,
+     "rate": 1.25,
+     "spread": 0.08,
+     "flat": 0.7071
+    },
+    {
+     "files": [
+      [
+       "synth/spent_copper_1.ogg",
+       0.06941
+      ],
+      [
+       "synth/spent_copper_2.ogg",
+       0.06476
+      ],
+      [
+       "synth/spent_copper_3.ogg",
+       0.06597
       ]
      ],
      "gain": 1,
@@ -1560,43 +1678,45 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.532,
      "rate": 0.918,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
        "sfx/thud_1.ogg",
-       0.9559
+       0.9727
       ],
       [
        "sfx/thud_2.ogg",
-       1.0461
+       1.1119
       ]
      ],
      "gain": 0.35,
      "rate": 1.25,
-     "spread": 0.08
+     "spread": 0.08,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -1623,42 +1743,63 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.532,
      "rate": 0.918,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
-       "synth/spent_flint_own_1.ogg",
-       0.18895
+       "free/thud_1.ogg",
+       2.41766
       ],
       [
-       "synth/spent_flint_own_2.ogg",
-       0.2209
+       "free/thud_2.ogg",
+       3.00626
       ],
       [
-       "synth/spent_flint_own_3.ogg",
-       0.20287
+       "free/thud_3.ogg",
+       2.83751
+      ]
+     ],
+     "gain": 0.35,
+     "rate": 1.25,
+     "spread": 0.08,
+     "flat": 0.7071
+    },
+    {
+     "files": [
+      [
+       "synth/spent_flint_1.ogg",
+       0.15742
+      ],
+      [
+       "synth/spent_flint_2.ogg",
+       0.20295
+      ],
+      [
+       "synth/spent_flint_3.ogg",
+       0.1735
       ]
      ],
      "gain": 1,
@@ -1677,43 +1818,45 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.57,
      "rate": 0.82,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
        "sfx/thud_1.ogg",
-       0.9559
+       0.9727
       ],
       [
        "sfx/thud_2.ogg",
-       1.0461
+       1.1119
       ]
      ],
      "gain": 0.35,
      "rate": 1.25,
-     "spread": 0.08
+     "spread": 0.08,
+     "flat": 0.7071
     }
    ],
    "own": [
@@ -1721,47 +1864,49 @@
      "files": [
       [
        "sfx/mine_1.ogg",
-       0.9698
+       0.9653
       ],
       [
        "sfx/mine_2.ogg",
-       0.7589
+       0.812
       ],
       [
        "sfx/mine_3.ogg",
-       0.9211
+       0.9688
       ],
       [
        "sfx/mine_4.ogg",
-       1.3558
+       1.4368
       ],
       [
        "sfx/mine_5.ogg",
-       1.088
+       1.1285
       ]
      ],
      "gain": 0.57,
      "rate": 0.82,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     },
     {
      "files": [
       [
-       "synth/spent_rock_own_1.ogg",
-       0.14111
+       "free/thud_1.ogg",
+       2.41766
       ],
       [
-       "synth/spent_rock_own_2.ogg",
-       0.14513
+       "free/thud_2.ogg",
+       3.00626
       ],
       [
-       "synth/spent_rock_own_3.ogg",
-       0.15555
+       "free/thud_3.ogg",
+       2.83751
       ]
      ],
-     "gain": 1,
-     "rate": 1,
-     "spread": 0
+     "gain": 0.35,
+     "rate": 1.25,
+     "spread": 0.08,
+     "flat": 0.7071
     }
    ]
   },
@@ -1775,37 +1920,39 @@
      "files": [
       [
        "sfx/pickup_1.ogg",
-       1.1221
+       1.1504
       ],
       [
        "sfx/pickup_2.ogg",
-       0.8912
+       0.9212
       ]
      ],
      "gain": 0.45,
      "rate": 1,
-     "spread": 0.06
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/pickup_own_1.ogg",
-       0.20963
+       "free/pickup_1.ogg",
+       1.89755
       ],
       [
-       "synth/pickup_own_2.ogg",
-       0.21172
+       "free/pickup_2.ogg",
+       2.46295
       ],
       [
-       "synth/pickup_own_3.ogg",
-       0.21807
+       "free/pickup_3.ogg",
+       1.65207
       ]
      ],
-     "gain": 1,
+     "gain": 0.45,
      "rate": 1,
-     "spread": 0
+     "spread": 0.06,
+     "flat": 0.7071
     }
    ]
   },
@@ -1819,37 +1966,39 @@
      "files": [
       [
        "sfx/craft_1.ogg",
-       0.7628
+       0.8639
       ],
       [
        "sfx/craft_2.ogg",
-       1.311
+       1.6703
       ]
      ],
      "gain": 0.55,
      "rate": 1,
-     "spread": 0.03
+     "spread": 0.03,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/craft_own_1.ogg",
-       0.21017
+       "free/craft_1.ogg",
+       2.10099
       ],
       [
-       "synth/craft_own_2.ogg",
-       0.20634
+       "free/craft_2.ogg",
+       1.8262
       ],
       [
-       "synth/craft_own_3.ogg",
-       0.20821
+       "free/craft_3.ogg",
+       1.98347
       ]
      ],
-     "gain": 1,
+     "gain": 0.55,
      "rate": 1,
-     "spread": 0
+     "spread": 0.03,
+     "flat": 0.7071
     }
    ]
   },
@@ -1863,20 +2012,21 @@
      "files": [
       [
        "sfx/ui_1.ogg",
-       0.6321
+       0.6441
       ],
       [
        "sfx/ui_2.ogg",
-       0.9859
+       1.0543
       ],
       [
        "sfx/ui_3.ogg",
-       1.6045
+       1.7025
       ]
      ],
      "gain": 0.35,
      "rate": 1,
-     "spread": 0.1
+     "spread": 0.1,
+     "flat": 0.7071
     }
    ]
   },
@@ -1890,16 +2040,17 @@
      "files": [
       [
        "sfx/deny_1.ogg",
-       0.9861
+       0.9796
       ],
       [
        "sfx/deny_2.ogg",
-       1.0141
+       1.0056
       ]
      ],
      "gain": 0.4,
      "rate": 1,
-     "spread": 0.05
+     "spread": 0.05,
+     "flat": 0.7071
     }
    ]
   },
@@ -1913,16 +2064,17 @@
      "files": [
       [
        "sfx/reward_1.ogg",
-       1.0247
+       1.5658
       ],
       [
        "sfx/reward_2.ogg",
-       0.9759
+       1.1374
       ]
      ],
      "gain": 0.55,
      "rate": 1,
-     "spread": 0
+     "spread": 0,
+     "flat": 0.7071
     }
    ],
    "own": [
@@ -1957,37 +2109,35 @@
      "files": [
       [
        "sfx/quest_1.ogg",
-       0.9782
+       0.9824
       ],
       [
        "sfx/quest_2.ogg",
-       1.0223
+       1.0153
       ]
      ],
      "gain": 0.45,
      "rate": 1,
-     "spread": 0
+     "spread": 0,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/quest_own_1.ogg",
-       0.16975
+       "free/quest_1.ogg",
+       1.89993
       ],
       [
-       "synth/quest_own_2.ogg",
-       0.16975
-      ],
-      [
-       "synth/quest_own_3.ogg",
-       0.16975
+       "free/quest_2.ogg",
+       2.03098
       ]
      ],
-     "gain": 1,
+     "gain": 0.45,
      "rate": 1,
-     "spread": 0
+     "spread": 0,
+     "flat": 0.7071
     }
    ]
   },
@@ -2001,16 +2151,17 @@
      "files": [
       [
        "sfx/gate_1.ogg",
-       0.9614
+       1.0105
       ],
       [
        "sfx/gate_2.ogg",
-       1.0401
+       1.0778
       ]
      ],
      "gain": 0.6,
      "rate": 1,
-     "spread": 0.02
+     "spread": 0.02,
+     "flat": 0.7071
     },
     {
      "files": [
@@ -2036,16 +2187,28 @@
     {
      "files": [
       [
-       "synth/gate_own_1.ogg",
-       0.9458
+       "free/gate_1.ogg",
+       1.25516
+      ]
+     ],
+     "gain": 0.6,
+     "rate": 1,
+     "spread": 0.02,
+     "flat": 0.7071
+    },
+    {
+     "files": [
+      [
+       "synth/gate_1.ogg",
+       0.43205
       ],
       [
-       "synth/gate_own_2.ogg",
-       0.9458
+       "synth/gate_2.ogg",
+       0.43205
       ],
       [
-       "synth/gate_own_3.ogg",
-       0.9458
+       "synth/gate_3.ogg",
+       0.43205
       ]
      ],
      "gain": 1,
@@ -2064,37 +2227,39 @@
      "files": [
       [
        "sfx/growl_1.ogg",
-       0.9065
+       0.9067
       ],
       [
        "sfx/growl_2.ogg",
-       1.1032
+       1.1139
       ]
      ],
      "gain": 0.55,
      "rate": 1,
-     "spread": 0.12
+     "spread": 0.12,
+     "flat": 0.7071
     }
    ],
    "own": [
     {
      "files": [
       [
-       "synth/growl_own_1.ogg",
-       0.14995
+       "free/growl_1.ogg",
+       2.19848
       ],
       [
-       "synth/growl_own_2.ogg",
-       0.15535
+       "free/growl_2.ogg",
+       1.80426
       ],
       [
-       "synth/growl_own_3.ogg",
-       0.16697
+       "free/growl_3.ogg",
+       1.77536
       ]
      ],
-     "gain": 1,
+     "gain": 0.55,
      "rate": 1,
-     "spread": 0
+     "spread": 0.12,
+     "flat": 0.7071
     }
    ]
   },
@@ -4194,7 +4359,7 @@
      "files": [
       [
        "sfx/thunder_1.ogg",
-       1
+       0.9985
       ]
      ],
      "gain": 0.8,
@@ -4213,16 +4378,17 @@
      "files": [
       [
        "sfx/drip_1.ogg",
-       0.5847
+       0.593
       ],
       [
        "sfx/drip_2.ogg",
-       1.7102
+       1.7512
       ]
      ],
      "gain": 0.5,
      "rate": 1,
-     "spread": 0.12
+     "spread": 0.12,
+     "flat": 0.7071
     }
    ]
   },
@@ -4236,11 +4402,11 @@
      "files": [
       [
        "sfx/wolf_1.ogg",
-       0.8707
+       0.8623
       ],
       [
        "sfx/wolf_2.ogg",
-       1.1485
+       1.1601
       ]
      ],
      "gain": 8,
@@ -5526,6 +5692,28 @@
    "clack",
    "kindle",
    "dart"
+  ]
+ },
+ "own_beds": {
+  "amb_wind": [
+   "free/amb_wind.ogg",
+   0.39811
+  ],
+  "amb_forest": [
+   "free/amb_forest.ogg",
+   1.18319
+  ],
+  "amb_night": [
+   "free/amb_night.ogg",
+   0.26303
+  ],
+  "amb_rain": [
+   "free/amb_rain.ogg",
+   0.93325
+  ],
+  "amb_water": [
+   "free/amb_water.ogg",
+   0.58884
   ]
  }
 }

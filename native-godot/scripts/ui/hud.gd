@@ -22,6 +22,7 @@ const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, 
 ## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
 const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
+const AT_ONCE := 1000 ## letters of a long page made in one frame: the first of them more than fill it
 
 var player: Player
 var story: Story ## null where there is nobody to talk to
@@ -69,9 +70,12 @@ var _boss_id := ""
 ## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
 var _bring := 0
 var _list_room := Vector2(640, 470)
-var _slot_style := _box(0.62, 0.3, 1, 4, 2)
-var _held_style := _box(0.72, 1.0, 2, 4, 2)
-var _empty_style := _box(0.4, 0.25, 1, 0, 0)
+## Rows of ["head" or "line", words] that _write_on() has still to make, and the frame in which the screen was opened.
+var _to_come: Array = []
+var _opened := 0
+var _slot_style := Plate.of(_box(0.62, 0.3, 1, 4, 2))
+var _held_style := Plate.of(_box(0.72, 1.0, 2, 4, 2))
+var _empty_style := Plate.of(_box(0.4, 0.25, 1, 0, 0))
 var _left: VBoxContainer
 var _party := VBoxContainer.new()
 var _chat := ChatLog.new()
@@ -199,6 +203,12 @@ func _ready() -> void:
 	_draw_slots()
 	player.progress.changed.connect(_draw_worth)
 	_draw_worth()
+	# the dark edge is for words over the world: on the panel's own soot nobody sees it, and each line of them is drawn twice
+	_panel.theme = Theme.new()
+	_panel.theme.set_constant("outline_size", "Label", 0)
+	Plate.dress(root)
+	finished("Done", "Pay", "Next", 0.0) # not shown: FirstLetters looks for the kinds of letters there are
+	root.add_child(FirstLetters.new())
 
 
 func _process(dt: float) -> void:
@@ -231,6 +241,8 @@ func _process(dt: float) -> void:
 		var news := _line_left > 0.0 and _who.text == ""
 		_notice.text = "The controller is not connected." if Pad.missing else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
 		_fit_list()
+		if _opened != Engine.get_process_frames():
+			_write_on()
 		MenuFocus.keep(_list)
 		if _asking():
 			_repeat.rest()
@@ -478,6 +490,8 @@ func open(which: String) -> void:
 	_repeat.rest()
 	_frame.visible = false
 	_scroll.scroll_vertical = 0
+	_to_come = []
+	_opened = Engine.get_process_frames()
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
@@ -559,10 +573,8 @@ func open(which: String) -> void:
 			_controls()
 		"credits":
 			_title.text = "Credits"
-			for part: Array in Credits.rows():
-				_text(part[1])
-				if part[0] == "head":
-					(_list.get_child(-1) as Label).add_theme_color_override("font_color", BRIGHT)
+			_to_come = Credits.rows()
+			_write_on()
 		"again":
 			_title.text = "Begin again?"
 			_text("A new journey starts from nothing. This one is saved first and set aside.")
@@ -678,7 +690,19 @@ func _text(text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size.x = _list.size.x # without a width it would be wrapped twice: at none, and then at its own
 	_list.add_child(l)
+
+
+## The next rows of a page too long to be made at once: opening it would hold the game still.
+func _write_on() -> void:
+	var letters := 0
+	while letters < AT_ONCE and not _to_come.is_empty():
+		var part: Array = _to_come.pop_front()
+		_text(part[1])
+		if part[0] == "head":
+			(_list.get_child(-1) as Label).add_theme_color_override("font_color", BRIGHT)
+		letters += part[1].length()
 
 
 ## The seven plates are made once. Only what is written on them changes, so picking up ore builds nothing.
@@ -695,6 +719,7 @@ func _make_slots() -> void:
 		l.max_lines_visible = 2
 		l.custom_minimum_size.y = 50
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.z_index = 1 # after all the plates, which then go to the card as one
 		p.add_child(l)
 		_slots.add_child(p)
 

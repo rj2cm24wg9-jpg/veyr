@@ -17,6 +17,9 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Writing to friends:** LB + D-pad up. Nine ready lines, or a letter board made for a controller. On or off in Options, Sound.
 - **Hearthfen:** eight people to speak to, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
   first made knife.
+- **Speed on the television:** the first words somebody says, the reward after a notice, the bag and Credits come up without a
+  hitch. HUD and menus look as before and give the graphics card a quarter to three quarters less to do. Counted on a desktop
+  processor, not on a console yet (`tests/hud/measure`).
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the

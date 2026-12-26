@@ -141,3 +141,19 @@ func test_no_blow_shakes_the_view_away() -> void:
 	await frames(60)
 	near(m.player.camera.h_offset, 0.0, 0.001, "and is still again within a second")
 	await stop(m)
+
+
+func test_a_foe_freed_while_it_rocks_stops_no_other() -> void:
+	var m := await start()
+	var gone := _meet(m)
+	var here := m._spawn("goblin", m.player.global_position + m.player.forward() * 3.0)
+	var reads := _reads(m)
+	reads._on_struck(gone, 1, 1.0)
+	gone.free()
+	await get_tree().physics_frame
+	reads._on_struck(here, 1, 1.0)
+	await get_tree().physics_frame
+	check(here._body.position.z != 0.0, "the other still rocks back")
+	await frames(60)
+	near(here._body.position.z, 0.0, 0.001, "and stands straight again")
+	check(reads._rocked.is_empty(), "nothing is left over")

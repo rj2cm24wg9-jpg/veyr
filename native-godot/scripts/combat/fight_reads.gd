@@ -28,7 +28,7 @@ var _raised := -99.0
 var _up := false
 var _aimed := -99.0 ## when a blow was last in the air for us
 var _until := 0.0
-var _rocked: Dictionary[SliceFoe, float] = {}
+var _rocked: Dictionary[int, float] = {} # by instance id: a foe may be freed while it rocks
 var _xp := 0
 var _paid := -99.0
 var _told := -99.0
@@ -75,7 +75,7 @@ func _won(times: float) -> void:
 
 
 func _on_fell(f: SliceFoe) -> void:
-	_rocked.erase(f)
+	_rocked.erase(f.get_instance_id())
 	if f.boss_id: # a boss's pay has words of its own
 		return
 	_xp += int(GameData.foes[f.kind].xp)
@@ -93,14 +93,15 @@ func _physics_process(dt: float) -> void:
 		_raised = _clock
 	_up = guard
 	_watch_hero()
-	for f: SliceFoe in _rocked.keys():
-		_rocked[f] -= dt
-		if not is_instance_valid(f) or not f.alive():
-			_rocked.erase(f)
+	for id: int in _rocked.keys():
+		_rocked[id] -= dt
+		var f := instance_from_id(id) as SliceFoe
+		if f == null or not f.alive():
+			_rocked.erase(id)
 			continue
-		f._body.position.z = ROCK * maxf(0.0, _rocked[f] / FLINCH)
-		if _rocked[f] <= 0.0:
-			_rocked.erase(f)
+		f._body.position.z = ROCK * maxf(0.0, _rocked[id] / FLINCH)
+		if _rocked[id] <= 0.0:
+			_rocked.erase(id)
 
 
 ## `Hero` keeps its riposte to itself: open until a moment, and nought once a blow has spent it.
@@ -197,7 +198,7 @@ func _on_struck(f: SliceFoe, n: int, times: float) -> void:
 	Fx.shake_by(how.shake)
 	Pad.rumble(0.25 if answer else 0.12, 0.7 if answer else 0.4, 0.12 if answer else 0.07)
 	if f.alive() and not f.boss_id:
-		_rocked[f] = FLINCH
+		_rocked[f.get_instance_id()] = FLINCH
 
 
 func _feel(n: int, how: String) -> void:

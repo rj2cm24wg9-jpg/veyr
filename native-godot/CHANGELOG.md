@@ -10,6 +10,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   than the full picture needs, so there the game draws with Godot's simpler renderer: the same world, with plainer light and shadows.
   The first start takes longer. Xbox Series X|S keep the picture they had. Not yet seen on a console.
 
+- Foes you strike keep rocking back: after one was cleared away in mid-blow, no other did until the next start.
 - **A rare crash at the start** is gone: now and then the game closed while it drew its first words, on any console.
 - **Xbox One:** your own light and the lamps now reach the ground and the fences. A tunnel you dig is still very dark there.
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller

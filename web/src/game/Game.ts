@@ -53,9 +53,6 @@ import { autoStarts, carriesOn, followed, hostedQuestCatalogue, isActive, isDone
 import { HEAL_CAP, HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gateOpen, holdsEdge, grantUniques, healCount, isHeal, item, packLoad, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack, uidMinter } from "./rules";
 import { HOTBAR_SIZE, assignHotbarSlot, clearHotbarSlot, decodeHotbarAssignment, deriveHotbar, encodeHotbarAssignment, reconcileHotbar, resolveHotbarSlot, stowedWeaponId } from "./systems/hotbar";
 import { Audio } from "./engine/audio";
-import { speakLine } from "../audio/voice.ts";
-import { subtitleMs } from "../ui/dialogue/subtitles.ts";
-import { keepSound, readSound } from "../audio/savedSound.ts";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
@@ -283,7 +280,7 @@ export type Hud = {
   shop: { id: string; name: string; buys: boolean; stock: { id: string; name: string; price: number; ok: boolean }[]; sell: { uid: string; id: string; name: string; count: number; price: number }[] } | null;
   boss: { id: string; name: string; hp: number; max: number; phase: number; phaseName: string } | null;
   /** the boss line on screen (Finlay speaks) */
-  bossLine: { text: string; at: number; ms: number } | null;
+  bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; /** hunger it fills, if food; raw food is eaten as it is */ food: number; raw: boolean; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   /** recipes not yet in the book: their ingredients have never all been in hand */
   craftsHidden: number;
@@ -734,10 +731,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
-  const sound = readSound();
-  audio.setMuted(sound.muted);
-  audio.setMusicMuted(sound.musicMuted); // AUD
-  for (const [k, v] of sound.vol) audio.setVolume(k, v);
+  audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
+  audio.setMusicMuted(localStorage.getItem("veyrmarch.muted.music") === "1"); // AUD
+  for (const k of ["master", "music", "ambience", "sfx"] as const) {
+    const v = Number(localStorage.getItem("veyrmarch.vol." + k) ?? NaN);
+    if (Number.isFinite(v)) audio.setVolume(k, v);
+  }
   const pxScale = { value: 400 };
   const glowI = { value: 0 };
   const dust = new Particles(900, false, pxScale);
@@ -842,9 +841,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** A boss line: a subtitle for everyone, and a voice where the device has one. */
   function speak(text: string, broadcast: boolean) {
-    bossLine = { text, at: performance.now(), ms: subtitleMs(text) };
+    bossLine = { text, at: performance.now() };
     if (broadcast && online) online.room.event({ k: "say", t: text }, true);
-    speakLine(text, audio.volume, audio.muted);
+    try {
+      if (!audio.muted && "speechSynthesis" in window) {
+        const u = new SpeechSynthesisUtterance(text);
+        u.pitch = 0.55;
+        u.rate = 0.92;
+        u.volume = 0.9;
+        window.speechSynthesis.speak(u);
+      }
+    } catch {
+      /* no voice on this device: the subtitle carries it */
+    }
     push();
   }
 
@@ -7653,7 +7662,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         updateBolts(dt);
         updateArrows(dt);
         updateHazards(dt);
-        if (bossLine && performance.now() - bossLine.at > bossLine.ms) bossLine = null;
+        if (bossLine && performance.now() - bossLine.at > 4200) bossLine = null;
         updateLockRing();
         terrainPickups.bind(online?.exchange ?? null, zones.get(P.zone)?.root ?? null);
         void terrainPickups.poll(P.zone, groundAt, performance.now(), !soloSession());
@@ -9773,18 +9782,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     setVolume(kind, v) {
       audio.setVolume(kind, v);
-      keepSound(`vol.${kind}`, String(audio.volume[kind]));
+      localStorage.setItem("veyrmarch.vol." + kind, String(audio.volume[kind]));
       push();
     },
     setMuted(m) {
       audio.setMuted(m);
-      keepSound("muted", m ? "1" : "0");
+      localStorage.setItem("veyrmarch.muted", m ? "1" : "0");
       push();
     },
     // AUD: music alone, kept beside the existing sound keys
     setMusicMuted(m) {
       audio.setMusicMuted(m);
-      keepSound("muted.music", m ? "1" : "0");
+      localStorage.setItem("veyrmarch.muted.music", m ? "1" : "0");
       push();
     },
     async startOnline(realm, e, isCurrent) {

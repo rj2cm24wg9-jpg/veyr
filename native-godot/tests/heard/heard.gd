@@ -485,6 +485,7 @@ func test_words_for_what_is_heard() -> void:
 	var m := await start()
 	alone(m)
 	var words := _captions()
+	Settings.put("captions", "all")
 	await put(m.player, Vector3(-1, 0.1, 12), Vector3.FORWARD)
 	await frames(300)
 	var here := m.player.global_position
@@ -492,7 +493,7 @@ func test_words_for_what_is_heard() -> void:
 	Sound.play(&"roar", here + Vector3(0, 0, 9))
 	Sound.play(&"wail", here + Vector3(0, 0, -9))
 	await frames(3)
-	same(words.shown(), ["A howl, to the right", "A roar, behind you", "A wail"] as Array[String], "what, and from where")
+	same(words.shown(), ["[a howl, right]", "[a roar, behind]", "[a wail]"] as Array[String], "what, and from where")
 	Sound.play(&"howl", here + Vector3(-9, 0, 0))
 	await frames(3)
 	same(words.shown().size(), 3, "the same again is not news")
@@ -504,13 +505,13 @@ func test_words_for_what_is_heard() -> void:
 	var view := get_viewport().get_visible_rect().size
 	check(plate.get_global_rect().end.x <= view.x * 0.951 and plate.get_global_rect().position.x > view.x * 0.6, "inside the television's edge, at the right")
 	check(words._rows[0].label.get_theme_font_size("font_size") * 1080.0 / 720.0 >= 26.0, "large enough to read from a sofa")
-	Settings.put("subtitles", false)
+	Settings.put("captions", "speech")
 	await frames(3)
 	same(words.shown().size(), 0, "off is off")
 	Sound.play(&"gurgle", here + Vector3(-9, 0, 0))
 	await frames(3)
 	same(words.shown().size(), 0, "and stays off")
-	Settings.put("subtitles", true)
+	Settings.put("captions", "speech")
 	await stop(m)
 
 

@@ -1,0 +1,52 @@
+diff --git a/native-godot/scripts/net/coop.gd b/native-godot/scripts/net/coop.gd
+index d87dc29d4..455bbb79e 100644
+--- a/native-godot/scripts/net/coop.gd
++++ b/native-godot/scripts/net/coop.gd
+@@ -12,6 +12,7 @@ const FOE_REPORT := 8
+ ## Slack for what a guest saw a moment late.
+ const HIT_SLACK := 3.0
+ const DIG_SLACK := 5.0
++const KEPT := "Your friend's home stands here. The ground under it cannot be dug."
+ const HIT_REST := 0.3
+ ## Swings may arrive together after a hiccup, but not more than an arm can make.
+ const DIGS := 25.0
+@@ -528,11 +529,13 @@ func _dig(f: Friend, d: Array) -> void:
+ 	p.left = minf(DIGS, p.left + (now - p.at) * DIGS_A_SECOND)
+ 	p.at = now
+ 	var where: Vector3 = d[0]
++	var kept: bool = where.is_finite() and main.world.site.keep.is_valid() and main.world.site.keep.call(where) != ""
+ 	if p.left < 1.0 or not where.is_finite() or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
+-			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)) \
+-			or main.world.site.keep.is_valid() and main.world.site.keep.call(where):
++			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)) or kept:
+ 		# their rock is a swing ahead of ours now, so they are given ours again
+-		Net.note("a swing of %s's was refused" % f.who)
++		Net.note("a swing of %s's was refused%s" % [f.who, ": our home stands there" if kept else ""])
++		if kept:
++			Net.send(&"kept", null, f.id)
+ 		_mend(f.id)
+ 		return
+ 	p.left -= 1.0
+@@ -624,6 +627,8 @@ func _from_host(what: StringName, data: Variant) -> void:
+ 				else:
+ 					Net.note("our rock is not the host's: asking for it again")
+ 					Net.send(&"ground", null)
++		&"kept": # our friend's home is out of sight, so nothing else tells why the ground closes again
++			main.hud.say(KEPT)
+ 		&"ground":
+ 			if data is Dictionary:
+ 				_lay(data)
+diff --git a/native-godot/tests/net/test_home_ground.gd b/native-godot/tests/net/test_home_ground.gd
+index cea33e4d9..e7ae1bce9 100644
+--- a/native-godot/tests/net/test_home_ground.gd
++++ b/native-godot/tests/net/test_home_ground.gd
+@@ -31,5 +31,9 @@ func test_nobody_digs_under_a_home_out_of_sight() -> void:
+ 	check(b.ground(free.x, free.z) < before - 0.3, "but beside it the rock gives: %.2f, was %.2f" % [b.ground(free.x, free.z), before])
+ 	m.coop.visiting = true
+ 	check(m.world.site.keep.call(under) == "", "and in a friend's world our home holds no ground")
++	m.coop.arrived = true
++	m.coop._from_host(&"kept", null)
++	same(m.hud._line.text, Coop.KEPT, "and whoever digs under a friend's is told why it does not give")
++	m.coop.arrived = false
+ 	m.coop.visiting = false
+ 	await alone_again(m)

@@ -45,3 +45,28 @@ func test_every_move_has_its_own_sound() -> void:
 			f.queue_free()
 	Sound.heard.disconnect(_on_heard)
 	await stop(m)
+
+
+func test_a_toy_that_falls_is_no_ticking_key() -> void:
+	var m := await start()
+	var b := m.boss as BossFoe
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		if f != b:
+			f.set_physics_process(false)
+	m.player.global_position = b._post + Vector3(3, 0.1, 3)
+	b.state = SliceFoe.CHASE
+	b._cool = 99.0
+	b._call_in = 99.0
+	await frames(10)
+	Sound.heard.connect(_on_heard)
+	_heard.clear()
+	b.drop(b._post + Vector3(-4, 0, 3), 1.7, 0.5, 0.0)
+	await frames(20)
+	check(not &"toy_lands" in _heard, "nothing while it falls")
+	await frames(20)
+	same(_heard.count(&"toy_lands"), 1, "it lands with a clack: %s" % [_heard])
+	check(not &"thud" in _heard and not &"clack" in _heard, "and with nothing else")
+	same(Sound.bank.cues[&"toy_lands"].layers, Sound.bank.cues[&"clack"].layers, "the browser game's sound for it")
+	check(not SoundCaptions.WORDS.has(SoundCaptions.kind_of(&"toy_lands", b._post)), "no caption warns of a peck")
+	Sound.heard.disconnect(_on_heard)
+	await stop(m)

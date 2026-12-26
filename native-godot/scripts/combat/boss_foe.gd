@@ -365,6 +365,11 @@ func _press(dt: float) -> void:
 
 # ---------------------------------------------------------------- what falls
 
+## It is down: what is heard and felt of it.
+func _lands(at: Vector3) -> void:
+	Sound.play(&"thud", at, 0.5, 1.4)
+
+
 func drop(at: Vector3, r: float, t: float, damage: float) -> void:
 	at.y = _ground(at)
 	warn(at, r, t, damage)
@@ -392,7 +397,7 @@ func _fall_down(dt: float) -> void:
 			Fx.free_mark(d.mark)
 			d.mark = null
 			Fx.burst(14, d.at + Vector3(0, 0.4, 0), 4.0, Color("d8c8b0"), 0.6, 0.25, 1.5)
-			Sound.play(&"thud", d.at, 0.5, 1.4)
+			_lands(d.at)
 			if d.thing:
 				d.thing.global_position = d.at
 			if d.dmg > 0.0:

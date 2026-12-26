@@ -5,6 +5,8 @@ extends RefCounted
 
 const DATA := "res://audio/data/audio.json"
 const ROOT := "res://audio/"
+## Sounds like another cue and means something else, so that captions can tell the two apart: a toy that lands is no ticking key.
+const TWINS: Dictionary[StringName, StringName] = {&"toy_lands": &"clack"}
 
 
 ## One stream of a cue, with the takes it picks between.
@@ -71,6 +73,16 @@ func _init(absent := PackedStringArray()) -> void:
 		if c.has("own") and cue.layers.any(func(l: Layer) -> bool: return l.streams.is_empty()):
 			cue.layers = _layers(c.own)
 		cues[cue.id] = cue
+	for id in TWINS:
+		var like := cues[TWINS[id]]
+		var twin := Cue.new()
+		twin.id = id
+		twin.bus = like.bus
+		twin.pri = like.pri
+		twin.limit = like.limit
+		twin.positional = like.positional
+		twin.layers = like.layers
+		cues[id] = twin
 	var loops: Dictionary = data.beds
 	for id: String in loops:
 		var f: Array = loops[id]

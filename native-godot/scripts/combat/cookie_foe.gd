@@ -150,6 +150,13 @@ func _falling() -> Node3D:
 	return n
 
 
+## Tin on stone, and a little of it in the ground (web: play/boss.ts, the drops).
+func _lands(at: Vector3) -> void:
+	Sound.play(&"toy_lands", at)
+	if is_instance_valid(target) and _flat(target).length() < 25.0:
+		Fx.shake_by(0.12)
+
+
 func _tidy() -> void:
 	_on_box = false
 	_call_in = 5.0

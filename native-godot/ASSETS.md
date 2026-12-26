@@ -72,4 +72,5 @@ that list and credit them in `AUDIO_ASSET_CREDITS.md`; `tests/audio` holds the t
 | --- | --- | --- |
 | The engine | Godot 4.8, with the platform layer in `xbox-native/engine` | MIT |
 | Shader compiler | Mesa NIR 25.3.1, from godotengine/godot-nir-static | MIT and others (Mesa's licence file) |
+| OpenGL ES on Direct3D 11, for an Xbox One | ANGLE, chromium/7258, built by Microsoft's vcpkg (`xbox-native/engine/angle.py`) | BSD-3-Clause, The ANGLE Project Authors |
 | `Microsoft.VCLibs.x64.14.00.appx` | Microsoft, from the Windows SDK | redistributable by Microsoft's terms |

@@ -5,12 +5,13 @@
 
 #include "servers/display/display_server.h"
 
+class GLManagerUWP;
 class InputEvent;
 class NativeMenu;
 class RenderingContextDriverD3D12;
 class RenderingDevice;
 
-// One window that always fills the screen: the CoreWindow of the host. Direct3D 12 only.
+// One window that always fills the screen: the CoreWindow of the host. Direct3D 12, or OpenGL ES by ANGLE where that is too old.
 class DisplayServerUWP : public DisplayServer {
 	GDSOFTCLASS(DisplayServerUWP, DisplayServer);
 
@@ -18,6 +19,7 @@ class DisplayServerUWP : public DisplayServer {
 	NativeMenu *native_menu = nullptr;
 	RenderingContextDriverD3D12 *rendering_context = nullptr;
 	RenderingDevice *rendering_device = nullptr;
+	GLManagerUWP *gl_manager = nullptr; // Instead of these two.
 
 	ObjectID instance_id;
 	Callable rect_changed_callback;
@@ -45,6 +47,8 @@ class DisplayServerUWP : public DisplayServer {
 	static void _dispatch_input_events(const Ref<InputEvent> &p_event);
 	void _dispatch_input_event(const Ref<InputEvent> &p_event);
 
+	Error _start_d3d12(DisplayServerEnums::VSyncMode p_vsync_mode);
+	Error _start_compatibility(DisplayServerEnums::VSyncMode p_vsync_mode);
 	void _read_display(bool p_tell);
 	void _update_mouse_mode();
 	void _send_window_event(DisplayServerEnums::WindowEvent p_event);
@@ -61,6 +65,9 @@ public:
 	virtual bool has_feature(DisplayServerEnums::Feature p_feature) const override;
 	virtual String get_name() const override { return "UWP"; }
 	virtual void process_events() override;
+	virtual void gl_window_make_current(DisplayServerEnums::WindowID p_window) override;
+	virtual void release_rendering_thread() override;
+	virtual void swap_buffers() override;
 
 	virtual void mouse_set_mode(DisplayServerEnums::MouseMode p_mode) override;
 	virtual DisplayServerEnums::MouseMode mouse_get_mode() const override { return mouse_mode; }

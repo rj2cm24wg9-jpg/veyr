@@ -41,11 +41,15 @@ it on its own: look here when the engine is updated.
 - **The window says 1920 × 1080 even on a 4K television,** as several ports found. So the television's mode decides how large the picture
   is (`picture_uwp.h`), up to what the web game gives a console: 2560 × 1440 on a Series X, 1920 × 1080 on the others. At 3840 × 2160 a
   game used more of the card's memory than it was given, and stood still; above that the card is taken away. The console stretches it.
+- **An Xbox One has shader model 5.1 only,** and its driver refuses the newer shaders (DXIL) that Forward+ and Mobile are made of: 0.2.61.0
+  did not start there. `graphics_choice_uwp.cpp` asks before the engine starts. Below 6.2 it takes the Compatibility renderer: OpenGL ES
+  3.0 by ANGLE on Direct3D 11, which has feature level 10.1 on an Xbox One. The log's line `Renderer:` says which and why. "Simpler
+  graphics" changes nothing there. `--rendering-method gl_compatibility` tries it on any machine.
 - **No textures of three 32-bit channels, no tearing, no experimental features.**
 - **No enhanced barriers,** whatever the driver offers, until somebody has seen them work on a console (`barriers_uwp.h`).
 
 `tests/stand_in.c` is a `d3d12.dll` with these manners and with the limits of a Series S. The job "like a console" puts it into the
-finished package and starts that eight times: with Direct3D's debug layer, which must have no error to tell; with a picture larger than its
+finished package and starts that nine times: as an Xbox One without shader model 6; with Direct3D's debug layer, which must have no error to tell; with a picture larger than its
 window and, for one second, no memory to upload with, after which no upload may be lost; losing the card while the renderer starts, while
 the title screen is loaded, and in play, which must all end in the report screen; with a compiler that crashes on every tenth shader, which
 the game must outlive; with one that crashes on every shader for computing, and the land must still be lit; and with a crash in play, of

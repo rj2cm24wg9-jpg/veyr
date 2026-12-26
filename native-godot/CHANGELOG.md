@@ -42,6 +42,12 @@ that package left it: what was earned since is kept, but only this version and l
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
 - **Playing together:** a guest's third blow, riposte and stab in the back count for what they are.
+- **Xbox One:** the game no longer stops at the start with "Direct3D 12 could not be started". An Xbox One has an older kind of shader
+  than the full picture needs, so there the game draws with Godot's simpler renderer: the same world, with plainer light and shadows.
+  The first start takes longer. Xbox Series X|S keep the picture they had. Not yet seen on a console.
+
+- **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
+  when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
   marked Better, Worse or Same with the reason, and press A to put it on.
 - **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.

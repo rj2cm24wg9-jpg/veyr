@@ -1,0 +1,17 @@
+diff --git a/src/libANGLE/renderer/d3d/d3d11/winrt/CoreWindowNativeWindow.cpp b/src/libANGLE/renderer/d3d/d3d11/winrt/CoreWindowNativeWindow.cpp
+index 5cb62b3..0220d19 100644
+--- a/src/libANGLE/renderer/d3d/d3d11/winrt/CoreWindowNativeWindow.cpp
++++ b/src/libANGLE/renderer/d3d/d3d11/winrt/CoreWindowNativeWindow.cpp
+@@ -106,6 +106,12 @@ bool CoreWindowNativeWindow::initialize(EGLNativeWindowType window, IPropertySet
+     {
+         mNewClientRect     = mClientRect;
+         mClientRectChanged = false;
++        // Veyrmarch: a picture of a fixed size does not follow the window. And our engine runs on a
++        // thread of its own, where a CoreWindow refuses to be listened to.
++        if (mSwapChainSizeSpecified)
++        {
++            return true;
++        }
+         return registerForSizeChangeEvents();
+     }
+ 

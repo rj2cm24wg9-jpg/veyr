@@ -1,5 +1,6 @@
 #include "host.h"
 
+#include <d3d11.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
 #include <gamingdeviceinformation.h>
@@ -77,6 +78,11 @@ std::vector<std::string> graphics() {
 		put("Graphics card %u: %s, %llu MB of its own, %llu MB shared", i, utf8(desc.Description).c_str(), (unsigned long long)(desc.DedicatedVideoMemory >> 20), (unsigned long long)(desc.SharedSystemMemory >> 20));
 		adapter = nullptr;
 	}
+	// What the engine draws with where Direct3D 12 has no shader model 6: it needs 10.1.
+	const D3D_FEATURE_LEVEL levels_11[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0 };
+	D3D_FEATURE_LEVEL level_11 = {};
+	hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels_11, ARRAYSIZE(levels_11), D3D11_SDK_VERSION, nullptr, &level_11, nullptr);
+	put(SUCCEEDED(hr) ? "Direct3D 11: feature level %d.%d" : "Direct3D 11: failed", level_11 >> 12, (level_11 >> 8) & 0xF);
 	winrt::com_ptr<ID3D12Device> d3d;
 	hr = D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(d3d.put()));
 	if (FAILED(hr)) {

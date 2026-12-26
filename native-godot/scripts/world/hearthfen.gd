@@ -168,7 +168,53 @@ func _chimneys(flues: Array[Vector3]) -> void:
 	add_child(plumes)
 
 
+# Keep the cottage lighting in two shared draws. A home's glow is stable
+# across visits and independent of the order in which houses are built.
+func _cottage_lights(houses: Array[Node3D]) -> void:
+	var windows := MultiMesh.new()
+	var spills := MultiMesh.new()
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(2.6, 2.1)
+	spills.mesh = ground
+	for batch in [windows, spills]:
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_custom_data = true
+	windows.instance_count = houses.size() * 2
+	spills.instance_count = houses.size()
+	var count := 0
+	for house in houses:
+		var heat := Color(fposmod(house.position.x * 0.27 + house.position.z * 0.13, 1.0), 0, 0)
+		for part in house.get_children():
+			if not part is MeshInstance3D or part.material_override != Kit.paint(Kit.AMBER, 2.6):
+				continue
+			# Reuse Kit.house's panes before Still.join merges the static walls.
+			if windows.mesh == null:
+				windows.mesh = part.mesh
+			windows.set_instance_transform(count, house.transform * part.transform)
+			windows.set_instance_custom_data(count, heat)
+			if count % 2 == 0:
+				# Door face is 11.5 cm ahead of the pane centre.
+				var offset := Vector3(0, 0.018, part.position.z + 0.115 + ground.size.y * 0.5)
+				spills.set_instance_transform(count / 2, house.transform.translated_local(offset))
+				spills.set_instance_custom_data(count / 2, heat)
+			count += 1
+			part.free()
+	_light_batch(windows, preload("res://art/dusk/cottage_glass.gdshader"))
+	_light_batch(spills, preload("res://art/dusk/threshold.gdshader"))
+
+
+func _light_batch(batch: MultiMesh, shader: Shader) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	var lights := MultiMeshInstance3D.new()
+	lights.multimesh = batch
+	lights.material_override = material
+	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lights)
+
+
 func _village() -> void:
+	var houses: Array[Node3D] = []
 	var flues: Array[Vector3] = []
 	# x, z, width, depth, turn, thatch
 	for h: Array in [
@@ -177,9 +223,11 @@ func _village() -> void:
 		[12, 19.5, 5.6, 4.4, PI + 0.2, true], [-8.5, 23, 4.2, 3.8, PI - 0.4, false],
 	]:
 		var house := Kit.house(self, GameData.from_web(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
+		houses.append(house)
 		# Kit.house places its chimney cap 5.4 metres above the foundation.
 		if h[5]:
 			flues.append(house.transform * Vector3(h[2] * 0.32, 5.38, -0.5))
+	_cottage_lights(houses)
 	_chimneys(flues)
 	_approach()
 	# the bell with no rope

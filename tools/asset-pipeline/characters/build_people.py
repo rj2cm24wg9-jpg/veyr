@@ -215,6 +215,7 @@ def person(pid, spec, D, out, folder, size=2048):
     m = mask & (se == EYE); col[m] = np.clip(col[m], 0, 1) ** 1.35
     # relief from the photographs themselves: pores, lines and weave are the fine part of their brightness
     skin = mask & (se < TORSO) & (se != EYE); cloth = mask & (se >= TORSO); eye = mask & (se == EYE); lip = np.clip(A[..., 4], 0, 1) * skin; full = bleed(col, mask, 12); lum = full.mean(-1); fine = lum - blur(lum, 5); p3 = A[..., 5:8]
+    if "tone" in spec: col[skin] *= np.array(spec["tone"], np.float32)   # a darker or warmer skin than the picture has, hands and all
     col = finish_skin(spec, col, skin & np.isin(se, (FACE, SCALP, NECK)), p3, jr, lip); H_ = np.where(skin, fine * .85 * spec.get("relief", 1), np.where(cloth, fine * deep, 0)); nrm = height_to_normal(H_, mask, size / 256); nrm[has] = own[has]
     rough = np.where(skin, np.clip(.57 - .9 * fine, .42, .7), np.where(eye, .1, matt - np.where(se >= SHAFT, fine, 0))); rough = rough * (1 - lip) + .36 * lip
     ao = np.clip(1 + 3.0 * np.minimum(lum - blur(lum, 14), 0), .55, 1); orm = np.stack([np.where(eye, 1, ao), rough, coat], -1)   # nobody's skin or clothes are metal, so that place says what takes the colour of the coat
@@ -231,8 +232,11 @@ def person(pid, spec, D, out, folder, size=2048):
 
 
 def finish_skin(spec, col, m, p, jr, lip):
-    """Stubble and scars, painted in body space so they sit on the face whatever the UV layout does."""
+    """Stubble, freckles and scars, painted in body space so they sit on the face whatever the UV layout does."""
     col = col.copy(); t = spec.get("stubble")
+    if spec.get("freckles"):   # small spots over the nose and cheeks, fewer towards the brow and jaw
+        up = p[..., 2] - jr["lip"][2]; q = m & (p[..., 1] < jr["neck"][1]) & (np.abs(p[..., 0]) < .075) & (up > -.03) & (up < .13); x = p[q]; near = np.exp(-((x[:, 2] - jr["lip"][2] - .042) / .026) ** 2 - (np.abs(x[:, 0]) / .052) ** 4)
+        spots = sum(np.clip((noise(x, size, seed) - at) / .10, 0, 1) for size, at, seed in ((520, .74, 3), (800, .78, 11))); k = np.clip(spots, 0, 1) * near * (1 - lip[q]) * spec["freckles"]; col[q] = col[q] * (1 - k[:, None] * (1 - np.array([.70, .54, .42])))
     if t:
         h = (p[..., 2] - jr["neck"][2]) / (jr["top"][2] - jr["neck"][2]); ax = np.abs(p[..., 0]); front = np.clip((-(p[..., 1] - jr["neck"][1]) + .04) / .06, 0, 1); ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
         line = .27 + .24 * ease((ax - .044) / .026); jaw = ease((line - h) / .09) * ease((h + .02) / .14); up = p[..., 2] - jr["lip"][2]; moust = ease((.036 - ax) / .010) * ease((up + .002 + .9 * np.maximum(ax - .020, 0)) / .004) * ease((.0135 - .25 * ax - up) / .004)

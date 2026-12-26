@@ -81,10 +81,10 @@ Every part, with its evidence and what was changed: `Docs/art/RIGHTS_PEOPLE.md`.
 
 | Part | Maker | Licence |
 | --- | --- | --- |
-| Bodies, faces, joints and weights; eyes, brows, lashes and hair of all five; the skins of Hallam, Edric and Aldric | MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier), https://static.makehumancommunity.org | CC0 1.0. Not required by the licence; credited anyway |
-| The skins of Corin and Isolde | MargaretToigo, packs `skins02` and `skins01` of the MakeHuman community | CC0 by the pack's index; the files themselves say nothing |
+| Bodies, faces, joints and weights; eyes, brows, lashes and hair of all five; the skins of Hallam, Edric and Aldric, and in the game of Corin and Isolde too | MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier), https://static.makehumancommunity.org | CC0 1.0. Not required by the licence; credited anyway |
+| **Browser version only:** the skins of Corin and Isolde | MargaretToigo, packs `skins02` and `skins01` of the MakeHuman community | CC0 by the pack's index; the files themselves say nothing |
 | **Browser version only:** tunic, trousers and boots of all five; Aldric's beard and moustache | Rehman Polanski, packs `suits02` and `bodyparts05` of the MakeHuman community | **Open.** The pack's index and the `.mhclo` file say CC0; the `.obj` file of the same part says AGPL3. The author has not been asked. Held by the owner on 26 Dec 2026, and replaced in the game |
-| Edric's beard, the stubble, Aldric's scars | Made for Veyrmarch | Own work |
+| Edric's beard, the stubble, Aldric's scars, and in the game Corin's skin tone and Isolde's freckles | Made for Veyrmarch | Own work |
 
 ## The nine suits of armour — Mint (CC0 1.0)
 

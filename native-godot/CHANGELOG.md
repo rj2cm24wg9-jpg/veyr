@@ -14,6 +14,11 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   name and distance says where they are when they are out of sight.
 - **Playing together:** on a slow home network the rock no longer jumps back after a guest's swing, and a guest's blow or ember is no
   longer lost because the host had not yet heard where they stand.
+- **Sound:** in a game started the normal way most of the village stayed silent (0.2.29.0). It is heard now: also the villagers' steps,
+  the fires, the picks from under the hill, and Cookie's key, which ticks before he pecks.
+- **Sound:** free recordings play in place of the ones that wait for their licence, chosen to sound like them: birds and wind are heard
+  again, and swings, wounds, parries, the anvil and the quest horn are real sounds instead of made ones. Crickets, rain and the stream
+  are ready for the night, the weather and the river.
 
 ## 0.2.29.0 (26 December 2026)
 

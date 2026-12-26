@@ -56,6 +56,14 @@ static func later(seconds: float) -> void:
 	Game.realm.set_now(Game.realm.now() + int(seconds * 1e6))
 
 
+## The world's clock shows this hour, and goes on from there.
+static func at_hour(hour: float) -> void:
+	_reach(func(r: Realm) -> void:
+		r._put(r.world, "hour", hour)
+		r._put(r.world, "clock_at", r._now))
+	Game.hour = hour # which the next heartbeat would show
+
+
 static func _reach(what: Callable) -> void:
 	var r := Game.realm
 	r._begin()

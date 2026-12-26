@@ -16,6 +16,7 @@ signal chose
 const DIG_SECONDS := 0.7 ## one stroke at the rock, and where in it the pick lands
 const DIG_LANDS := 0.45
 const REACH_DOWN := 0.62 ## and the hand closes at the same part of it
+const DUSK := 19.0 ## the hour the village is lit for
 
 var bag: Inventory = Inventory.new(): set = _set_bag
 var progress: Progress = Progress.new()
@@ -284,7 +285,7 @@ func mine_at(where: Vector3, normal: Vector3) -> Dictionary:
 	var mat := site.field.material_near(site.to_local(where - normal * 0.15))
 	# a little into the rock, so the bite is out of the wall and not out of the air in front
 	var r := site.dig_at(where - normal * 0.3, Player.DIG_RADIUS, tier)
-	r.merge({"got": 0, "full": 0, "skated": DigField.bite(mat, tier) <= 0.0})
+	r.merge({"got": {}, "full": 0, "skated": DigField.bite(mat, tier) <= 0.0})
 	# softer rock at the edge of the bite may still give, so it is what was aimed at that decides
 	if r.skated:
 		Game.say("The rock here goes no deeper." if mat == DigField.BEDROCK else "Your pick skates off the %s. It wants a better one." % DigField.ORE[mat])
@@ -295,7 +296,7 @@ func mine_at(where: Vector3, normal: Vector3) -> Dictionary:
 		if answer.has("error"):
 			Game.say(str(answer.error))
 		else:
-			r.got = answer.got.values().reduce(func(n: int, m: int) -> int: return n + m, 0)
+			r.got = answer.got
 			r.full = int(answer.full)
 			if r.full > 0:
 				Game.say("Your pack is full.")
@@ -394,9 +395,9 @@ func gloom() -> float:
 	return super()
 
 
-## The village stands in one long dusk until its days come (GB-GODOT-01, slice 6), and the lantern keeps to what is seen.
+## One long dusk until the village's days come (GB-GODOT-01, slice 6): the lantern keeps to what is seen.
 func night() -> float:
-	return night_at(VillageSound.HOUR)
+	return night_at(DUSK)
 
 
 func underfoot() -> StringName:

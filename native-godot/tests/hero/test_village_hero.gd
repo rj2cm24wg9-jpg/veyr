@@ -187,7 +187,7 @@ func test_the_lantern() -> void:
 	await _open()
 	same([hero.night_at(12.0), hero.night_at(0.0)], [0.0, 1.0], "day at noon, night at midnight")
 	await frames(180)
-	near(hero._lantern.light_energy, 7.0 / PI * 0.45 * hero.night_at(VillageSound.HOUR), 0.03, "a little of it in the village's standing dusk")
+	near(hero._lantern.light_energy, 7.0 / PI * 0.45 * hero.night_at(VillageHero.DUSK), 0.03, "a little of it in the village's standing dusk")
 	Land.zone = "mine"
 	await frames(180)
 	near(hero._lantern.light_energy, 7.0 / PI, 0.05, "all of it under a roof")

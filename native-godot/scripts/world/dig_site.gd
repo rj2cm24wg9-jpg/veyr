@@ -238,12 +238,11 @@ func _begin() -> void:
 
 
 func _send(chunks: Array[Vector3i], at_once: bool) -> Array[Job]:
-	var still := field.still()
 	var jobs: Array[Job] = []
 	for c in chunks:
 		var j := Job.new()
 		j.chunk = c
-		j.rock = still
+		j.rock = field.still() # one each, or the threads wait for each other; the rock itself is not copied
 		j.task = WorkerThreadPool.add_task(j.run, at_once, "dug rock")
 		jobs.append(j)
 	return jobs

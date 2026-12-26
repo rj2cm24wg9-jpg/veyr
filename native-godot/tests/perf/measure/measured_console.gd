@@ -7,6 +7,7 @@ var _was := 0
 var _on := false
 var _since := 0
 var _load := 0.0
+var _held := 0.0
 var _dig_along := INF
 var _dig_wait := 0.0
 var _dig_n := 0
@@ -16,8 +17,10 @@ var _fight_wait := 0.0
 
 func begin(args: Dictionary) -> void:
 	var before := _busy()
+	var clock := Time.get_ticks_usec()
 	super(args)
 	_load = (_busy() - before) / 1.0e6
+	_held = (Time.get_ticks_usec() - clock) / 1000.0 # with what it waits for the worker threads
 	process_priority = -100000 # first of all, so that what lies between two counts is one frame, whole
 
 
@@ -63,7 +66,7 @@ func _play(dt: float) -> void:
 # ------------------------------------------------------------------ what it can be asked
 
 func started() -> String:
-	return "ready after %.0f ms of its main thread, %d MB, %d nodes" % [_load, OS.get_static_memory_usage() >> 20, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)]
+	return "ready after %.0f ms, %.0f of them the main thread's own work, %d MB, %d nodes" % [_held, _load, OS.get_static_memory_usage() >> 20, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)]
 
 
 ## What this game holds now: memory as the system counts it and as the engine does (0 in a release build), objects, nodes,

@@ -1,6 +1,8 @@
 extends Suite
 ## What the tests of a smooth game share: how much this thread has worked, and a machine that is busy with something else.
 
+const Plain := preload("res://tests/perf/plain_rock.gd")
+
 
 ## Milliseconds this thread has worked, whatever else the machine was doing meanwhile. Only Linux tells, and only up to
 ## when the thread last paused, so it does; elsewhere the clock has to do.

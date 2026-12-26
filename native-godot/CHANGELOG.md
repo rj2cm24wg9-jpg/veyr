@@ -35,8 +35,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   free recordings play in their place.
 - **Speed:** the picture's size and detail follow the console's own frame time.
 - **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for half a second, and
-  digging, alone or two at once, no longer makes frames late, also while the console is busy loading. The game is ready to start in a
-  third of the time. Counted with two games on a desktop processor, not on a console yet (`tests/perf/measure`).
+  digging, alone or two at once, no longer makes frames late, also while the console is busy loading. The village is put together in
+  less than half the time. Counted with two games on a desktop processor, not on a console yet (`tests/perf/measure`).
+- **Speed, digging:** rock is worked out about four times as fast, in the hill, the caves and the deep. Where it takes longest the
+  hole is there one thirtieth of a second after the blow instead of one fifteenth. The rock looks the same to the last corner.
 - **Speed, first sight:** the first friend to come, and the first armour anybody puts on, no longer hold the picture still: what the
   graphics card needs for them is made behind the title picture. The same for the first time a busy card gets a smaller picture.
 - **Speed, over land:** walking into new land while the console is still loading no longer stops the game until the loading is done.

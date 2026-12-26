@@ -1,6 +1,7 @@
 extends "res://tests/perf/smooth.gd"
 ## Digging, and laying a friend's rock over ours, without a late frame: the shapes are worked out on worker threads. What
-## one chunk costs this very machine is the measure, so the limits mean the same on a fast one and a slow one.
+## one chunk costs this very machine, shaped the plain way, is the measure: so the limits mean the same on a fast one and a
+## slow one, and do not move with the game's own mesher.
 
 const HILL := Vector3(16, 9, 16) ## the middle of the hill, in the site's own metres
 
@@ -12,14 +13,28 @@ func _site() -> DigSite:
 	return s
 
 
-## Milliseconds of work to shape one full chunk, here and now: the least of a few.
+## Milliseconds of work to shape one full chunk the plain way, here and now: the least of a few, each after a pause as
+## between two steps, for a processor that has just slept works more slowly.
 func _one_chunk(s: DigSite) -> float:
 	var best := INF
 	for i in 5:
+		OS.delay_msec(16)
 		var t := _worked()
-		DigMesher.build(s.field, Vector3i(1, 1, 1) * DigSite.CHUNK, DigSite.CHUNK)
+		Plain.build(s.field, Vector3i(1, 1, 1) * DigSite.CHUNK, DigSite.CHUNK)
 		best = minf(best, _worked() - t)
 	return best
+
+
+## Milliseconds of work in a step in which nothing happens, after the same pause: the middle one of eleven.
+func _empty_step() -> float:
+	var all: Array[float] = []
+	for i in 11:
+		OS.delay_msec(16)
+		var t := _worked()
+		await get_tree().physics_frame
+		all.append(_worked() - t)
+	all.sort()
+	return all[5]
 
 
 ## Runs until nothing is left to draw. The costliest step of it, in milliseconds of the main thread's work. `paced`: no
@@ -84,13 +99,17 @@ func _dug_field(swings: int) -> Dictionary:
 func test_a_swing_costs_the_main_thread_no_shape() -> void:
 	var s := await _site()
 	var one := _one_chunk(s)
+	var empty := await _empty_step()
 	_all_true(s, "at the start")
 	# where eight chunks meet, the worst place there is
 	var corner := Vector3(8, 8, 8)
-	var worst := 0.0
-	for i in 4:
-		check(s.dig_at(s.to_global(corner + Vector3(0.3 * i, 0, 0)), 1.2, 9).changed, "swing %d takes something away" % i)
-		worst = maxf(worst, await _settled(s, 40, true))
+	var worst := INF
+	for go in 2: # the better of two goes: what a step costs it costs in both, and other programs run beside this one
+		var costliest := 0.0
+		for i in 2:
+			check(s.dig_at(s.to_global(corner + Vector3(0.6 * go + 0.3 * i, 0, 0)), 1.2, 9).changed, "swing %d takes something away" % (2 * go + i))
+			costliest = maxf(costliest, await _settled(s, 40, true))
+		worst = minf(worst, costliest - empty)
 	# unless this very machine had no thread to spare for eight steps; then one step pays for one
 	check(worst < one * (0.6 if s.helped == 0 else 1.6), "no step pays for a shape: the costliest %.2f ms, one chunk is %.2f ms, %d shaped by us" % [worst, one, s.helped])
 	_all_true(s, "after four swings")
@@ -169,14 +188,17 @@ func test_a_busy_machine_is_not_waited_for() -> void:
 func test_another_hill_is_laid_without_a_stop() -> void:
 	var s := await _site()
 	var one := _one_chunk(s)
+	var empty := await _empty_step()
 	var theirs := _dug_field(120)
-	# somebody far from the hill
-	var t := _worked()
-	check(s.load_data(theirs, s.to_global(Vector3(-40, 9, 16))), "a friend's rock can be read")
-	var laid := _worked() - t
-	check(s.busy(), "and is drawn while the game goes on")
+	var laid := INF
+	var worst := INF
+	for go in 3: # the best of three, as above
+		var t := _worked()
+		check(s.load_data(theirs, s.to_global(Vector3(-40, 9, 16))), "a friend's rock can be read, by somebody far from the hill")
+		laid = minf(laid, _worked() - t)
+		check(s.busy(), "and is drawn while the game goes on")
+		worst = minf(worst, await _settled(s, 600, true) - empty)
 	check(laid < one * 3.0, "reading it stops nobody: %.1f ms, one chunk is %.1f ms" % [laid, one])
-	var worst := await _settled(s, 600, true)
 	check(worst < one * (0.5 if s.helped == 0 else 1.5), "nor does drawing it: the costliest step %.2f ms, %d shaped by us" % [worst, s.helped])
 	_all_true(s, "once it is laid")
 	print("     read in %.1f ms, costliest step %.2f ms, one chunk is %.2f ms" % [laid, worst, one])

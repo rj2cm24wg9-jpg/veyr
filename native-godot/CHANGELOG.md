@@ -28,6 +28,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   A bed and a fire make a camp; the panel says what a village wants.
 - **Crafting at a bench:** Hearthfen's bench and forge and the hunters' fire are open. Stand there and press X at yours, or D-pad down.
   While friends are in your world your home is out of sight and out of reach, as in the first version of the game.
+- **Crafting, by kind:** LB and RB turn from all recipes to weapons, armour, tools and the rest, each with how many there are.
 - **Crafting:** the page stays open for the next thing, still on what you made. Left and right choose how many, A makes them all. Beside
   the list it says what is ready or missing, what is short first and where to gather it, and when the pack has no room. What you
   carry already can be equipped there.

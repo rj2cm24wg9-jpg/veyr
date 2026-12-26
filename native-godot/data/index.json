@@ -15,6 +15,7 @@
 "codex":{"source":["web/src/game/data/codex.ts"],"rows":17},
 "combat":{"source":["web/src/game/systems/combat/axe.ts","web/src/game/systems/combat/charged-run.ts","web/src/game/systems/combat/coach.ts","web/src/game/systems/combat/crit-backstab.ts","web/src/game/systems/combat/dagger.ts","web/src/game/systems/combat/equip-load.ts","web/src/game/systems/combat/feel.ts","web/src/game/systems/combat/finisher.ts","web/src/game/systems/combat/greatsword.ts","web/src/game/systems/combat/impact.ts","web/src/game/systems/combat/lock.ts","web/src/game/systems/combat/movesets.ts","web/src/game/systems/combat/poise.ts","web/src/game/systems/combat/react.ts","web/src/game/systems/combat/riposte.ts","web/src/game/systems/combat/staff.ts","web/src/game/systems/combat/struck.ts","web/src/game/systems/combat/sweep.ts","web/src/game/systems/combat/uniques.ts","web/src/game/systems/combat/weapon-swap.ts"],"rows":84},
 "companion":{"source":["web/src/game/data/companion.ts","web/src/game/play/companion.ts"],"rows":2},
+"craft_kinds":{"source":["web/src/ui/craftCategory.ts","web/src/game/data/items.ts"],"rows":147},
 "creation":{"source":["web/src/game/look.ts"],"rows":5},
 "crowd":{"source":["web/src/game/play/crowd.ts"],"rows":25},
 "day_keys":{"source":["web/src/game/Game.ts"],"rows":9},

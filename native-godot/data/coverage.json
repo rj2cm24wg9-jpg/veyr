@@ -16,7 +16,7 @@
 "game/data/encounters.ts":{"tables":["encounters","strings"]},
 "game/data/explore.ts":{"tables":["explore","strings"]},
 "game/data/home.ts":{"tables":["death","home","strings"]},
-"game/data/items.ts":{"tables":["base_recipes","item_descriptions","modifiers","rarity_color","recipes","set_bonus","strings"]},
+"game/data/items.ts":{"tables":["base_recipes","craft_kinds","item_descriptions","modifiers","rarity_color","recipes","set_bonus","strings"]},
 "game/data/marks.ts":{"tables":["mark_rules","marks","strings"]},
 "game/data/mining.ts":{"tables":["mine_layout","mining_rules","ores","seams","strings","veins","world_rules"]},
 "game/data/naming.ts":{"tables":["naming","strings"]},

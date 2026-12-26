@@ -711,6 +711,9 @@ export async function build() {
   await bag("ui_rules", Object.fromEntries(["bagCategory", "bossFinishing", "capacityState", "chestFull", "compassNear", "craftCategory", "dodgeBreath", "emberSpent",
     "guardFill", "healthLow", "homesteadGlyphs", "hudText", "materialHint", "mealStep", "salvageEmpty", "settlementNeed", "staminaWinded", "toyDistLabel", "useFold", "zoneArt"]
     .map((f) => [`ui/${f}.ts`, "*"])));
+  // what each thing that can be made is sorted under in the crafting page
+  await table("craft_kinds", ["ui/craftCategory.ts", D + "items.ts"], (m, d) =>
+    Object.fromEntries([...d.RECIPES, ...d.BASE_RECIPES].map((r) => [r.out, m.craftCategory(r.out)])));
   await bag("audio", { "audio/manifest.ts": "*", "audio/samples.ts": "*" });
   await bag("net_rules", { [S + "net/events.ts"]: "*", [S + "net/engage.ts"]: "*", [S + "net/runner.ts"]: "*" });
 

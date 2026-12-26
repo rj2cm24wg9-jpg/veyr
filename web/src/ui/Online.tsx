@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { personOf } from "../game/cast";
 import type { GameApi } from "../game/Game";
-import { PLAY_ITEMS as ITEMS } from "../game/data/items";
+import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
-import { HallStage } from "./HallStage";
 import { Glyph } from "./icons";
 import { KeyQr } from "./KeyQr";
 import { onlineStatusLabel } from "./onlineStatusLabel";
-import { PERSON } from "./people-copy";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -245,16 +242,32 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
     api.previewCharacter(c.look, c.items);
   };
 
+  /** Drag the hero (anywhere but the panel) to turn them. */
+  const dragX = useRef<number | null>(null);
+  const onDragDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("button, input, a, .vm-select-panel")) return;
+    dragX.current = e.clientX;
+  };
+  const onDragMove = (e: React.PointerEvent) => {
+    if (dragX.current === null) return;
+    const dx = e.clientX - dragX.current;
+    dragX.current = e.clientX;
+    api.spinPreview(dx * 0.01);
+  };
+  const onDragEnd = () => {
+    dragX.current = null;
+  };
+
   /** Back to the main menu restores the title camera. */
   const backToMain = () => {
     api.toTitle();
     back();
   };
 
-  /** What a card says they carry: the weapon, then whatever else is equipped. */
-  const carried = (c: CharacterJson) => {
-    const worn = c.items.filter((i) => i.equipped && ITEMS[i.def]?.slot !== "main").map((i) => ITEMS[i.def]?.name ?? i.def);
-    return [c.weapon, ...(worn.length ? worn : ["no armour"])].join(", ");
+  /** Equipped armour, for the card's second line (the weapon is in the first). */
+  const wornNames = (c: CharacterJson) => {
+    const names = c.items.filter((i) => i.equipped && ITEMS[i.def]?.slot !== "main").map((i) => ITEMS[i.def]?.name ?? i.def);
+    return names.length ? names.join(" · ") : "No armour";
   };
 
   const pick = (c: CharacterJson) => {
@@ -316,15 +329,10 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
   const del = async (id: string) => {
     if (!realm) return;
     try {
-      const p = await realm.deleteCharacter(id);
-      // the answer came after they had gone on to make another
-      if (!alive.on) return;
-      setProfile(p);
+      setProfile(await realm.deleteCharacter(id));
       setConfirmDel("");
-      // nobody left to stand in the hall
-      if (!p.characters.length) api.toTitle();
     } catch (e) {
-      if (alive.on) setErr(errText(e));
+      setErr(errText(e));
     }
   };
 
@@ -512,20 +520,19 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
   else body = <>{head("Play", back)}</>;
 
   // CHARSELECT-01: the character selection screen. The chosen character stands
-  // in the hall in their own gear, where the creator's people stand.
-  const people = profile?.characters.length ?? 0;
+  // as a live 3D model on the title scene, right of this panel (the same
+  // framing as the creator); drag anywhere but the panel to turn them.
   if (phase === "chars")
     return (
-      <HallStage api={api} className="vm-select" empty={!sel}>
+      <div className="vm-creator vm-select" onPointerDown={onDragDown} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} onPointerLeave={onDragEnd}>
         <div className="vm-creator-panel vm-scroll vm-select-panel">
           <div className="vm-panel-head">
-            <h2>
-              My Characters <small>{solo ? "Single Player" : "Online"}{people > 0 && `, ${people} of 6`}</small>
-            </h2>
+            <h2>{solo ? "My Characters · Single Player" : "My Characters · Online"}</h2>
             <button className="vm-icon" onClick={backToMain} aria-label="Back">
               <Glyph name="close" size={22} />
             </button>
           </div>
+          <p className="vm-sub">Choose your hero. Drag them to turn them around.</p>
           {imported > 0 && (
             <p className="vm-note">
               {solo
@@ -541,7 +548,6 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                 className={`vm-card ${c.id === charId ? "sel" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-pressed={c.id === charId}
                 onClick={() => select(c)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -553,10 +559,9 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
                 <div className="vm-card-main">
                   <b>{c.name}</b>
                   <span>
-                    Level {c.level}, {c.place ?? "Hearthfen"}
+                    Level {c.level} · {c.weapon} · {c.place ?? "Hearthfen"}
                   </span>
-                  <span>{PERSON[personOf(c.look)].name}</span>
-                  <small>{carried(c)}</small>
+                  <span>{wornNames(c)}</span>
                 </div>
                 <div className="vm-card-actions">
                   <button
@@ -597,13 +602,13 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
           </div>
           {err && <p className="vm-err">{err}</p>}
           <div className="vm-creator-actions">
-            <button className="vm-mbtn primary" disabled={people >= 6} aria-label={`New Character${people >= 6 ? ", all six places are taken" : ""}`} onClick={newCharacter}>
+            <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter}>
               New Character
             </button>
           </div>
           {solo && realm && <SaveFile realm={realm} setErr={setErr} />}
         </div>
-      </HallStage>
+      </div>
     );
 
   return (

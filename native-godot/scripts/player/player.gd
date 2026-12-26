@@ -36,12 +36,16 @@ var controls := true
 var blocking := false
 var block_time := 0.0
 var lock_on: SliceFoe
+var safe := 0.0 ## seconds in which nothing hurts: somebody has just pulled us up
+var hands := false ## they are at something, so what holds the arm is no blow
+var open_to_harm := 1.0 ## how much worse a blow is just now
 var home := Vector3.ZERO
 var lowest := -20.0 ## whoever is under this has fallen out of the world and wakes at home; Digging opens the land under it
 
 var _pitch := -0.18
 var _swing := 0.0
 var _landed := false
+var _toward := Vector3.ZERO ## what the hands are at
 var _dodge := 0.0
 var _dodge_dir := Vector3.ZERO
 var _tired := 0.0
@@ -177,6 +181,7 @@ func _physics_process(dt: float) -> void:
 	if blocking or _swing > 0.0:
 		speed *= 0.45
 	_tired = maxf(0.0, _tired - dt)
+	safe = maxf(0.0, safe - dt)
 	_ember_wait = maxf(0.0, _ember_wait - dt)
 	mana = minf(progress.max_mana(), mana + 3.0 * dt)
 	if running:
@@ -198,6 +203,8 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector3.ZERO
 	_attack(live, dt)
 	var way := want if lock_on == null and _swing <= 0.0 and not blocking else forward()
+	if hands and _toward:
+		way = _toward
 	if _dodge > 0.0:
 		way = _dodge_dir
 	if way.length() > 0.1:
@@ -245,6 +252,8 @@ func dodging() -> bool:
 func _attack(live: bool, dt: float) -> void:
 	if _swing > 0.0:
 		_swing -= dt
+		if hands and _swing <= 0.0:
+			_put_by(false)
 		if not _landed and _swing <= SWING_TIME - HIT_AT:
 			_landed = true
 			strike()
@@ -309,7 +318,7 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 
 ## A blow coming in. Returns "dodge", "parry", "block" or "hit".
 func take_hit(damage: int, from: Vector3) -> String:
-	if hp <= 0.0 or dodging():
+	if hp <= 0.0 or dodging() or safe > 0.0:
 		return "dodge"
 	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
 	if blocking and facing and block_time <= CombatRules.PARRY_WINDOW:
@@ -318,6 +327,8 @@ func take_hit(damage: int, from: Vector3) -> String:
 	var shield := not bag.equipped("off").is_empty()
 	var held_off := blocking and facing and stamina > 0.0
 	var n := CombatRules.strike(damage, false, 1.0, held_off, shield, _defence())
+	if open_to_harm != 1.0:
+		n = maxi(1, roundi(n * open_to_harm))
 	if held_off:
 		_spend(damage * 0.9, 0.7)
 	hp = maxf(0.0, hp - n)
@@ -327,6 +338,8 @@ func take_hit(damage: int, from: Vector3) -> String:
 		figure.flash()
 	if hp <= 0.0:
 		lock_on = null
+		if hands:
+			_put_by(false)
 		figure.die()
 		died.emit()
 	elif how == "hit" and _swing <= 0.0:
@@ -372,10 +385,32 @@ func cast_ember() -> bool:
 func reach_down() -> bool:
 	if _swing > 0.0 or _dodge > 0.0 or blocking:
 		return false
-	_swing = SWING_TIME
-	_landed = true # nothing is struck by it
+	busy(SWING_TIME)
 	figure.play_for(&"gather", 0.7)
 	return true
+
+
+## The hands are at something for so long, and the body turns to it: nothing is struck, held off or thrown meanwhile.
+## 0 lets go of it.
+func busy(seconds: float, toward := Vector3.ZERO) -> void:
+	_swing = seconds
+	_landed = true
+	_toward = toward * Vector3(1, 0, 1)
+	_put_by(seconds > 0.0)
+	if hands:
+		figure.play_for(&"gather", seconds)
+	else:
+		figure.stop()
+
+
+## What is held is out of the way while the hands are at something: people kneel and reach with empty hands only.
+func _put_by(away: bool) -> void:
+	hands = away
+	if away:
+		figure.hold(&"main", &"")
+		figure.hold(&"shield", &"")
+	else:
+		_dress()
 
 
 func swap() -> void:
@@ -440,6 +475,13 @@ func revive() -> void:
 	velocity = Vector3.ZERO
 
 
+## On our feet where we lie, with a part of our health, and nothing hurts for some seconds.
+func stand_up(part: float, seconds: float) -> void:
+	hp = maxf(1.0, roundf(progress.max_hp() * part))
+	safe = seconds
+	figure.renew()
+
+
 func _weapon() -> Dictionary:
 	var w := bag.equipped("main")
 	return w if not w.is_empty() else GameData.item("wpn_fists")
@@ -458,7 +500,8 @@ func _spend(n: float, wait: float) -> void:
 
 
 func _dress() -> void:
-	figure.dress(bag.equipped)
+	if not hands: # else as soon as they are free
+		figure.dress(bag.equipped)
 
 
 ## Puts a weapon's plain shape in a friend's hand in place of what was there, and returns it.

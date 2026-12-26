@@ -46,7 +46,7 @@ static func write(slot: int, data: Dictionary) -> Error:
 	if not held.is_empty():
 		err = DirAccess.rename_absolute(path(slot), path(slot) + ".bak")
 	elif FileAccess.file_exists(path(slot)):
-		err = set_aside(slot)
+		err = _put_by(slot, path(slot))
 	if err != OK:
 		return err
 	return DirAccess.rename_absolute(tmp, path(slot))
@@ -57,7 +57,9 @@ static func read(slot: int) -> Dictionary:
 	told = ""
 	_shut.erase(path(slot))
 	var there := false
-	for p: String in [path(slot), path(slot) + ".bak"]:
+	# with no save under its own name the game was cut off between two renames: the newest is the one still called .tmp
+	var cut := not FileAccess.file_exists(path(slot))
+	for p: String in [path(slot) + ".tmp" if cut else path(slot), path(slot) + ".bak"]:
 		var file := _look(p, 20)
 		if file.is == SHUT:
 			_shut[path(slot)] = true
@@ -70,7 +72,9 @@ static func read(slot: int) -> Dictionary:
 		if int(d.version) > VERSION:
 			told = "This journey belongs to a newer version of the game. It is left as it is, and what you do now is not saved."
 			return {}
-		if p != path(slot) and FileAccess.file_exists(path(slot)):
+		if p.ends_with(".tmp"):
+			DirAccess.rename_absolute(p, path(slot)) # what the last save had left to do
+		elif p != path(slot):
 			told = "This journey was mended from its last good copy.\nIt is from %s." % _when(p)
 		return d
 	if there:
@@ -87,15 +91,22 @@ static func _when(p: String) -> String:
 
 
 ## Puts a journey out of the way, under a name nothing writes to again, before a new one begins in its slot.
+## All of it: a copy left here would come back after a crash.
 static func set_aside(slot: int) -> Error:
-	if not _shut.has(path(slot)):
-		return _put_by(slot, path(slot))
-	for p: String in [path(slot), path(slot) + ".bak"]:
+	for p: String in [path(slot) + ".bak", path(slot) + ".tmp", path(slot)]:
 		var err := _put_by(slot, p) if FileAccess.file_exists(p) else OK
 		if err != OK:
 			return err
 	_shut.erase(path(slot))
 	return OK
+
+
+## What a save holds under `key`, or `other` when it is not there or not of that kind. A number counts when it is one.
+static func part(d: Dictionary, key: String, other: Variant) -> Variant:
+	var v: Variant = d.get(key)
+	if other is float or other is int:
+		return v if (v is float or v is int) and is_finite(v) else other
+	return v if typeof(v) == typeof(other) else other
 
 
 ## True while the journey in this slot is one that did not open at the start.

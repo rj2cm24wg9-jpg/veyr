@@ -26,7 +26,9 @@ const NOT_YET := {
 }
 ## The bosses that have a fight here. The rest keep their place in the order.
 const BUILT := {"cookie": "cookie"}
-const AUTOSAVE := 60.0
+const AUTOSAVE := 45.0
+## A step forward is written at once, but not more often than this.
+const SAVE_REST := 10.0
 const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
@@ -61,9 +63,12 @@ var _speaker := ""
 var _spoken_at := Vector3.ZERO
 var _then := Callable()
 var _yes := ""
+var _save_soon := false
+var _steps := 0 ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
 
 
 func _ready() -> void:
+	Settings.apply_sound()
 	world = Hearthfen.new()
 	add_child(world)
 	player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
@@ -80,6 +85,7 @@ func _ready() -> void:
 		player.give_starter(TO_BE_MADE)
 	else:
 		restore(kept)
+	_steps = _print()
 	world.wilds.focus = player
 	coop = Coop.new()
 	coop.main = self
@@ -89,6 +95,7 @@ func _ready() -> void:
 	_make_systems()
 	_call_foes()
 	Net.said.connect(hud.say.bind(6.0))
+	Net.knocked.connect(func(_id: int, _who: String) -> void: Pad.rumble(0.0, 0.3, 0.12))
 	Net.heard.connect(hud.told)
 	player.said.connect(hud.say)
 	player.died.connect(_on_died)
@@ -99,6 +106,7 @@ func _ready() -> void:
 	hud.crafted.connect(_on_crafted)
 	hud.story = story
 	player.progress.changed.connect(_objective)
+	player.progress.changed.connect(_note_step)
 	player.bag.changed.connect(_objective)
 	hud.saved.connect(func() -> void:
 		show_screen("")
@@ -106,7 +114,7 @@ func _ready() -> void:
 	_objective()
 	# only for somebody who plays: tests and pictures look at the world from its first moment
 	if saving and DisplayServer.get_name() != "headless":
-		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled)
+		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled and player.figure.ready_to_show())
 		curtain.lifted.connect(_tell_of_the_save)
 		add_child(curtain)
 	else:
@@ -152,7 +160,7 @@ static func missing() -> Array[String]:
 
 func _process(dt: float) -> void:
 	_since_save += dt
-	if saving and _since_save > AUTOSAVE and player.hp > 0.0:
+	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and _may_save():
 		save()
 	var here := player.global_position
 	if not _lines.is_empty() and here.distance_to(_spoken_at) > TALK_REACH + 2.0:
@@ -170,8 +178,14 @@ func _notification(what: int) -> void:
 		save()
 
 
+## Not in the middle of a fall, unless we lie waiting for a friend: then what is kept has woken already (Coop.own).
+func _may_save() -> bool:
+	return player.hp > 0.0 or coop.rescue.down
+
+
 func save() -> Error:
 	_since_save = 0.0
+	_save_soon = false
 	return _saved(SaveGame.write(slot, snapshot()))
 
 
@@ -183,6 +197,19 @@ func _saved(err: Error) -> Error:
 	if word:
 		hud.say(word, 8.0)
 	return err
+
+
+## A quest taken, a step done, a beat of the story, a boss beaten: worth keeping before the clock comes round.
+func _note_step() -> void:
+	var now := _print()
+	if now != _steps:
+		_steps = now
+		_save_soon = true
+
+
+func _print() -> int:
+	var p := player.progress.to_data()
+	return hash([p.get("quests"), p.get("sb"), p.get("marks"), p.get("flags")])
 
 
 func snapshot() -> Dictionary:
@@ -237,6 +264,8 @@ func _on_action(a: String, down: bool) -> void:
 			show_screen("")
 		elif a in ["hotNext", "hotPrevious"]:
 			hud.turn(1 if a == "hotNext" else -1)
+	elif a == "pause" and not Net.asking.is_empty(): # somebody waits at the door
+		show_screen("together")
 	elif a in ["bag", "craft", "journal", "pause"]:
 		show_screen(a)
 	elif a == "talk":
@@ -260,6 +289,9 @@ func _on_pad_lost() -> void:
 func _near() -> Dictionary:
 	if player.hp <= 0.0:
 		return {}
+	var fallen := coop.rescue.near()
+	if not fallen.is_empty():
+		return fallen
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
 	var best := {}
@@ -343,6 +375,7 @@ func _on_crafted(r: Dictionary) -> void:
 		Sound.play(&"deny")
 		return
 	Sound.play(&"craft")
+	_save_soon = true
 	if player.bag.equipped("main").is_empty():
 		for i in player.bag.stacks.size():
 			if player.bag.stacks[i].def == r.out and player.bag.equip(i):
@@ -457,11 +490,19 @@ func _on_fell(f: SliceFoe) -> void:
 
 
 func _on_died() -> void:
-	_lines.clear()
+	break_off()
+	if not coop.fell(): # a friend may still pull us up
+		wake()
+
+
+## Up again in the village, after a while on the ground.
+func wake(after := 2.5) -> void:
 	hud.say("You wake in Hearthfen.", 5.0)
-	await get_tree().create_timer(2.5).timeout
+	if after > 0.0:
+		await get_tree().create_timer(after).timeout
 	if player.hp <= 0.0: # or something else has woken them since
 		player.revive()
+		_save_soon = true
 
 
 func _begin_again() -> void:
@@ -470,6 +511,8 @@ func _begin_again() -> void:
 	if saving and (not SaveGame.is_shut(slot) and save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
+	Net.new_code()
+	coop._fallen.clear()
 	player.bag.from_data([])
 	player.progress.from_data({})
 	player.give_starter(TO_BE_MADE)
@@ -513,7 +556,7 @@ func _road() -> Dictionary:
 		var lead: PackedStringArray = str(GameData.story.leads.edge.text).split(", and ")
 		return {"title": lead[0], "where": lead[1][0].to_upper() + lead[1].substr(1)}
 	if not p.flags.has("cookie"):
-		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
+		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen" if _cookie_here() else "He waits in your own world"}
 	if p.next_boss():
 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
 	return {}
@@ -537,9 +580,14 @@ func _point() -> void:
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = story.places.ground(second_bell.copper)
-			elif not player.progress.flags.has("cookie"):
+			elif not player.progress.flags.has("cookie") and _cookie_here():
 				at = world.ring
 	hud.mark(at)
+
+
+## In the world of a friend who has beaten him nobody stands in the ring.
+func _cookie_here() -> bool:
+	return not coop.visiting or is_instance_valid(boss) and boss.alive()
 
 
 ## The nearest place that still has some of an item to pick up, or null.

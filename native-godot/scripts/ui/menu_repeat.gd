@@ -3,8 +3,8 @@ extends RefCounted
 ## Holding the D-pad or a stick in a menu goes on moving, as a held key does. The engine repeats keys only, and without
 ## this a setting of forty steps is forty presses.
 
-const WAIT := 0.42
-const EVERY := 0.085
+const WAIT := 0.38
+const EVERY := 0.11
 const WAYS: Array[StringName] = [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]
 
 var _way := &""

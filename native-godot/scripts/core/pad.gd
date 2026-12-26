@@ -11,7 +11,10 @@ signal lost
 
 const SHIFT := PadLayout.SHIFT
 const LB := PadLayout.LB
+const MENU := PadLayout.MENU
 const TAP_SECONDS := 0.45
+## Running ends when the stick leans less than this.
+const LEAN := 0.3
 
 ## W3C button number (what the shared table uses) -> Godot button. LT (6) and RT (7) are axes.
 const BUTTONS := {
@@ -71,6 +74,8 @@ var _by_code: Dictionary = {}
 var _live: Dictionary = {}
 var _keys_live: Dictionary = {}
 var _held: Dictionary = {}
+## L3 was pressed to run, and the stick has not come back since.
+var _running := false
 var _shift := false
 var _chord := false
 var _shift_time := 0.0
@@ -156,6 +161,8 @@ func _process(dt: float) -> void:
 			send(a, false)
 	if _shift:
 		_shift_time += dt
+	if _running and Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() < LEAN:
+		_run(false)
 
 
 ## A console names the buttons that came down since its last look in an order of its own, A, B, X and Y before LB. LB counts
@@ -276,13 +283,20 @@ func button(code: int, down: bool) -> void:
 		if layered:
 			_chord = true
 		var a: String = layered if layered else _by_code.get(code, "")
-		if a:
+		if a == "sprint" and not Settings.value("hold_sprint"):
+			_run(not _running)
+		elif a:
 			_live[code] = a
 			send(a, true)
 	elif _live.has(code):
 		var a: String = _live[code]
 		_live.erase(code)
 		send(a, false)
+
+
+func _run(on: bool) -> void:
+	_running = on
+	send("sprint", on)
 
 
 func held(a: String) -> bool:
@@ -294,6 +308,7 @@ func held(a: String) -> bool:
 func release_all() -> void:
 	_hold.news.clear()
 	_shift = false
+	_running = false
 	_live.clear()
 	_keys_live.clear()
 	for a: String in _held.keys():
@@ -306,9 +321,11 @@ func release_all() -> void:
 
 
 func label(a: String) -> String:
-	if not GameData.pad.has(a):
-		return ""
-	var code := code_of(a)
+	return named(code_of(a)) if GameData.pad.has(a) else ""
+
+
+## What a button is called.
+func named(code: int) -> String:
 	return ("LB + " if code >= SHIFT else "") + str(NAMES[code % SHIFT])
 
 
@@ -348,6 +365,17 @@ func give(a: String, code: int) -> bool:
 	return true
 
 
+## The same, and what to tell the player: what moved where, or why nothing did.
+func move(a: String, code: int) -> String:
+	var no := PadLayout.refusal(GameData.pad, _codes, a, code, named)
+	if no:
+		return no
+	var other := PadLayout.on(_codes, code)
+	give(a, code)
+	var said := "%s is now %s." % [GameData.pad[a].label, named(code)]
+	return said if other in ["", a] else "%s %s moved to %s." % [said, GameData.pad[other].label, label(other)]
+
+
 ## The pad shakes: `low` is the heavy motor, `high` the light one, 0..1.
 func rumble(low: float, high: float, seconds: float) -> void:
 	var much := Settings.part("vibration")
@@ -365,6 +393,11 @@ func _bind() -> void:
 
 
 ## Which stick moves and which looks. A dead zone belongs to the stick itself, so it stays with the thumb.
+## The right stick up and down, for pages: what the player swaps for play changes nothing in menus.
+func reading_on() -> float:
+	return Input.get_axis("move_forward", "move_back") if Settings.value("swap_sticks") else Input.get_axis("look_up", "look_down")
+
+
 func _sticks() -> void:
 	for a: String in STICKS:
 		for old in InputMap.action_get_events(a):

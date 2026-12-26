@@ -24,7 +24,9 @@ shows it in the game.
 | Crystals, glow-caps, stalagmites, stalactites, columns, rubble | `art/caves/cave_kit.glb`, 10 shapes, 1,150 triangles | the live game's own cave kit, made in Blender (`web/scripts/cave01/make_cave_kit.py`) | the project's own | Drive's crystal clusters are 6 to 43 MB each and one colour; these ten are tinted for each cave and drawn by the dozen |
 | Rune stones, the ore wall's boulders | `art/places/stone.glb` (above) and nuggets in `scripts/dig/` | Drive: Poly Haven, as above | CC0 1.0 | From Drive. No rune stone was found there |
 | Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
-| Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
+| The hero, one of five people, and friends in co-op | `art/heroes/` (`tools/heroes`), 5 bodies | Bodies: MakeHuman and its community. Clothes: six Meshy models from the project's Drive. Boots of two, and the armour: Mint. Shaped and dressed in Blender | CC0 1.0; clothes CC BY 4.0, credited in the game (`PersonLook.CREDITS`) | Evidence, file by file: `Docs/art/RIGHTS_PEOPLE.md` |
+| Nine suits of armour | `art/heroes/` | The web game: figures by Mint (mint.gg), cut out, fitted and recoloured in Blender | CC0 1.0 | The web game's own suits |
+| Goblins, Cookie | `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Hills, trees, the copper hill, the ground and its caves, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
@@ -32,9 +34,11 @@ shows it in the game.
 
 | What | Name and place | Source | Licence |
 | --- | --- | --- | --- |
-| Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
+| Title picture, HUD, controller buttons, the ring at a friend's feet | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
 | App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |
-| Letters | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
+| Titles and names | Cinzel 600, `scripts/ui/fonts/cinzel-600.woff2` | The web game's own copy (github.com/NDISCOVER/Cinzel) | SIL OFL 1.1, `LICENSE-Cinzel.txt` beside it; credited in the game |
+| All other words | Alegreya Sans 500 and 700, `scripts/ui/fonts/` | The web game's own copy (github.com/huertatipografica/Alegreya-Sans) | SIL OFL 1.1, `LICENSE-AlegreyaSans.txt` beside it; credited in the game |
+| Letters those two do not have | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
 
 ## Sound
 

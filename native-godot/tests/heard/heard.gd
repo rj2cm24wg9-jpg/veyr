@@ -704,8 +704,8 @@ func test_menus_and_volumes() -> void:
 	Settings.put("vol_effects", 50)
 	await frames(8)
 	same(count("ui"), 0, "a slider is heard by what it moves")
-	check(absf(db_to_linear(AudioServer.get_bus_volume_db(music)) - 0.35) < 0.01, "the music goes down with its slider")
-	check(absf(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Effects"))) - 0.4) < 0.01, "and the effects")
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(music)) - 0.4) < 0.01, "the music goes down with its slider, as far as the slider says (web)")
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Effects"))) - 0.5) < 0.01, "and the effects")
 	check(absf(AudioServer.get_bus_volume_db(ambience) - before) < 0.2, "the surroundings keep their own")
 	Settings.put("vol_master", 0)
 	await frames(4)
@@ -809,7 +809,9 @@ func test_a_friend_is_heard_from_where_they_are() -> void:
 	same(count("swing_light"), 1, "one swing")
 	check((all("swing_light")[0][1] as Vector3).distance_to(at) < 1.5, "from where they stand")
 	await frames(30)
-	f.hold("wpn_stone_pick")
+	var dress := Friend.dress_of({}, m.player.bag)
+	dress[2] = "wpn_stone_pick"
+	f.wear(dress)
 	tell(f, at, 100.0, 0, 0.4)
 	await frames(3)
 	same([count("swing_light"), count("swing_heavy")], [1, 1], "the pick swings heavier")
@@ -828,7 +830,7 @@ func test_a_friend_is_heard_from_where_they_are() -> void:
 	await frames(3)
 	same([count("death"), count("hurt")], [1, 2], "their fall, and waking is no wound")
 	same(count("step_"), 0, "all that without a step")
-	f.trail.clear()
+	f.set_physics_process(false) # we walk them, not their reports: without any they are not there to be heard
 	for i in 60:
 		f.global_position = at + Vector3(0, 0, i * -0.07)
 		await frames(1)

@@ -118,3 +118,25 @@ func test_a_damaged_one() -> void:
 	same(aside(), 2, "each under a name of its own")
 	await stop(m)
 	Main.saving = false
+
+
+## Package 3 kept a homestead, the recipes known and the walked map beside the hero, each number a decimal as JSON has them.
+func test_what_was_built_and_walked_comes_along() -> void:
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	var yard := Home.new()
+	var rests: Array = [yard.snap("floor", 24, 24, 0), yard.snap("chest", 24, 24, 0), yard.snap("bed", 30, 24, 0)]
+	old["home"] = {"pieces": rests, "bed": yard.key(rests[2]), "chests": {yard.key(rests[1]): [{"id": "mat_stone", "n": 20}]}, "rc": ["piece:floor"]}
+	var walker := Progress.new()
+	walker.walked_on(Main.ZONE, 24.0, 24.0)
+	old["player"]["progress"]["survey"] = walker.survey
+	begin(JSON.stringify(old))
+	var m := await start()
+	same(m.home.plot.pieces.map(func(p: Dictionary) -> String: return p.kind), ["floor", "chest", "bed"], "every piece stands")
+	same([m.home.stored("mat_stone"), m.home.plot.bed, m.home.knows("piece:floor")], [20, yard.key(rests[2]), true], "what lay in the chest, the bed, and what was learned")
+	var cell := Survey.read(m.player.progress.survey[Main.ZONE])
+	check(Survey.seen(cell, GameData.table("zones")[Main.ZONE].bounds, 24.0, 24.0), "the ground walked is on the map")
+	same(m.save(), OK, "kept")
+	await stop(m)
+	m = await start()
+	same([m.home.plot.pieces.size(), m.home.stored("mat_stone")], [3, 20], "and there again the next time")
+	await stop(m)

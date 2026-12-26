@@ -1,6 +1,6 @@
 # Two Xboxes: what is ready, what is not, and how we know
 
-Readiness session, 26 December 2026, 12:20 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
+Readiness session, 26 December 2026, 13:05 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
 `Docs/programme/XBOX-INTEGRATION.md`, what is held in `Docs/programme/XBOX-BUNDLE.md`, the acceptance in `xbox/docs/ACCEPT_GODOT.md`, the texts for
 Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joined).
 
@@ -13,10 +13,10 @@ Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joine
 | In Drive | Folder "Veyrmarch Godot 0.2.51.0 - READY TO INSTALL - 26 Dec": the `.msix` is there, with the right size (seen 12:17 UTC; its hash there was not computed) |
 | Accepted | By the validation session. `xbox-two-consoles` run 51939858527 passed whole: may it ship, two packages playing together on Windows, update over 0.2.18.0, way back |
 | In it | Sound, crash fixes, controller fix. Not in it: the save fix, the co-op digging fix, caves, chat, "down, not dead" |
-| Next | 0.2.54.0 from `main` at `aee494a9d`, run 51941547443, all its jobs green: also the save fix and the co-op digging fix. 63,390,297 bytes, SHA-256 `356f6ef7f7a3aa8c5cff0c7069b4c12b554013afcb9a4da9be212c29372df4b0`. **Not accepted yet:** it replaces 0.2.51.0 only when the validation session says so. Package 2 closes on `6a901f0ed`, not in `main` yet |
+| Next: package 2 | **`Veyrmarch_0.2.61.0_x64.msix`**, 145,447,909 bytes, `main` at `6a901f0ed`, run 51943408572. SHA-256 `0c92cbb7a50888919f9b2fc4f9d0f8f55ce5fbf280ea8c34f18540bf9e6cbdb9`, MD5 `6e81a45ce3b73c644194cebd1932a027`. Accepted by the validation session; `xbox-two-consoles` run 51949967446 passed whole. Its Drive folder is still named "NOT COMPLETE YET": the two `.msix` (this one, and 0.2.61.1 for going back) are missing. 0.2.68.0 is the same commit built again and goes to nobody |
 
-**No build is confirmed to have started on a real Xbox.** **Both consoles take the same package.** 0.2.51.0 and the version with the caves join each other without a word
-(both are `PROTO` 1). That plays well in the village both ways (16 checks each), but only one of them has the caves; digging there in such a mix was not tried.
+**No build is confirmed to have started on a real Xbox.** **Both consoles take the same package.** Package 2 speaks a newer language
+between consoles than 0.2.51.0, so the two do not play together.
 
 ## What stands between Charlie and the evening
 

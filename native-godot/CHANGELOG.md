@@ -22,7 +22,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   does, and in green or red whether it is better or worse than what you wear.
 
 - **Choose your hotbar:** in the bag, X puts the lit weapon, tool, food or bandage on the hotbar or takes it off; left and right
-  move it along. The card shows the seven places. A place you empty stays empty. All of it is saved with the game.
+  move it along. The card shows the seven places. A place you empty stays empty. Until you choose, it fills itself:
+  weapons, picks, axes, then what heals. All of it is saved with the game.
 
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.

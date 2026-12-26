@@ -148,14 +148,15 @@ static func for_bar(d: Dictionary) -> bool:
 	return d.get("kind", "") in ["weapon", "consumable"]
 
 
-## The seven places of the hotbar, by item id, "" for an empty one. Until the player has chosen, the first seven things in
-## the bag that may stand there. Then their choice: what they still carry keeps its place, the place of a thing that is gone
+## The seven places of the hotbar, by item id, "" for an empty one. Until the player has chosen, the bar fills itself, in
+## the order of _before. Then their choice: what they still carry keeps its place, the place of a thing that is gone
 ## goes to the next that has none, and a place left empty stays empty (reconcileHotbar in web/src/game/systems/hotbar.ts).
 func bar() -> Array[String]:
 	var next: Array[String] = []
 	for s in stacks:
 		if not next.has(s.def) and for_bar(GameData.item(s.def)):
 			next.append(s.def)
+	next.sort_custom(_before)
 	var out: Array[String] = []
 	if not places.is_empty():
 		out.assign(places.map(func(id: String) -> String: return id if next.has(id) else ""))
@@ -166,6 +167,28 @@ func bar() -> Array[String]:
 		if out[i] == "" and (places.is_empty() or places[i] != "") and not next.is_empty():
 			out[i] = next.pop_front()
 	return out
+
+
+## Weapons, picks, axes, what heals, the rest; in each the lowest tier or the weakest first, then by name (deriveHotbar in
+## the web game). What is in the hand plays no part: a change of weapon must not move the places.
+static func _before(a: String, b: String) -> bool:
+	var x := GameData.item(a)
+	var y := GameData.item(b)
+	var kind := _kind(x)
+	if kind != _kind(y):
+		return kind < _kind(y)
+	var by := "tier" if kind <= 3 else "heal"
+	if x[by] != y[by]:
+		return x[by] < y[by]
+	return str(x.name).nocasecmp_to(y.name) < 0
+
+
+static func _kind(d: Dictionary) -> int:
+	if d.kind != "weapon":
+		return 4 if d.heal > 0 else 5
+	if d.family == "pick" or "pick" in str(d.moveset):
+		return 2
+	return 3 if d.family == "axe" or "axe" in str(d.moveset) else 1
 
 
 ## The player's choice as a save has it. Anything that is not one, and the bar fills itself.

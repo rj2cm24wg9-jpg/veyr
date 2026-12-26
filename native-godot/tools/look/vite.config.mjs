@@ -14,7 +14,7 @@ export default {
   publicDir: "public",
   worker: { format: "es" },
   optimizeDeps: { include: ["three"], exclude: ["@electric-sql/pglite"], entries: [] },
-  resolve: { alias: { three: resolve(web, "node_modules/three") }, dedupe: ["three"] },
+  resolve: { alias: { "three/addons": resolve(web, "node_modules/three/examples/jsm"), three: resolve(web, "node_modules/three") }, dedupe: ["three"] },
   server: { port: Number(process.env.PORT || 4395), strictPort: true, host: "127.0.0.1", hmr: false, watch: null, fs: { allow: [web, here] } },
   plugins: [{
     name: "look",

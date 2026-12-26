@@ -40,9 +40,6 @@ var grass: Grass
 var nodes: Array[GatherNode] = []
 var foe_spots: Array[Vector3] = []
 
-var _plan := FloorPlan.new()
-
-
 func _init() -> void:
 	name = "Hearthfen"
 	bell = GameData.from_web(-4.5, 3)
@@ -105,7 +102,7 @@ func _floor(hill: Vector3, half: Vector2) -> void:
 		var size := Vector3(r.size.x, FLOOR_DEEP, r.size.y)
 		var at := Vector3(r.get_center().x, -FLOOR_DEEP / 2, r.get_center().y)
 		Kit.block(self, size, at)
-		Look.put(self, Kit.box(size), Transform3D(Basis(), at), Look.material("village_ground", Look.GROUND))
+		Look.put(self, Kit.box(size), Transform3D(Basis(), at), Look.land())
 	for s: float in [-1.0, 1.0]:
 		# the village floor runs on into the hills; the walk ends far out in them
 		var end := WildsShape.LIMIT
@@ -121,21 +118,13 @@ func _village() -> void:
 	Kit.block(self, Vector3(2, 1.2, 2), well + Vector3(0, 0.6, 0))
 	Kit.block(self, Vector3(1.6, 1.4, 2.2), forge + Vector3(0, 0.7, 0))
 	# the miner's wife, behind a table laid for two
-	Kit.put(self, Kit.box(Vector3(1.0, 0.1, 1.7)), wife + Vector3(-1.1, 0.8, 0), Kit.TIMBER)
-	for s: float in [-0.4, 0.4]:
-		Kit.put(self, Kit.tube(0.16, 0.09, 0.1), wife + Vector3(-1.1, 0.9, s), Kit.COPPER)
 	_stand(Folk.make("edda", 1.68, "wife"), wife, PI / 2)
 	# palisade, open where the roads pass
 	for i in range(0, 210, 3):
 		var a := TAU * i / 210.0
-		if [0.0, PI, -PI / 2, PI / 2].any(func(g: float) -> bool: return absf(angle_difference(a, g)) < 0.12):
+		if [0.0, PI, -PI / 2].any(func(g: float) -> bool: return absf(angle_difference(a, g)) < 0.12):
 			continue
 		Kit.block(self, Vector3(3.0, 3, 0.5), Vector3(sin(a) * 30.0, 1.5, cos(a) * 30.0), a)
-	# The Second Bell's old digging, and the lid caught in the wheel ruts
-	Kit.put(self, Kit.box(Vector3(2.6, 0.5, 1.6)), digging + Vector3(0, 0.2, 0.9), Color("6d5a49"), Vector3(0.3, 0.4, 0))
-	for s: float in [-0.25, 0.25]:
-		Kit.put(self, Kit.tube(0.09, 0.07, 0.16), digging + Vector3(s, 0.1, -0.3), Kit.BONE)
-	Kit.put(self, Kit.tube(0.22, 0.22, 0.04), lid + Vector3(0, 0.08, 0), Kit.GOLD, Vector3(0.3, 0, 0.2), 0.5)
 
 
 ## Something solid of this file's own stands at a place on the map, so nothing else need block it.
@@ -181,7 +170,6 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 		if not squares.has(k):
 			squares[k] = []
 		squares[k].append(Transform3D(turn, p))
-		_plan.tree(p)
 		Kit.block(self, Vector3(0.7 * s, 5, 0.7 * s), p + Vector3(0, 2.5, 0))
 	for k in squares:
 		var at: Array[Transform3D] = []
@@ -216,11 +204,9 @@ func _undergrowth(hill: Vector3, half: Vector2) -> void:
 		add_child(Woods.beds(k, at, true))
 
 
-## The floor's picture and the grass, once everything that stands on them is known.
+## The grass, once everything that stands on the ground is known.
 func _grow(hill: Vector3, half: Vector2) -> void:
-	_plan.material()
 	grass = Grass.new()
-	grass.plan = _plan
 	grass.shape = wilds.shape
 	grass.hole = Rect2(hill.x - half.x, hill.z - half.y, half.x * 2, half.y * 2)
 	for n in nodes:
@@ -231,13 +217,13 @@ func _grow(hill: Vector3, half: Vector2) -> void:
 
 
 func _ring() -> void:
-	_plan.worn(ring, 11.0)
+	Look.land().set_shader_parameter("ring", Vector3(ring.x, ring.z, 11.0))
 	for i in 12:
 		var a := TAU * i / 12.0
 		var at := ring + Vector3(sin(a), 0, cos(a)) * 12.0
 		Kit.put(self, Kit.box(Vector3(1.0, 1.6 + (i % 3) * 0.5, 0.7)), at + Vector3(0, 0.8, 0), Kit.STONE, Vector3(0.08, a, 0.05))
 		if i % 3 == 1:
-			Kit.lamp(self, ring + Vector3(sin(a), 0, cos(a)) * 10.8, 2.6)
+			Kit.lamp(self, ring + Vector3(sin(a), 0, cos(a)) * 10.8, 2.6, 9.0, 0.0, &"lamps")
 
 
 ## A lit cairn in the hills past Cookie's ring, to be seen from the wood's edge and walked to.
@@ -247,7 +233,7 @@ func _lookout() -> void:
 	for i in 4:
 		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
 	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
-	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0)
+	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0, 0.0, &"lamps")
 
 
 ## Somebody who stays where they are.

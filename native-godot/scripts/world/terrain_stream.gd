@@ -160,7 +160,7 @@ func _place(j: Job) -> Node3D:
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, j.arrays)
 		n.mesh = m
-		n.material_override = Look.hills()
+		n.material_override = Look.land()
 	if not j.trees.is_empty():
 		var square := Vector2i(j.key.x, j.key.y) / TerrainLod.LEAF
 		n.add_child(Woods.stand(square, Woods.places(j.trees)) if near else Woods.far(square, j.trees))

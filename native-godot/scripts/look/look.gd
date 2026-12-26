@@ -30,15 +30,23 @@ static func grown() -> ShaderMaterial:
 
 ## Whatever was built.
 static func fabric() -> ShaderMaterial:
-	return material("fabric", {"fabric_color": "fabric_color.webp", "fabric_relief": "fabric_relief.jpg"})
+	return material("fabric", {"fabric_color": "fabric_color.webp", "fabric_relief": "fabric_relief.jpg", "signs": "signs.png"})
 
 
 const GROUND := {"ground_color": "ground_color.webp", "ground_relief": "ground_relief.jpg"}
 
 
-## The land outside the village: painted by WildsShape.color.
-static func hills() -> ShaderMaterial:
-	return material("hills", GROUND)
+## The land round Hearthfen: the village's floor and the hills.
+static func land() -> ShaderMaterial:
+	var made := _materials.has("land")
+	var m := material("land", GROUND)
+	if not made:
+		m.set_shader_parameter("over_ground", Over.ground())
+		m.set_shader_parameter("over_way", Over.way())
+		var plan := FloorPlan.image().duplicate() as Image
+		plan.generate_mipmaps()
+		m.set_shader_parameter("plan", ImageTexture.create_from_image(plan))
+	return m
 
 
 ## Ground that can be dug: painted by DigField.paint.

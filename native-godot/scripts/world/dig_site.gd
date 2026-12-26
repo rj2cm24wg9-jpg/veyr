@@ -13,9 +13,13 @@ var field := DigField.new()
 var last_remesh_ms := 0.0 ## one chunk: the most a physics frame pays for digging
 var _dirty: Array[Vector3i] = []
 var _chunks: Dictionary = {}
+var _paint := StandardMaterial3D.new()
 
 
 func _init() -> void:
+	_paint.vertex_color_use_as_albedo = true
+	_paint.vertex_color_is_srgb = true
+	_paint.roughness = 0.95
 	# the field's own ground level is this node's y = 0
 	position.y = -field.ground * DigField.CELL
 
@@ -100,7 +104,7 @@ func _rebuild(c: Vector3i) -> void:
 		body.collision_mask = 0
 		var view := MeshInstance3D.new()
 		view.name = "View"
-		view.material_override = Look.dug()
+		view.material_override = _paint
 		var shape := CollisionShape3D.new()
 		shape.name = "Shape"
 		body.add_child(view)

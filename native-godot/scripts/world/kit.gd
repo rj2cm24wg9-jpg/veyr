@@ -142,14 +142,16 @@ static func house(parent: Node3D, at: Vector3, size: Vector2, turn: float, thatc
 
 
 ## A post with a lantern on its arm, and the light it gives. The arm points the way `turn` says.
-static func lamp(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, turn := 0.0) -> void:
+static func lamp(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, turn := 0.0, burns := &"always") -> void:
 	var stand := Transform3D(Basis(Vector3.UP, turn), at)
 	Look.put(parent, Look.mesh("village", "lamp"), stand, Look.fabric()).visibility_range_end = 160.0
-	light(parent, stand * Vector3(0, 2.05, 0.6), energy, reach)
+	light(parent, stand * Vector3(0, 2.05, 0.6), energy, reach, burns)
 
 
-## Lamplight with nothing to be seen holding it.
-static func light(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0) -> void:
+## Lamplight with nothing to be seen holding it. One that burns &"always", as where no sun ever comes, keeps the strength it is
+## given. &"lamps" burn after dark, and &"fires" at all hours and more by night: scripts/world/painted_dusk.gd says how
+## strongly, by the browser game's own numbers.
+static func light(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, burns := &"always") -> void:
 	var l := OmniLight3D.new()
 	l.position = at
 	l.light_color = Color("ff9d4a")
@@ -157,4 +159,10 @@ static func light(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0) -> v
 	l.omni_range = reach
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 40.0
+	if burns != &"always":
+		l.add_to_group(burns)
+		l.light_color = Color("ff8a40") if burns == &"fires" else Color("ffb060")
+		l.light_energy = PaintedDusk.burning(burns)
+		l.visible = l.light_energy > 0.0
+		l.omni_attenuation = 2.0
 	parent.add_child(l)

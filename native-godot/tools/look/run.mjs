@@ -34,7 +34,7 @@ try {
   for (const id of want.length ? want : all) {
     const t = Date.now();
     try {
-      const { shapes, notes } = await page.evaluate((x) => window.run(x), id);
+      const { shapes, notes, golden } = await page.evaluate((x) => window.run(x), id);
       const bin = shapes.length ? readFileSync(resolve(OUT, "raw", id + ".bin")) : null, table = [];
       const list = shapes.map((s) => {
         const cut = (k, T) => (s[k] ? new T(bin.buffer.slice(bin.byteOffset + s[k][0], bin.byteOffset + s[k][0] + s[k][1])) : undefined);
@@ -44,6 +44,7 @@ try {
       });
       if (list.length) writeGlb(resolve(art, id + ".glb"), list);
       if (notes) writeFileSync(resolve(art, id + ".json"), JSON.stringify(notes));
+      if (golden) writeFileSync(resolve(here, "../../tests/look", id + "_golden.json"), JSON.stringify(golden, null, 1));
       console.log(`${id}: ${list.length} shapes, ${((Date.now() - t) / 1000).toFixed(1)} s\n  ${table.join(", ")}`);
     } catch (e) { failed++; console.log("FAILED", id, String(e.stack ?? e).slice(0, 900)); }
   }

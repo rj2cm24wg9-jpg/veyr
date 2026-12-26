@@ -1,22 +1,31 @@
 /** Hearthfen's houses, forge, well, market and palisade, set down on flat ground and cut into squares. */
 import * as THREE from "three";
-import { Batch } from "/src/game/engine/kit.ts";
 import { makeMaterials } from "/src/game/engine/materials.ts";
 import { Colliders } from "/src/game/world/collide.ts";
-import { barrel, bellFrame, bench, cabbages, cart, crate, fence, hay, lamp, palisade, sack, skep, smithy, trough, woodpile, workbench, type Ctx } from "/src/game/world/props.ts";
+import { Batch } from "/src/game/engine/kit.ts";
+import { DIGGING, LID } from "/src/game/data/second-bell.ts";
+import { barrel, bellFrame, bench, cabbages, cart, crate, fence, Frame, hay, lamp, palisade, put, sack, skep, smithy, trough, woodpile, workbench, type Ctx } from "/src/game/world/props.ts";
+import { SecondBell, secondBellSet } from "/src/game/world/second-bell.ts";
+import { LOFT, YardProps } from "/src/game/world/yard-props.ts";
+import { doves } from "/src/game/world/hearthfen-doves.ts";
+import { DOVE_MESH, WING_MESH } from "/src/game/world/hearthfen-doves-meshes.ts";
 import { buildVillageHouse } from "/src/game/world/village-kit.ts";
-import { buildMarket } from "/src/game/world/hearthfen-market.ts";
+import { buildMarket, buildSigns, FEED, unpackMarket } from "/src/game/world/hearthfen-market.ts";
 import { buildWell } from "/src/game/world/hearthfen-well.ts";
-import { BELL, PATH_EAST, PATH_MAIN, VILLAGE } from "/src/game/world/layout.ts";
+import { BELL, VILLAGE } from "/src/game/world/layout.ts";
 import { BOARD } from "/src/game/world/noticeboard-sight.ts";
 import { loadModel } from "/src/game/engine/models.ts";
 import { rng } from "/src/game/engine/noise.ts";
+import "/node_modules/@fontsource/cinzel/latin-700.css";
+import "/node_modules/@fontsource/alegreya-sans/latin-700.css";
 import type { Shape } from "./page.ts";
 
 /** layers of art/look/fabric_*.webp, in order: tools/look/scans.mjs */
-const LAYER = { masonry: 0, ashlar: 1, thatch: 2, shingle: 3, boards: 4, timber: 5, plaster: 6, flags: 7, plain: 8, metal: 9, cloth: 10, bark: 11, glass: 12, lantern: 13, ember: 14 } as const;
+const LAYER = { masonry: 0, ashlar: 1, thatch: 2, shingle: 3, boards: 4, timber: 5, plaster: 6, flags: 7, plain: 8, metal: 9, cloth: 10, bark: 11, glass: 12, lantern: 13, ember: 14, sheet: 15 } as const;
 /** metres each scan covers */
-const SPAN = [2.4, 2.4, 1.6, 3.4, 1.7, 1, 2.6, 2.4, 1, 1, 1, 1.2, 1, 1, 1];
+const SPAN = [2.4, 2.4, 1.6, 3.4, 1.7, 1, 2.6, 2.4, 1, 1, 1, 1.2, 1, 1, 1, 1];
+/** what the scan of the flags averages, as light (`mean` in scans.py) */
+const FLAGS = [140, 130, 114].map((v) => ((v / 255 + 0.055) / 1.055) ** 2.4);
 /** batch key: layer, metres one unit of its uv covers, brightness */
 const OF: Record<string, [number, number, number, number]> = {
   plaster: [LAYER.plaster, 4, 3, 1], stone: [LAYER.masonry, 2, 2, 1], stoneGrey: [LAYER.ashlar, 2, 2, 1], stoneDark: [LAYER.ashlar, 2, 2, 0.8], thatch: [LAYER.thatch, 2, 2, 1],
@@ -37,17 +46,22 @@ const HOUSES: [number, number, number, number, number, object][] = [
 ];
 const BEDS: [number, number, number, number][] = [[-21, 6, 4, 5], [17, 15.5, 4.5, 3.5], [-14.5, -21.5, 5, 3]];
 
-const fresh = (): Ctx => ({ batch: new Batch(), M: makeMaterials(), col: new Colliders(), h: () => 0, glows: [], smoke: [], fires: [], lamps: [] });
+const LAMPS = [[3.5, -18], [-1.8, -8], [3.4, 1.5], [-1.6, 13], [3.6, 22], [8, 3.5], [22, 3.2], [-6, -2]];
 
+const fresh = (): Ctx => ({ batch: new Batch(), M: makeMaterials(), col: new Colliders(), h: () => 0, glows: [], smoke: [], fires: [], lamps: [] });
+const near = (v: number) => Math.round(v * 100) / 100;
+
+/** The village as web/src/game/world/overworld.ts builds it, call by call, on level ground. */
 export async function village() {
   const ctx = fresh();
-  for (const [x, z, w, d, turn, o] of HOUSES) buildVillageHouse(ctx, x, z, w, d, turn, o);
+  const homes = HOUSES.map(([x, z, w, d, turn, o]) => buildVillageHouse(ctx, x, z, w, d, turn, o));
+  const second = secondBellSet(ctx, homes[2], BELL.x - 6.5, BELL.z);
   smithy(ctx, 10.5, 7.5, -Math.PI / 2);
   workbench(ctx, 6.6, 15.5, Math.PI - 0.15);
   const bell = bellFrame(ctx, BELL.x - 6.5, BELL.z, 0.2);
   buildWell(ctx);
   buildMarket(ctx);
-  palisade(ctx, VILLAGE.x, VILLAGE.z, VILLAGE.r, [Math.PI / 2, -Math.PI / 2, 0, Math.PI], 2.8); // the native village has a gate to the west too
+  palisade(ctx, VILLAGE.x, VILLAGE.z, VILLAGE.r, [Math.PI / 2, -Math.PI / 2, 0], 2.8);
   woodpile(ctx, -15.6, -10.2, 0.25);
   barrel(ctx, -8.9, -9.6); barrel(ctx, -8.1, -10.2, 0.9, true);
   crate(ctx, -9.0, -17.2, 0.7, 0.3); crate(ctx, -8.3, -17.9, 0.55, 0.9); crate(ctx, 6.17, -2.62, 0.6, -Math.PI / 2 + 0.2);
@@ -62,22 +76,102 @@ export async function village() {
   fence(ctx, [[14.5, 13.4], [19.6, 13.4], [19.6, 17.8]]);
   fence(ctx, [[-17.5, -19.5], [-11.5, -19.5], [-11.5, -23.5], [-17.5, -23.5], [-17.5, -19.5]]);
   fence(ctx, [[17.5, -9.5], [24, -9.5], [24, -17.5], [17.5, -17.5]]);
+  for (const [x, z] of LAMPS) lamp(ctx, x, z, Math.atan2(-x, -z));
+  new YardProps(ctx);
+  // the bedroll and the chest outside the player's own door
+  const bed = new Frame(-7.6, 0, -12, 0.25), chest = new Frame(-8.3, 0, -16, 0.25 + Math.PI / 2);
+  put(ctx, "flat", new THREE.BoxGeometry(0.9, 0.12, 2), bed, 0, 0.08, 0, 0, Math.PI / 2, 0, 0x7a6a52);
+  put(ctx, "flat", new THREE.BoxGeometry(0.88, 0.1, 0.6), bed, -0.7, 0.16, 0, 0, Math.PI / 2, 0, 0xcdbba6);
+  put(ctx, "planksDark", new THREE.BoxGeometry(1, 0.6, 0.6), chest, 0, 0.3, 0);
+  put(ctx, "planksDark", new THREE.CylinderGeometry(0.3, 0.3, 1, 10, 1, false, 0, Math.PI), chest, 0, 0.6, 0, 0, 0, Math.PI / 2);
+  put(ctx, "metal", new THREE.BoxGeometry(0.16, 0.16, 0.06), chest, 0, 0.55, 0.31, 0, 0, 0, 0xb87333);
+  ctx.col.box(-8.3, -16, 1.1, 0.7, 0.25 + Math.PI / 2);
   await noticeboard(ctx);
-  bell.updateMatrixWorld(true);
-  bell.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const g = m.geometry.clone().applyMatrix4(m.matrixWorld), n = g.getAttribute("position").count, tone = (m.material as THREE.MeshStandardMaterial).color;
-    g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [tone.r, tone.g, tone.b]).flat(), 3));
-    ctx.batch.add("metal", ctx.M.metal, g);
-  });
-  const { shapes, kept } = cut(ctx, "hearthfen", CELL);
-  const spot = (p: { x: number; y: number; z: number }) => [-p.x, p.y, -p.z].map((v) => Math.round(v * 100) / 100);
+  const sheet = await signs(ctx), told = await story(ctx, bell, second);
+  const { shapes, kept, worn } = cut(ctx, "hearthfen", CELL);
+  const spot = (p: { x: number; y: number; z: number }) => [-p.x, p.y, -p.z].map(near);
   return {
-    shapes: [...shapes, ...(await props())],
-    notes: { smoke: ctx.smoke.map(spot), fires: ctx.fires.map(spot), lamps: ctx.lamps.map(spot), solids: solids(ctx.col), triangles: kept },
-    raw: { hearthfen_plan: plan(ctx.col) },
+    shapes: [...shapes, ...told.shapes, ...(await props())],
+    notes: {
+      smoke: ctx.smoke.map(spot), fires: ctx.fires.map(spot), lamps: ctx.lamps.map(spot),
+      // the loft can be climbed there and has a height; everything else is as high as a person's chest
+      solids: [...solids(ctx.col), [-(LOFT.x0 + LOFT.x1) / 2, -(LOFT.z0 + LOFT.z1) / 2, LOFT.x1 - LOFT.x0, LOFT.z1 - LOFT.z0, 0, LOFT.up].map(near)],
+      story: told.places, triangles: kept,
+    },
+    pictures: { signs: sheet },
+    raw: { hearthfen_plan: plan(ctx.col, worn) },
+    sizes: { hearthfen_plan: [SIZE, SIZE] },
   };
+}
+
+/** Part of a shape: its corners `from` up to `to`. */
+function only(g: THREE.BufferGeometry, from: number, to: number) {
+  const out = new THREE.BufferGeometry(), idx: number[] = [];
+  for (const k of ["position", "normal", "uv", "color"]) {
+    const a = g.getAttribute(k) as THREE.BufferAttribute;
+    out.setAttribute(k, new THREE.BufferAttribute(a.array.slice(from * a.itemSize, to * a.itemSize), a.itemSize));
+  }
+  for (let i = 0; i < g.index!.count; i += 3) if (g.index!.getX(i) >= from && g.index!.getX(i) < to) for (let k = 0; k < 3; k++) idx.push(g.index!.getX(i + k) - from);
+  out.setIndex(idx);
+  return out;
+}
+
+/**
+ * The painted boards, papers, slates and tags, and what hangs or stands about the stall by day: one mesh there, and its
+ * sheet. The doves at its end fly, so they are not laid down with the rest.
+ */
+async function signs(ctx: Ctx) {
+  for (const f of ['700 40px "Cinzel"', '700 40px "Alegreya Sans"']) if (!(await document.fonts.load(f)).length) throw new Error("no letters: " + f);
+  const mesh = buildSigns(ctx) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  // the first frame lays everything where the hour wants it: broad day, with somebody by the stall
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
+  sun.target.position.set(FEED[0][0], 0, FEED[0][1]);
+  scene.add(sun);
+  mesh.onBeforeRender(null as never, scene, null as never, null as never, null as never, null as never);
+  const bird = [DOVE_MESH, WING_MESH, WING_MESH].reduce((n, m) => n + unpackMarket(m).getAttribute("position").count, 0);
+  ctx.batch.add("sheet", mesh.material, only(mesh.geometry, 0, mesh.geometry.getAttribute("position").count - doves() * bird));
+  return mesh.material.map!.image as HTMLCanvasElement;
+}
+
+/** What the Second Bell moves about, each at its own origin, and where it belongs; and the bell itself with its cut rope. */
+async function story(ctx: Ctx, bell: THREE.Object3D, at: ReturnType<typeof secondBellSet>) {
+  const metal = bell.children[0] as THREE.Mesh, own = metal.geometry.getAttribute("position").count, root = new THREE.Group(), none = () => {};
+  await loadModel("/models/over_prop_tinlid_a.glb"); // so that the lid is there as soon as it is asked for
+  new SecondBell({
+    root, bell, at, material: new THREE.MeshBasicMaterial(), ground: () => 0, solid: none, toll: none, knock: none, dust: none, ripple: none, shake: none, say: none, lift: none, lived: () => false, live: none,
+  });
+  await new Promise((r) => setTimeout(r, 200));
+  bell.updateMatrixWorld(true);
+  const all = metal.geometry.clone().applyMatrix4(metal.matrixWorld);
+  ctx.batch.add("metal", ctx.M.metal, only(all, 0, own));
+  ctx.batch.add("flat", ctx.M.flat, only(all, own, all.getAttribute("position").count));
+  const shapes: Shape[] = [];
+  for (const name of ["bowl", "hand", "digging", "lid"]) {
+    const c = fresh(), from = root.getObjectByName("second-bell-" + name)!, home = new THREE.Matrix4();
+    if (name === "lid") from.position.set(0, 0, 0), from.rotation.set(0, 0, 0), from.scale.setScalar(1), from.updateMatrixWorld(true);
+    from.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) c.batch.add("flat", c.M.flat, plainly(m.geometry, name === "lid" ? m.matrixWorld : home));
+    });
+    const made = cut(c, "bell_" + name, Infinity, false).shapes.map((q) => ({ ...q, name: "bell_" + name }));
+    if (made.length !== 1) throw new Error("the story's " + name + " is missing");
+    shapes.push(...made);
+  }
+  const spot = (p: { x: number; y: number; z: number }, turn = 0) => [near(-p.x), near(p.y), near(-p.z), near(turn + Math.PI)];
+  return { shapes, places: { bowl: spot(at.bowl), stool: spot(at.stool, at.face), hand: spot(at.print, at.face), digging: spot({ x: DIGGING.x, y: 0, z: DIGGING.z }, DIGGING.face), lid: spot({ x: LID.x, y: 0, z: LID.z }) } };
+}
+
+/** A model's corners as plain numbers (they are packed small in the file), moved by `m`. */
+function plainly(from: THREE.BufferGeometry, m: THREE.Matrix4) {
+  const n = from.getAttribute("position").count, geo = new THREE.BufferGeometry();
+  for (const k of ["position", "normal", "color"]) {
+    const a = from.getAttribute(k), to = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) to.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3);
+    geo.setAttribute(k, new THREE.BufferAttribute(to, 3));
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  geo.setIndex(from.index ? Array.from(from.index.array) : Array.from({ length: n }, (_, i) => i));
+  return geo.applyMatrix4(m);
 }
 
 /** The noticeboard is a model of the game's own (Docs/art/RIGHTS_NOTICEBOARD.md). */
@@ -87,16 +181,7 @@ async function noticeboard(ctx: Ctx) {
   const home = scene.matrixWorld.clone().invert(), at = new THREE.Matrix4().makeRotationY(BOARD.rot).setPosition(BOARD.x, 0, BOARD.z);
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const from = m.geometry, n = from.getAttribute("position").count, geo = new THREE.BufferGeometry();
-    for (const k of ["position", "normal", "color"]) {
-      const a = from.getAttribute(k), to = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) to.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3);
-      geo.setAttribute(k, new THREE.BufferAttribute(to, 3));
-    }
-    geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-    geo.setIndex(from.index ? Array.from(from.index.array) : Array.from({ length: n }, (_, i) => i));
-    ctx.batch.add("flat", ctx.M.flat, geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(at, home).multiply(m.matrixWorld)));
+    if (m.isMesh) ctx.batch.add("flat", ctx.M.flat, plainly(m.geometry, new THREE.Matrix4().multiplyMatrices(at, home).multiply(m.matrixWorld)));
   });
 }
 
@@ -117,39 +202,29 @@ async function props() {
   return out;
 }
 
-/** What stops a walker: [x, z, radius] or [x, z, width, depth, turn], on the native map. */
+/** What stops a walker just now: [x, z, radius] or [x, z, width, depth, turn], on the native map. */
 function solids(col: Colliders) {
-  const seen = new Set<object>(), out: number[][] = [], r = (v: number) => Math.round(v * 100) / 100;
-  for (const cell of (col as unknown as { grid: Map<number, { c: { x: number; z: number; r: number }[]; b: { x: number; z: number; hx: number; hz: number; c: number; s: number }[] }> }).grid.values()) {
-    for (const c of cell.c) if (!seen.has(c)) { seen.add(c); out.push([-c.x, -c.z, c.r].map(r)); }
-    for (const b of cell.b) if (!seen.has(b)) { seen.add(b); out.push([-b.x, -b.z, b.hx * 2, b.hz * 2, Math.atan2(b.s, b.c)].map(r)); }
+  type On = { on?: () => boolean };
+  const seen = new Set<object>(), out: number[][] = [], fresh = (o: object & On) => !seen.has(o) && !!seen.add(o) && (!o.on || o.on());
+  for (const cell of (col as unknown as { grid: Map<number, { c: ({ x: number; z: number; r: number } & On)[]; b: ({ x: number; z: number; hx: number; hz: number; c: number; s: number } & On)[] }> }).grid.values()) {
+    for (const c of cell.c) if (fresh(c)) out.push([-c.x, -c.z, c.r].map(near));
+    for (const b of cell.b) if (fresh(b)) out.push([-b.x, -b.z, b.hx * 2, b.hz * 2, Math.atan2(b.s, b.c)].map(near));
   }
   return out;
 }
 
-const SIZE = 1024, LAND = 180;
+const SIZE = 512, LAND = 64;
 /**
- * The village floor seen from above, 180 m across, as the ground shader reads it. Red: how far the way is worn. Green:
- * cobbles. Blue: bare soil. Alpha: shade at the foot of things.
+ * The village floor seen from above, 64 m across, as the ground shader reads it: how far it is trodden to bare earth
+ * (web/src/game/world/hearthfen-ground.ts lays patches there), and the shade at the foot of things.
  */
-function plan(col: Colliders) {
-  const r = rng(5), layer = () => {
-    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!;
-    c.width = c.height = SIZE;
-    g.fillStyle = "#000"; g.fillRect(0, 0, SIZE, SIZE);
-    // web metres in, the native map out: it lies the other way round
-    g.setTransform(-SIZE / LAND, 0, 0, -SIZE / LAND, SIZE / 2, SIZE / 2);
-    g.lineCap = g.lineJoin = "round";
-    return g;
-  };
-  const line = (g: CanvasRenderingContext2D, pts: readonly (readonly [number, number])[], wide: number, a: number, soft: number) => {
-    g.save();
-    g.filter = `blur(${(soft * SIZE) / LAND}px)`;
-    g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = wide;
-    g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke();
-    g.restore();
-  };
-  const blob = (g: CanvasRenderingContext2D, x: number, z: number, w: number, d: number, turn: number, a: number, soft: number, round = false) => {
+function plan(col: Colliders, worn: THREE.BufferGeometry[]) {
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true })!;
+  c.width = c.height = SIZE;
+  g.fillStyle = "#000"; g.fillRect(0, 0, SIZE, SIZE);
+  // web metres in, the native map out: it lies the other way round
+  g.setTransform(-SIZE / LAND, 0, 0, -SIZE / LAND, SIZE / 2, SIZE / 2);
+  const shade = (x: number, z: number, w: number, d: number, turn: number, a: number, soft: number, round = false) => {
     g.save();
     g.filter = `blur(${(soft * SIZE) / LAND}px)`;
     g.translate(x, z); g.rotate(-turn);
@@ -157,59 +232,91 @@ function plan(col: Colliders) {
     g.beginPath(); round ? g.ellipse(0, 0, w / 2, d / 2, 0, 0, 7) : g.rect(-w / 2, -d / 2, w, d); g.fill();
     g.restore();
   };
-  const way = layer(), stone = layer(), soil = layer(), shade = layer();
-  const main = PATH_MAIN.filter(([, z]) => z < 52), east = PATH_EAST.filter(([x]) => x < 32);
-  line(way, main, 2.6, 1, 0.35); line(way, east, 2.4, 1, 0.35); line(way, [[1, 1], [5, 2], [8, 2]], 2.4, 1, 0.35);
-  // trodden from the road to every door, to the well, the forge, the workshop and the gates
-  const step = (from: [number, number], to: [number, number], a = 0.8) => {
-    const mid: [number, number] = [(from[0] + to[0]) / 2 + (r() - 0.5) * 1.6, (from[1] + to[1]) / 2 + (r() - 0.5) * 1.6];
-    line(way, [from, mid, to], 0.9, a, 0.3);
-  };
   for (const [x, z, w, d, turn] of HOUSES) {
-    // a house's front is +z of its own; its door opens on the lane
-    const out: [number, number] = [x + Math.sin(turn) * (d / 2 + 0.9), z + Math.cos(turn) * (d / 2 + 0.9)];
-    const near = [...main, ...east].reduce((a, b) => (Math.hypot(a[0] - out[0], a[1] - out[1]) < Math.hypot(b[0] - out[0], b[1] - out[1]) ? a : b));
-    step([near[0], near[1]], out);
-    blob(soil, x, z, w + 1.7, d + 1.7, turn, 0.85, 0.35);
-    blob(way, out[0], out[1], 2.4, 1.6, turn, 0.8, 0.4, true);
-    blob(shade, x, z, w + 0.5, d + 0.5, turn, 0.95, 0.5);
-    blob(shade, x, z, w + 2.2, d + 2.4, turn, 0.4, 0.9);
-  }
-  step([1, -5], [-3.6, -6], 0.9); step([1, 7], [8, 7.5], 1); step([1, 12], [6.6, 14.6], 0.8); for (const [a, b] of [[[1, -1], [-8, -3]], [[-8, -3], [-14, -4.9]], [[-14, -4.9], [-22, -4.7]], [[-22, -4.7], [-28, 0]], [[-28, 0], [-34, 0]]] as [number, number][][]) step(a, b, 0.6); step([-5, 5], [-4.5, 3], 0.6);
-  // the heart of the village is cobbled, the forge yard and the well's ring too; earth has crept over the edges
-  blob(stone, 0.8, -4, 9.5, 14, 0.1, 1, 0.9, true); blob(stone, -3.6, -6, 6, 6, 0, 1, 0.5, true); blob(stone, 6.6, 7.5, 5.5, 7, 0, 0.95, 0.7, true);
-  blob(stone, 5.6, -4.4, 6, 5.5, 0.2, 1, 0.6, true); line(stone, [[1, 2], [6, 2.2], [11, 1.8]], 2.6, 0.9, 0.5);
-  for (const [x, z, w, d] of BEDS) blob(soil, x, z, w + 0.8, d + 0.8, 0, 1, 0.2);
-  blob(soil, 20.7, -13.5, 6, 7.4, 0, 0.45, 0.8, true); blob(soil, -20.5, -7.4, 4.6, 4, 0, 0.8, 0.5, true); blob(soil, 10.5, 7.5, 9, 9, 0, 0.7, 0.8);
-  for (let i = 0; i < 70; i++) {
-    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 86;
-    blob(soil, Math.cos(a) * d, Math.sin(a) * d, 2 + r() * 5, 1.5 + r() * 3, r() * 3, 0.35 + r() * 0.4, 0.8, true);
-  }
-  const ring = Array.from({ length: 97 }, (_, i) => [Math.cos((i / 96) * Math.PI * 2) * 30, Math.sin((i / 96) * Math.PI * 2) * 30] as const);
-  for (let i = 0; i < 96; i++) {
-    const [x, z] = ring[i];
-    if (Math.abs(x) < 3 || Math.abs(z) < 3) continue; // the gates
-    line(soil, [ring[i], ring[i + 1]], 1.4, 0.6, 0.35); line(shade, [ring[i], ring[i + 1]], 1.1, 0.7, 0.35);
+    shade(x, z, w + 0.5, d + 0.5, turn, 0.95, 0.5);
+    shade(x, z, w + 2.2, d + 2.4, turn, 0.4, 0.9);
   }
   for (const s of solids(col)) {
     const [x, z] = [-s[0], -s[1]];
-    if (Math.hypot(x, z) > 29) continue;
-    if (s.length === 3) blob(shade, x, z, s[2] * 2.6, s[2] * 2.6, 0, 0.7, 0.18, true);
-    else if (s[2] * s[3] < 14) blob(shade, x, z, s[2] + 0.4, s[3] + 0.4, s[4], 0.75, 0.25);
+    if (Math.hypot(x, z) > 31) continue;
+    if (s.length === 3) shade(x, z, s[2] * 2.6, s[2] * 2.6, 0, 0.7, 0.18, true);
+    else if (s[2] * s[3] < 14) shade(x, z, s[2] + 0.4, s[3] + 0.4, s[4], 0.75, 0.25);
   }
-  const px = [way, stone, soil, shade].map((g) => g.getImageData(0, 0, SIZE, SIZE).data), out = new Uint8Array(SIZE * SIZE * 4);
-  for (let i = 0; i < SIZE * SIZE; i++) for (let k = 0; k < 4; k++) out[i * 4 + k] = px[k][i * 4];
+  const dark = g.getImageData(0, 0, SIZE, SIZE).data, out = new Uint8Array(SIZE * SIZE * 2), px = (v: number) => (0.5 - v / LAND) * SIZE;
+  for (let i = 0; i < SIZE * SIZE; i++) out[i * 2 + 1] = dark[i * 4];
+  // a patch is bare to its inner ring and thins out to nothing at its rim, where it lies lowest
+  for (const p of worn.map((q) => q.getAttribute("position"))) for (let t = 0; t < p.count; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => ({ x: px(p.getX(t + k)), y: px(p.getZ(t + k)), v: p.getY(t + k) > 0.013 ? 1 : 0 }));
+    const whole = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+    if (Math.abs(whole) < 1e-6) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y))); y <= Math.min(SIZE - 1, Math.max(a.y, b.y, c.y)); y++) for (let x = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x))); x <= Math.min(SIZE - 1, Math.max(a.x, b.x, c.x)); x++) {
+      const v = ((x + 0.5 - a.x) * (c.y - a.y) - (c.x - a.x) * (y + 0.5 - a.y)) / whole, w = ((b.x - a.x) * (y + 0.5 - a.y) - (x + 0.5 - a.x) * (b.y - a.y)) / whole, u = 1 - v - w;
+      if (Math.min(u, v, w) < -0.01) continue;
+      const i = (y * SIZE + x) * 2;
+      out[i] = Math.max(out[i], Math.round(255 * Math.min(1, a.v * u + b.v * v + c.v * w)));
+    }
+  }
   return out;
 }
 
-/** Everything in a batch as shapes by square of the ground, `turned` half round onto the native map. */
+/**
+ * One flag of the old market's paving (web/src/game/world/hearthfen-paving.ts), a flat patch of colour there: a worn stone
+ * with rounded edges here, sunk where it was sunk. `at` is its middle and its corners in turn, with their colours.
+ */
+function flag(at: number[][], r: () => number) {
+  const [mid, ...rim] = at, n = rim.length, pos = [mid[0], 0.034, mid[2]], nor = [0, 1, 0], col: number[] = [], uv: number[] = [], idx: number[] = [];
+  const lean = [(r() - 0.5) * 0.05, (r() - 0.5) * 0.05], turn = r() * 6.28, off = r() * 7;
+  const paint = (c: number[], k: number) => col.push(...[0, 1, 2].map((i) => Math.min(1, (c[3 + i] * k) / FLAGS[i])));
+  paint(mid, 1);
+  for (const [inset, y, up, k] of [[0.88, 0.03, 0.96, 1], [0.97, 0.016, 0.55, 0.85], [1.02, -0.02, 0.1, 0.6]]) for (const c of rim) {
+    const dx = c[0] - mid[0], dz = c[2] - mid[2], l = Math.hypot(dx, dz) || 1, side = Math.sqrt(1 - up * up);
+    pos.push(mid[0] + dx * inset, y + (y > 0 ? dx * lean[0] + dz * lean[1] : 0), mid[2] + dz * inset);
+    nor.push((dx / l) * side, up, (dz / l) * side);
+    paint(c, k);
+  }
+  for (let i = 0; i < pos.length; i += 3) { const x = pos[i] - mid[0], z = pos[i + 2] - mid[2]; uv.push((x * Math.cos(turn) - z * Math.sin(turn)) / SPAN[LAYER.flags] + off, (x * Math.sin(turn) + z * Math.cos(turn)) / SPAN[LAYER.flags] + off * 1.7); }
+  const face = (a: number, b: number, c: number) => {
+    // up is out: turn the ones that look down
+    const x = (i: number) => pos[i * 3], z = (i: number) => pos[i * 3 + 2];
+    (z(b) - z(a)) * (x(c) - x(a)) - (x(b) - x(a)) * (z(c) - z(a)) >= 0 ? idx.push(a, b, c) : idx.push(a, c, b);
+  };
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    face(0, 1 + i, 1 + j);
+    for (const o of [1, 1 + n]) { face(o + i, o + n + i, o + j); face(o + j, o + n + i, o + n + j); }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [k, a, size] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["uv", uv, 2]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, size));
+  g.setIndex(idx);
+  return g;
+}
+/** The runs of flags, taken apart again: every triangle of one has its middle first. */
+function flags(g: THREE.BufferGeometry, r: () => number) {
+  const p = g.getAttribute("position"), c = g.getAttribute("color"), at = (i: number) => [p.getX(i), p.getY(i), p.getZ(i), c.getX(i), c.getY(i), c.getZ(i)], out: THREE.BufferGeometry[] = [];
+  for (let t = 0; t < p.count;) {
+    const mid = at(t), rim: number[][] = [];
+    for (; t < p.count && p.getX(t) === mid[0] && p.getZ(t) === mid[2]; t += 3) rim.push(at(t + 2));
+    out.push(flag([mid, ...rim], r));
+  }
+  return out;
+}
+
+/**
+ * Everything in a batch as shapes by square of the ground, `turned` half round onto the native map. What lies flat on the
+ * ground there is not among them: the patches trodden bare are given back as `worn`, the flags are made into stones.
+ */
 function cut(ctx: Ctx, name: string, cell: number, turned = true) {
   const kept: Record<string, number> = {}, cells = new Map<string, { pos: number[]; nor: number[]; uv: number[]; uv2: number[]; col: number[]; idx: number[] }>();
-  const c = new THREE.Vector3(), way = turned ? -1 : 1;
+  const c = new THREE.Vector3(), way = turned ? -1 : 1, worn: THREE.BufferGeometry[] = [], r = rng(5);
   const piece = (key: string, g: THREE.BufferGeometry) => {
     const p = g.getAttribute("position"), n = g.getAttribute("normal"), uv = g.getAttribute("uv"), col = g.getAttribute("color");
     kept[key] = (kept[key] ?? 0) + g.index!.count / 3;
     g.computeBoundingBox();
+    if (key === "flat" && g.boundingBox!.max.y < 0.0285 && g.boundingBox!.min.y > 0.0035) {
+      if (g.boundingBox!.min.y > 0.02) for (const f of flags(g, r)) piece("flagstone", f);
+      else worn.push(g);
+      return;
+    }
     g.boundingBox!.getCenter(c);
     const k = `${Math.floor((way * c.x) / cell)}_${Math.floor((way * c.z) / cell)}`;
     let to = cells.get(k);
@@ -227,6 +334,9 @@ function cut(ctx: Ctx, name: string, cell: number, turned = true) {
         u -= u > 15 ? 20 : u > 5 ? 10 : 0;
         tone = b; // when its lamp is lit, of all the village's
         r = gr = b = 1;
+      } else if (key === "sheet") {
+        layer = LAYER.sheet;
+        v -= 1; // its picture hangs from the top
       } else {
         const [l, tu, tv, t] = OF[key] ?? [LAYER.plain, 1, 1, 1];
         layer = l; tone = t;
@@ -247,5 +357,5 @@ function cut(ctx: Ctx, name: string, cell: number, turned = true) {
     geo.setIndex(s.idx);
     return { name: `${name}_${k}`, geo, uv: (i) => [s.uv[i * 2], s.uv[i * 2 + 1]], uv2: (i) => [s.uv2[i * 2], s.uv2[i * 2 + 1]] };
   });
-  return { shapes, kept };
+  return { shapes, kept, worn };
 }

@@ -121,8 +121,14 @@ def layer_of(s):
 def painted(raw):
     for name in ("leaves", "fern"):
         Image.open(f"{raw}/{name}.png").save(f"{ART}/{name}.webp", quality=88, alpha_quality=95, method=5, exact=True)
-    a = np.fromfile(f"{raw}/hearthfen_plan.rgba", "uint8"); n = int((len(a) / 4) ** .5)
-    Image.fromarray(a.reshape(n, n, 4)).save(f"{ART}/hearthfen_plan.png", optimize=True)
+    Image.open(f"{raw}/signs.png").save(f"{ART}/signs.png", optimize=True)  # lettering: nothing may blur it
+    for file in sorted(os.listdir(raw)):  # bare bytes: name.raw is square, name.WxH.raw is not
+        if not file.endswith(".raw"): continue
+        name, *size = file[:-4].split("."); a = np.fromfile(f"{raw}/{file}", "uint8")
+        w, h = map(int, size[0].split("x")) if size else (int((len(a) / 4) ** .5),) * 2
+        a = a.reshape(h, w) if len(a) == w * h else a.reshape(h, w, -1)
+        Image.fromarray(a).save(f"{ART}/{name}.png", optimize=True)
+        print(name, a.shape, os.path.getsize(f"{ART}/{name}.png") // 1024, "kB")
 
 if __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor

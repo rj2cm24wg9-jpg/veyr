@@ -53,7 +53,7 @@ func test_walls_stand_where_they_did() -> void:
 		check(_solid(w, p[1] + Vector3(0, 0.6, 0), 0.05), p[0] + " is solid")
 	for i in 64:
 		var a := TAU * i / 64.0
-		var gate := [0.0, PI, -PI / 2, PI / 2].any(func(g: float) -> bool: return absf(angle_difference(a, g)) < 0.15)
+		var gate := [0.0, PI, -PI / 2].any(func(g: float) -> bool: return absf(angle_difference(a, g)) < 0.15)
 		var p := Vector3(sin(a) * 30.0, 1.0, cos(a) * 30.0)
 		if gate:
 			check(not _solid(w, p, 0.4) or absf(angle_difference(a, roundf(a / (PI / 2)) * PI / 2)) > 0.06, "the gate at %.2f is open" % a)
@@ -62,13 +62,97 @@ func test_walls_stand_where_they_did() -> void:
 	w.free()
 
 
+## What the browser game has in the village, place by place (web/src/game/world/overworld.ts): something is drawn there as
+## high as it stands there, and whoever walks into it is stopped.
+func test_everything_is_where_the_original_has_it() -> void:
+	var w := await _village()
+	var drawn := _points(w)
+	for p: Array in [
+		["a lamp post", 3.5, -18.0, 2.7, true], ["a lamp post", -1.8, -8.0, 2.7, true], ["a lamp post", 3.4, 1.5, 2.7, true], ["a lamp post", -1.6, 13.0, 2.7, true],
+		["a lamp post", 3.6, 22.0, 2.7, true], ["a lamp post", 8.0, 3.5, 2.7, true], ["a lamp post", 22.0, 3.2, 2.7, true], ["a lamp post", -6.0, -2.0, 2.7, true],
+		["the smithy's sign", 9.5, 11.8, 1.9, true], ["the workbench's sign", 3.75, 15.8, 1.9, true], ["the hives' sign", 11.4, -11.0, 1.9, true], ["the home's sign", -7.0, -9.6, 1.9, true],
+		["the north gate's sign", 4.2, 27.6, 1.9, true], ["the east road's sign", 27.5, 3.4, 1.9, true], ["the market's sign", 3.9, -8.1, 1.9, true],
+		["the two crates, one on the other", 14.14, 2.62, 1.2, true], ["a crate", 12.7, 2.9, 0.6, true], ["a barrel on its end", 9.7, 1.95, 0.85, true], ["a barrel on its side", 11.4, 1.75, 0.6, true],
+		["the fuel loft", 14.2, 5.6, 2.9, true], ["the crate up on it", 14.62, 5.4, 3.5, true],
+		["the chest at the door", -8.3, -16.0, 0.8, true], ["the bedroll", -7.6, -12.0, 0.1, false],
+	]:
+		var at := GameData.from_web(p[1], p[2])
+		var top := 0.0
+		for q in drawn:
+			if Vector2(q.x - at.x, q.z - at.z).length() < 0.62:
+				top = maxf(top, q.y)
+		check(top >= p[3] - 0.01, "%s stands at %.1f, %.1f: something %.2f m high is drawn, %.2f wanted" % [p[0], p[1], p[2], top, p[3]])
+		if p[4]:
+			check(_solid(w, at + Vector3(0, 0.6, 0), 0.3), "%s at %.1f, %.1f is solid" % [p[0], p[1], p[2]])
+	# the wife's table stands before her own house, turned with it, and she behind it
+	var table := GameData.from_web(-18.5, -1.0) + Basis(Vector3.UP, PI / 2 + 0.15 + PI) * Vector3(-1.6, 0, 4.2)
+	var seen := 0
+	for q in drawn:
+		seen += int(Vector2(q.x - table.x, q.z - table.z).length() < 0.8 and q.y > 0.7 and q.y < 1.05)
+	check(seen > 60, "her table is laid: %d points on it" % seen)
+	check(_solid(w, table + Vector3(0, 0.5, 0), 0.2), "her table is solid")
+	check(w.wife.distance_to(table) < 1.6 and not _solid(w, w.wife + Vector3(0, 0.9, 0), 0.25), "she stands at it, %.2f m from its middle" % w.wife.distance_to(table))
+	w.free()
+
+
+## Words are read off one painted sheet: every sign wears its own part of it, and the letters are there to be seen.
+func test_the_signs_have_their_words() -> void:
+	var sheet := (load("res://art/look/signs.png") as Texture2D).get_image()
+	check(sheet.get_width() == 1024 and sheet.get_height() == 768, "the sheet is %d by %d" % [sheet.get_width(), sheet.get_height()])
+	var on: Dictionary[Vector2i, int] = {}
+	for k: String in Look.shapes("village"):
+		if not k.begins_with("hearthfen_"):
+			continue
+		var a := Look.mesh("village", k).surface_get_arrays(0)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var what: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		for i in at.size():
+			if roundi(what[i].x) == 15:
+				check(Rect2(-0.0005, -0.0005, 1.001, 1.001).has_point(uv[i]), "a corner off the sheet: %s" % uv[i]) # the import rounds to 1/16384
+				var spot := Vector2i(roundi(at[i].x), roundi(at[i].z))
+				on[spot] = on.get(spot, 0) + 1
+	for s: Array in [["the smithy's", 9.5, 11.8], ["the north gate's", 4.2, 27.6], ["the market's", 3.9, -8.1], ["the board's papers", 5.0, -12.4], ["the well's", -3.6, -6.0]]:
+		var near := 0
+		for spot: Vector2i in on:
+			near += on[spot] if Vector2(spot).distance_to(Vector2(-s[1], -s[2])) < 2.2 else 0
+		check(near >= 8, "%s painted boards are there: %d corners" % [s[0], near])
+
+
+## The original has no cobbles, only flags sunk where the market stood, and earth where people stand and work.
+func test_the_ground_is_worn_where_the_original_is() -> void:
+	for p: Array in [["before the stall", 4.9, -4.8, true], ["at the supper table", 9.0, -14.4, true], ["at the honey press", 14.1, -3.0, true], ["at Tanic's workshop", -8.0, 13.2, true], ["at the heart of the village", -1.0, -1.0, false], ["west of the bell", -9.0, 2.0, false]]:
+		var bare := FloorPlan.worn_at(-float(p[1]), -float(p[2]))
+		check((bare > 0.6) == p[3], "%s the ground is %s: %.2f" % [p[0], "worn" if p[3] else "not worn", bare])
+
+
+## The pictures of the land give back what the browser game itself answers at the same places of its map.
+func test_the_land_is_painted_as_the_original_is() -> void:
+	var told: Array = (load("res://tests/look/land_golden.json") as JSON).data
+	check(told.size() == 20, "places asked: %d" % told.size())
+	for s: Dictionary in told:
+		var at := GameData.from_web(s.x, s.z)
+		# a square of the browser's map begins at its corner, and turning the map half round swaps the corners
+		var g := Over.growth_at(at.x - 0.25, at.z - 0.25)
+		check(absf(g.r - s.cover) < 0.01 and absf(g.g - s.tall) < 0.01 and absf(g.b - s.broad) < 0.01 and absf(g.a - s.wild) < 0.01, "what grows at %s, %s: %s, it should be %s %s %s %s" % [s.x, s.z, g, s.cover, s.tall, s.broad, s.wild])
+		var past := Over.way_at(at.x, at.z)
+		check(absf(past - clampf(s.way, -3.0, 3.0)) < 0.06, "%.2f m past the road's edge at %s, %s, it should be %.2f" % [past, s.x, s.z, s.way])
+	check(Over.growth_at(-400, 0).r == 0.0 and Over.way_at(-400, 0) == 3.0, "past the edge of the map there is neither grass nor road")
+	for t: Array in [[Over.growth(), 696, 568], [Over.way(), 697, 569]]:
+		check(t[0].get_width() == t[1] and t[0].get_height() == t[2], "a picture is %d by %d" % [t[0].get_width(), t[0].get_height()])
+	check(Over.ground().get_layers() == 4 and Over.ground().get_width() == 175 and Over.ground().get_height() == 143, "the ground's colours are four pictures")
+	# the painted colour in the village's heart is its own green, 667040 in the browser's table
+	var c := Over.color_at(1.0, 9.0)
+	check(absf(c.r8 - 0x66) < 14 and absf(c.g8 - 0x70) < 14 and absf(c.b8 - 0x40) < 14, "the village's ground is painted %s" % c.to_html(false))
+
+
 func test_the_ways_are_free() -> void:
 	var w := await _village()
 	var road := func(x: float, z: float) -> Vector3: return GameData.from_web(x, z)
 	for way: Array in [
 		["the road to the ring", road.call(1.5, -22), road.call(1.0, -8), road.call(1.0, 26), w.ring],
-		["the road to the quarry", road.call(1.0, 1.0), road.call(8.0, 1.6), road.call(22.0, 1.0), road.call(31.5, 0.5)],
-		["the west gate", road.call(1.0, -1.0), road.call(-8.0, -3.0), road.call(-14.0, -4.9), road.call(-22.0, -4.7), road.call(-28.0, 0.0), road.call(-34.0, 0.0)],
+		["the road to the quarry", road.call(1.0, -0.5), road.call(8.0, 0.4), road.call(22.0, 0.4), road.call(31.5, 0.0)],
+		["the way to the miner's door", road.call(1.0, -1.0), road.call(-7.0, -4.0), road.call(-13.6, -4.2)],
 		["the south gate", road.call(1.5, -22), road.call(1.0, -34)],
 	]:
 		for i in range(1, way.size() - 1):
@@ -332,13 +416,9 @@ func _is_like(s: Stand, at: Vector3, is_: Dictionary) -> bool:
 func test_grass_grows_on_grass() -> void:
 	var w := await _village()
 	var g := w.grass
-	var road := g.plan.grass(-1.0, -14.0)
+	var road := Over.growth_at(-1.0, -14.0).r
 	check(road < 0.1, "none on the road: %.2f" % road)
-	check(g.plan.grass(12.0, 13.0) < 0.1, "none in a house")
-	var meadow := 0.0
-	for i in 40:
-		meadow += g.plan.grass(-60.0 + i * 0.7, 60.0 - i * 0.4) / 40.0
-	check(meadow > 0.4, "plenty outside: %.2f" % meadow)
+	check(Over.growth_at(12.0, 13.0).r < 0.1, "none in a house")
 	for c: Vector2i in [Vector2i(-1, 1), Vector2i(3, 2), Vector2i(-6, 0), Vector2i(20, 14)]:
 		var a := g.square(c, 400)
 		check(a == g.square(c, 400), "the same each time")
@@ -350,7 +430,7 @@ func test_grass_grows_on_grass() -> void:
 			var y := a[i * 16 + 7]
 			wrong += int(Vector2i(floori(x / Grass.CELL), floori(z / Grass.CELL)) != c)
 			if maxf(absf(x), absf(z)) < WildsShape.INNER:
-				wrong += int(absf(y) > 0.01 or g.plan.grass(x, z) <= 0.0 or g.hole.has_point(Vector2(x, z)))
+				wrong += int(absf(y) > 0.01 or Over.growth_at(x, z).r <= 0.0 or g.hole.has_point(Vector2(x, z)))
 			else:
 				wrong += int(absf(y - w.wilds.shape.height(x, z)) > 0.01)
 		check(wrong == 0, "%d tufts of square %s in the wrong place" % [wrong, c])
@@ -390,13 +470,14 @@ func test_the_land_is_dressed() -> void:
 	for n in w.find_children("*", "MeshInstance3D", true, false):
 		var m := n as MeshInstance3D
 		check(not (m.mesh is PrismMesh), "no greybox roof is left: %s" % m.get_path())
-	var under := w.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return (n as MeshInstance3D).material_override == Look.material("village_ground"))
-	check(under.size() == 4, "four slabs of village ground: %d" % under.size())
+	var under := w.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return (n as MeshInstance3D).material_override == Look.land())
+	check(under.size() >= 4, "the ground wears the land's own look: %d pieces" % under.size())
+	# one light for each lamp and fire the browser game has, none of which throws a shadow
 	var lights := w.find_children("*", "OmniLight3D", true, false)
 	var notes: Dictionary = (load("res://art/world/village.json") as JSON).data
 	for p: Array in notes.lamps + notes.fires:
-		check(lights.any(func(l: OmniLight3D) -> bool: return l.global_position.distance_to(Vector3(p[0], p[1], p[2])) < 0.5), "the lamp at %s is lit" % [p])
-	check(lights.size() <= 15, "not many more lamps than the 13 there were: %d" % lights.size())
+		check(lights.any(func(l: OmniLight3D) -> bool: return l.global_position.distance_to(Vector3(p[0], p[1], p[2])) < 0.5), "the lamp at %s has its light" % [p])
+	check(lights.size() <= 24 and lights.all(func(l: OmniLight3D) -> bool: return not l.shadow_enabled and l.distance_fade_enabled), "few and cheap lights: %d" % lights.size())
 	w.free()
 
 

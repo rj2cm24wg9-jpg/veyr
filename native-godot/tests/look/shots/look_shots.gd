@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the land from fixed places, for a person to compare one version with another. Needs a screen (or xvfb):
-##   godot --path native-godot res://tests/look/shots/look_shots.tscn -- /absolute/folder [preset] [view,view...]
+##   godot --path native-godot res://tests/look/shots/look_shots.tscn -- /absolute/folder [preset] [view,view...] [hour]
 ## It also prints what each view asks of the graphics card. Those are counts, the same on any machine; the time is not.
 
 ## name: eye and what it looks at, on the browser game's map, metres above the ground there
@@ -22,6 +22,8 @@ func _ready() -> void:
 		Settings.put("preset", args[1])
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
+	Game.hour = float(args[3]) if args.size() > 3 else 18.6
+	Game.day = 0
 	m.player.controls = false
 	m.player.visible = false
 	m.hud.visible = false
@@ -45,14 +47,18 @@ func _ready() -> void:
 		eye.make_current()
 		m.player.global_position = Vector3(at.x, at.y - v[1] + 0.1, at.z) # the land is drawn round the player
 		m.player.velocity = Vector3.ZERO
+		RenderingServer.render_loop_enabled = false # nobody looks until everything is in its place
 		for i in 14:
 			await get_tree().process_frame
 			Perf.set_picture(1.0)
 		if not m.world.wilds.is_settled:
 			await m.world.wilds.settled
+		RenderingServer.render_loop_enabled = true
 		for i in 6:
 			await get_tree().process_frame
 			Perf.set_picture(1.0)
+		if args.size() > 3:
+			Game.hour = float(args[3])
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(args[0].path_join(view + ".png"))
 		var seen: Array[int] = []

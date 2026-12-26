@@ -18,7 +18,6 @@ class Job:
 	func run(on: Grass) -> void:
 		buffer = on.square(cell, tufts)
 
-var plan: FloorPlan
 var shape: WildsShape
 ## Places to keep clear so that they are seen: things to pick up, things to read. x, z, radius.
 var clear: Array[Vector3] = []
@@ -176,7 +175,7 @@ func square(cell: Vector2i, n: int) -> PackedFloat32Array:
 		var y := 0.0
 		var tint := Color(0.170, 0.205, 0.062)
 		if maxf(absf(x), absf(z)) < WildsShape.INNER:
-			if hole.has_point(Vector2(x, z)) or luck > plan.grass(x, z):
+			if hole.has_point(Vector2(x, z)) or luck > Over.growth_at(x, z).r:
 				continue
 		else:
 			y = shape.height(x, z)

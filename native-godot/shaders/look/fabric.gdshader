@@ -1,12 +1,13 @@
 shader_type spatial;
 // Everything built: stone, lime plaster, thatch, shakes, boards, hewn timber, cloth, iron, window glass and embers, in one
 // material, so a square of the village is one draw. UV is in tiles of the scan; UV2.x is the layer (tools/look/village.ts),
-// UV2.y its brightness, or for glass how late its lamp is lit.
+// UV2.y its brightness, or for glass how late its lamp is lit. Layer 15 is painted boards and papers: their words are on one sheet.
 
 #include "look.gdshaderinc"
 
 uniform sampler2DArray fabric_color : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray fabric_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D signs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float lamps : hint_range(0.0, 1.0) = 1.0;
 
 varying flat float layer;
@@ -33,7 +34,10 @@ void fragment() {
 	float mid = soft(turned * 1.7 + 31.0);
 	float fine = soft(turned * 8.3 + 3.0) * 0.6 + soft(at * 23.0 + turned * 9.0) * 0.4;
 	SPECULAR = 0.3;
-	if (kind >= 12) {
+	if (kind == 15) {
+		ALBEDO = texture(signs, UV).rgb * paint * (0.86 + 0.28 * mid);
+		ROUGHNESS = 0.92;
+	} else if (kind >= 12) {
 		if (kind == 12) {
 			// leaded panes with a candle somewhere behind them
 			vec2 p = UV;

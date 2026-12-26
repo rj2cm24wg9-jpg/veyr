@@ -14,7 +14,7 @@ func _ready() -> void:
 	Engine.max_fps = 0
 	SaveGame.folder = SAVES
 	Settings.file = SAVES + "_settings.json" # never the player's own, nor that of the tests beside this one
-	Settings.reset("Screen")
+	Settings.reset("Interface")
 	Settings.read()
 	await get_tree().process_frame
 	for m: Dictionary in get_script().get_script_method_list():

@@ -4,8 +4,8 @@ extends VBoxContainer
 
 const STAY := 14.0
 const FADE := 1.0
-const GOLD := Color("c79a45")
-const PALE := Color("a79fae")
+const GOLD := Ui.GOLD
+const PALE := Ui.DUST
 
 const MOST := 6
 
@@ -23,7 +23,7 @@ func add(who: String, text: String) -> void:
 	var plate := PanelContainer.new()
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ink := StyleBoxFlat.new()
-	ink.bg_color = Color("1c1720", 0.72)
+	ink.bg_color = Color(Ui.SOOT, 0.72)
 	ink.set_corner_radius_all(4)
 	ink.set_content_margin_all(6)
 	plate.add_theme_stylebox_override("panel", ink)
@@ -38,7 +38,7 @@ func add(who: String, text: String) -> void:
 	l.add_text(who + ": " if who else text)
 	l.pop()
 	if who:
-		l.push_color(Color("e8e0d0"))
+		l.push_color(Ui.BONE)
 		l.add_text(text)
 		l.pop()
 	plate.add_child(l)

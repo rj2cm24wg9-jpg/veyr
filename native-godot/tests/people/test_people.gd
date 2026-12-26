@@ -19,9 +19,6 @@ func test_who_a_kept_look_is() -> void:
 
 ## CC BY 4.0 asks for the work, its maker, the licence and that it was changed, inside the game.
 func test_their_makers_are_named() -> void:
-	var page := Credits.rows()
-	for row: Array in PersonLook.CREDITS:
-		check(row in page, "the credits page in Options shows: " + str(row[1]).left(40))
 	var words := ""
 	for row: Array in PersonLook.CREDITS:
 		check(row.size() == 2 and row[0] in ["head", "line"] and row[1] is String, "a row of the credits page: " + str(row[0]))

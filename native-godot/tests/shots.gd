@@ -48,7 +48,7 @@ func _ready() -> void:
 		await get_tree().physics_frame
 	await _take(folder, "4_cookie", p, p.global_position, Vector3.FORWARD, 6)
 	m.show_screen("options")
-	(m.hud._list.get_child(0) as SettingsPage).turn(2)
+	(m.hud._list.get_child(0) as SettingsPage).turn(1)
 	Settings.put("show_speed", true)
 	await _take(folder, "5_options", p, p.global_position, Vector3.FORWARD, 6)
 	print(Perf.line())

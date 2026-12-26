@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { GLB_HELD, weaponModel } from "../play/weapons.ts";
-import { GuardView, GuardWatch, hangShield, parryLight, type GuardInput } from "./blocking.ts";
+import { weaponModel } from "../play/weapons.ts";
+import { GuardView, GuardWatch, parryLight, type GuardInput } from "./blocking.ts";
 
 const DT = 1 / 60;
 const up = (stam: number, action = "none"): GuardInput => ({ blocking: true, action, stam, maxStam: 100 });
@@ -74,16 +73,12 @@ const rig = (shielded: boolean) => {
 };
 
 test("raised, the shield stays under the eye line and clear of the sword, at rest nothing moves", () => {
-  const { left, right, view, frame } = rig(true), shield = hangShield(left.children[0].children[0]);
+  const { left, right, view, frame } = rig(true);
   frame({ ...up(100), blocking: false });
   assert.equal(left.position.x, -0.36);
   assert.equal(right.position.x, 0.36);
   for (let i = 0; i < 60; i++) frame(up(100));
-  left.updateMatrixWorld(true);
-  const middle = shield.getWorldPosition(new THREE.Vector3());
-  assert.ok(middle.y < -0.25 && middle.x < 0);
-  assert.ok(middle.distanceTo(left.position) < 0.06, "the fist has the grip, in the middle of its back");
-  assert.ok(new THREE.Vector3(0, 0, 1).transformDirection(shield.matrixWorld).z < -0.95, "its face is to the foe");
+  assert.ok(left.position.y < -0.4 && left.position.x < 0);
   assert.ok(right.position.x > 0.35);
   assert.equal(view.sparks.visible, false, "nothing drawn until a blow lands");
 });
@@ -108,17 +103,13 @@ test("with no shield the hands keep their own guard", () => {
 test("each shield the game can hand you is in view when raised, and leaves the foe's face clear", () => {
   const eye = new THREE.PerspectiveCamera(62, 16 / 9, 0.015, 5);
   eye.updateMatrixWorld(true);
-  // the modelled ones as boxes, by the size of their files
-  const modelled = Object.entries(GLB_HELD).filter(([, h]) => h.own === "suit").map(([id, h]) => {
-    const file = readFileSync(new URL(`../../../public${h.url}`, import.meta.url)), g = JSON.parse(file.toString("utf8", 20, 20 + file.readUInt32LE(12))), { min, max } = g.accessors[g.meshes[0].primitives[0].attributes.POSITION];
-    const box = new THREE.Mesh(new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]).translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2));
-    box.position.set(...h.at);
-    return [id + ".glb", new THREE.Group().add(box)] as const;
-  });
-  assert.equal(modelled.length, 6);
-  for (const [id, model] of [...["shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"].map((id) => [id, weaponModel(id)] as const), ...modelled]) {
+  for (const id of ["shield", "arm_iron_shield", "arm_steel_kite", "arm_gi_shield"]) {
     const { left, frame } = rig(true);
-    const disc = hangShield(model);
+    // as FirstPerson.gear hangs it on the hand
+    const disc = weaponModel(id);
+    disc.rotation.set(0, -0.45, 0);
+    disc.position.set(-0.06, -0.035, -0.075);
+    disc.scale.setScalar(0.83);
     left.children[0].add(disc);
     for (let i = 0; i < 60; i++) frame(up(100));
     left.updateMatrixWorld(true);

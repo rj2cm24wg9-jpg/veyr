@@ -9,6 +9,7 @@ var said: Array[String] = []
 var _tcp := StreamPeerTCP.new()
 var _line := PacketPeerStream.new()
 var _parry := 0
+var _until_full := false
 
 
 func begin(args: Dictionary) -> void:
@@ -45,6 +46,8 @@ func _physics_process(_dt: float) -> void:
 
 
 func _process(_dt: float) -> void:
+	if _until_full and main.coop.rescue.done() >= 1.0:
+		hold(false)
 	_tcp.poll()
 	if _tcp.get_status() in [StreamPeerTCP.STATUS_NONE, StreamPeerTCP.STATUS_ERROR]:
 		get_tree().quit() # the test is over, or gone
@@ -61,7 +64,7 @@ func see() -> Dictionary:
 	var p := main.player
 	var friends := {}
 	for f: Friend in main.coop.friends.values():
-		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "shown": f.visible}
+		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "worn": f.dress[1] if f.dress else "", "shown": f.visible, "drawn": f.figure.person.code, "fares": f.fares(), "tag": f.tag()}
 	var foes := {}
 	for n: int in main.coop.foes:
 		var f: SliceFoe = main.coop.foes[n]
@@ -73,8 +76,18 @@ func see() -> Dictionary:
 		"rock": hash(main.world.site.field.density), "ground": main.coop.ground, "paused": get_tree().paused, "said": said,
 		"lines": Net.lines, "shown": main.hud._chat.get_children().map(func(c: Node) -> String: return c.get_meta("words")),
 		"group": get_tree().get_nodes_in_group("foes").size(), "screen": main.hud.screen,
+		"asking": Net.asking.values().map(func(a: Dictionary) -> String: return a.name), "code": Net.world_code(), "seat": int(Net.roster.get(Net.me(), {}).get("seat", -1)),
+		"waits": Net.waiting_for() if Net.state == Net.JOINING else "", "party": [main.hud._party.visible, main.hud._party_head.get_child(0).text, main.hud._party_head.get_child(1).text],
 		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home, "camp": main.story.camp.size(),
+		"need": main.coop.rescue.lying.get(Net.me(), [0, 0, 0, 0.0])[3], "swing": p.swing_left(), "down": main.coop.rescue.down, "left": main.coop.rescue.left(), "whole": main.coop.rescue.whole, "by": Net.name_of(main.coop.rescue.by()) if main.coop.rescue.by() else "",
+		"helping": main.coop.rescue.helping, "done": main.coop.rescue.done(), "offer": main.hud._prompt.text, "card": main.coop.rescue.look(),
 	}
+
+
+## Whether the engine may hold quick words back when the way gets slower: how fast it would, for everybody we are joined to.
+func holds_back() -> Array:
+	var ids: Array = Net.multiplayer.get_peers() if Net.is_host() else [1]
+	return ids.map(func(id: int) -> float: return Net._enet.get_peer(id).get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE_DECELERATION))
 
 
 func look() -> int:
@@ -87,6 +100,35 @@ func open() -> String:
 
 func join(a: String) -> String:
 	return Net.join(a)
+
+
+func join_code(code: String) -> String:
+	return Net.join_code(code)
+
+
+## The host's answer to whoever has waited longest at the door.
+func allow(yes: bool) -> void:
+	Net.answer(Net.asking.keys()[0], yes)
+
+
+## As if the forty seconds were over.
+func forget_seats() -> void:
+	Net._kept.clear()
+
+
+func put_on(item: String) -> void:
+	var bag := main.player.bag
+	bag.add(item, 1)
+	for i in bag.stacks.size():
+		if bag.stacks[i].def == item and not bag.stacks[i].equipped:
+			bag.equip(i)
+			return
+
+
+## As after a reconnection that was given up half-way, at a place where nobody is.
+func stale() -> void:
+	Net.last_address = "127.0.0.9"
+	Net._again = 0.5
 
 
 func leave() -> void:
@@ -154,6 +196,12 @@ func dig(times: int, along: float) -> void:
 		main.player.mine(hill + Vector3(11.5 - i * 0.3, 1.3, along), Vector3.RIGHT)
 
 
+## All in one frame, before any word of where we stand now has gone out.
+func stand_and_dig(at: Vector3, way: Vector3, times: int, along: float) -> void:
+	stand(at, way)
+	dig(times, along)
+
+
 func forge(what: StringName, data: Variant) -> void:
 	Net.send(what, data)
 
@@ -182,6 +230,10 @@ func opened_by_parry(n: int) -> bool:
 	return f.state == SliceFoe.RECOVER and f._clock < 0.0
 
 
+func blunt(n: int, by: int) -> void:
+	(main.coop.foes[n] as SliceFoe).take_hit(by, Vector3.ZERO)
+
+
 func fell_foe(n: int) -> void:
 	(main.coop.foes[n] as SliceFoe).take_hit(100000, Vector3.ZERO)
 
@@ -192,7 +244,7 @@ func saved() -> Dictionary:
 	var d := SaveGame.read(1)
 	var f := DigField.new()
 	f.from_data(d.dig)
-	return {"rock": hash(f.density), "pos": Vector3(d.player.pos[0], d.player.pos[1], d.player.pos[2]), "xp": d.player.progress.xp}
+	return {"rock": hash(f.density), "pos": Vector3(d.player.pos[0], d.player.pos[1], d.player.pos[2]), "xp": d.player.progress.xp, "hp": d.player.hp}
 
 
 func aside(on: bool) -> void:
@@ -224,6 +276,11 @@ func blink() -> void:
 	Engine.print_error_messages = true
 
 
+## The console stands still, as for a long load.
+func stall(ms: int) -> void:
+	OS.delay_msec(ms)
+
+
 ## As when the host's rock comes back over a place we had dug while the connection was down.
 func bury() -> void:
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
@@ -231,8 +288,55 @@ func bury() -> void:
 	spoil()
 
 
+## Whatever would have saved them.
 func die() -> void:
+	_parry = 0
+	main.player.blocking = false
+	main.player.safe = 0.0
 	main.player.take_hit(100000, main.player.global_position + Vector3.FORWARD)
+
+
+## The button that helps, held down or let go, as the controller sends it.
+func hold(on: bool) -> void:
+	_until_full = false
+	main.player.controls = true
+	Pad.send("interact", on)
+	if not on:
+		main.player.controls = false
+
+
+func wake() -> void:
+	main.coop.rescue.wake()
+
+
+func most() -> int:
+	return main.player.progress.max_hp()
+
+
+func hurt(n: int) -> String:
+	return main.player.take_hit(n, main.player.global_position + Vector3.FORWARD)
+
+
+## A on the controller, through the engine's own input.
+## Held no longer than the bar takes to fill.
+func hold_until_full() -> void:
+	hold(true)
+	_until_full = true
+
+
+func press_a() -> void:
+	main.player.controls = true
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = JOY_BUTTON_A
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
+## So much later, on the clock that says who still lies there.
+func later(seconds: float) -> void:
+	main.coop.rescue.rule.now += seconds
+	main.coop.rescue._tell()
 
 
 ## The goblins' camp on stilts, far out in the hills.

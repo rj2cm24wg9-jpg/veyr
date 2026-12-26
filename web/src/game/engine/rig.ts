@@ -1159,7 +1159,7 @@ export type HumanAction =
  * `strikeAt` retimes attacks to the combat hit moment, `style` poses the bow (draw to the cheek, loose) and the staff (raise, bring down), `plant` is the foot-planted thigh swing (rad),
  * `lean`/`bank`/`brake` are the start, stop and turn blends from `stepGait`.
  */
-export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; style?: "bow" | "staff" | "spear"; /** where the left hand takes hold of what the right one swings, metres up its haft */ two?: number; plant?: number; lean?: number; bank?: number; brake?: number };
+export type HumanPose = { t: number; move: number; phase: number; action: HumanAction; at: number; block: boolean; armed: boolean; strikeAt?: number; style?: "bow" | "staff"; plant?: number; lean?: number; bank?: number; brake?: number };
 
 const sinE = (x: number) => Math.sin(x * Math.PI);
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -1223,29 +1223,8 @@ function groundedHipsY(p: Poser, hipPitch: number, thighL: number, shinL: number
   return Math.max(sole(thighL, shinL, footL), sole(thighR, shinR, footR)) - (hipY - thighDrop);
 }
 
-const DOWN = new THREE.Vector3(0, -1, 0), way = new THREE.Vector3(), hang = new THREE.Quaternion(), turned = new THREE.Euler();
-/**
- * Astride, for a body worn over this rig that cannot do it by itself (people do: people-skin.ts). After `poseHuman`, over what
- * the legs were given, with `hip` the height of the hips over the group: thighs round the barrel, a hand or both at the reins.
- */
-export function astride({ bones, group }: Rig, hip: number) {
-  const { armed, action } = group.userData.pose as HumanPose;
-  bones.hips.position.y = hip;
-  bones.hips.quaternion.identity();
-  for (const [side, s] of [["L", 1], ["R", -1]] as const) {
-    const thigh = bones[`thigh${side}`].quaternion.setFromUnitVectors(DOWN, way.set(0.62 * s, -0.5, 0.72).normalize());
-    hang.setFromUnitVectors(DOWN, way.set(0.05 * s, -1, -0.16).normalize());
-    bones[`shin${side}`].quaternion.copy(thigh).invert().multiply(hang);
-    bones[`foot${side}`].quaternion.copy(hang).invert();
-    if (s < 0 && (armed || action !== "none")) continue;
-    bones[`arm${side}`].quaternion.setFromEuler(turned.set(-0.5, 0, 0.12 * s));
-    bones[`fore${side}`].quaternion.setFromEuler(turned.set(-0.95, 0, 0));
-  }
-}
-
 export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
   const { t, move, phase, action, at } = pose;
-  { const u = p.rig.group.userData; u.pose = pose; u.posed = (u.posed ?? 0) + dt; } // for the person worn over this rig (people-skin.ts)
   // `plant` marks the player's own hero (on foot): nobody else staggers from a broken guard here
   const stagger = pose.plant === undefined ? undefined : (p.stagger ??= new Stagger());
   stagger?.step(action, at, pose.block, dt);
@@ -1355,19 +1334,6 @@ export function poseHuman(p: Poser, pose: HumanPose, dt: number) {
     foreL = lerp(foreL, -0.7, hold);
     chestX = lerp(chestX, -0.15, hold);
     lean += 0.06 * (action === "charge" ? 0 : k.s);
-  } else if (styled) {
-    // a spear is drawn back along the ribs and goes straight out at the foe, the left foot and the right shoulder with it
-    const k = swingKeys(at, 0.35, pose.strikeAt), hold = action === "charge" ? 1 : k.w, out = action === "charge" ? 0 : k.s;
-    armRx = lerp(lerp(armRx, 0.4, hold), -1.2, out);
-    armRz = lerp(armRz, -0.15, hold);
-    foreR = lerp(lerp(foreR, -1.7, hold), -0.3, out);
-    armLx = lerp(armLx, -1.1, hold);
-    foreL = lerp(foreL, -0.5, hold);
-    chestY = lerp(lerp(chestY, -0.5, hold), 0.4, out);
-    lean += -0.05 * hold + 0.2 * out;
-    thighL = lerp(thighL, 0.4, out);
-    shinL = lerp(shinL, 0.3, out);
-    thighR = lerp(thighR, -0.35, out);
   }
   switch (styled ? "none" : action) {
     case "light1":

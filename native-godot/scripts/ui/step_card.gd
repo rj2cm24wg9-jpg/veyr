@@ -2,8 +2,8 @@ class_name StepCard
 extends PanelContainer
 ## What to do now, and where: the step, how far along, what is still wanted, and the button when one press does it.
 
-const DONE := Color("a8c070")
-const DIM := Color("b9b0a4")
+const DONE := Ui.BETTER
+const DIM := Ui.DUST
 
 var _rows := VBoxContainer.new()
 var _shown: Dictionary = {}
@@ -39,7 +39,7 @@ func tell(card: Dictionary) -> void:
 			pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			pip.color = Hud.GOLD if i < int(card.step) else Color(Hud.GOLD, 0.25)
 			row.add_child(pip)
-	_say(card.title, 22, Hud.BONE)
+	_say(card.title, Ui.HEAD, Hud.BONE)
 	if card.get("where", ""):
 		_say(card.where, HudLayout.TEXT, DIM)
 	for n: Dictionary in card.get("needs", []):

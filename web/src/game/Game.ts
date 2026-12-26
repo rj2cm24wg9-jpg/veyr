@@ -74,7 +74,7 @@ import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
 import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
-import { Poser, astride, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { advanceHumanGait, newGait, stepGait, strideAmp } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { createFireflies } from "./engine/fireflies.ts";
@@ -131,10 +131,10 @@ import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { WASTE_NPCS } from "./world/zones/waste_npcs";
-import { RemotePlayer, kneels, type NetPlayer } from "./play/remote";
+import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { TerrainPickups } from "./play/terrain-pickups";
 import { Woodcutting } from "./woodcutting";
-import { secondHold, styleOf, weaponModel, shieldCode } from "./play/weapons";
+import { weaponModel, shieldCode } from "./play/weapons";
 import { TrinketWear } from "./play/worn-trinket";
 import { Exchange } from "../net/exchange";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
@@ -184,10 +184,6 @@ import { DogCompanion, readCompanion } from "./play/companion";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGobkit } from "./play/gobkit";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "./engine/realskin";
-import type { Dressed } from "./engine/people";
-import type { Hall } from "./engine/hall";
-import type { PersonId } from "./cast";
-import { suitCode } from "./play/wardrobe";
 
 // ------------------------------------------------------------------ public types
 
@@ -358,19 +354,12 @@ export type Press =
 export type GameApi = {
   dispose: () => void;
   subscribe: (fn: (h: Hud) => void) => () => void;
-  /** Creation: the five people stand in the hall (engine/hall.ts), the one `look` describes in front. */
   create: (look: Look) => void;
-  /** Creation: another person, or other colours. */
   preview: (look: Look) => void;
-  /** Character selection: show this character's live model (look + equipped gear) in the hall. */
+  /** Character selection: show this character's live model (look + equipped gear) on the title scene. */
   previewCharacter: (look: Look, items: StackJson[]) => void;
-  /** Turn the person in front, in radians (drag on either screen). */
+  /** Turn the previewed character, in radians (drag on the selection screen). */
   spinPreview: (dx: number) => void;
-  /** Either screen: how close the camera is, 0 the whole figure to 1 the face, and the part of the window no panel covers
-   *  (left, top, right, bottom, each 0..1), which the person is framed in. */
-  viewPreview: (zoom: number, free: [number, number, number, number]) => void;
-  /** Creation: who stands at this point of the window, in CSS pixels. */
-  personAt: (x: number, y: number) => PersonId | null;
   toTitle: () => void;
   cancelMouse: (attack: boolean, block: boolean) => void;
   setStick: (x: number, y: number) => void;
@@ -686,30 +675,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
   const field = new GrassField();
   scene.add(field.root);
-  /** the hall where people are chosen, drawn instead of the world on the creation and selection screens */
-  let hall: Hall | null = null, hallAsk = 0, hallView: [number, [number, number, number, number]] = [0, [0, 0, 1, 1]];
-  const inHall = (use: (h: Hall) => void) => {
-    const ask = ++hallAsk;
-    if (hall) return use(hall);
-    // should it not load, the person stands in Hearthfen as they always did
-    void import("./engine/hall").then((m) => {
-      if (ask !== hallAsk) return;
-      hall = new m.Hall(renderer, () => quality);
-      hall.view(...hallView);
-      use(hall);
-    }).catch(() => {});
-  };
   const draw = (rdt: number) => {
-    if (hall && (mode === "create" || mode === "select")) {
-      passCounter.begin();
-      hall.draw(rdt, canvas.clientWidth, canvas.clientHeight);
-      passCounter.end();
-      return;
-    }
-    if (hall && mode === "play") {
-      hall.dispose();
-      hall = null;
-    }
     if (world) field.update(P.zone, zones.get(P.zone)?.root, world.col, gfx, quality, camera, canvas.height, decals.all);
     if (quality === "medium" && world && !field.active) {
       camera.updateMatrixWorld();
@@ -735,7 +701,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
   setModelRenderer(renderer); // MESHY-19 GLBs carry embedded KTX2 textures whatever that flag says (engine/models.ts)
-  RemotePlayer.light = () => quality !== "high";
   setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
   retierSurfaces(); // materials made at import time did not know the tier yet
   post.setLite(quality !== "high");
@@ -780,8 +745,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const riverBodies: { x: number; z: number }[] = [];
   /** the most skips this sitting, and whether a stone is about to leave the hand */
   let skimBest = 0;
-  let pendingSkim = false, onKnees = false;
-  const SKIM_S = 0.55;
+  let pendingSkim = false;
   /** the nearest flint in the Giant Forest, while the bag is short of a knife's worth */
   const nextFlint = () => countOf(items, "mat_flint") >= 2 ? null : (world?.nodes ?? []).filter((n) => n.kind === "flint" && nodeLeft(n) > 0).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] ?? null;
   const riverScene: RiverScene = { now: 0, dt: 0, eye: { x: 0, z: 0 }, bodies: riverBodies, dark: 0, foul: 0, quality: "low", lead: () => fordLead(objective(), (id) => isActive(quests, id), nextFlint), tell: (line) => say(line) };
@@ -1719,8 +1683,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   let wornCode = "";
-  let suits = "";
-  let playerSkin: RealSkin | Dressed | null = null;
+  let playerSkin: RealSkin | null = null;
   type V3 = [number, number, number];
   const STOW = { at: [-0.18, 1.62, -0.22] as V3, rot: [0, 0, -2.6] as V3 };
 
@@ -1796,7 +1759,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.kit = kitOf(equippedDefs());
     if (!playerRig) return;
     // armour is part of the body mesh: a change of armour rebuilds the body (this runs again from there)
-    if (suitCode(equippedDefs()) !== suits) return buildPlayer();
+    const code = armourCode(armourLook(equippedDefs()));
+    if (code !== wornCode) {
+      wornCode = code;
+      buildPlayer();
+      return;
+    }
     const w = mainWeapon();
     if (hands && w.family === "bow") prepareArrow(hands);
     const serial = ++heldVisualSerial;
@@ -1853,7 +1821,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         face.scale.setScalar(0.7);
         face.position.y = -0.4 * 0.7;
         const model = new THREE.Group().add(face);
-        model.name = shield18.key; // the first-person hands give it a back of its own
         model.scale.setScalar(1 / (playerActor?.root.scale.x ?? 1));
         model.rotation.set(0, Math.PI / 2, 0);
         model.position.copy(held.position);
@@ -1872,7 +1839,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
-    suits = suitCode(equippedDefs());
     hands?.dispose();
     hands = null;
     eyeStature = lookToHuman(look).height ?? 1.8;
@@ -1899,15 +1865,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     playerSkin?.dispose();
     playerSkin = null;
     syncGear();
-    // the person they chose, in their clothes or armour; should that not load, the Meshy humanoid worn over the procedural
-    // rig (which falls back to the procedural body). Nothing is drawn of the rig itself while the first of them is on its way
+    // realistic skin: the Meshy humanoid worn over the procedural rig (falls back to the procedural body)
     if (realSkinOn()) {
-      const rig = playerRig, still = () => rig === playerRig;
-      rig.mesh.layers.disable(0);
-      void import("./engine/people").then((m) => m.appear(rig, look, suits, quality === "low", still)).then((s) => {
-        if (s) playerSkin = s;
-      }).catch(() => loadGobkit(REAL_SKIN_URL).then((t) => {
-        if (!still()) return;
+      const rig = playerRig;
+      void loadGobkit(REAL_SKIN_URL).then((t) => {
+        if (rig !== playerRig) return;
         const model = cloneSkinnedModel(t.scene);
         model.traverse((o) => {
           const m = o as THREE.Mesh;
@@ -1916,7 +1878,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.userData.owner = "shared";
         });
         playerSkin = new RealSkin(rig, model);
-      })).catch(() => rig.mesh.layers.enable(0));
+      }, () => {});
     }
   }
 
@@ -4019,7 +3981,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       promptAct = () => {
         if (P.action !== "none") return;
         P.yaw = camYaw;
-        startAction("gather", SKIM_S, hitWindow("gather.mine").at);
+        startAction("gather", 0.55, hitWindow("gather.mine").at);
         pendingSkim = true;
       };
     }
@@ -5655,7 +5617,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     steedCallT = STEED_CALL;
-    steed ??= new SteedBody(); // the horse loads while it comes
     P.holding = false;
     audio.bell(0.1, 784);
     say("You whistle. Hooves on the road.");
@@ -5665,7 +5626,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     steedCallT = 0;
     // something may have changed while it came: a foe, a door
     if (mountRefusal(steedCtx()) !== null) return;
-    zoneRoot(P.zone).add((steed ??= new SteedBody()).group);
+    if (!steed) steed = new SteedBody();
+    zoneRoot(P.zone).add(steed.group);
     riding = true;
     P.blocking = false;
     P.holding = false;
@@ -6404,9 +6366,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!hands) {
           hands = new FirstPerson(lookToHuman(look, armourLook(equippedDefs())));
           if (mainWeapon().family === "bow") prepareArrow(hands);
-          // the chosen person's own, once they are here; the sculpted ones stay should a file be missing
-          const owner = hands;
-          if (realSkinOn()) void import("./engine/people-hands").then((m) => m.handKit(look, suits, quality === "low")).then((kit) => hands === owner ? owner.wear(kit) : kit.dispose()).catch(() => {});
         }
         const weapon = mainWeapon();
         hands.equip(heldMain, heldOff, weapon.family === "bow");
@@ -7058,7 +7017,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       steedCallT -= dt;
       if (steedCallT <= 0) mount();
     }
-    if (riding && (P.dead || !soloSession() || ZONES[P.zone].indoor)) dismount();
+    if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
     const sprintWant = (mag > 0.92 && !lockOn) || sprintHeld || heldBinding("sprint");
@@ -7166,25 +7125,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       g.position.y += steed.seat - RIDER_HIP;
     }
     const armed = mainWeapon().id !== "wpn_fists";
-    const isPick = mainWeapon().moveset.includes("pick"), skims = P.action === "gather" && P.dur === SKIM_S;
-    // a tool is swung at trees and rock; herbs, a kill and a fallen friend are knelt to, sword in hand or not, until the job is over
-    onKnees = P.action === "gather" && !miningSwing && (kneels(P.action, P.dur) || (pendingGather ? !pendingGather.growTree && pendingGather.tier <= 1 : onKnees));
+    const isPick = mainWeapon().moveset.includes("pick");
     const hp = {
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action === "gather" && miningSwing ? "heavy" : P.action,
-      style: mainWeapon().family === "bow" ? "bow" : styleOf(mainWeapon().family),
-      two: secondHold(mainWeapon().family, P.action === "gather"),
-      at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none",
-      armed: (armed || isPick || skims) && !onKnees,
+      style: mainWeapon().family === "bow" ? "bow" as const : mainWeapon().family === "staff" ? "staff" as const : undefined,
+      at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
       // GX-D02: attacks peak where the combat data resolves the blow; foot planting and start/stop/turn blends while on foot
       strikeAt: P.action.startsWith("light") || P.action === "heavy" || (P.action === "gather" && miningSwing) ? P.hitAt : undefined,
       ...(riding ? {} : { plant: strideAmp(sp, P.sprint), lean: playerGait.lean, bank: playerGait.bank, brake: playerGait.brake }),
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
-    const person = (playerSkin as Dressed | null)?.who ? playerSkin as Dressed : null;
-    if (person) person.ride = !!riding && !!steed;
-    else if (riding && steed) astride(playerRig, RIDER_HIP + 0.1);
     playerSkin?.sync();
     trinketWear.update(items, playerRig, playerSkin, dt, hands?.["right"] ?? null);
   }
@@ -8599,7 +8551,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       x: r2(P.x), z: r2(P.z), y: r2(P.y), yw: r2(P.yaw), a: P.action, at: r2(P.action === "dead" ? P.at : P.at / P.dur), du: r2(P.dur), ac: actionCount,
       mv: r2(P.speed), sp: P.sprint ? 1 : 0, b: P.blocking ? 1 : 0, d: P.dead ? 1 : 0, zn: P.zone, cm: P.calm ? 1 : 0, cr: codex.crafts, tr: mode === "shop" || (mode === "talk" && talk?.trades.length) ? 1 : 0,
-      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, as: suits, kt: P.kit,
+      hp: Math.ceil(P.hp), mh: P.maxHp, w: mainWeapon().id, sh: P.shield ? shieldCode(items.find((s) => s.equipped && ITEMS[s.def]?.moveset === "shield")?.def) : 0, ar: wornCode, kt: P.kit,
     };
   }
 
@@ -8816,7 +8768,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           o.remotes.delete(old);
           audio.forgetSteps("remote:" + old);
         }
-      o.remotes.set(cid, new RemotePlayer(cid, meta.ch, meta.name, lookToHuman(meta.look as Look), (meta.look as Look).body, (z) => zones.get(z)?.root ?? null, overlay, meta.look as Look));
+      o.remotes.set(cid, new RemotePlayer(cid, meta.ch, meta.name, lookToHuman(meta.look as Look), (meta.look as Look).body, (z) => zones.get(z)?.root ?? null, overlay));
       if (!o.names.has(meta.ch)) say(meta.name + " joined the world.");
       o.names.add(meta.ch);
     }
@@ -9600,16 +9552,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.z = -1.2;
       P.yaw = 2.35;
       setZone("over");
-      items = [];
       buildPlayer();
       P.y = world ? world.groundAt(P.x, P.z) : 0;
-      inHall((h) => h.cast(look));
       push();
     },
     preview(l) {
       look = l;
-      if (hall) hall.cast(l);
-      else buildPlayer();
+      buildPlayer();
     },
     previewCharacter(l, list) {
       // Selection screen: the character stands on the title scene in their own
@@ -9627,21 +9576,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       items = list.map((s) => ({ uid: s.uid, def: s.def, count: s.count, equipped: s.equipped, mod: s.mod ?? null }));
       buildPlayer();
       P.y = world ? world.groundAt(P.x, P.z) : 0;
-      inHall((h) => h.guest(l, equippedDefs()));
       push();
     },
     spinPreview(dx) {
-      hall?.turn(dx);
-      if (mode === "select") previewSpin = (previewSpin + dx) % (Math.PI * 2);
+      if (mode !== "select") return;
+      previewSpin = (previewSpin + dx) % (Math.PI * 2);
     },
-    viewPreview(zoom, free) {
-      hallView = [zoom, free];
-      hall?.view(zoom, free);
-    },
-    personAt: (x, y) => hall?.at(x, y) ?? null,
     toTitle() {
       leaveOnline();
-      hallAsk++;
       previewSpin = 0;
       mode = "title";
       talk = null;
@@ -9820,12 +9762,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       api.setGfx({}); // a preset is picked whole: the player's own changes to the last one go
     },
     setGfx(own) {
-      const picked = Object.keys(own).length > 0, light = quality === "low";
+      const picked = Object.keys(own).length > 0;
       quality = tierOf(preset);
       gfx = resolveGfx(preset, picked ? { ...gfx, ...own } : {});
       storeQuality(localStorage, preset, ownChanges(preset, gfx));
-      // the people have a light version for the low tier
-      if (light !== (quality === "low") && playerRig) buildPlayer();
       shadowCache.invalidate();
       post.enabled = quality !== "low";
       post.setLite(quality !== "high");
@@ -10106,8 +10046,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
-    /** test hook: who stands in front on the character screens */
-    hall: () => hall?.shown() ?? null,
     stowInfo: () => {
       const socket = stowSocket();
       if (!socket) return null;
@@ -10124,25 +10062,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       snapCam();
       nearestInteract();
     },
-    /** become someone else for a picture, and who is drawn now ("" while they load) */
-    become: (l: Look) => { look = l; buildPlayer(); },
-    person: () => { const s = playerSkin as Dressed | null; return s?.who ? `${s.who} ${s.code}${s.light ? " light" : ""}` : ""; },
-    /** Stands another player's avatar beside this one, to look at without a second client. What it returns sends them away. */
-    ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none", sh = 1, turn = Math.PI) => {
-      const r = new RemotePlayer("ghost", "ghost", "Ghost", lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay, lk);
+    /** Stands another player's avatar beside this one, to look at without a second client. */
+    ghost: (lk: Look, ar: string, w: string, a: HumanAction = "none") => {
+      const r = new RemotePlayer("ghost", "ghost", "Ghost", lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay);
       const x = P.x + Math.sin(P.yaw) * 2;
       const z = P.z + Math.cos(P.yaw) * 2;
-      let last = performance.now(), gone = false;
+      let last = performance.now();
       const tick = () => {
-        if (gone || !playerRig) return r.remove();
+        if (!playerRig) return r.remove();
         const now = performance.now();
-        r.apply({ x, z, y: groundAt(x, z), yw: P.yaw + turn, a, at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w, sh, ar }, now);
+        r.apply({ x, z, y: groundAt(x, z), yw: P.yaw + Math.PI, a, at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w, sh: 1, ar }, now);
         r.update((now - last) / 1000, now + 500, env.time, P.zone);
         last = now;
         requestAnimationFrame(tick);
       };
       tick();
-      return () => { gone = true; };
     },
     give: async (id: string, n: number) => {
       items = addItem(items, id, n, uid);
@@ -10169,7 +10103,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return rows.map((r) => r.def + ":" + r.count);
     },
     wield: (def: string) => {
-      items = def ? addItem(items, def, 1, uid) : items.map((i) => ({ ...i, equipped: false })); // "" puts everything down
+      items = addItem(items, def, 1, uid);
       const it = items.find((i) => i.def === def);
       if (it) items = equip(items, it.uid);
       syncGear();
@@ -10677,7 +10611,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const lk = look;
         for (let i = 0; i < n; i++) {
           const k = fakePeers.length;
-          const r = new RemotePlayer(`bench-${k}`, `bench-${k}`, `Peer ${k + 1}`, lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay, lk);
+          const r = new RemotePlayer(`bench-${k}`, `bench-${k}`, `Peer ${k + 1}`, lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay);
           const a = P.yaw + Math.PI + (k - 1) * 0.7;
           const x = P.x + Math.sin(a) * 2.5;
           const z = P.z + Math.cos(a) * 2.5;

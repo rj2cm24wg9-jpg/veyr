@@ -40,8 +40,12 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- Changing a button tells you where the other one went. Attack, block and run cannot go behind LB.
 [settings]- The letters and colours of the design: Cinzel for titles and names, Alegreya Sans for the rest.
 [settings]- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
-[settings]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
 
+[told]YOUR JOURNEY
+[told]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
+[saves]- If the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut, nothing is written over it, and you are told.
+[saves]- If a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds.
+[told]
 [caves]UNDER THE GRASS
 [caves]- The pick goes into the ground nearly everywhere outside the village, down and sideways, and what you dig stays dug. Roads, quest places and Cookie's ring stay whole.
 [caves]- Three caves to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper Pick. In each a hoard and a rune stone.
@@ -61,7 +65,7 @@ SOUND
 [not settings]- The sliders Music, Effects and Surroundings in Options, Sound now change the sound of the village. Before, they did nothing there.
 [not settings]
 [not settings]THE SAME AS IN 0.2.18.0
-[not settings]- The menus, the buttons, the saves and playing together. New menus, a code for your world and being asked before a friend comes in are made and tried, and follow in a later package.
+[not settings]- The menus and the buttons. New menus, a code for your world and being asked before a friend comes in are made and tried, and follow in a later package.
 [not people]- You and your friends are still simple shapes. The five heroes wait for other clothes, because you held theirs back on 26 December.
 
 0.2.18.0 (25 December 2026)

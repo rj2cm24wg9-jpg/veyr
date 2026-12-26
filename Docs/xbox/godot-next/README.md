@@ -1,16 +1,22 @@
 # Texts for the Godot package that replaces 0.2.18.0
 
-**Nothing here is released, and nothing goes to Drive yet.** Godot is the primary game, Xbox first. This folder holds the six texts that
+**These are the blanks, not a release.** Godot is the primary game, Xbox first. This folder holds the six texts that
 lie beside the next package: `1 - INSTALL.txt`, `3 - CHARLIE TEST.txt` with the form to send back, `4 - REPORT.txt`, `CHANGELOG.txt`,
 `KNOWN ISSUES.txt` and `ROLLBACK.txt`. A tool fills them in from the accepted package and adds the rest. `ROLLBACK.txt` goes with the way
 back into a folder of its own, `ONLY FOR GOING BACK`, so that nobody installs the older game by mistake: its number is the higher one.
 
 A paragraph is one line in these texts, however long, so that a phone can wrap it.
 
-## Where it stands (26 December 2026, 10:25 UTC)
+## Where it stands (26 December 2026, 11:20 UTC)
 
-**0.2.18.0 stays the package to install.** It is **not** confirmed to have started on an Xbox: Charlie has not said so, and there is no
-`start.log`. The replacement goes to Drive as soon as it is validated (Charlie's order of 26 December). Nothing newer is in Drive, and nothing built so far may go there:
+**0.2.51.0 is the one to install** (`main` at `1a765b4f`, xbox-native run 51939016906): sound, crash fixes and controller fix; no caves, no save fix, no
+co-op fix. The gate accepted it, and the guard found nothing held. No Godot version is confirmed to have started on an Xbox. SHA-256 of the game file:
+`0eaf9d694b32faf66212367a9d112275c193cc5fdce51f1efbace0da1c255545` (63,385,082 bytes).
+
+It has its own folder in Ready to Install, with everything but the game file: **the Drive connector refuses files over about 7 MB**, so Charlie gets the
+`.msix` in the chat and adds it. The folder's name says that it is missing. The folder of 0.2.49.0 is marked as replaced.
+
+Next: one package with the save fixes and the co-op fixes, and the caves if they are cleared (Charlie, 26 December). These may not go to Drive:
 
 | Package | Why not |
 | --- | --- |
@@ -22,13 +28,6 @@ A paragraph is one line in these texts, however long, so that a phone can wrap i
 
 The clothes are the tunic, trousers and boots of all five heroes and Aldric's beard; their files name two licences (`Docs/art/RIGHTS_PEOPLE.md`,
 characters lane). They are part of the bodies, so every package with those `art/heroes` has them.
-
-The replacement is the first package from `main` that has the sound fix (`927ffb40`) and that the validation session accepts. Its number will be
-higher than every one in this table. By the integration session's tested order (`Docs/programme/XBOX-INTEGRATION.md` on its branch) there will be two:
-
-1. `main` with the map, sound and crash pieces: of the marks below, `[1440]`, `[free]` and `[report]` are true. The crash session puts them in, one at a time
-   and tested each time. The map is in (`21fb6a4a`). The cave piece is tested too, but nobody has the word to put it in yet. The texts fit both ways.
-2. The same with lane 6's newer game, once the five heroes wear other clothes.
 
 A console is expected to refuse a lower number over a higher one, as Windows does (0x80073D06). So installing a refused build "to have a look"
 would also block the way to the right one. 0.2.7.0 and 0.2.8.0, still loose in Ready to Install, have the crash at the start: never hand them out.
@@ -60,6 +59,8 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[down]` | With a friend about, a hero at 0 health is down, not dead (`scripts/net/downed.gd`, lane 6 at `f6d10090`) | no | no |
 | `[free]` | Free recordings stand in for the held ones (`audio/free/`, sound lane at `30702cf2`): the birds are heard | no | no |
 | `[back]` | The way back lies beside it. Without: the tool was run with `--way-back-later`, because the package was accepted first | no | no |
+| `[told]` | The game says when a journey was mended or cannot be read (`save_game.gd`) | no | no |
+| `[saves]` | A save that does not open or cannot be written is told and tried again (`37a7de39`) | no | no |
 | `[caves]` | Three caves can be walked into and the land can be dug (`scripts/dig/caves.gd`, mining lane at `d34b22aa`) | no | no |
 | `[pad]` | A controller that comes back needs a fresh press (`scripts/input/pad_hold.gd`, controller lane at `afd94905`) | no | no |
 | `[report]` | After a crash in play the next start opens the report page by itself (`xbox-native/host/last_start.h`, crash lane at `a1856d79`) | no | no |

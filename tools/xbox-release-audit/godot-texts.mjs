@@ -39,6 +39,7 @@ export function facts({ at, names, size }) {
   if (full === larger) throw new Error("cannot tell how large the picture is on a console");
   const start = at("xbox-native/host/app.cpp"), older = start.includes("(journal::last.known && !journal::last.ok)"), report = start.includes("went_wrong(journal::last)");
   if (older === report) throw new Error("cannot tell what the next start says after a crash");
+  const saves = at("native-godot/scripts/core/save_game.gd");
   return {
     settings: menu[0] === "Settings",
     network: proto > 1,
@@ -48,6 +49,8 @@ export function facts({ at, names, size }) {
     down: names.some((n) => n.startsWith("scripts/net/downed.")),
     caves: names.some((n) => n.startsWith("scripts/dig/caves.")),
     pad: names.some((n) => n.startsWith("scripts/input/pad_hold.")),
+    told: saves.includes("This journey was mended from its last good copy"),
+    saves: saves.includes("could not be opened, and nothing of it is lost"),
     report,
     large: size > 125_000_000,
   };

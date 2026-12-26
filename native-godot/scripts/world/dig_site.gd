@@ -2,7 +2,8 @@ class_name DigSite
 extends Node3D
 ## The field in the world: a mesh and a collider a chunk. Digging marks the chunks it touches. Worker threads work their
 ## new shape out from a still copy of the rock, and the main thread only hands it over: the pictures of one swing all at
-## once, so that no crack shows between chunks, and the colliders a few a step.
+## once, so that no crack shows between chunks, everything else a few a step. It never waits for a thread: a console that is
+## loading may have none to spare for a second.
 
 signal dug(result: Dictionary, where: Vector3)
 ## Our own swing took something away: what a friend's world needs to do the same.
@@ -10,19 +11,53 @@ signal swung(where: Vector3, radius: float, pick_tier: int)
 
 const CHUNK := 16
 const BATCH := 8 ## chunks worked out together: as many as one swing can touch
-const LATE := 8 ## physics steps after which a batch is waited for, so that the rock is never far behind the pick
-const SOLID_A_STEP := 2 ## colliders handed over in one physics step
+const LATE := 8 ## physics steps without a chunk finished after which we shape one a step ourselves, so that the rock is never far behind the pick
+const SHOWN_A_STEP := 2 ## pictures of a whole new hill handed over in one physics step
+const SOLID_A_STEP := 1500 ## triangles of colliders the same, which cost far more than pictures; or one, if it has more
 const REACH := 2.0 ## metres round somebody where the rock is there at once when the whole hill changes
 
-## One chunk, worked out on a worker thread. Arrays only: one thread alone may give the graphics card work.
+## One chunk, worked out by whoever comes to it first: a worker thread, or the main one. Arrays only: one thread alone may
+## give the graphics card work.
 class Job:
 	extends RefCounted
 	var chunk: Vector3i
+	var rock: DigField
 	var task := -1
 	var arrays: Array = []
 	var faces := PackedVector3Array()
+	var _taken := false
+	var _done := false
+	var _lock := Mutex.new()
 
-	func run(rock: DigField) -> void:
+	## False if somebody has it already. Whoever takes it and does nothing has called it off.
+	func take() -> bool:
+		_lock.lock()
+		var mine := not _taken
+		_taken = true
+		_lock.unlock()
+		return mine
+
+	func done() -> bool:
+		_lock.lock()
+		var is_so := _done
+		_lock.unlock()
+		return is_so
+
+	func triangles() -> int:
+		return faces.size() / 3
+
+	func run() -> void:
+		if take():
+			shape_here()
+
+	## For whoever has taken it.
+	func shape_here() -> void:
+		_shape()
+		_lock.lock()
+		_done = true
+		_lock.unlock()
+
+	func _shape() -> void:
 		var m := DigMesher.build(rock, chunk * CHUNK, CHUNK)
 		if m.indices.is_empty():
 			return
@@ -38,12 +73,17 @@ class Job:
 			faces[i] = points[at[i]]
 
 var field := DigField.new()
+var helped := 0 ## chunks we had to shape ourselves in play, because no thread had a moment for them
 var last_remesh_ms := 0.0 ## what the last physics step with something to hand over paid for it
-var _dirty: Array[Vector3i] = [] ## to be worked out, what was struck first in front
-var _jobs: Array[Job] = [] ## the batch the worker threads have
-var _steps := 0 ## how long they have had it
-var _stale := false ## the whole hill has changed since they were given it
-var _solid: Array[Job] = [] ## colliders still to hand over
+var _struck: Array[Vector3i] = [] ## to be worked out: what swings have touched, before anything else
+var _dirty: Array[Vector3i] = [] ## the same: the rest of a hill that has changed as a whole, nearest first
+var _jobs: Array[Job] = [] ## the batch that is being worked out
+var _by_swing := false ## it is what swings have touched
+var _ready_jobs := 0 ## how many of it are done
+var _idle := 0 ## physics steps since another one was
+var _spent: Array[Job] = [] ## done with, but the worker threads have yet to see that
+var _pictures: Array[Job] = [] ## still to hand over
+var _solid: Array[Job] = [] ## colliders the same
 var _chunks: Dictionary = {}
 var _paint := StandardMaterial3D.new()
 
@@ -68,22 +108,25 @@ func half_width() -> Vector2:
 
 
 func _exit_tree() -> void:
-	for j in _jobs:
+	_call_off()
+	for j in _spent:
 		WorkerThreadPool.wait_for_task_completion(j.task)
-	_jobs.clear()
+	_spent.clear()
 
 
 ## True while something is still to be drawn.
 func busy() -> bool:
-	return not (_dirty.is_empty() and _solid.is_empty() and (_jobs.is_empty() or _stale))
+	return not (_struck.is_empty() and _dirty.is_empty() and _jobs.is_empty() and _pictures.is_empty() and _solid.is_empty())
 
 
 ## Draws the whole hill anew. All of it is there when this returns, unless somebody stands at `near`: then the rock round
 ## them is, and the rest follows while the game goes on, nearest first.
 func rebuild_all(near := Vector3.INF) -> void:
-	_stale = true
-	_solid.clear()
+	_call_off()
+	_struck.clear()
 	_dirty.clear()
+	_pictures.clear()
+	_solid.clear()
 	var here := to_local(near) if near.is_finite() else near
 	var now: Array[Vector3i] = []
 	var n := (field.size + Vector3i.ONE * (CHUNK - 1)) / CHUNK
@@ -98,7 +141,10 @@ func rebuild_all(near := Vector3.INF) -> void:
 					_dirty.append(c)
 	_dirty.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
 		return ((Vector3(a) + Vector3.ONE * 0.5) * side).distance_squared_to(here) < ((Vector3(b) + Vector3.ONE * 0.5) * side).distance_squared_to(here))
-	for j in _send(now, true):
+	var jobs := _send(now, true)
+	for j in jobs:
+		j.run()
+	for j in jobs:
 		WorkerThreadPool.wait_for_task_completion(j.task)
 		_show(j)
 		_harden(j)
@@ -130,13 +176,9 @@ func _dig(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 			for z in range(lo.z, hi.z + 1):
 				for x in range(lo.x, hi.x + 1):
 					var c := Vector3i(x, y, z)
-					if not _dirty.has(c):
-						_dirty.append(c)
-		# the chunk that was struck first
-		var struck := Vector3i((to_local(where) / DigField.CELL).floor()) / CHUNK
-		if _dirty.has(struck):
-			_dirty.erase(struck)
-			_dirty.push_front(struck)
+					_dirty.erase(c)
+					if not _struck.has(c):
+						_struck.append(c)
 		if _jobs.is_empty():
 			_begin()
 		dug.emit(r, where)
@@ -144,15 +186,22 @@ func _dig(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 
 
 func _physics_process(_dt: float) -> void:
-	if not busy() and _jobs.is_empty():
+	if not busy() and _spent.is_empty():
 		return
 	var t := Time.get_ticks_usec()
-	_steps += 1
-	if _steps >= LATE or _jobs.all(func(j: Job) -> bool: return WorkerThreadPool.is_task_completed(j.task)):
-		_finish()
-	for i in mini(SOLID_A_STEP, _solid.size()):
-		_harden(_solid.pop_front())
-	if _jobs.is_empty() and not _dirty.is_empty():
+	_spent = _spent.filter(_still_known)
+	if not _jobs.is_empty():
+		_follow()
+	for i in mini(SHOWN_A_STEP, _pictures.size()):
+		var j: Job = _pictures.pop_front()
+		_show(j)
+		_solid.append(j)
+	var room := SOLID_A_STEP
+	while not _solid.is_empty() and (room == SOLID_A_STEP or _solid[0].triangles() <= room):
+		var j: Job = _solid.pop_front()
+		room -= maxi(1, j.triangles())
+		_harden(j)
+	if _jobs.is_empty():
 		_begin()
 	last_remesh_ms = (Time.get_ticks_usec() - t) / 1000.0
 
@@ -165,33 +214,77 @@ func load_data(d: Dictionary, near := Vector3.INF) -> bool:
 
 
 func _begin() -> void:
-	_jobs = _send(_dirty.slice(0, BATCH), false) # behind the physics step and the drawing, which share these threads
-	_dirty = _dirty.slice(BATCH)
-	_steps = 0
-	_stale = false
+	_by_swing = not _struck.is_empty()
+	var next := _struck if _by_swing else _dirty
+	if next.is_empty():
+		return
+	_jobs = _send(next.slice(0, BATCH), false) # behind the physics step and the drawing, which share these threads
+	if _by_swing:
+		_struck = _struck.slice(BATCH)
+	else:
+		_dirty = _dirty.slice(BATCH)
+	_ready_jobs = 0
+	_idle = 0
 
 
 func _send(chunks: Array[Vector3i], at_once: bool) -> Array[Job]:
-	var rock := field.still()
+	var still := field.still()
 	var jobs: Array[Job] = []
 	for c in chunks:
 		var j := Job.new()
 		j.chunk = c
-		j.task = WorkerThreadPool.add_task(j.run.bind(rock), at_once, "dug rock")
+		j.rock = still
+		j.task = WorkerThreadPool.add_task(j.run, at_once, "dug rock")
 		jobs.append(j)
 	return jobs
 
 
+## Sees how far the batch is, and helps if no thread has a moment for it.
+func _follow() -> void:
+	var now := _jobs.reduce(func(n: int, j: Job) -> int: return n + int(j.done()), 0) as int
+	_idle = _idle + 1 if now == _ready_jobs else 0
+	_ready_jobs = now
+	if _idle >= LATE:
+		for j in _jobs:
+			if not j.done() and j.take():
+				j.shape_here()
+				helped += 1
+				_ready_jobs += 1
+				_idle = LATE # and another in the next step, unless a thread has come to it
+				break
+	if _ready_jobs == _jobs.size():
+		_finish()
+
+
 func _finish() -> void:
 	for j in _jobs:
-		WorkerThreadPool.wait_for_task_completion(j.task)
-		if _stale:
-			continue
-		_show(j)
-		# a chunk dug again before its last collider went over needs only the newest
-		_solid = _solid.filter(func(old: Job) -> bool: return old.chunk != j.chunk)
-		_solid.append(j)
+		# of a chunk that was dug again before the last of it went over only the newest counts
+		var other := func(old: Job) -> bool: return old.chunk != j.chunk
+		_pictures = _pictures.filter(other)
+		_solid = _solid.filter(other)
+		if _by_swing:
+			_show(j)
+			_solid.append(j)
+		else:
+			_pictures.append(j)
+	_spent.append_array(_jobs)
 	_jobs.clear()
+
+
+## What the worker threads have not begun they need not begin any more.
+func _call_off() -> void:
+	for j in _jobs:
+		j.take()
+	_spent.append_array(_jobs)
+	_jobs.clear()
+
+
+## The thread pool wants to be asked once more about every task it was given.
+static func _still_known(j: Job) -> bool:
+	if not WorkerThreadPool.is_task_completed(j.task):
+		return true
+	WorkerThreadPool.wait_for_task_completion(j.task)
+	return false
 
 
 func _show(j: Job) -> void:

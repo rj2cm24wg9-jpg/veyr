@@ -12,29 +12,52 @@ func _site() -> DigSite:
 	return s
 
 
-## Milliseconds to work one full chunk out, here and now: the least of a few, as other programs only ever add.
+## Milliseconds this thread has worked, whatever else the machine was doing meanwhile. Only Linux tells, and only up to
+## when the thread last paused, so it does; elsewhere the clock has to do.
+static func _worked() -> float:
+	OS.delay_usec(1)
+	var f := FileAccess.open("/proc/thread-self/schedstat", FileAccess.READ)
+	return f.get_line().get_slice(" ", 0).to_int() / 1e6 if f else Time.get_ticks_usec() / 1e3
+
+
+## Milliseconds of work to shape one full chunk, here and now: the least of a few.
 func _one_chunk(s: DigSite) -> float:
 	var best := INF
 	for i in 5:
-		var t := Time.get_ticks_usec()
+		var t := _worked()
 		DigMesher.build(s.field, Vector3i(1, 1, 1) * DigSite.CHUNK, DigSite.CHUNK)
-		best = minf(best, (Time.get_ticks_usec() - t) / 1000.0)
+		best = minf(best, _worked() - t)
 	return best
 
 
-## Runs until nothing is left to draw. The costliest step of it, in milliseconds. `paced`: no faster than in play, for
-## worker threads keep the clock's time and not the test's.
+## Runs until nothing is left to draw. The costliest step of it, in milliseconds of the main thread's work. `paced`: no
+## faster than in play, for worker threads keep the clock's time and not the test's.
 func _settled(s: DigSite, most := 600, paced := false) -> float:
 	var worst := 0.0
+	await get_tree().physics_frame
 	for i in most:
-		if paced:
-			OS.delay_msec(16)
-		await get_tree().physics_frame
-		worst = maxf(worst, s.last_remesh_ms)
 		if not s.busy():
 			return worst
-	check(false, "the rock is drawn within %d steps" % most)
+		if paced:
+			OS.delay_msec(16)
+		var t := _worked()
+		await get_tree().physics_frame
+		worst = maxf(worst, _worked() - t)
+	check(not s.busy(), "the rock is drawn within %d steps" % most)
 	return worst
+
+
+## Gives the threads that also shape the rock something else to do for more than a second, as loading does.
+func _keep_busy() -> Array[int]:
+	var tasks: Array[int] = []
+	for i in OS.get_processor_count():
+		tasks.append(WorkerThreadPool.add_task(func() -> void: OS.delay_msec(400), false, "something else"))
+	return tasks
+
+
+func _let_go(tasks: Array[int]) -> void:
+	for t in tasks:
+		WorkerThreadPool.wait_for_task_completion(t)
 
 
 ## Every chunk's picture and collider, against the rock itself.
@@ -89,7 +112,8 @@ func test_a_swing_costs_the_main_thread_no_shape() -> void:
 	for i in 4:
 		check(s.dig_at(s.to_global(corner + Vector3(0.3 * i, 0, 0)), 1.2, 9).changed, "swing %d takes something away" % i)
 		worst = maxf(worst, await _settled(s, 40, true))
-	check(worst < one * 0.6, "no step pays for a shape: the costliest %.2f ms, one chunk is %.2f ms" % [worst, one])
+	# unless this very machine had no thread to spare for eight steps; then one step pays for one
+	check(worst < one * (0.6 if s.helped == 0 else 1.6), "no step pays for a shape: the costliest %.2f ms, one chunk is %.2f ms, %d shaped by us" % [worst, one, s.helped])
 	_all_true(s, "after four swings")
 	print("     costliest step %.2f ms, one chunk is %.2f ms" % [worst, one])
 	s.queue_free()
@@ -97,10 +121,42 @@ func test_a_swing_costs_the_main_thread_no_shape() -> void:
 
 func test_the_hole_is_there_in_time() -> void:
 	var s := await _site()
+	var others := _keep_busy()
 	s.dig_at(s.to_global(Vector3(8, 8, 8)), 1.2, 9)
-	# as long as it took when each of the eight had a step to itself, and the colliders after them
-	await _settled(s, DigSite.LATE + DigSite.BATCH / DigSite.SOLID_A_STEP + 1)
+	# nobody has a thread to spare for it: each of the eight has a step to itself, and the colliders come after them
+	await _settled(s, DigSite.LATE + DigSite.BATCH + DigSite.BATCH + 1)
 	_all_true(s, "a moment after the swing")
+	s.queue_free()
+	await frames(2)
+	_let_go(others)
+
+
+## While everything else loads, no thread is free for the rock. The game goes on all the same.
+func test_a_busy_machine_is_not_waited_for() -> void:
+	var s := await _site()
+	var one := _one_chunk(s)
+	var theirs := _dug_field(120)
+	var others := _keep_busy()
+	var stood := 0
+	for what: String in ["a swing", "a friend's hill"]:
+		if what == "a swing":
+			s.dig_at(s.to_global(Vector3(8, 8, 8)), 1.2, 9)
+		else:
+			s.load_data(theirs, s.to_global(Vector3(-40, 9, 16)))
+		var longest := 0
+		for i in 14:
+			OS.delay_msec(16)
+			var t := Time.get_ticks_usec()
+			await get_tree().physics_frame
+			longest = maxi(longest, Time.get_ticks_usec() - t)
+		stood = maxi(stood, longest)
+		# the others take more than a second; one step may at most shape one chunk
+		check(longest < 200000, "%s: no step waits for a thread (the longest %.0f ms, one chunk is %.1f ms)" % [what, longest / 1000.0, one])
+	check(s.helped > 0, "the main thread shapes a chunk a step itself meanwhile (%d)" % s.helped)
+	_let_go(others)
+	await _settled(s, 600, true)
+	_all_true(s, "when the threads are free again")
+	print("     with every thread taken, the longest step was %.1f ms" % (stood / 1000.0))
 	s.queue_free()
 
 
@@ -109,13 +165,13 @@ func test_another_hill_is_laid_without_a_stop() -> void:
 	var one := _one_chunk(s)
 	var theirs := _dug_field(120)
 	# somebody far from the hill
-	var t := Time.get_ticks_usec()
+	var t := _worked()
 	check(s.load_data(theirs, s.to_global(Vector3(-40, 9, 16))), "a friend's rock can be read")
-	var laid := (Time.get_ticks_usec() - t) / 1000.0
+	var laid := _worked() - t
 	check(s.busy(), "and is drawn while the game goes on")
 	check(laid < one * 3.0, "reading it stops nobody: %.1f ms, one chunk is %.1f ms" % [laid, one])
 	var worst := await _settled(s, 600, true)
-	check(worst < one * 0.8, "nor does drawing it: the costliest step %.2f ms" % worst)
+	check(worst < one * (0.5 if s.helped == 0 else 1.5), "nor does drawing it: the costliest step %.2f ms, %d shaped by us" % [worst, s.helped])
 	_all_true(s, "once it is laid")
 	print("     read in %.1f ms, costliest step %.2f ms, one chunk is %.2f ms" % [laid, worst, one])
 	s.queue_free()

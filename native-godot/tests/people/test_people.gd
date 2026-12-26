@@ -99,6 +99,25 @@ func test_the_bodies_are_whole() -> void:
 			check(d.body.faces.has(section), "%s has section %d" % [who, section])
 
 
+## Every weapon, tool and shield lies in a hand as itself: the hand on its grip, or behind its middle.
+func test_everything_held_has_its_shape() -> void:
+	var seen := 0
+	for item: Dictionary in GameData.table("items").values():
+		var shield: bool = item.get("moveset", "") == "shield"
+		if item.id == "wpn_fists" or not (shield or item.get("slot", "") == "main"):
+			continue
+		seen += 1
+		var mesh := Held.shape(item.id)
+		check(mesh != null, item.id + " has a shape")
+		if mesh == null:
+			continue
+		var box := mesh.get_aabb()
+		check(box.grow(0.03).has_point(Vector3.ZERO), "%s is held at its grip: %s" % [item.id, box])
+		var up := box.end.y
+		check(up > 0.15 and up < 1.9, "%s reaches %.2f m up" % [item.id, up])
+	check(seen > 70, "%d things to hold" % seen)
+
+
 ## GB-GODOT-11: the blow falls in the same frame as the rules, give or take one.
 func test_a_blow_falls_when_the_rules_say() -> void:
 	var p := Person.new()

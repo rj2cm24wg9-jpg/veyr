@@ -50,6 +50,15 @@ test("a hold ends only with evidence", () => {
   assert.deepEqual(standing([{ id: "h", state: "cleared", evidence: "letter of 1 January", files }]), []);
 });
 
+test("a body dressed anew passes once it is vouched for, and its old bytes never do", () => {
+  const files = { "art/heroes/aldric.res": [md5(Buffer.from("tunic")).toString("hex")] };
+  const holds = [{ id: "h", state: "held", files, remade: { "art/heroes/aldric.res": "robe, CC0, abc123" } }];
+  assert.deepEqual(parts({ "art/heroes/aldric.res": "robe" }, holds), []);
+  assert.deepEqual(parts({ "art/heroes/aldric.res": "tunic" }, holds), ["art/heroes/aldric.res"]);
+  assert.throws(() => standing([{ ...holds[0], remade: { "art/heroes/aldric.res": " " } }]), /without a word/);
+  assert.throws(() => standing([{ ...holds[0], remade: { "art/heroes/other.res": "robe" } }]), /never held/);
+});
+
 test("the command: 0 clean, 1 held or damaged, 2 unreadable", () => {
   const clean = pack({ "a.json": "1" }), held = pack({ "art/heroes/isolde.res": "1" });
   assert.equal(run(clean).status, 0);

@@ -74,7 +74,7 @@ Godot 4.8.0. 1421 files, 179.7 MB; 176.5 MB of it is art and sound. Damaged file
 ## The guard, and which package is which (26 December 2026)
 
 `tools/xbox-bundle/held.json` lists the held parts: 21 files, the five bodies, their pictures and Aldric's hair picture.
-`guard.mjs` fails any pack that holds one, by its path or by its bytes. It is not in CI: that is the build lane's to add.
+`guard.mjs` fails any pack that holds one, by its path or by its bytes. It is not in CI yet: [XBOX-GUARD-CI.md](XBOX-GUARD-CI.md) is the hand-over to the build lane.
 
 ```sh
 unzip -p Veyrmarch_<version>_x64.msix Veyrmarch.pck > game.pck
@@ -82,7 +82,8 @@ node tools/xbox-bundle/guard.mjs game.pck          # 0 nothing held, 1 held or d
 node --test tools/xbox-bundle/*.test.mjs
 ```
 
-A body dressed anew under its old name still fails, until its hold in `held.json` is set to `cleared` with the evidence.
+A body dressed anew under its old name fails until `remade` in `held.json` names it, with what it wears now, its licence and the
+commit. Its old bytes fail even then. The whole hold ends only with `cleared` and written evidence, which is the owner's word.
 A pass covers this hold only. The 61 held recordings are `xbox/validate`'s check; the third column is a count, not the guard.
 
 Read from the packages GitHub built, not from Drive. Nothing in Drive was looked at or changed.

@@ -6,6 +6,7 @@
 		"decision": "Owner, 26 December 2026: \"Hold those clothes\"",
 		"state": "held",
 		"evidence": "",
+		"remade": {},
 		"files": {
 			"art/heroes/aldric.res": [
 				"ecabfd481745e48bb88fc51d221ad1eb"

@@ -2,8 +2,9 @@
 // Fails a Godot pack that holds anything in held.json: parts the owner has said must not ship while their licence is open.
 //   node tools/xbox-bundle/guard.mjs <Veyrmarch.pck>...        from a package: unzip -p <file>.msix Veyrmarch.pck > game.pck
 // Exit 0: nothing held. 1: held parts, or a damaged pack. 2: could not be read, which is never a pass.
-// A held file is known by its path, and by its bytes in case it was moved or renamed. So a body that was dressed anew under
-// its old name still fails, on purpose, until held.json says the hold is over. The held recordings are xbox/validate's check.
+// A held file is known by its path, and by its bytes in case it was moved or renamed. A body dressed anew under its old name
+// fails until the hold's "remade" names it and says what it wears now, its licence and the commit; the old bytes fail even then.
+// xbox/validate/native-baseline.json keeps the same list: change both. The held recordings are xbox/validate's check.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -16,6 +17,10 @@ export function standing(holds) {
     if (h.state !== "held" && h.state !== "cleared") throw new Error(`${h.id}: state is neither held nor cleared`);
     if (h.state === "cleared" && !h.evidence?.trim()) throw new Error(`${h.id}: cleared without evidence`);
     if (!Object.keys(h.files ?? {}).length) throw new Error(`${h.id}: names no files`);
+    for (const [path, words] of Object.entries(h.remade ?? {})) {
+      if (!h.files[path]) throw new Error(`${h.id}: ${path} is remade but was never held`);
+      if (typeof words !== "string" || !words.trim()) throw new Error(`${h.id}: ${path} is remade without a word on what it is now`);
+    }
     return h.state === "held";
   });
 }
@@ -28,7 +33,7 @@ export function heldParts(files, holds) {
       const key = `-${createHash("md5").update("res://" + path).digest("hex")}.`;
       for (const [name, file] of files) {
         const byPath = name === path || name === path + ".remap" || (name.startsWith(".godot/imported/") && name.includes(key));
-        if (byPath || sums.includes(file.md5)) found.push([hold.id, path, name]);
+        if ((byPath && !hold.remade?.[path]) || sums.includes(file.md5)) found.push([hold.id, path, name]);
       }
     }
   }

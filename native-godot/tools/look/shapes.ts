@@ -25,7 +25,7 @@ const family = (name: string, kin: readonly (readonly THREE.BufferGeometry[])[])
 
 export function trees() {
   const oak = [...new Set(kinOf("oak"))]; // the last one died standing
-  return { shapes: [...family("oak", oak.slice(0, -1)), ...family("snag", oak.slice(-1)), ...family("beech", kinOf("beech")), ...family("pine", kinOf("pine")), ...family("young", kinOf("young"))] };
+  return { shapes: [...family("oak", oak.slice(0, -1)), ...family("snag", oak.slice(-1)), ...family("beech", kinOf("beech")), ...family("pine", kinOf("pine")), ...family("young", kinOf("young")), ...family("giant", kinOf("giant"))] };
 }
 
 /** `skin` 6: a small thing in its own painted colours. 7: a frond, cut out of the fern picture at the foot of the leaf sheet. */
@@ -35,7 +35,8 @@ function painted(name: string, geo: THREE.BufferGeometry, skin: number): Shape {
 }
 
 export function floor() {
-  return { shapes: [...family("bush", bushesOf()), ...family("boulder", bouldersOf()), ...family("log", logsOf(5, 0.42)), ...family("stump", stumpsOf(0.5, 0.6))] };
+  const small = [painted("fern_0_0", fernGeo(), 7), painted("flower_0_0", flowerGeo(11), 6), painted("mushroom_0_0", mushroomGeo(3), 6)];
+  return { shapes: [...family("bush", bushesOf()), ...family("boulder", bouldersOf()), ...family("log", logsOf(5, 0.42)), ...family("stump", stumpsOf(0.5, 0.6)), ...small] };
 }
 
 /**

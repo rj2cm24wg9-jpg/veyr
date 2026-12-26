@@ -63,10 +63,15 @@ func _ready() -> void:
 	add_child(shape)
 	_body = Node3D.new()
 	add_child(_body)
-	if kind == "cookie":
-		_cookie()
+	var model := MeshInstance3D.new()
+	if kind != "cookie":
+		model.mesh = preload("res://art/watch/cutpurse.res")
+	elif Settings.preset_name() == "performance":
+		model.mesh = preload("res://art/watch/caller_low.res")
 	else:
-		_goblin()
+		model.mesh = preload("res://art/watch/caller.res")
+	model.material_override = preload("res://art/watch/enamel.tres")
+	_body.add_child(model)
 	# where the blow will fall, on the ground
 	_mark = MeshInstance3D.new()
 	_mark.mesh = _fan(float(_hit.size), float(_hit.half))
@@ -251,27 +256,6 @@ func _enter(s: int) -> void:
 	state = s
 	_clock = 0.0
 	_landed = false
-
-
-func _goblin() -> void:
-	var skin := Color("7c8a4e")
-	Kit.put(_body, Kit.tube(0.17, 0.3, 0.7, 8), Vector3(0, 0.6, 0), Color("6a4a38"))
-	Kit.put(_body, Kit.ball(0.2), Vector3(0, 1.1, -0.03), skin)
-	for s: float in [-1.0, 1.0]:
-		Kit.put(_body, Kit.tube(0.0, 0.07, 0.3, 5), Vector3(s * 0.27, 1.16, 0), skin, Vector3(0, 0, -s * 1.3))
-		Kit.put(_body, Kit.ball(0.035), Vector3(s * 0.08, 1.13, -0.2), Kit.AMBER, Vector3.ZERO, 3.0)
-	Kit.put(_body, Kit.box(Vector3(0.04, 0.06, 0.45)), Vector3(0.3, 0.72, -0.3), Kit.BONE)
-
-
-## Evil Toy Penguin Caller Cookie, in the round: soot coat, bone belly, a gold winding key and a red bow.
-func _cookie() -> void:
-	var model := MeshInstance3D.new()
-	if Settings.preset_name() == "performance":
-		model.mesh = preload("res://art/watch/caller_low.res")
-	else:
-		model.mesh = preload("res://art/watch/caller.res")
-	model.material_override = preload("res://art/watch/enamel.tres")
-	_body.add_child(model)
 
 
 static func _fan(reach: float, half: float) -> ArrayMesh:

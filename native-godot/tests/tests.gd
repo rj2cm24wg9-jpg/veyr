@@ -671,7 +671,7 @@ func test_leave_and_come_back() -> void:
 	same(p.bag.to_data(), bag, "the pack")
 	same([p.hp, p.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
 	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss == null, "Cookie stays down")
-	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
+	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood: woke at %s, saved at %s" % [p.global_position, SaveGame.read(1).get("player", {}).get("pos")])
 	m._save_soon = false
 	p.progress.live("knocks")
 	check(m._save_soon, "a beat of the story is worth writing at once")

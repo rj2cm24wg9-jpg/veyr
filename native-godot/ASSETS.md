@@ -29,7 +29,9 @@ shows it in the game.
 | The miner's wife's table, stool and two bowls | `art/places/laid_table.glb`, `bowl.glb`, 2,550 and 400 triangles | Drive: Meshy (3); cut to size and baked in Blender (`tools/places/laid_table.py`) | CC BY 4.0, credited in the game | From Drive |
 | The lid of his tin | `art/places/lid.glb`, 688 triangles | The project's own, from the web game | The project's own | Web game's |
 | The bell with its cut rope, the old digging, wheel ruts, chalk hand and light | `art/places/second_bell.glb`, 19 to 1,190 triangles each | The web game's own shapes, written out by its code (`tools/story/second_bell.mjs`). Drive has no bell and nothing like the digging | The project's own | Web game's |
-| Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
+| The hero, one of five people, and friends in co-op | `art/heroes/` (`tools/heroes`), 5 bodies | Bodies: MakeHuman and its community. Clothes: six Meshy models from the project's Drive. Boots of two, and the armour: Mint. Shaped and dressed in Blender | CC0 1.0; clothes CC BY 4.0, credited in the game (`PersonLook.CREDITS`) | Evidence, file by file: `Docs/art/RIGHTS_PEOPLE.md` |
+| Nine suits of armour | `art/heroes/` | The web game: figures by Mint (mint.gg), cut out, fitted and recoloured in Blender | CC0 1.0 | The web game's own suits |
+| Goblins, Cookie | `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Hills, the copper hill, the ground and its caves, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
@@ -41,9 +43,11 @@ shows it in the game.
 | Leaves, ferns, clouds, the plan of Hearthfen, the colours, roads and growth of the land | `art/look/leaves.webp`, `fern.webp`, `clouds.png`, `hearthfen_plan.png`, `over_*.png` | drawn by the web game's own code (`tools/look`) | the project's own |
 | Where Hearthfen's roofs are, for the rain | `art/look/roofs.png` | read off `art/world/village.glb` by `tools/look/roofs.gd` | the project's own |
 | The painted signs | `art/look/signs.png` | drawn by the web game's own code in Cinzel and Alegreya Sans | the project's own; the letters SIL OFL 1.1 |
-| Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
+| Title picture, HUD, controller buttons, the ring at a friend's feet | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
 | App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |
-| Letters | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
+| Titles and names | Cinzel 600, `scripts/ui/fonts/cinzel-600.woff2` | The web game's own copy (github.com/NDISCOVER/Cinzel) | SIL OFL 1.1, `LICENSE-Cinzel.txt` beside it; credited in the game |
+| All other words | Alegreya Sans 500 and 700, `scripts/ui/fonts/` | The web game's own copy (github.com/huertatipografica/Alegreya-Sans) | SIL OFL 1.1, `LICENSE-AlegreyaSans.txt` beside it; credited in the game |
+| Letters those two do not have | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
 
 ## Sound
 

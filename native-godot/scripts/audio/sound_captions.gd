@@ -30,8 +30,6 @@ const LOWEST := 0.56
 const SHOWN := 3.2
 const FADE := 0.5
 const MOST := 3
-## 27 lines high on a 1080-line picture; the plan asks for 26.
-const SIZE := 18
 
 
 class Row:
@@ -53,13 +51,14 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_edge.theme = Ui.theme()
 	add_child(_edge)
 	_stack.alignment = BoxContainer.ALIGNMENT_END
 	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack.add_theme_constant_override("separation", 6)
 	_edge.add_child(_stack)
 	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color(Hud.INK, 0.72)
+	plate.bg_color = Color(Ui.SOOT, 0.72)
 	plate.set_corner_radius_all(4)
 	plate.content_margin_left = 12
 	plate.content_margin_right = 12
@@ -72,9 +71,7 @@ func _ready() -> void:
 		r.plate.size_flags_horizontal = Control.SIZE_SHRINK_END
 		r.plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.plate.visible = false
-		r.label = Label.new()
-		r.label.add_theme_font_size_override("font_size", SIZE)
-		r.label.add_theme_color_override("font_color", Hud.BONE)
+		r.label = Ui.words("", HudLayout.TEXT)
 		r.plate.add_child(r.label)
 		_stack.add_child(r.plate)
 		_rows.append(r)

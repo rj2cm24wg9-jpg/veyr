@@ -1,12 +1,17 @@
 name: xbox-two-consoles
 
-# Copies of a finished Xbox package (Godot, the primary game) play the game's own two-console tests against each other on
-# Windows, each in an app container of its own: xbox-native/tests/two_consoles.ps1. The package comes from the run of
-# xbox-native that two_consoles.json names. Nothing is built, numbered or published here. Free: a standard runner.
+# What two consoles do with a finished Xbox package (Godot, the primary game), tried on Windows; scripts in xbox-native/tests.
+#   play:   copies of the package, each in an app container of its own, play the game's own two-console tests together
+#   update: the package goes over the one a console has now, then the ways back; artifact "rollback" is the one that keeps the saves
+# two_consoles.json names the runs of xbox-native: "run" made the package, "from" the one it replaces. Once this file is on main,
+# every package that xbox-native finishes is tried as well. Nothing is numbered or published here. Free: standard runners.
 on:
   push:
     branches: ["claude/eager-ritchie-ur8szf"]
     paths: [".github/workflows/xbox-two-consoles.yml", "xbox-native/tests/two_consoles*"]
+  workflow_run:
+    workflows: [xbox-native]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -14,42 +19,64 @@ permissions:
   actions: read
 
 concurrency:
-  group: xbox-two-consoles-${{ github.ref }}
+  group: xbox-two-consoles-${{ github.event.workflow_run.id || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  together:
-    name: copies of the package play together
+  which:
+    name: which packages
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.it.outputs.run }}
+      run_commit: ${{ steps.it.outputs.run_commit }}
+      from: ${{ steps.it.outputs.from }}
+      from_commit: ${{ steps.it.outputs.from_commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: xbox-native/tests
+      - id: it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINISHED: ${{ github.event.workflow_run.id }}
+        run: |
+          for which in run from; do
+            id=$(jq -er ".$which" xbox-native/tests/two_consoles.json)
+            if [ $which = run ] && [ -n "$FINISHED" ]; then id=$FINISHED; fi
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" > it.json
+            jq -r --arg w $which '"\($w): run \(.id), number \(.run_number), \(.head_branch), \(.head_sha), \(.status) \(.conclusion)"' it.json
+            [ "$(jq -r .name it.json)" = xbox-native ] || { echo "Run $id is not one of xbox-native."; exit 1; }
+            { echo "$which=$id"; echo "${which}_commit=$(jq -r .head_sha it.json)"; } >> "$GITHUB_OUTPUT"
+          done
+
+  play:
+    name: "play together: ${{ matrix.which == 'run' && 'the package' || 'the one it replaces' }}"
+    needs: which
     runs-on: windows-2025
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { which: [run, from] }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           # the whole repository takes twelve minutes to write on Windows
           sparse-checkout: xbox-native/tests
-      - name: which package
-        id: package
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $run = [long](Get-Content xbox-native\tests\two_consoles.json -Raw | ConvertFrom-Json).run
-          $it = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$run" | ConvertFrom-Json
-          if ($LASTEXITCODE -or $it.name -ne 'xbox-native') { throw "Run $run is not one of xbox-native." }
-          "run $run, number $($it.run_number), $($it.head_branch), commit $($it.head_sha), $($it.status) $($it.conclusion)"
-          "run=$run", "commit=$($it.head_sha)" | Out-File $env:GITHUB_OUTPUT -Append -Encoding ascii
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          ref: ${{ steps.package.outputs.commit }}
+          ref: ${{ needs.which.outputs[format('{0}_commit', matrix.which)] }}
           path: game
           sparse-checkout: native-godot/tests/net
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Veyrmarch_xbox
           path: ship
-          run-id: ${{ steps.package.outputs.run }}
+          run-id: ${{ needs.which.outputs[matrix.which] }}
           github-token: ${{ github.token }}
       - name: Godot for the driver
         shell: powershell
@@ -64,4 +91,33 @@ jobs:
         run: xbox-native\tests\two_consoles.ps1 -Folder ship -Tests game\native-godot\tests\net -Godot godot\Godot_v4.8-stable_win64_console.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
-        with: { name: two-consoles, path: proof }
+        with: { name: "two-consoles-${{ matrix.which }}", path: proof }
+
+  update:
+    name: update and way back
+    needs: which
+    runs-on: windows-2022 # where packages are made: one is made here too
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: xbox-native/tests
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.run_commit }}
+          path: game
+          sparse-checkout: xbox-native/package
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: Veyrmarch_xbox, path: old, run-id: "${{ needs.which.outputs.from }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: Veyrmarch_xbox, path: new, run-id: "${{ needs.which.outputs.run }}", github-token: "${{ github.token }}" }
+      - name: update and way back
+        shell: powershell
+        run: xbox-native\tests\two_consoles_update.ps1 -Old old -New new -Make game\xbox-native\package\make.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: update, path: proof }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: rollback, path: back }

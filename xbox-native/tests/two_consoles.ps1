@@ -9,24 +9,7 @@ $ErrorActionPreference = 'Stop'
 $names = 'Ash', 'Bea', 'Cole', 'Dun', 'Eve'
 $Godot = (Resolve-Path $Godot).Path
 
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class Plm {
-  [ComImport, Guid("F27C3930-8029-4AD1-94E3-3DBA417810C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface ISettings {
-    void EnableDebugging([MarshalAs(UnmanagedType.LPWStr)] string package, [MarshalAs(UnmanagedType.LPWStr)] string debugger, IntPtr environment);
-    void DisableDebugging([MarshalAs(UnmanagedType.LPWStr)] string package);
-    void Suspend([MarshalAs(UnmanagedType.LPWStr)] string package);
-    void Resume([MarshalAs(UnmanagedType.LPWStr)] string package);
-    void TerminateAllProcesses([MarshalAs(UnmanagedType.LPWStr)] string package);
-  }
-  static ISettings Settings() { return (ISettings)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("B1AEC16F-2383-4852-B0E9-8F0B1DC66B4D"))); }
-  public static void Suspend(string package) { Settings().Suspend(package); }
-  public static void Resume(string package) { Settings().Resume(package); }
-  public static void End(string package) { Settings().TerminateAllProcesses(package); }
-}
-'@
+. "$PSScriptRoot\two_consoles_system.ps1"
 
 # ---------------------------------------------------------------- the copies
 $msix = Get-ChildItem "$Folder\Veyrmarch_*.msix"
@@ -68,16 +51,7 @@ foreach ($n in $names) {
 }
 "copies: $(($names | ForEach-Object { $apps[$_].Full }) -join ', ')"
 
-# ---------------------------------------------------------------- what the system does to an app
-function Frozen($a) {
-  $a.Process.Refresh()
-  -not ($a.Process.Threads | Where-Object { $_.ThreadState -ne 'Wait' -or $_.WaitReason -ne 'Suspended' })
-}
-function Wait-For([scriptblock]$What, [string]$Else, [int]$Seconds = 15) {
-  $t = [Diagnostics.Stopwatch]::StartNew()
-  while (-not (& $What)) { if ($t.Elapsed.TotalSeconds -gt $Seconds) { throw $Else }; Start-Sleep -Milliseconds 30 }
-  '{0:0.0} s' -f $t.Elapsed.TotalSeconds
-}
+# ---------------------------------------------------------------- what the driver asks for
 function Keep-Logs($n) {
   $a = $apps[$n]
   if ($a.Starts) { Copy-Item "$($a.State)\logs\start.log" "proof\$n-$($a.Starts).log" -ErrorAction SilentlyContinue }
@@ -98,11 +72,11 @@ function Carry-Out([string]$Order) {
       $a.Starts++; $a.Up = $false
       return $a.Process.Id
     }
-    'aside' { [Plm]::Suspend($a.Full); return "frozen after $(Wait-For { Frozen $a } "$n was put aside, but not frozen")" }
-    'back' { [Plm]::Resume($a.Full); return "awake after $(Wait-For { -not (Frozen $a) } "$n was not woken")" }
+    'aside' { [Plm]::Suspend($a.Full); return "frozen after $(Wait-For { Frozen $a.Process } "$n was put aside, but not frozen")" }
+    'back' { [Plm]::Resume($a.Full); return "awake after $(Wait-For { -not (Frozen $a.Process) } "$n was not woken")" }
     'quit' {
       [Plm]::Suspend($a.Full)
-      $took = Wait-For { Frozen $a } "$n was put aside, but not frozen"
+      $took = Wait-For { Frozen $a.Process } "$n was put aside, but not frozen"
       [Plm]::End($a.Full)
       return "frozen after $took, ended after $(Wait-For { $a.Process.HasExited } "$n was quit, but did not end")"
     }

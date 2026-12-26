@@ -130,6 +130,9 @@ func _quits_and_returns() -> void:
 
 
 func _visit(what: String) -> void:
-	same(_bea.ask(["join_code", _ash.see().code]), "", "knocks")
-	let_in(_ash, _bea.name)
+	if has_method("let_in"):
+		same(_bea.ask(["join_code", _ash.see().code]), "", "knocks")
+		call("let_in", _ash, _bea.name)
+	else: # 0.2.18.0: a world had no code, and the host was not asked
+		same(_bea.ask(["join", "127.0.0.1"]), "", "knocks")
 	until(_bea, what, func(d: Dictionary) -> bool: return d.arrived and d.rock == _ash.see().rock and d.friends.has(_ash.name))

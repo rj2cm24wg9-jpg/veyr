@@ -6,9 +6,15 @@ func _meet(m: Main, kind := "goblin") -> SliceFoe:
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		f.remove_from_group("foes")
 		f.queue_free()
-	var at := m.player.global_position + m.player.forward() * 1.3
-	var f := m._spawn(kind, at)
-	return f
+	var him: Node3D = m.player
+	var ahead: Vector3 = him.forward()
+	return m._spawn(kind, him.global_position + ahead * 1.3)
+
+
+## What the hero says when a blow is met: `Player` and the web game's hero have different names for it.
+func _met(m: Main) -> Signal:
+	var him: Node3D = m.player
+	return Signal(him, &"hurt_shown" if him.has_signal(&"hurt_shown") else &"hurt")
 
 
 func _reads(m: Main) -> FightReads:
@@ -19,7 +25,7 @@ func _reads(m: Main) -> FightReads:
 func _parry(m: Main, f: SliceFoe) -> bool:
 	var met: Array[String] = []
 	var hear := func(_n: int, how: String) -> void: met.append(how)
-	m.player.hurt.connect(hear)
+	_met(m).connect(hear)
 	for i in 400:
 		await get_tree().physics_frame
 		m.player.face(f.global_position - m.player.global_position)
@@ -32,7 +38,7 @@ func _parry(m: Main, f: SliceFoe) -> bool:
 			break
 		await get_tree().physics_frame
 	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	m.player.hurt.disconnect(hear)
+	_met(m).disconnect(hear)
 	return met == (["parry"] as Array[String])
 
 
@@ -57,17 +63,22 @@ func test_parry_answer_and_pay() -> void:
 	f.max_hp = 200.0 # to outlast the blows that are counted
 	f.hp = 200.0
 	var had := f.hp
-	var plain := CombatRules.strike(m.player._weapon().damage, false, m.player.progress.power())
+	var him: Node3D = m.player
+	var known := him is Player # the web game's hero rolls dice for a blow, and tests/fight/fight.gd is about those
+	var plain := CombatRules.strike(him._weapon().damage, false, him.progress.power()) if known else 0
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await frames(8)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await frames(12)
-	same(had - f.hp, float(roundi(plain * 1.6)), "the answer hits 1.6 times as hard")
+	check(f.hp < had, "the answer lands")
+	if known:
+		near(had - f.hp, plain * 1.6, 1.0, "1.6 times as hard")
 	same(_reads(m).line().get("title"), "Riposte ×1.6", "and is named")
-	had = f.hp
-	await frames(30)
-	m.player.strike()
-	same(had - f.hp, float(plain), "the blow after it is a plain one")
+	if known:
+		had = f.hp
+		await frames(30)
+		him.strike()
+		same(had - f.hp, float(plain), "the blow after it is a plain one")
 	f.take_hit(999, m.player.global_position)
 	var said: Array[String] = []
 	for i in 400:

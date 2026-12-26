@@ -6,7 +6,7 @@ extends Suite
 ##   the game's own numbers, right within half a second;
 ## - its words in labels and buttons: the prompt on a line of its own with a PadGlyph; the step, its place and "have / wanted";
 ##   level, experience and crowns when they change, each number beside its word;
-## - a box for each place in the hotbar, the item's name first in it, then its count; colour or plate tells what is in use.
+## - a box for each place in the hotbar, the item's picture first in it, then its count; colour or plate tells what is in use.
 ## One that draws its own bars, or pictures of items, teaches the readers below to see them. The tests stay as they are.
 ## Nodes are read, not pixels: whether words stand out from what is behind them is for tests/shots.gd and an eye.
 ##   godot --headless --fixed-fps 60 --path native-godot res://tests/one_suite.tscn -- tests/ui/test_hud_joined.gd
@@ -181,13 +181,19 @@ func news(m: Main, before: String) -> String:
 	return "\n".join(Array(words(m).split("\n")).filter(func(line: String) -> bool: return not old.has(line)))
 
 
-## The box on the screen that names an item, and at most its count after it, or null. "Bandaged. +28" is no bandage.
+## The box on the screen with the picture of the item of that name, or null. No two items the tests carry look the same.
 func slot(m: Main, name_: String) -> Control:
-	for l: Label in m.hud.find_children("*", "Label", true, false):
-		var after := l.text.trim_prefix(name_).replace("x", "").strip_edges() # 2 or x2
-		if _seen(l) and l.text.begins_with(name_) and (after == "" or after.is_valid_int()):
-			return l.get_parent() as Control
+	for p: TextureRect in m.hud.find_children("*", "TextureRect", true, false):
+		if _seen(p) and p.texture and p.texture == ItemIcon.of(_id_of(name_)):
+			return p.get_parent() as Control
 	return null
+
+
+func _id_of(name_: String) -> String:
+	for id: String in GameData.table("items"):
+		if GameData.item(id).name == name_:
+			return id
+	return ""
 
 
 ## What that box says, and how it looks: enough to tell a thing in use from one that is not.
@@ -202,8 +208,7 @@ func look_of(box: Control) -> Array:
 	if box == null:
 		return []
 	var l := box.find_children("*", "Label", true, false)[0] as Label
-	var plate := box.get_theme_stylebox("panel") as StyleBoxFlat
-	return [l.get_theme_color("font_color"), box.modulate, plate.border_color if plate else Color.BLACK, plate.bg_color if plate else Color.BLACK]
+	return [l.get_theme_color("font_color"), box.modulate, box.get_theme_stylebox("panel")]
 
 
 ## Something small in the middle of the screen to aim by.
@@ -349,10 +354,11 @@ func test_the_hotbar_is_the_bag() -> void:
 	await frames(2)
 	check(slot(m, "Coal") == null, "and gone when it is spent")
 	var idle := look_of(slot(m, "Stone Pick"))
-	check(not aims(m) and look_of(slot(m, "Bandage")) == idle, "nothing in hand to aim or to light")
+	var food := look_of(slot(m, "Bandage"))
+	check(not aims(m), "nothing in hand to aim")
 	await use("swap")
 	check(p.holding_pick() and look_of(slot(m, "Stone Pick")) != idle, "Y takes the pick in hand, and its place is lit")
-	check(aims(m) and look_of(slot(m, "Bandage")) == idle, "no other is, and there is a dot to aim by")
+	check(aims(m) and look_of(slot(m, "Bandage")) == food, "no other is, and there is a dot to aim by")
 	p.bag.add("wpn_stone_knife", 1)
 	await use("hotNext")
 	check(not p.holding_pick() and look_of(slot(m, "Stone Pick")) == idle and look_of(slot(m, "Stone Knife")) != idle, "RB takes the next, and the light goes with it")
@@ -584,7 +590,6 @@ func test_the_menus_do_what_they_say() -> void:
 		await use("craft")
 		was = words(m)
 		check(await choose(made.name) and p.bag.count_of(made.out) > 0 and news(m, was).contains(made.name + " "), "Crafting makes it, and says so: " + news(m, was))
-		check(slot(m, GameData.item(made.out).name) != null, "and it is in the hotbar")
 		same(m.hud.screen, "craft", "the page stays for the next thing")
 		Pad.missing = true
 		Pad.lost.emit()
@@ -592,6 +597,8 @@ func test_the_menus_do_what_they_say() -> void:
 		check(get_tree().paused and words(m).contains(Hud.LOST), "a controller that goes away there leaves the game waiting, and is told")
 		Pad.missing = false
 		await use("pause")
+		await frames(2)
+		check(m.hud.screen == "" and slot(m, GameData.item(made.out).name) != null, "and what was made is in the hotbar")
 		check(m.hud.screen == "" and not get_tree().paused, "Menu closes it")
 		Pad.lost.emit()
 		await frames(3)

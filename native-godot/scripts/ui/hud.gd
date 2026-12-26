@@ -56,7 +56,7 @@ var _prompt := Label.new()
 var _line := Label.new()
 var _who := Label.new()
 var _dot := Label.new()
-var _slots := HBoxContainer.new()
+var _slots := Hotbar.new()
 var _panel := PanelContainer.new()
 var _title := Label.new()
 var _list := VBoxContainer.new()
@@ -70,7 +70,6 @@ var _line_plate := PanelContainer.new()
 var _repeat := MenuRepeat.new()
 var _scroll := ScrollContainer.new()
 var _frame := SafeFrame.new()
-var _slot_width := 100.0
 var _was_focus: Control
 var _safe := MarginContainer.new()
 var _frame_safe := MarginContainer.new()
@@ -84,9 +83,6 @@ var _list_room := Vector2(640, 470)
 ## Rows of ["head" or "line", words] that _write_on() has still to make, and the frame in which the screen was opened.
 var _to_come: Array = []
 var _opened := 0
-var _slot_style := Plate.of(_box(0.62, 0.3, 1, 4, 2))
-var _held_style := Plate.of(_box(0.72, 1.0, 2, 4, 2))
-var _empty_style := Plate.of(_box(0.4, 0.25, 1, 0, 0))
 var _left: VBoxContainer
 var _party := VBoxContainer.new()
 var _party_head := HBoxContainer.new()
@@ -195,9 +191,7 @@ func _ready() -> void:
 	_prompt_row.add_child(_prompt)
 	_prompt_row.visible = false
 	low.add_child(_prompt_row)
-	_slots.alignment = BoxContainer.ALIGNMENT_CENTER
-	_slots.add_theme_constant_override("separation", 4) # as HudLayout reckons
-	_make_slots()
+	low.add_child(_slots.held)
 	low.add_child(_slots)
 	_dot.text = "·"
 	_dot.add_theme_font_size_override("font_size", 34)
@@ -244,8 +238,7 @@ func _ready() -> void:
 	_legend.add_theme_constant_override("v_separation", 6)
 	inner.add_child(_legend)
 	_edges()
-	player.bag.changed.connect(_draw_slots)
-	_draw_slots()
+	_slots.carry(player.bag)
 	# the dark edge is for words over the world: on the panel's own soot nobody sees it, and each line of them is drawn twice
 	_panel.theme = Theme.new()
 	_panel.theme.set_constant("outline_size", "Label", 0)
@@ -329,11 +322,9 @@ func _edges() -> void:
 	_mark.margin = size.x
 	_list_room = fit.list
 	_fit_list()
-	_slot_width = fit.slot
+	_slots.fit(fit.slot)
 	_line_room = fit.line
 	_fit_line()
-	if player.bag:
-		_draw_slots()
 	for side: String in ["left", "right", "top", "bottom"]:
 		var margin := int(size.x if side in ["left", "right"] else size.y)
 		_safe.add_theme_constant_override("margin_" + side, margin)
@@ -636,7 +627,7 @@ func open(which: String) -> void:
 					if player.bag.equip(i):
 						open("bag")
 						# still on the thing just used, not back at the top
-						_light(i))
+						_light(i), s.def)
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
 		"craft":
@@ -835,12 +826,14 @@ func _controls() -> void:
 	_list.add_child(grid)
 
 
-func _button(text: String, act: Callable) -> void:
+func _button(text: String, act: Callable, item := "") -> void:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size.y = 46
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(act)
+	if item:
+		ItemIcon.on(b, item)
 	_list.add_child(b)
 
 
@@ -864,42 +857,6 @@ func _write_on() -> void:
 
 
 ## The seven plates are made once. Only what is written on them changes, so picking up ore builds nothing.
-func _make_slots() -> void:
-	for i in Inventory.HOTBAR:
-		var p := PanelContainer.new()
-		var l := Label.new()
-		l.name = "Name"
-		l.add_theme_font_size_override("font_size", HudLayout.TEXT)
-		l.add_theme_constant_override("line_spacing", -4)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.max_lines_visible = 2
-		l.custom_minimum_size.y = 50
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		l.z_index = 1 # after all the plates, which then go to the card as one
-		p.add_child(l)
-		_slots.add_child(p)
-
-
-## A full place shows its name. An empty one is a small mark: it is still counted, and hides nothing of the ground.
-func _draw_slots() -> void:
-	for i in Inventory.HOTBAR:
-		var p := _slots.get_child(i) as PanelContainer
-		var l := p.get_node("Name") as Label
-		var full := i < player.bag.stacks.size()
-		l.visible = full
-		p.size_flags_vertical = Control.SIZE_FILL if full else Control.SIZE_SHRINK_END
-		p.custom_minimum_size = Vector2(_slot_width, 56) if full else Vector2(22, 10)
-		p.add_theme_stylebox_override("panel", _slot_style if full else _empty_style)
-		if full:
-			var s := player.bag.stacks[i]
-			l.text = str(GameData.item(s.def).get("name", s.def)) + (" %d" % s.count if s.count > 1 else "")
-			l.add_theme_color_override("font_color", BRIGHT if s.equipped else BONE)
-			if s.equipped:
-				p.add_theme_stylebox_override("panel", _held_style)
-
-
 ## Words over the world: a soft plate, so they read against sky, snow or fire.
 func _plate(plate: PanelContainer, words: Control) -> void:
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE

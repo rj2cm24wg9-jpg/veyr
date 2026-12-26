@@ -1,0 +1,78 @@
+extends Suite
+## The items' own pictures (scripts/ui/item_icon.gd) and the bar that shows them (scripts/ui/hotbar.gd), in the running game.
+
+
+func said_in(box: Control) -> String:
+	return " ".join(box.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+
+
+func test_every_item_has_a_picture() -> void:
+	var sheet := (load(ItemIcon.SHEET) as Texture2D).get_image()
+	var bare: Array[String] = []
+	for id: String in GameData.table("items"):
+		var p := ItemIcon.of(id) as AtlasTexture
+		if p == null or sheet.get_region(Rect2i(p.region)).get_used_rect().get_area() < 400:
+			bare.append(id)
+	check(bare.is_empty(), "drawn, each of them: %s" % [bare])
+	check(ItemIcon.of("no_such_thing") == null, "and nothing for what is no item")
+
+
+func test_the_bar_tells_hand_worn_and_food() -> void:
+	var m := await start()
+	var bag := m.player.bag
+	bag.stacks = [{"def": "wpn_stone_pick", "count": 1, "equipped": false}, {"def": "wpn_stone_knife", "count": 1, "equipped": false},
+		{"def": "cons_bandage", "count": 1, "equipped": false}, {"def": "arm_stump_shield", "count": 1, "equipped": false}, {"def": "mat_wood", "count": 9, "equipped": false}] as Array[Dictionary]
+	bag.changed.emit()
+	await frames(2)
+	var bar := m.hud._slots
+	check([0, 1, 2, 3, 4].map(func(i: int) -> String: return said_in(bar.get_child(i))) == ["", "", "×1", "", "×9"], "counts as the web game writes them")
+	check(not bar.held.is_visible_in_tree(), "empty hands have no name")
+	bag.equip(0)
+	bag.equip(3)
+	await frames(2)
+	var looks := [0, 1, 2, 3].map(func(i: int) -> StyleBox: return (bar.get_child(i) as Control).get_theme_stylebox("panel"))
+	for i in 4:
+		for k in i:
+			check(looks[i] != looks[k], "in hand, carried, food and worn look different: %d, %d" % [i, k])
+	check(bar.held.is_visible_in_tree() and said_in(bar.held) == "Stone Pick LB and RB switch", "what comes to hand is named: " + said_in(bar.held))
+	m.player.step_hotbar(1)
+	await frames(2)
+	check(said_in(bar.held).begins_with("Stone Knife"), "and so is the next: " + said_in(bar.held))
+	await frames(170)
+	check(not bar.held.is_visible_in_tree(), "for two and a half seconds")
+	bag.add("mat_wood", 1)
+	await frames(2)
+	check(not bar.held.is_visible_in_tree() and said_in(bar.get_child(4)) == "×10", "other changes do not name it again")
+	await stop(m)
+
+
+func test_seven_pictures_at_every_text_size() -> void:
+	var m := await start()
+	var bag := m.player.bag
+	bag.stacks.clear()
+	for id: String in ["wpn_stone_pick", "wpn_stone_knife", "mat_wood", "mat_fibre", "mat_coal", "mat_flint", "mat_stone"]:
+		bag.stacks.append({"def": id, "count": 1 if id.begins_with("wpn") else 40, "equipped": false})
+	bag.equip(0)
+	var was: int = Settings.value("hud_scale")
+	for size: int in [100, 120, 140]:
+		Settings.put("hud_scale", size)
+		await frames(4)
+		var view := get_viewport().get_visible_rect()
+		for i in 7:
+			var box := m.hud._slots.get_child(i) as Control
+			var picture := box.get_node("Picture") as Control
+			check(view.encloses(box.get_global_rect()) and box.get_global_rect().encloses(picture.get_global_rect()), "%d%%: place %d is on the screen and holds its picture" % [size, i])
+			check(picture.size.x >= 36.0 and picture.size.y >= 36.0, "%d%%: large enough to know from the sofa: %s" % [size, picture.size])
+	Settings.put("hud_scale", was)
+	await stop(m)
+
+
+func test_the_bag_shows_them() -> void:
+	var m := await start()
+	m.show_screen("bag")
+	await frames(2)
+	var rows := MenuFocus.buttons(m.hud._list)
+	check(rows.size() == m.player.bag.stacks.size(), "a row for each")
+	for i in rows.size():
+		check(rows[i].icon == ItemIcon.of(m.player.bag.stacks[i].def), "with its own picture: " + rows[i].text)
+	await stop(m)

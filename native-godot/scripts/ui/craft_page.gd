@@ -72,6 +72,7 @@ func _ready() -> void:
 		b.custom_minimum_size.y = 46
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		ItemIcon.on(b, _recipes[i].out)
 		b.pressed.connect(_press)
 		b.gui_input.connect(_count.bind(b))
 		b.focus_entered.connect(_stand.bind(i))

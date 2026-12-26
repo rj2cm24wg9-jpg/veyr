@@ -20,7 +20,7 @@ static func measure(view: Vector2, safe: float) -> Dictionary:
 		"boss": boss,
 		# clear of the boss bar, and of the middle of the picture
 		"side": minf(320.0, minf((room.x - boss) / 2.0 - GAP, view.x * 0.3 - edge.x)),
-		"slot": minf(100.0, (room.x - 6.0 * 4.0) / 7.0),
+		"slot": minf(60.0, (room.x - 6.0 * 4.0) / 7.0),
 		"line": minf(760.0, room.x - 24.0),
 		"list": Vector2(minf(640.0, room.x - 32.0), minf(470.0, room.y - AROUND_LIST)),
 	}

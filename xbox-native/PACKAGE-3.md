@@ -1,5 +1,7 @@
 # Package 3: what is still to be validated
 
+> Out of date since 26 December 2026, 17:00 UTC: package 3 is in `main`. Kept as the record of that afternoon.
+
 Godot, Xbox first. State read from GitHub on 26 December 2026, 14:25 GMT. Written only as a record: nothing was built or uploaded for it.
 Read the checks again before acting on this page.
 

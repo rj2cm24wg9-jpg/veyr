@@ -57,6 +57,7 @@ func _draw_page() -> void:
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.custom_minimum_size.y = 42
 			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			ItemIcon.on(b, r[0])
 			b.pressed.connect(_move.bind(r[0], i == 1))
 			b.focus_entered.connect(_stand.bind(i, list.size()))
 			_sides[i].add_child(b)

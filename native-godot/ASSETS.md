@@ -38,6 +38,7 @@ shows it in the game.
 | What | Name and place | Source | Licence |
 | --- | --- | --- | --- |
 | Title picture, HUD, controller buttons, the ring at a friend's feet | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
+| The 220 items' pictures | `art/ui/items.png`, 1536 x 1344 | The web game's own drawings (`web/src/ui/icons.tsx`), written out by `tools/icons/export_icons.mjs` | the project's own |
 | App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |
 | Titles and names | Cinzel 600, `scripts/ui/fonts/cinzel-600.woff2` | The web game's own copy (github.com/NDISCOVER/Cinzel) | SIL OFL 1.1, `LICENSE-Cinzel.txt` beside it; credited in the game |
 | All other words | Alegreya Sans 500 and 700, `scripts/ui/fonts/` | The web game's own copy (github.com/huertatipografica/Alegreya-Sans) | SIL OFL 1.1, `LICENSE-AlegreyaSans.txt` beside it; credited in the game |

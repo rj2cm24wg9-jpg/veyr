@@ -20,7 +20,7 @@ func frames(n: int) -> void:
 func _ready() -> void:
 	Main.saving = false
 	Settings.file = "user://test_opening_%d.json" % OS.get_process_id()
-	Settings.reset("Screen")
+	Settings.reset("Interface")
 	Settings.read()
 	await _waits_and_lifts()
 	await _a_quick_land()

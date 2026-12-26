@@ -15,10 +15,13 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,
   fight the same foes and bosses, dig the same hill, go home with what you earned. `TOGETHER.md` has the two-console test.
 - **Writing to friends:** LB + D-pad up. Nine ready lines, or a letter board made for a controller. On or off in Options, Sound.
-- **Hearthfen's people** are real figures that stand, look at you, walk and talk; the camp's fire and shelters, the shrine and
-  Penn's hives are models too.
-- **Hearthfen:** ten people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
-  first made knife.
+- **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
+  lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They stop for you, turn, and talk for as long as you listen.
+  The camp's fire and shelters, the shrine and Penn's hives are models too.
+- **Hearthfen:** twelve people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the first made knife.
+  Words, order, pay and places are the web game's: "Talk · Old Penn", "New quest: ...", "Quest complete · 60 XP · 15 crowns".
+- **A new level** fills your health and stamina.
+- **The noticeboard** is read when you stand up to it and look at it.
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
 - **Sound:** Hearthfen is heard. Steps change with the ground; swings, shields, wounds and the pick in the rock sound from where

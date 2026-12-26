@@ -242,7 +242,7 @@ func _near() -> Dictionary:
 		return somebody
 	if tanic:
 		return {"label": "Talk · Tanic", "act": _tanic}
-	if here.distance_to(world.board) < 3.0:
+	if _at_the_board():
 		return {"label": "Read the noticeboard", "act": func() -> void:
 			show_screen("board")
 			p.mark("read")
@@ -272,6 +272,15 @@ func _near() -> Dictionary:
 	if best != null:
 		return {"label": best.words(), "act": _gather.bind(best)}
 	return {}
+
+
+## Standing up to the noticeboard and looking at it, by the live game's rule (world/noticeboard-sight.ts): 3.4 m from the eye,
+## or 2.6 m more than the camera trails behind.
+func _at_the_board() -> bool:
+	var eye := player.camera.global_transform
+	var to := (world.board - eye.origin) * Vector3(1, 0, 1)
+	var ahead := to.dot((-eye.basis.z * Vector3(1, 0, 1)).normalized())
+	return ahead > 0.4 and ahead < maxf(3.4, player.arm.spring_length + 2.6) and to.length_squared() - ahead * ahead < 4.0
 
 
 # ------------------------------------------------------------------ the first loop

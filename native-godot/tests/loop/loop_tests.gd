@@ -12,8 +12,16 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 	same([title(m), m.hud._mark.at], ["Read the noticeboard", m.world.board], "step 1, and the mark is over the board")
 	check(m.hud._mark.visible, "the mark can be seen")
 
-	check(await walk(m, m.world.board, 2.6), "walked to the board")
+	check(await walk(m, m.world.board, 2.2), "walked to the board")
 	same(prompt(m), "Read the noticeboard", "prompt")
+	for first: bool in [true, false]:
+		p.set_first_person(first)
+		p.face(p.global_position - m.world.board)
+		await frames(20)
+		same(prompt(m), "", "nobody reads it with their back to it")
+		p.face(m.world.board - p.global_position)
+		await frames(20)
+		same(prompt(m), "Read the noticeboard", "but looking at it, %s" % ("through their own eyes" if first else "from behind"))
 	await tap(JOY_BUTTON_X)
 	same(m.hud.screen, "board", "X opens it")
 	check(get_tree().paused and prompt(m) == "", "and the game waits, with no prompt behind it")

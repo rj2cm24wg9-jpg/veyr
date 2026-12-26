@@ -243,10 +243,7 @@ func test_nobody_walks_through_a_wall() -> void:
 	body.radius = 0.3
 	body.height = 1.6
 	q.shape = body
-	var but: Array[RID] = [m.player.get_rid()]
-	for v: Villager in m.story.people.values():
-		but.append(v.get_rid())
-	q.exclude = but
+	q.exclude = [m.player.get_rid()]
 	for v: Villager in m.story.people.values():
 		var met: Array = []
 		for i in v._stops.size():
@@ -258,6 +255,16 @@ func test_nobody_walks_through_a_wall() -> void:
 				if not m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
 					met.append(Vector2(-q.transform.origin.x, -q.transform.origin.z).snapped(Vector2(0.1, 0.1)))
 		check(met.is_empty(), "%s walks into something at %s" % [v.id, str(met)])
+	await stop(m)
+
+
+func test_nobody_blocks_a_gate() -> void:
+	var m := await start()
+	var sera: Villager = m.story.people.sera
+	sera.global_position = GameData.from_web(1, 31)
+	sera.set_process(false)
+	m.player.global_position = GameData.from_web(1, 35) + Vector3(0, 0.1, 0)
+	check(await walk(m, GameData.from_web(1, 26), 1.0), "through the north gate, with Sera standing in it")
 	await stop(m)
 
 

@@ -1,7 +1,8 @@
 class_name Villager
-extends AnimatableBody3D
+extends Node3D
 ## Somebody of Hearthfen: walks their round by the live game's rules (web/src/game/play/npcs.ts), and stands and turns to
-## whoever speaks to them. Over the head: gold when there is work to offer, ember when it can be paid.
+## whoever speaks to them. As there, nobody bumps into them: they stop for a hero in their way, and would block a gate.
+## Over the head: gold when there is work to offer, ember when it can be paid.
 
 const PACE := 1.35 ## metres a second, for those who have no speed of their own
 const RUN_FROM := 14.0 ## whoever can run does, while the next stop is further off than this
@@ -70,7 +71,6 @@ static func make(id_: String, hero_: Node3D) -> Villager:
 
 
 func _ready() -> void:
-	sync_to_physics = false
 	var tall: float = GameData.table("npc_plans")[id].height
 	body = Folk.make(BODIES.get(id, id), tall, COATS.get(id, ""))
 	add_child(body)
@@ -82,13 +82,6 @@ func _ready() -> void:
 	_sign = Kit.put(self, Kit.gem(0.17), Vector3(0, tall + 0.55, 0), Kit.GOLD, Vector3.ZERO, 1.6)
 	_sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sign.visible = false
-	var shape := CollisionShape3D.new()
-	var c := CapsuleShape3D.new()
-	c.radius = 0.3
-	c.height = tall
-	shape.shape = c
-	shape.position.y = tall / 2.0
-	add_child(shape)
 	rotation.y = float(_stops[0].get("face", 0.0))
 
 
@@ -97,7 +90,7 @@ func show_sign(what: int) -> void:
 	_sign.material_override = Kit.paint(Color("ff8a30") if what == PAY else Kit.GOLD, 2.4 if what == PAY else 1.6)
 
 
-func _physics_process(dt: float) -> void:
+func _process(dt: float) -> void:
 	var to := (hero.global_position - global_position) * Vector3(1, 0, 1)
 	var far := to.length()
 	if _sign.visible:

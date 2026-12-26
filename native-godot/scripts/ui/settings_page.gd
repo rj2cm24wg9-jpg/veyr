@@ -128,6 +128,7 @@ func _button_row(a: String) -> Button:
 	b.add_child(g)
 	g.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE)
 	g.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	g.grow_vertical = Control.GROW_DIRECTION_BOTH # it has its height only once it is drawn
 	g.offset_right = -14
 	g.offset_left = -14 - g.custom_minimum_size.x
 	b.pressed.connect(func() -> void:

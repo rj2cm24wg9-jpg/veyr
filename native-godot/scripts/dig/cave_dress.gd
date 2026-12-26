@@ -70,6 +70,15 @@ func lay(land: LandSite) -> void:
 	var rooms := cave.rooms.size()
 	if r.role == "mouth":
 		_light(cave.rooms[0].at.lerp(cave.ways[0][maxi(0, cave.ways[0].size() - 3)], 0.6) + Vector3(0, 2.4, 0), DAYLIGHT, 13.0, 1.4)
+	var biome: String = c.biome
+	var water := CaveWater.still(r, biome, _field)
+	if water:
+		add_child(water)
+		if r.role == "falls":
+			var fall := CaveWater.fall(r, cave.rooms[0].at, biome, _field)
+			add_child(fall)
+			_stood.append(Vector3(fall.position.x, r.at.y, fall.position.z))
+			_light(Vector3(fall.position.x, r.at.y + 1.0, fall.position.z), TEAL if biome == "crystal" else PALE, 8.0, 1.4)
 	if r.role != "secret":
 		var at := _by_wall(1.1)
 		if at != Vector3.INF:

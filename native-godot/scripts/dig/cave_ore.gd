@@ -84,6 +84,9 @@ static func _free(l: CaveNet.Live, at: Vector3, others: Array) -> bool:
 			var near := Geometry3D.get_closest_point_to_segment(at, w[k - 1], w[k])
 			if absf(near.y - at.y) < 3.0 and Vector2(near.x - at.x, near.z - at.z).length() < ROOM + WALKER + 0.25:
 				return false
+	for r in l.rooms: # nor before falling water
+		if r.role == "falls" and CaveWater.foot(r, l.rooms[0].at).distance_to(at) < ROOM + 2.4:
+			return false
 	return not (l.finds.any(func(f: Dictionary) -> bool: return f.at.distance_to(at) < ROOM + 1.4) \
 			or l.spawns.any(func(s: Dictionary) -> bool: return s.at.distance_to(at) < ROOM + 0.9) \
 			or others.any(func(o: Dictionary) -> bool: return o.at.distance_to(at) < 2.0 * (ROOM + WALKER) + 0.4))

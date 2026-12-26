@@ -60,8 +60,26 @@ func worked(l: CaveNet.Live) -> void:
 				await step()
 		ok("%s is worked out and pays the web's share" % s.id, s.left == 0 and hero.bag.count_of(item) - had == int(GameData.ores[s.ore]["yield"]), [s.left, hero.bag.count_of(item) - had])
 		hero.bag.take(item, hero.bag.count_of(item))
+	for i in l.rooms.size():
+		await basin(l, i)
 	for w in l.ways:
 		for p in w:
 			ok("the ways are free", not here.any(func(s: OreSeam) -> bool: return absf(s.position.y - p.y) < 2.5 and Vector2(s.position.x - p.x, s.position.z - p.z).length() < WIDE + 0.4), p)
 
 
+## Water stands in the basins of the web's lakes and under its fall, and nowhere else, and runs out through a hole in the bed.
+func basin(l: CaveNet.Live, i: int) -> void:
+	var r := l.rooms[i]
+	var d: CaveDress = main.systems["caves"]._dress.filter(func(one: CaveDress) -> bool: return one.cave == l and one.i == i)[0]
+	await stand(r.at + Vector3(0, 0.4, 0))
+	for n in 60:
+		await step()
+	var water := func() -> int: return d.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.mesh is PlaneMesh and not n.mesh is QuadMesh and not n.is_queued_for_deletion()).size()
+	var wet: bool = r.role in ["lake", "falls"]
+	ok("%s room %d, %s: water %s" % [l.id, i, r.role, "stands in it" if wet else "is not there"], water.call() == int(wet), water.call())
+	if not wet:
+		return
+	for k in 4:
+		land.of_land().dig(r.at - Vector3(0, r.pool + 0.4 * k, 0), 1.2, 9)
+	d.lay(land)
+	ok("and it runs out through a hole in the bed", water.call() == 0, water.call())

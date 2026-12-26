@@ -3,7 +3,7 @@
 **Godot is the main game, Xbox first. The web game is backup and reference (Charlie, 25 December 2026).** The integration lane keeps this
 page: the order, the conflicts, the checks. It changes no game file, and it has merged and packaged nothing.
 
-Measured 26 December 2026, 10:52 UTC, with main at `1bbfcb7ff`. Branches move: compare the heads before relying on a line.
+Measured 26 December 2026, 10:56 UTC, with main at `1bbfcb7ff`. Branches move: compare the heads before relying on a line.
 
 ## Today: a package for two consoles
 
@@ -60,19 +60,27 @@ outside `web/` differs from them but one row of `migration.jsonl`, and both chec
 | Package 1, the cure for `_rock` and step 7a | none | **passes: 11,800 checks** |
 | The same and step 4b | changelog | **passes: 11,832 checks** |
 | **Package 1 and step 6 with the new clothes** | 2 files | passes: 14,265 checks, and 65 in the two parts that needed the four lines below |
+| All steps but 9 and 10 | 4 files | 13,732 checks, **two failed:** the pit, by chance, and one test of step 7, both below |
 | An older round: steps 1 to 5 and 9 | 1 file | passes: 34,043 checks |
 | An older round: steps 1 to 5 and 10 | none | **fails:** three parts do not compile |
 
-**No conflict does not mean ready.** Step 5b merges into main by itself, and then `tests/heard/heard.gd:165` does not compile: it reads
-`Villager.STOP`, and 5b's villager has no such name any more. Whoever goes in second puts that right.
+**No conflict does not mean ready.** Three tests have to learn what another piece brought. The game itself is right in all three:
 
-**Four reds come by chance.** Look here before anybody looks for a fault in their own piece:
+- Step 5b and the sound in main: `tests/heard/heard.gd:165` does not compile, because 5b's villager has no `STOP` any more. Tried and passing:
+  `Villager.IDLE_LOOKS` there, and `0.3 - Villager.IN_THE_WAY` in place of `-2.0` where the hero stands in the way at the end. 5b's people
+  stop only for somebody that near.
+- Steps 5 and 6: `cave_net_tests.gd`, see "The join for step 6".
+- Steps 5 and 7: `test_no_button_is_dead` in `tests/ui/test_hud_joined.gd` expects the earthworks button to say "not yet". The caves have made
+  it work.
+
+**Five reds come by chance.** Look here before anybody looks for a fault in their own piece:
 
 | Red | Where | Why | Cure |
 | --- | --- | --- | --- |
 | "and the host's word agrees", `net_tests` | Everywhere, main among them | The test stands both heroes a metre inside the hill. They fall through it, and on a slow machine the last swing comes from too far away and is refused, rightly. A player cannot get there | `tests/net/net_tests.gd:322` and `:323`: 1.4 in place of 0.2, as in step 6. It joins cleanly with every piece |
 | "and the tunnel can be walked", limit 4.0 m | Wherever step 5 is missing: 2 of 5 runs on one machine, 7 of 68 on another | The clock runs ahead of the threads that draw the rock | Step 5 |
 | "resources still in use at exit" | Wherever step 2 is missing, the branches of steps 3 and 5b among them | The game closed before the mixer had let go of a sound | Step 2 |
+| "a pit is still a pit", `ground_tests` | Once in ten runs, with step 8 in; none of four without it | Not traced. It looks as if the ground to see comes back a moment before the ground to stand on, and the test asks at once | With the mining lane |
 | "the costliest step", `test_smooth_digging` | Step 8 only, before `f20e2510b` | A thread that was only slow was taken for one that stood still | In step 8 now |
 
 ## The conflicts, and how they were settled

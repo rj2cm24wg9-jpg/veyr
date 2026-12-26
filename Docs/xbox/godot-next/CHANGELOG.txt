@@ -21,10 +21,23 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [people]HEROES
 [people]- You are one of the browser game's five people, in the armour you wear, and no longer a simple shape. You walk, run, roll, swing, dig and fall as they do.
 [people]- The clothes and the beard you held back on 26 December are not in it. {WHAT THE FIVE WEAR INSTEAD}
+[loop]
+[loop]HEARTHFEN AND ITS STORY
+[loop]- The people of Hearthfen walk their rounds at the browser game's pace. They go round houses, stop for you, turn, and talk for as long as you listen.
+[loop]- The Second Bell plays as in the browser game: the bell with the cut rope, the knocks after the first copper, and one light that leads on from there.
+[loop]- X goes to what you look at. Between two people it is the one you face.
+[loop]- What to do now, at the top left, is clear for twelve seconds and then grows faint. A new step brings it back. The Journal says where to look next.
+[loop]- Look at the bell's cut rope, then toss a pebble at it. A drink at the well gives 15 health.
+[loop]- The edges of the picture redden when a blow lands, and beat slowly while your health is low. When you fall you are told what felled you.
+[loop]- The healing button takes a bandage first, then the weakest thing that heals, and says how many are left. A new level fills health and stamina.
+[loop]- A finished quest is told in a smaller box at the top, and the world shows through it.
 [settings]
 [settings]PLAYING TOGETHER
 [settings]- Your world has a code of six letters and numbers. A friend types it, or finds your world in the list.
 [settings]- You are asked before anybody comes in: Menu, then Let them in, or Not now.
+[calm][settings]- A friend who wants to come in is told on every page of Play together. A quick second press of A no longer gives up your own knock or answers the next friend.
+[calm][settings]- "Your world is open again." comes only when the network is really back.
+[calm][settings]- Quick typing on the letter board no longer loses a letter.
 [settings]- Whoever loses the connection has forty seconds to come back to their place without being asked about again.
 [settings]- A friend no longer stands still for seconds when the home network gets slower for a moment.
 [settings][people]- Friends look as they do on their own console, with a ring at their feet.

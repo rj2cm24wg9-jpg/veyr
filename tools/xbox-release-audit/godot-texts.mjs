@@ -54,6 +54,8 @@ export function facts({ at, names, size }) {
     told: saves.includes("This journey was mended from its last good copy"),
     saves: saves.includes("could not be opened, and nothing of it is lost"),
     late: at("native-godot/scripts/net/coop.gd").includes("func stand_here("),
+    calm: names.some((n) => n.startsWith("scripts/ui/together_page.")) && at("native-godot/scripts/ui/together_page.gd").includes("const CALM :="),
+    loop: names.some((n) => n.startsWith("scripts/story/second_bell.")),
     captions: at("native-godot/scripts/core/settings.gd").includes('"captions": {"page"'),
     report,
     large: size > 125_000_000,

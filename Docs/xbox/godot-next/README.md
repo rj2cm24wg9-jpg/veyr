@@ -82,6 +82,8 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[free]` | Free recordings stand in for the held ones (`audio/free/`, sound lane at `30702cf2`): the birds are heard | no | no |
 | `[back]` | The way back lies beside it. Without: the tool was run with `--way-back-later`, because the package was accepted first | no | no |
 | `[captions]` | Captions: Off, Speech, All sounds (`settings.gd`, `70dddd36`) | no | no |
+| `[calm]` | Play together: a knock on every page, a second A hits nothing, the letter board loses no letter (`together_page.gd`, `4c9ba063`; package 3) | no | no |
+| `[loop]` | Hearthfen's rounds and the Second Bell (`scripts/story/second_bell.gd`; package 3) | no | no |
 | `[late]` | The host takes a guest's blow that comes before the word of where they stand (`coop.gd`, `87803267`) | no | no |
 | `[told]` | The game says when a journey was mended or cannot be read (`save_game.gd`) | no | no |
 | `[saves]` | A save that does not open or cannot be written is told and tried again (`37a7de39`) | no | no |
@@ -95,9 +97,9 @@ correction from that is in the texts. A console has seen none of it, and nobody 
 
 Look at these by hand, because no mark knows them:
 
-- Seven small faults of package 2 (`KNOWN ISSUES.txt`): the goblin attacks without a written warning, the letter board that loses a letter, the button pictures off the middle, the knock that some pages
-  do not show, the quick second A, "Your world is open again." too early, and the short stop when a friend is first seen. All but the last are cured for
-  package 3 (multiplayer lane, `b5dba179`, and the merge owner's word); take them out then.
+- Two small faults of package 2 (`KNOWN ISSUES.txt`): the goblin's blow without a written warning, and the short stop when a friend is first seen. The merge owner
+  says that the first is cured for package 3: take it out when the package holds the cure. The other five go by themselves with `[calm]`.
+- The hero stuck at the mouth of Moss Hollow (`KNOWN ISSUES.txt`): cured by `9de6cc23`, meant for package 3. Take it out when the package holds that commit.
 - "Goblins, Cookie, houses … simple shapes" (`KNOWN ISSUES.txt`): true while `native-godot/ASSETS.md` says Greybox for them.
 - The way to the goblins and the copper hill (`3 - CHARLIE TEST.txt`, steps 8 and 11): changes when lane 1's land is joined.
 - "The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out" (`KNOWN ISSUES.txt`): true until Charlie has decided about them.

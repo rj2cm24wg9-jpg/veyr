@@ -37,12 +37,13 @@ IF YOU SEE IT
 - You close the game while your hero lies dead: the last minute is not saved. Wait until you stand again.
 - After Start again (in the menu), the game closes before its first save: the old journey is back. Nothing is lost.
 [people]- A very short stop the first time you see a friend's hero: it is known. If it lasts longer than a second, or comes again, write it down.
-[settings]- Play together does not show on every page that a friend wants to come in. Go back to its first page to see it.
-[settings]- Play together: press A once and wait. A quick second press can give up your own knock at a friend's world, or answer the next friend who knocks at yours.
-[settings]- "Your world is open again." can come while the network is still away. Wait until your friend is back.
-[settings]- Writing with the letter board: a letter counts when you let A go, so very quick typing can lose one. Press a little slower.
-[settings]- The pictures of the buttons sit slightly off the middle of their rows.
+[not calm][settings]- Play together does not show on every page that a friend wants to come in. Go back to its first page to see it.
+[not calm][settings]- Play together: press A once and wait. A quick second press can give up your own knock at a friend's world, or answer the next friend who knocks at yours.
+[not calm][settings]- "Your world is open again." can come while the network is still away. Wait until your friend is back.
+[not calm][settings]- Writing with the letter board: a letter counts when you let A go, so very quick typing can lose one. Press a little slower.
+[not calm][settings]- The pictures of the buttons sit slightly off the middle of their rows.
 [captions]- With Captions on All sounds, a goblin's blow may not be written if its last one was less than six seconds ago. The orange mark on the ground still shows every blow, and Cookie's are always written.
+[caves]- A journey last saved in 0.2.51.0 or older far out in the forest, exactly where the cave Moss Hollow now opens, can load with the hero stuck in the ground. Nothing is lost: keep the journey and do not choose Start again. Save in Hearthfen before you update, and it cannot happen.
 
 NOT IN THE GAME YET
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
@@ -55,6 +56,8 @@ NOT IN THE GAME YET
 [people]- The hero is chosen by the save. There is no page to choose one of the five people yet.
 [not people]- Models: Hearthfen's people, the camp and things to gather are real models. You, your friends, goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
 - One save slot. It is not the browser game's save.
+[loop]- The creek, its footbridge and the forest paths are not here yet, though some words name them. Two of the five quests therefore send you to other places than in the browser game.
+[loop]- The day stands still, so the bell's three daily tolls do not come yet.
 
 SMALLER
 - The world, foes and rock live on the host's console. When the host leaves, everybody goes home.
@@ -63,6 +66,7 @@ SMALLER
 [not settings]- A friend who drops out just before Cookie falls gets nothing for him. He is not lost: the friend opens the world, and you beat him there together.
 [not settings]- A console that is switched off or loses the network is noticed late: its hero stands still for up to 16 seconds. When the network is back, you are together again without doing anything.
 - Goblins have no health bar. Only a boss has one. The three by the road come back only when the game is started anew; their camp in the forest fills again when all of you have been far away from it.
+[loop]- With text at 140 %, the name of a cave can lie over the friends' messages for a few seconds.
 [settings]- The game saves by itself every 45 seconds, and when you quit or go Home. A crash can cost you that much.
 [not settings]- The game saves by itself every minute, and when you quit or go Home. A crash can cost you that much.
 - Text can be made 140 % as large. Microsoft advises 200 %.

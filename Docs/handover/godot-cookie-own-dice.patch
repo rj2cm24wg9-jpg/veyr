@@ -1,0 +1,104 @@
+From 6e440bf4ac601e57f0b8023a7bb97103dede5512 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:42:48 +0000
+Subject: [PATCH] Cookie rolls his own dice, so his fight test no longer fails
+ by chance (Godot, Xbox first)
+
+He rolled from the engine's one shared generator. Other creatures roll from it too, and they think only while there is real time
+left in the frame, so a busy machine changed his moves even with a fixed seed, and about one test run in sixteen went red. Now
+he has his own, as Bram has. In the game he is as random as before; the test gives him one seed and no check is loosened.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01NwBG5hSeUts3U8ZtRtTTck
+---
+ native-godot/scripts/combat/boss_foe.gd   |  7 +++++--
+ native-godot/scripts/combat/cookie_foe.gd | 10 +++++-----
+ native-godot/tests/tests.gd               |  1 +
+ 3 files changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/native-godot/scripts/combat/boss_foe.gd b/native-godot/scripts/combat/boss_foe.gd
+index 6941fb2b6..dd88aa6b7 100644
+--- a/native-godot/scripts/combat/boss_foe.gd
++++ b/native-godot/scripts/combat/boss_foe.gd
+@@ -24,6 +24,8 @@ const LOST := 45.0 ## nobody is near enough to see it walk home
+ ## Where each of them lives, by id: main says it, on a guest's console as well.
+ static var homes: Dictionary[String, Vector3] = {}
+ 
++## His own, as Bram's: what else rolls near him, and how often, depends on how busy the machine is.
++var dice := RandomNumberGenerator.new()
+ ## name -> {how, tell, lock (the part of the tell in which it still turns), turn, r (reach), half, time, dmg, rest, and
+ ## where it has them: speed, every, open (seconds it is dizzy after), high, then (the move that follows at once)}
+ var moves: Dictionary = {}
+@@ -55,6 +57,7 @@ var _was := [IDLE, "", 1]
+ 
+ func _ready() -> void:
+ 	super()
++	dice.randomize()
+ 	_post = homes.get(boss_id, global_position)
+ 	tree_exiting.connect(_unmark_all)
+ 
+@@ -305,7 +308,7 @@ func open_up(seconds: float) -> void:
+ 
+ 
+ func _recover(seconds: float) -> void:
+-	_cool = (seconds + float(PAUSE[phase]) + randf() * 0.4) * float(_tune().get("pace", 1.0))
++	_cool = (seconds + float(PAUSE[phase]) + dice.randf() * 0.4) * float(_tune().get("pace", 1.0))
+ 	_rest = minf(0.3, _cool)
+ 	_enter(RECOVER)
+ 
+@@ -477,7 +480,7 @@ func standing() -> Array[SliceFoe]:
+ ## Asks for `n` more, round the edge of its ground.
+ func call_up(kind_: String, n: int, off := 0.0) -> void:
+ 	for i in n:
+-		var a := randf() * TAU
++		var a := dice.randf() * TAU
+ 		var at := _post + Vector3(cos(a), 0, sin(a)) * (off if off > 0.0 else arena - 0.5)
+ 		at.y = _ground(at) + 0.1
+ 		Fx.burst(16, at + Vector3(0, 0.5, 0), 3.0, Color("d8c8a8"), 0.7, 0.2, 2.0)
+diff --git a/native-godot/scripts/combat/cookie_foe.gd b/native-godot/scripts/combat/cookie_foe.gd
+index 688ae59f8..9058a03e9 100644
+--- a/native-godot/scripts/combat/cookie_foe.gd
++++ b/native-godot/scripts/combat/cookie_foe.gd
+@@ -57,14 +57,14 @@ func _next(far: float) -> String:
+ 	if _call_in <= 0.0 and standing().size() < _most_toys():
+ 		return "call"
+ 	if _on_box:
+-		return "slam" if randf() < 0.45 else "beam"
+-	if phase == 2 and far < 6.0 and randf() < 0.55:
++		return "slam" if dice.randf() < 0.45 else "beam"
++	if phase == 2 and far < 6.0 and dice.randf() < 0.55:
+ 		return "spin"
+-	if phase == 2 and far > 4.0 and randf() < 0.6:
++	if phase == 2 and far > 4.0 and dice.randf() < 0.6:
+ 		return "beam"
+ 	if far < 3.4:
+ 		return "peck"
+-	if far > 5.5 and randf() < 0.65:
++	if far > 5.5 and dice.randf() < 0.65:
+ 		return "slide"
+ 	return ""
+ 
+@@ -81,7 +81,7 @@ func _called() -> void:
+ 			if not up.any(func(f: SliceFoe) -> bool: return f.kind == kind_):
+ 				call_up(kind_, 1)
+ 	elif up.is_empty():
+-		call_up("soldier" if randf() < 0.7 else "mouse", 1)
++		call_up("soldier" if dice.randf() < 0.7 else "mouse", 1)
+ 
+ 
+ ## Somebody that green who comes alone is let off lightly.
+diff --git a/native-godot/tests/tests.gd b/native-godot/tests/tests.gd
+index 19054cf37..6170ada0b 100644
+--- a/native-godot/tests/tests.gd
++++ b/native-godot/tests/tests.gd
+@@ -577,6 +577,7 @@ func test_cookie_fight() -> void:
+ 	var m := await start()
+ 	var p := m.player
+ 	check(m.boss != null and m.boss.boss_id == "cookie", "Cookie is the first boss")
++	(m.boss as BossFoe).dice.seed = 1 # the same fight every time; the thumb below reads the ground, it does not guess
+ 	# nobody comes to this fight without the knife that Tanic asks for
+ 	check(p.bag.add("wpn_stone_knife") == 1 and p.bag.equip(p.bag.stacks.size() - 1), "knife in hand")
+ 	# stand and take it: the blow is shown before it lands
+-- 
+2.43.0
+

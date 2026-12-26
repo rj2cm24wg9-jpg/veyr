@@ -51,6 +51,8 @@ func _init() -> void:
 	sun.light_energy = 1.9
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.6
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		sun.shadow_normal_bias = 6.0 # with the usual 2 the low sun draws stripes on flat ground there
 	add_child(sun)
 	_env = env
 	_sun = sun

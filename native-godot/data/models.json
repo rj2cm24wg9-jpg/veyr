@@ -433,14 +433,14 @@
 	},
 	{
 		"file": "res://art/people/edda.glb",
-		"name": "Village Maiden",
-		"maker": "Meshy library (author unknown)",
-		"licence": "CC-BY-4.0",
-		"source": "Drive: browser-download-20261208T051408.763692345Z-61-Meshy_AI_Village_Maiden_T_Pose_20261120_texture.glb, 1dMeLobGr62e-LyzfbtPh_qx8gU2PR485 (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
-		"changes": "scaled to a grown woman, a second coat, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
+		"name": "Medieval Peasant Woman",
+		"maker": "Mint",
+		"licence": "CC0-1.0",
+		"source": "Drive: mint_medieval-peasant-woman.glb, 1tacjzasANzobKc3RkEunwjodOSr2tCIp; mint.gg/free-3d-models/medieval-peasant-woman",
+		"changes": "19,018 to 10,000 triangles, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
 		"kind": "character",
-		"triangles": 4297,
-		"used": "Edda, and in the second coat the miner's wife",
+		"triangles": 10000,
+		"used": "Edda",
 		"lane": 4
 	},
 	{
@@ -449,22 +449,46 @@
 		"maker": "Meshy library (author unknown)",
 		"licence": "CC-BY-4.0",
 		"source": "web/public/models/shared_npc_apprentice_a.glb, from Drive (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
-		"changes": "hair laid closer, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
+		"changes": "hair laid closer, a second coat, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
 		"kind": "character",
 		"triangles": 4062,
-		"used": "Wren",
+		"used": "Wren, and in a second coat Bryn",
 		"lane": 4
 	},
 	{
 		"file": "res://art/people/mabry.glb",
-		"name": "Medieval Peasant Woman",
-		"maker": "Mint",
-		"licence": "CC0-1.0",
-		"source": "Drive: mint_medieval-peasant-woman.glb, 1tacjzasANzobKc3RkEunwjodOSr2tCIp; mint.gg/free-3d-models/medieval-peasant-woman",
-		"changes": "19,018 to 10,000 triangles, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
+		"name": "Steadfast Miner",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T053459.740959486Z-77-Meshy_AI_Steadfast_Miner_20261109_animate.glb (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "31,203 to 8,418 triangles, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
 		"kind": "character",
-		"triangles": 10000,
-		"used": "Old Mabry",
+		"triangles": 8418,
+		"used": "Old Mabry, as in the live game",
+		"lane": 4
+	},
+	{
+		"file": "res://art/people/harl.glb",
+		"name": "Mineshaft Mouser",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "web/public/models/shared_npc_mouser_a.glb, from Drive (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "10,971 to 8,203 triangles, cut and coloured anew, 20 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
+		"kind": "character",
+		"triangles": 8203,
+		"used": "Harl, as in the live game",
+		"lane": 4
+	},
+	{
+		"file": "res://art/people/wife.glb",
+		"name": "Village Maiden",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T051408.763692345Z-61-Meshy_AI_Village_Maiden_T_Pose_20261120_texture.glb, 1dMeLobGr62e-LyzfbtPh_qx8gU2PR485 (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "scaled to a grown woman, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
+		"kind": "character",
+		"triangles": 4297,
+		"used": "the miner's wife, as in the live game",
 		"lane": 4
 	},
 	{
@@ -497,7 +521,7 @@
 		"maker": "Mint",
 		"licence": "CC0-1.0",
 		"source": "Drive: mint_elf-archer-character.glb, 1yEuNqb0E674CCyCzi76udUccZaYE-EtC; mint.gg/free-3d-models/elf-archer-character",
-		"changes": "ears and bow taken away, thinned to 10,000 triangles, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
+		"changes": "ears and bow taken away, thinned to 10,000 triangles, cut and coloured anew, 19 bones, three of them her cloak's, idle, look, walk and talk baked in, coat 1024 (tools/people)",
 		"kind": "character",
 		"triangles": 10000,
 		"used": "Sera",
@@ -524,7 +548,7 @@
 		"changes": "5,213 to 2,600 triangles, 2.6 m long, picture 512 (tools/places)",
 		"kind": "prop",
 		"triangles": 2600,
-		"used": "the shelters of the camp on stilts",
+		"used": "the hides that hang under the roofs of the camp on stilts",
 		"lane": 4
 	},
 	{
@@ -550,6 +574,30 @@
 		"triangles": 382,
 		"used": "Old Penn's hives",
 		"lane": 4
+	},
+	{
+		"file": "res://art/bosses/bram_bark.glb",
+		"name": "Forest Guardian Armor",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T104053.525281513Z-11-Meshy_AI_Forest_Guardian_Armor_20261117_texture.glb, 18WbFSWpiF8eFiHFrpodQruAyqMmkRMwE (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "15,767 to 6,998 triangles, cut into chest, two shoulders and skirt, fitted to the body under it, coloured down to old bark and moss, picture 1024 (tools/bosses/bram.py)",
+		"kind": "set",
+		"triangles": 6998,
+		"used": "the bark that Bram, Warden of the Giant Forest, has grown into; the man in it is The Weary Peasant, as Old Penn is",
+		"lane": 2
+	},
+	{
+		"file": "res://art/bosses/bram_maul.glb",
+		"name": "Petrified Root Cudgel, 3D Fantasy Weapons Pack 2",
+		"maker": "Polyy.AI",
+		"licence": "CC0-1.0",
+		"source": "web/public/models/shared_weapon_maul_thorn.glb (polyyai.itch.io/3d-fantasy-weapons-pack-2)",
+		"changes": "the live game's thorn maul as it is, unpacked, its picture 512 beside it",
+		"kind": "weapon",
+		"triangles": 1470,
+		"used": "Bram's thorn maul, in his hands",
+		"lane": 2
 	},
 	{
 		"file": "res://art/caves/spider.glb",
@@ -610,5 +658,97 @@
 		"triangles": 1150,
 		"used": "what grows in the caves",
 		"lane": 3
+	},
+	{
+		"file": "res://art/places/ore_seam.glb",
+		"name": "Ore seams: a boulder and a pillar with eight lumps of ore",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/world/seam-meshes.ts (web/tools/asset-pipeline/ore_seam.py)",
+		"changes": "written out as a model (tools/models/seams.mjs)",
+		"kind": "set",
+		"triangles": 360,
+		"used": "the ore that stands in the open land",
+		"lane": 3
+	},
+	{
+		"file": "res://art/gather/over_rock_copper_a.glb",
+		"name": "Golden Ore Cluster",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T092653.185212163Z-31-Meshy_AI_Golden_Ore_Cluster_20261104_texture.glb, 1z9LMk-v4MGcTtqnyf6wn78J8U972H_Nn (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "15,796 to 900 triangles, three laid out as one rock, gold turned to copper with a touch of green (tools/models/gather.py)",
+		"kind": "rock",
+		"triangles": 2700,
+		"used": "the copper rocks by the creek",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/laid_table.glb",
+		"name": "Abbey Long Table",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T045449.498258762Z-46-Meshy_AI_Abbey_Long_Table_LowPoly_20261117_texture.glb, 1-qax26pPH8tdGWO3m0ldKMQWF9RE-2Vc (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"parts": [
+			{
+				"name": "Abbey Long Table",
+				"maker": "Meshy library (author unknown)",
+				"licence": "CC-BY-4.0",
+				"source": "Drive: browser-download-20261208T045449.498258762Z-46-Meshy_AI_Abbey_Long_Table_LowPoly_20261117_texture.glb, 1-qax26pPH8tdGWO3m0ldKMQWF9RE-2Vc (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)"
+			},
+			{
+				"name": "Weathered Wooden Stool",
+				"maker": "Meshy library (author unknown)",
+				"licence": "CC-BY-4.0",
+				"source": "Drive: browser-download-20261208T051029.809250909Z-57-Meshy_AI_Weathered_Wooden_Stool_20261012_texture.glb, 1bQ8EhZho2FDW-Jjsk0ZrZYCIJvhkoDE_ (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)"
+			},
+			{
+				"name": "Wooden Bowl of Stew",
+				"maker": "Meshy library (author unknown)",
+				"licence": "CC-BY-4.0",
+				"source": "Drive: browser-download-20261208T055542.556435461Z-93-Meshy_AI_Wooden_Bowl_Stew_20261108_texture.glb, 1_F2V5G4LbrOiVOLZ-DoctOyckFVZuEUE (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)"
+			}
+		],
+		"changes": "a table, a stool and a bowl cut to the size of the web game's, on one baked picture of 1024 (tools/places/laid_table.py)",
+		"kind": "prop",
+		"triangles": 2550,
+		"used": "the miner's wife's table, the bowl that stays and his stool",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/bowl.glb",
+		"name": "Wooden Bowl of Stew",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T055542.556435461Z-93-Meshy_AI_Wooden_Bowl_Stew_20261108_texture.glb, 1_F2V5G4LbrOiVOLZ-DoctOyckFVZuEUE (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "8,818 to 400 triangles, on the table's picture (tools/places/laid_table.py)",
+		"kind": "prop",
+		"triangles": 400,
+		"used": "her second bowl",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/lid.glb",
+		"name": "Tin Lid",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/public/models/over_prop_tinlid_a.glb (web/scripts/assets/build-tinlid.py)",
+		"changes": "none but its packing (tools/places)",
+		"kind": "prop",
+		"triangles": 688,
+		"used": "the lid of his lunch tin",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/second_bell.glb",
+		"name": "The Second Bell's set",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/world/second-bell.ts and props.ts, built by the web game's own code (tools/story/second_bell.mjs)",
+		"changes": "none: Drive has no bell and no such digging",
+		"kind": "set",
+		"triangles": 2827,
+		"used": "the bell, its frame and cut rope, the cloth and cup, the wheel ruts, the chalk hand, the old digging, the light",
+		"lane": 4
 	}
 ]

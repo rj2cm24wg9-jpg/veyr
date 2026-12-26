@@ -47,6 +47,28 @@ func test_a_cry_does_not_end_after_the_break() -> void:
 	_quiet()
 
 
+## What the mixer reads is freed a frame or two later (sound.gd): no frame may pass while it is in the middle of a step.
+func test_every_frame_waits_for_the_mixer() -> void:
+	await _sounding()
+	for aside: bool in [false, true]:
+		if aside:
+			_tell(NOTIFICATION_APPLICATION_PAUSED)
+		var mixing := Semaphore.new()
+		var mixer := Thread.new()
+		mixer.start(func() -> void:
+			AudioServer.lock()
+			mixing.post()
+			OS.delay_msec(WAIT)
+			AudioServer.unlock())
+		mixing.wait()
+		var from := Time.get_ticks_msec()
+		await frames(2)
+		check(Time.get_ticks_msec() - from > WAIT / 2, "two frames wait for a step of the mixer%s" % (", also while aside" if aside else ""))
+		mixer.wait_to_finish()
+	_tell(NOTIFICATION_APPLICATION_RESUMED)
+	_quiet()
+
+
 func test_coming_back_without_having_left_changes_nothing() -> void:
 	await _sounding()
 	var n := _long().size()

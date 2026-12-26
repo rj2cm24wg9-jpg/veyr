@@ -139,7 +139,8 @@ func alone(m: Main, but: SliceFoe = null) -> void:
 
 func test_steps_follow_the_ground() -> void:
 	var m := await start()
-	alone(m)
+	await alone(m) # the last step of whoever was walking is still heard
+	_log.clear()
 	await frames(60)
 	same(count("step_"), 0, "standing still is silent")
 	for g: Array in [["step_dirt", Vector3(-1, 0.1, 12)], ["step_grass", Vector3(-12, 0.1, 20)], ["step_stone", m.world.ring + Vector3(0, 0.1, 6)]]:
@@ -162,8 +163,11 @@ func test_the_people_of_hearthfen_are_heard_on_their_rounds() -> void:
 	var m := await start()
 	alone(m)
 	var who: Villager = m.story.people.bramble # goes up and down the road
+	who._set_out(0) # at their first stop, and resting there until they are sent
+	who._wait = INF
+	who._put(GameData.from_web(who._stops[0].x, who._stops[0].z))
 	who.set_physics_process(true)
-	await put(m.player, who.global_position + Vector3(0, 0.1, -Villager.STOP - 3.0), Vector3.FORWARD)
+	await put(m.player, who.global_position + Vector3(0, 0.1, -Villager.IDLE_LOOKS - 3.2), Vector3.FORWARD)
 	_log.clear()
 	await frames(60)
 	same(count("step_"), 0, "standing still is silent")
@@ -181,7 +185,7 @@ func test_the_people_of_hearthfen_are_heard_on_their_rounds() -> void:
 	check(absf(steps.size() - far / 0.8) <= 1.0, "%d steps in %.1f m" % [steps.size(), far])
 	same(count("step_dirt"), steps.size(), "all of them on the road")
 	check(steps.all(func(e: Array) -> bool: return ears.any(func(p: Vector3) -> bool: return p.distance_to(e[1]) < 0.1)), "from where they walk")
-	await put(m.player, at + Vector3(0, 0.1, -2.0), Vector3.FORWARD)
+	await put(m.player, at + Vector3(0, 0.1, 0.3 - Villager.IN_THE_WAY), Vector3.FORWARD) # they stop only for whoever is in their way
 	_log.clear()
 	await frames(90)
 	same(count("step_"), 0, "and not while they stand and look at us")

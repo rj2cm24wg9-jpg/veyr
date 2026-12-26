@@ -98,6 +98,12 @@ bool graphics_check_uwp(ID3D12Device *p_device, const char *p_where, const char 
 	return true;
 }
 
+void graphics_gone_uwp() {
+	if (!lost.exchange(true)) {
+		OS_UWP::get_singleton()->get_host()->fatal("The system took the graphics card away while showing a picture (Compatibility renderer).");
+	}
+}
+
 bool graphics_lost_uwp() {
 	return lost;
 }

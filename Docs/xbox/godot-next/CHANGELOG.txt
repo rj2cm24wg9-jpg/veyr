@@ -18,6 +18,7 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 
 HEROES
 - You are one of the browser game's five people, in the armour you wear, and no longer a simple shape. You walk, run, roll, swing, dig and fall as they do.
+- The clothes and the beard you held back on 26 December are not in it. {WHAT THE FIVE WEAR INSTEAD}
 
 PLAYING TOGETHER
 - Your world has a code of six letters and numbers. A friend types it, or finds your world in the list.
@@ -55,4 +56,4 @@ WHAT WAS JOINED FOR THIS PACKAGE (branch claude/sharp-archimedes-g0u5b1, commit 
 - {OTHER LANES AND THEIR COMMITS, or delete this line}
 
 NOT IN DRIVE
-- {EVERY NUMBER FROM 0.2.19.0 TO THE ONE BEFORE THIS} were test builds. 0.2.19.0 and 0.2.20.0 had no playing together, no villagers and no quests.
+- {EVERY NUMBER FROM 0.2.19.0 TO THE ONE BEFORE THIS} were test builds. Some had no playing together and no quests, others had the clothes or the recordings you held back.

@@ -36,4 +36,3 @@ SMALLER
 WAITING FOR THE OWNER
 - The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out until their licence is confirmed. The game's own instruments and free recordings play in the place of most. Birds and crickets have none, so they are silent.
   The older packages 0.2.7.0, 0.2.8.0 and 0.2.9.0 in "Ready to Install" do contain them.
-- The hero's tunic, trousers and boots, and one beard: their makers' pack says CC0, one file in it says AGPL3. The list of assets marks them open.

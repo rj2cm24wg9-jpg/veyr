@@ -542,6 +542,11 @@ test("the drafts for the next Godot package cannot pass for a release and promis
   assert.match(notes, /0\.2\.20\.0 \(run 51848283493\) is not the replacement/);
   assert.match(notes, /Move, rename, replace and delete nothing/);
   assert.match(notes, /It must say ACCEPTED for the very file that goes to Drive/);
+  // the owner, 26 December 2026: "Hold those clothes". Nobody may read these pages as leave to upload a build that has them
+  assert.match(notes, /"Hold those clothes"/);
+  assert.match(notes, /0\.2\.21\.0, 0\.2\.24\.0, 0\.2\.28\.0 and 0\.2\.29\.0/);
+  assert.match(notes, /guard must find nothing held in it/);
+  assert.match(changes, /clothes and the beard you held back on 26 December are not in it/);
   // 0.2.18.0's menu words, and what is no longer so: a step that names a row nobody can find is worse than no step
   for (const n of [...names, "3 - CHARLIE TEST.txt", "4 - REPORT.txt"]) {
     const text = repo(`godot-next/${n}`);
@@ -575,8 +580,8 @@ test("Charlie's test pack stays a draft until lane 6's package exists, and its r
   assert.match(script, /BEFORE you start it again, fetch the files of step 15/);
   assert.match(script, /Do not uninstall, reset the app, add a certificate or change a network or security setting/);
   assert.match(script, /left out on purpose until their licence is settled/);
-  // 0.2.24.0 was the first package with both playing together and the crash fixes that passed every check
-  assert.match(script, /always 0\.2\.24\.0 or higher/);
+  // every package up to 0.2.29.0 that has this game also has the clothes the owner told us to hold
+  assert.match(script, /always 0\.2\.30\.0 or higher/);
   assert.match(raw[pack[1]], /Never send the Device Portal password/);
   for (const field of ["Clock time:", "Step number:", "Words on the screen or report page, exactly:", "Files fetched BEFORE starting again (yes / no):", "Same thing again on the second try:"])
     assert.ok(raw[pack[1]].includes(`\n${field}`), field);

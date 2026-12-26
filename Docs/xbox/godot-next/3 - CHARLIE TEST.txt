@@ -6,7 +6,7 @@ Allow an hour. Write the answers in "4 - REPORT.txt": its numbers are the step n
 Only one console? Do steps 1 to 8, 14 and 15.
 
 THE PACKAGE
-- Version: {VERSION} (always 0.2.24.0 or higher)
+- Version: {VERSION} (always 0.2.30.0 or higher)
 - Folder in Drive: {DRIVE FOLDER}
 - Game file: Veyrmarch_{VERSION}_x64.msix, {SIZE} bytes
 - SHA-256: {SHA256}

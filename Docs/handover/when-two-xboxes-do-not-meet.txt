@@ -1,0 +1,35 @@
+VEYRMARCH: WHEN TWO XBOXES DO NOT MEET, OR DROP OUT
+For 0.2.51.0. The full play test is "2 - TWO CONSOLE TEST.txt". This page is only for when playing together fails.
+
+BEFORE YOU START (one minute)
+[ ] Same package version on both. Menu, Play together, Connection details: the first line says "Version 1" on both.
+[ ] Same page, "This console:": the first three numbers are the same on both, for example 192.168.1. (same home only).
+[ ] Names set: Ash hosts, Bea joins.
+
+WHEN SOMETHING FAILS, IN THIS ORDER
+[ ] 1. Do not close or restart either game.
+[ ] 2. Write down the clock time and the message on EACH television, word for word.
+[ ] 3. On both: Menu, Play together, Connection details. Photograph both at once: only the last 12 lines show.
+[ ] 4. Try once more: Join by address, with the address on the host's page. Photograph both again.
+[ ] 5. Device Portal, File explorer, LocalState\logs: fetch start.log from BOTH consoles before starting again.
+       After a restart the same log is called start-1.log.
+[ ] 6. Send: both photos, both logs, same home or two homes, cable or Wi-Fi.
+
+WHAT THE TWO PAGES SAY (friend = joins, host = opened the world)
+Friend "no answer from ...", host has no "somebody knocks"   The network does not let them through. Same home: put both on the
+                                                             same network, not a guest network, best by cable. Two homes: the
+                                                             port or the address is wrong, or the provider blocks it.
+Host "turned ... away: their version is ..."                 Two different packages. Install the same one on both.
+Friend sees no world, but Join by address works              Only the search is blocked. Play on by address.
+Friend "the connection to the host is lost", then            Normal after a short dropout.
+"let in by" again
+Friend "lost for ... s" again and again, host is still open  The host's address changed. Read it on the host's page, join by it.
+Host "the network went away under our open world"            The host's own cable, Wi-Fi or router.
+Host "could not open UDP port 28765"                         An old copy still runs. On its tile: Menu, Quit. Start it again.
+
+WITH PACKAGE 2
+"Version 3" shows instead of 1. Join by address and Connection details are under Play together, Advanced. A friend can also use
+the world's code, and waits until the host lets them in. "nobody answers to" and a code means the same as "no answer from".
+
+The logs name your consoles' network addresses, and in two homes your internet address. Do not post them in public.
+Never send the Device Portal password.

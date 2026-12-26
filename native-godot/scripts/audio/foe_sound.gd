@@ -15,6 +15,8 @@ const ANSWER := 0.5
 const CALM := 5.0
 ## Seconds from one tick of Cookie's key to the next.
 const KEY := 0.13
+## An ember that bursts so near was thrown at this foe.
+const SCORCHED := 3.0
 
 var foe: SliceFoe
 
@@ -28,6 +30,7 @@ var _answer := 0.0
 var _down := 0.0
 var _calm := CALM
 var _tick := 0.0
+var _burnt := INF ## seconds since an ember burst on it
 
 
 func _ready() -> void:
@@ -40,10 +43,16 @@ func _ready() -> void:
 	_phase = VillageSound._phase(foe)
 	foe.asked.connect(func(_foe: SliceFoe, _damage: int, _from: Vector3) -> void:
 		_struck = true)
+	Sound.heard.connect(_on_heard)
 
 
 func _exit_tree() -> void:
 	Sound.forget(_feet.id)
+
+
+func _on_heard(cue: StringName, at: Variant) -> void:
+	if cue == &"burn" and (at == null or foe.global_position.distance_to(at) < SCORCHED): # our own is told without a place
+		_burnt = 0.0
 
 
 func _process(dt: float) -> void:
@@ -69,8 +78,9 @@ func _wounds(dt: float, mouth: Vector3) -> void:
 	_answer -= dt
 	# a boss has less health again when a friend leaves: that is no wound
 	var told := foe.hp < _hp and is_equal_approx(foe.max_hp, _most)
-	if (_struck or told and _answer <= 0.0) and Sound.since(&"burn") > 0.1: # the ember has a sound of its own
+	if (_struck or told and _answer <= 0.0) and _burnt > 0.1: # the ember has a sound of its own
 		Sound.hit(false, mouth)
+	_burnt += dt
 	if _struck:
 		_answer = ANSWER
 	elif told:

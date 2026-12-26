@@ -8,9 +8,8 @@ enum {
 	SAPPHIRE, GRAVEIRON, RUBY, EMBERITE, VEYRHEART,
 	RUBBLE, ## stone somebody laid
 }
-## The open air above the ground, in a grown chunk. Not materials: they are never in a save, and what is dug there is soil.
+## The open air above the ground, in a grown chunk. Not a material: it is never in a save, and what is dug there is soil.
 const SKY := 255
-const HELD_SKY := 254 ## over ground that may not be dug
 
 ## material -> its row in data/ores.json. A material's number is in saves: add at the end, never renumber.
 const ORE := {
@@ -78,7 +77,7 @@ static func is_footing(p: Vector3i) -> bool:
 
 ## How much of a material one swing takes: DigField's rule, for every ore.
 static func bite(mat: int, pick_tier: int) -> float:
-	if mat == BEDROCK or mat == HELD_SKY:
+	if mat == BEDROCK:
 		return 0.0
 	if mat == SOIL or mat == SKY:
 		return 1.0

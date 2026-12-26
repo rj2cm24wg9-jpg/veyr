@@ -310,10 +310,22 @@ bool DisplayServerUWP::has_feature(DisplayServerEnums::Feature p_feature) const 
 	}
 }
 
+static Size2i asked_picture() { // --picture=1920x1080
+	for (const String &word : OS::get_singleton()->get_cmdline_args()) {
+		if (word.begins_with("--picture=")) {
+			const String wanted = word.trim_prefix("--picture=");
+			// A larger one takes the graphics card away on a console.
+			return Size2i(wanted.get_slicec('x', 0).to_int(), wanted.get_slicec('x', 1).to_int()).min(Size2i(3840, 2160));
+		}
+	}
+	return Size2i();
+}
+
 void DisplayServerUWP::_read_display(bool p_tell) {
 	host->display(&display);
-	const Picture most = largest_picture(host->device);
-	const Size2i now(CLAMP(display.window_width, 1, most.width), CLAMP(display.window_height, 1, most.height));
+	const Picture picture = picture_for(VeyrDevice(host->device), { display.window_width, display.window_height }, { display.screen_width, display.screen_height });
+	const Size2i asked = asked_picture();
+	const Size2i now = asked.x > 0 && asked.y > 0 ? asked : Size2i(picture.width, picture.height);
 	if (now == size) {
 		return;
 	}

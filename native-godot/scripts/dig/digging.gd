@@ -27,6 +27,14 @@ func _ready() -> void:
 	land.stream.until = func() -> bool: return land.ready_at(hero.global_position)
 	hero.lowest = -DeepRock.DEPTH * DeepRock.CELL - 20.0
 	hero.mined.connect(_on_mined)
+	for row in OreSeam.rows():
+		var s := OreSeam.make(row)
+		s.position.y = 0.0 if maxf(absf(s.position.x), absf(s.position.z)) < Hearthfen.HALF else land.land.height(s.position.x, s.position.z)
+		site.seams.append(s)
+		land.add_child(s)
+	land.replaced.connect(func() -> void: # another world, or a new journey
+		for s in site.seams:
+			s.renew())
 	hero.progress.changed.connect(_gates)
 	site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void: _swung_at = Time.get_ticks_msec())
 	Net.got.connect(_on_got)
@@ -64,6 +72,23 @@ func _gates() -> void:
 		if table.needs[i] != null and not main.player.progress.flags.has(table.needs[i]):
 			shut[i] = table.why
 	land.of_land().shut = shut
+
+
+## What X would do here (Main._near).
+func near(here: Vector3) -> Dictionary:
+	var best: OreSeam = null
+	for s in site.seams:
+		if s.left > 0 and here.distance_to(s.global_position) < (OreSeam.REACH if best == null else here.distance_to(best.global_position)):
+			best = s
+	if best == null:
+		return {}
+	return {"label": best.words(main.player), "act": func() -> void:
+		var hero := main.player
+		if OreSeam.pick_tier(hero) < best.tier:
+			hero.said.emit(best.refusal())
+			Sound.play(&"deny")
+		elif hero.reach_down():
+			hero.mine(best.global_position + Vector3.UP, Vector3.ZERO)}
 
 
 func _on_mined(r: Dictionary, where: Vector3) -> void:

@@ -191,7 +191,7 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 		var s := r.randf_range(0.8, 1.5)
 		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s)
 		# after the dice, so the rest of the forest stands where it always has
-		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
+		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or OreSeam.near(p, 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
 			continue
 		var k := Still.square(p)
 		if not squares.has(k):

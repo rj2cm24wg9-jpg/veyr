@@ -21,6 +21,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   and warnings as you go in. Fernhollow Burrow and the Bramble Grotto are made as well but cannot be reached yet: they open with
   Hearthfen's real land.
 - **Things to gather** are real models: a mossy fallen log, split flint, nettles.
+- **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
+  with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
 - **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,

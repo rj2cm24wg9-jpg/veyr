@@ -30,6 +30,7 @@ func _ready() -> void:
 	_set_seed(1) # every new world has rock of its own, and a test wants the same one each time
 	starts()
 	await grass()
+	await seams()
 	await refused()
 	await walk()
 	await kept()
@@ -309,6 +310,59 @@ func wall(l: CaveNet.Live) -> void:
 
 
 ## Every hoard and rune stone of a cave: found once, with what the live game puts in it.
+## The ore in the open: where the web game has it, worked by its rule, by swing or by X, and it grows back.
+func seams() -> void:
+	var all: Array = site.seams
+	ok("thirteen seams stand in the open land", all.size() == 13, all.size())
+	var trees := 0
+	for s: OreSeam in all:
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = SphereShape3D.new()
+		q.shape.radius = 0.8
+		q.transform.origin = s.global_position + Vector3(0, 4.6, 0)
+		q.collision_mask = 3
+		trees += hero.get_world_3d().direct_space_state.intersect_shape(q).size()
+	ok("and no tree stands in one", trees == 0, trees)
+	var s: OreSeam = all.filter(func(one: OreSeam) -> bool: return one.id == "seam_over_copper_0")[0]
+	ok("copper is where the web game has it", s.position.is_equal_approx(GameData.from_web(60, 28)), s.position)
+	hold("wpn_iron_sword")
+	await stand(s.global_position + Vector3(0, 0.2, -2.2))
+	ok("it asks for a pick", str(main._near().get("label", "")).begins_with("Copper · Equip "), main._near().get("label", ""))
+	hold("wpn_stone_pick")
+	ok("and with one it is offered", main._near().get("label", "") == "Mine Copper · 0/4", main._near().get("label", ""))
+	var ore := hero.bag.count_of("mat_copper")
+	var stone := hero.bag.count_of("mat_stone")
+	var edits: int = site.land.of_land().edits.size()
+	var blows := 0
+	while s.left > 0 and blows < 8:
+		blows += 1
+		hero.stamina = 100.0
+		if blows % 2: # X
+			Pad.send("interact", true)
+			Pad.send("interact", false)
+			for i in 45:
+				await step()
+		else: # RT, aimed at it
+			look_along(s.global_position + Vector3.UP * 0.6 - hero.global_position - Vector3.UP * 1.6)
+			for i in 20:
+				await step()
+			await swing()
+		ok("blow %d takes one hit" % blows, s.left == 4 - blows, s.left)
+		if blows < 4:
+			ok("and pays nothing yet", hero.bag.count_of("mat_copper") == ore)
+	ok("the last pays three copper and a stone", hero.bag.count_of("mat_copper") == ore + 3 and hero.bag.count_of("mat_stone") == stone + 1, [hero.bag.count_of("mat_copper") - ore, hero.bag.count_of("mat_stone") - stone])
+	ok("the ground under it is whole", site.land.of_land().edits.size() == edits)
+	ok("rubble bars nobody and is not offered", s._shape.disabled and not str(main._near().get("label", "")).begins_with("Mine"))
+	s._process(149.0)
+	ok("it is not back too soon", s.left == 0)
+	s._process(1.1)
+	ok("and is back after two and a half minutes", s.left == 4)
+	s.strike(s.global_position + Vector3.UP, 3)
+	ok("a better pick takes two at a blow", s.left == 2, s.left)
+	s.renew()
+	hero.bag.take("wpn_iron_sword", 1)
+
+
 ## It is dark in every room and dressed the same each time, nothing hangs in the air, and it is day again on the grass.
 func dressed(l: CaveNet.Live) -> void:
 	var caves: Node = main.systems["caves"]

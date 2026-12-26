@@ -148,6 +148,8 @@ func stands(cell: Vector2i) -> Array:
 
 
 func _off_mouths(at: Vector2) -> bool:
+	if OreSeam.near(Vector3(at.x, 0, at.y), 3.5):
+		return false
 	return mouths.all(func(m: Mouth) -> bool:
 		var p := at - m.at
 		return p.distance_to(m.into * 2.0) > REACH and (absf(p.dot(m.aside)) > 4.5 or absf(p.dot(m.into)) > REACH + 2.0))

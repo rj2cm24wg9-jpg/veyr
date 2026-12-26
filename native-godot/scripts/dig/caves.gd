@@ -94,6 +94,8 @@ func near(here: Vector3) -> Dictionary:
 
 ## With the best pick in the pack, whatever is in the hand.
 func _break(cave: String) -> void:
+	if not land.of_land().walls.has(cave): # it fell this very moment
+		return
 	var hero := main.player
 	var best := -1
 	var tier := 0

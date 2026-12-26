@@ -6,7 +6,7 @@ extends Node
 signal action(name: String, down: bool)
 ## The player picked up the controller, or went to the keyboard: prompts redraw.
 signal device_changed
-## The controller in use went away. `missing` stays true until one is back.
+## The controller in use went away. `missing` stays true until one is back, and inside a menu until it is touched.
 signal lost
 
 const SHIFT := PadLayout.SHIFT
@@ -23,6 +23,8 @@ const BUTTONS := {
 const TRIGGERS := {6: JOY_AXIS_TRIGGER_LEFT, 7: JOY_AXIS_TRIGGER_RIGHT}
 const NAMES := ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "D-pad up", "D-pad down", "D-pad left", "D-pad right"]
 
+## What the engine's own menus read of a controller.
+const IN_MENUS: Array[StringName] = [&"ui_accept", &"ui_cancel", &"ui_up", &"ui_down", &"ui_left", &"ui_right"]
 const OPENERS := ["bag", "journal", "map", "craft", "gear"]
 const MOUSE := {"attack": "Left mouse", "block": "Right mouse"}
 
@@ -50,10 +52,22 @@ var using_pad := true
 var from_arrow := false
 ## The controller that was in use is gone and none has taken its place.
 var missing := false
+## Nobody is to play yet: the picture at the start is still up. No button, stick or key does anything, and a button held
+## when this ends has to be let go first, as behind the web game's loading page. A stick held then walks on.
+var shut := false:
+	set(on):
+		if on != shut:
+			shut = on
+			_hold.shut(on)
+			release_all()
+			if on:
+				_still(STICKS.keys())
+				_still(IN_MENUS)
+			else:
+				_ask_sticks()
 
 var _codes: Dictionary = {}
 var _by_code: Dictionary = {}
-var _pulled: Dictionary = {}
 var _live: Dictionary = {}
 var _keys_live: Dictionary = {}
 var _held: Dictionary = {}
@@ -63,6 +77,9 @@ var _shift_time := 0.0
 var _listener := Callable()
 ## The controller last touched, or -1.
 var _device := -1
+## Who holds what, and what of it counts.
+var _hold := PadHold.new()
+var _from: Dictionary[int, int] = {}
 ## Action names, made once: the frame clock below asks for each of them every frame.
 var _raw: Dictionary[int, StringName] = {}
 var _keyed: Dictionary[String, StringName] = {}
@@ -108,30 +125,29 @@ func _ready() -> void:
 	InputMap.action_add_event("ui_accept", choose)
 	for code: int in BUTTONS.keys() + TRIGGERS.keys():
 		_raw[code] = StringName(raw(code))
+	for code: int in BUTTONS:
+		_from[BUTTONS[code]] = code
 	for a: String in KEYS:
 		# a stick's keys are read as the stick
 		if not STICKS.has(a):
 			_keyed[a] = StringName("key_" + a)
 	Input.joy_connection_changed.connect(_on_connection)
+	for id in Input.get_connected_joypads():
+		_hold.came(id)
 
 
 func _process(dt: float) -> void:
-	for code: int in BUTTONS:
-		var it := _raw[code]
-		if Input.is_action_just_pressed(it):
-			button(code, true)
-		if Input.is_action_just_released(it):
-			button(code, false)
-	var point := Settings.part("trigger_point")
-	for code: int in TRIGGERS:
-		var was: bool = _pulled.get(code, false)
-		var now := PadLayout.pulled(was, Input.get_action_raw_strength(_raw[code]), point)
-		if now != was:
-			_pulled[code] = now
-			button(code, now)
+	_look()
+	if _hold.news.size() > 1:
+		_lb_first()
+	while not _hold.news.is_empty():
+		var n: Vector2i = _hold.news.pop_front()
+		button(n.x, n.y == 1)
+	# after a hitch, or a night in the console's sleep, a moment is still some frames long
+	_hold.pass_time(minf(dt, 0.05))
 	for a: String in _keyed:
 		# in a menu Space chooses, so it must not also be the dodge that goes back
-		if menu and a == "dodge":
+		if shut or menu and a == "dodge":
 			continue
 		if Input.is_action_just_pressed(_keyed[a]):
 			_keys_live[a] = true
@@ -142,16 +158,82 @@ func _process(dt: float) -> void:
 		_shift_time += dt
 
 
-## With two controllers on, only the one being played with counts: the other must not keep the game running alone.
+## A console names the buttons that came down since its last look in an order of its own, A, B, X and Y before LB. LB counts
+## for all of them, as in the web game (PadLayers.events), or LB + B is a dodge.
+func _lb_first() -> void:
+	var down := _hold.news.find(Vector2i(LB, 1))
+	var up := _hold.news.find(Vector2i(LB, 0))
+	if down > 0 and (up < 0 or up > down):
+		_hold.news.remove_at(down)
+		_hold.news.push_front(Vector2i(LB, 1))
+
+
+## What is down is what the controllers say is down. Events tell it first and in order (_input), but one that somebody else
+## dealt with before it got there must not leave a button stuck.
+func _look() -> void:
+	var point := Settings.part("trigger_point")
+	for code: int in BUTTONS:
+		if Input.is_action_pressed(_raw[code]) != (_hold.all >> code & 1 == 1):
+			_ask(code, point)
+	for code: int in TRIGGERS:
+		var was := _hold.all >> code & 1 == 1
+		if PadLayout.pulled(was, Input.get_action_raw_strength(_raw[code]), point) != was:
+			_ask(code, point)
+	for way in 2:
+		if _hold.waits >> PadHold.STICK + way & 1:
+			_ask(PadHold.STICK + way, point)
+
+
+## Asks every controller about one button.
+func _ask(code: int, point: float) -> void:
+	for id: int in _hold.here() + Input.get_connected_joypads():
+		if BUTTONS.has(code):
+			_hold.hear(id, code, Input.is_joy_button_pressed(id, BUTTONS[code]))
+		elif TRIGGERS.has(code):
+			_hold.hear(id, code, PadLayout.pulled(_hold.has(id, code), Input.get_joy_axis(id, TRIGGERS[code]), point))
+		else:
+			_hold.hear(id, code, absf(Input.get_joy_axis(id, code - PadHold.STICK)) >= 0.5)
+
+
+## The engine goes on holding what a controller holds, whatever lies over the game.
+func _still(actions: Array) -> void:
+	for a: StringName in actions:
+		Input.action_release(a)
+
+
+## A stick that is held still says nothing by itself.
+func _ask_sticks() -> void:
+	for id: int in _hold.here() + Input.get_connected_joypads():
+		for way: JoyAxis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+			var e := InputEventJoypadMotion.new()
+			e.device = id
+			e.axis = way
+			e.axis_value = Input.get_joy_axis(id, way)
+			Input.parse_input_event(e)
+
+
+## With two controllers on, only the one being played with counts: the other must not keep the game running alone, nor
+## take away what the one in use holds.
 func _on_connection(id: int, connected: bool) -> void:
 	if connected:
-		missing = false
+		_hold.came(id)
+		missing = missing and _hold.unanswered
 		return
-	release_all()
-	if using_pad and not missing and (id == _device or Input.get_connected_joypads().is_empty()):
+	var let_go := _hold.gone(id)
+	var in_use := id == _device or _hold.here().is_empty()
+	if in_use:
 		_device = -1
+	if using_pad and not missing and in_use:
+		release_all()
 		missing = true
+		_hold.unanswered = menu
 		lost.emit()
+		return
+	for code in let_go:
+		if code == LB:
+			_shift = false # cut short, it is no tap
+		else:
+			button(code, false)
 
 
 ## One controller button going down or up, by its W3C number. Tests drive this directly.
@@ -207,14 +289,20 @@ func held(a: String) -> bool:
 	return _held.get(a, false)
 
 
-## A menu opening, a lost controller or a lost window must not leave a trigger stuck down.
+## A menu opening, a lost controller or a lost window must not leave a trigger stuck down, and the press that did it is
+## used up: it is not one more in what comes next.
 func release_all() -> void:
+	_hold.news.clear()
 	_shift = false
 	_live.clear()
 	_keys_live.clear()
 	for a: String in _held.keys():
 		if _held[a]:
 			send(a, false)
+	# LB that is held all the while is still LB, as in the web game. It has been used: letting go of it steps nothing
+	if not menu and _hold.counts(LB):
+		_shift = true
+		_chord = true
 
 
 func label(a: String) -> String:
@@ -264,7 +352,7 @@ func give(a: String, code: int) -> bool:
 func rumble(low: float, high: float, seconds: float) -> void:
 	var much := Settings.part("vibration")
 	if much > 0.0:
-		for id in Input.get_connected_joypads():
+		for id: int in ([_device] if _device >= 0 else Input.get_connected_joypads()):
 			Input.start_joy_vibration(id, high * much, low * much, seconds)
 
 
@@ -297,12 +385,19 @@ func _dead() -> void:
 
 
 func _input(e: InputEvent) -> void:
+	var asked := _hold.unanswered
+	var counts := not (e is InputEventJoypadButton or e is InputEventJoypadMotion) or _counts(e)
 	var pad := using_pad
 	if e is InputEventJoypadButton or e is InputEventJoypadMotion and absf(e.axis_value) > 0.5:
-		_device = e.device
-		missing = false
+		# one that only holds what it held before does not take over from the one being played with
+		if counts or not _device in _hold.here():
+			_device = e.device
+		missing = missing and _hold.unanswered
 	elif missing and (e is InputEventKey or e is InputEventMouseButton):
 		missing = false # they went on with the keyboard
+		_hold.unanswered = false
+	if asked and not _hold.unanswered:
+		missing = false
 	if e is InputEventJoypadButton or e is InputEventJoypadMotion and absf(e.axis_value) > 0.5:
 		pad = true
 	elif e is InputEventKey or e is InputEventMouseButton or e is InputEventMouseMotion and e.relative.length() > 3.0:
@@ -310,6 +405,24 @@ func _input(e: InputEvent) -> void:
 	if pad != using_pad:
 		using_pad = pad
 		device_changed.emit()
+	if shut:
+		_still(STICKS.keys())
+	if not counts:
+		# the menus read the controller themselves, so it is kept from them here
+		get_viewport().set_input_as_handled()
+		for a in IN_MENUS:
+			if e.is_action(a):
+				Input.action_release(a)
+
+
+## False for what was held before the controller or the game was back, until it has been let go.
+func _counts(e: InputEvent) -> bool:
+	if e is InputEventJoypadButton:
+		return not _from.has(e.button_index) or _hold.hear(e.device, _from[e.button_index], e.pressed)
+	for code: int in TRIGGERS:
+		if e.axis == TRIGGERS[code]:
+			return _hold.hear(e.device, code, PadLayout.pulled(_hold.has(e.device, code), e.axis_value, Settings.part("trigger_point")))
+	return e.axis > JOY_AXIS_LEFT_Y or _hold.hear(e.device, PadHold.STICK + e.axis, absf(e.axis_value) >= 0.5)
 
 
 static func raw(code: int) -> String:
@@ -328,5 +441,10 @@ func _add(a: String, dead: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		release_all()
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			_hold.cover()
+			release_all()
+			_still(IN_MENUS)
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED:
+			_hold.uncover()

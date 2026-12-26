@@ -7,6 +7,7 @@ import { CONSOLE_LABEL, isXbox, tv, tvRatio } from "../input/platform";
 import { XBOX_PROFILE, overBudget, xboxPixels } from "../input/xboxProfile";
 import { diagPin, sceneGeometryBytes } from "./engine/diag";
 import { menuDrawDue, safePixels, safeStart, softwareGpu } from "./engine/safeStart.ts";
+import { SceneWarmer, WarmUp } from "./engine/warmScene.ts";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
@@ -2558,8 +2559,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
     await tick();
     watchMaterialUniforms(scene);
-    // warm the GPU: compile everything once from the title view
-    renderer.compile(scene, camera);
+    // warm the GPU: compile everything once from the title view (a console does it in small steps: see `warmUp`)
+    if (!isXbox() || BENCH) renderer.compile(scene, camera);
     loading = 1;
     mode = "title";
     void setGroundSurfaces(gfx.surfaces, { renderer, scene, camera });
@@ -6896,6 +6897,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let fpsT = 0;
   /** Xbox Safe Startup: when the scene behind a menu was last drawn, and how long the frame after that took */
   let drewAt = 0, menuCost = 0, drewLast = false;
+  /** A console readies the scene in small steps: behind the title's painting, then what is left before it is first seen. */
+  const warmer = new SceneWarmer(renderer, scene);
+  const warmUp = new WarmUp(() => {
+    // the lights and fires near the camera decide which programs are made: as the first real drawing will have them
+    cull();
+    updateFireFx(0);
+    return warmer.begin(post.enabled || hasFire());
+  }, () => {
+    encodeAir(!post.enabled && !hasFire());
+    return warmer.step(camera);
+  }, () => warmer.dispose());
   let smokeT = FREEZE ? Infinity : 0;
   let ambT = FREEZE ? Infinity : 0;
   let cullT = 0;
@@ -7487,7 +7499,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // frame rate stays under ~24 fps. This used to run in play only, so the
     // title screen — which renders the full Hearthfen scene — could saturate
     // a weak GPU with no way down (playtest blocker #11 / M2).
-    if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH && !PINNED) {
+    if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH && !PINNED && !warmUp.busy) {
       // fewer pixels first, for as long as that helps; a whole preset only when it does not (or things are far too slow)
       // (it aims for 60: a frame held back to a steady 30 on purpose counts as one that was on time)
       if (gfx.adaptive && !FIXED) pace.frame(xbox && tv().cap ? (real * tv().cap) / 60 : real);
@@ -7511,6 +7523,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     } else autoT = 0;
     resize();
+    if (xbox) {
+      if (world && mode !== "loading") warmUp.tick(now, mode === "title");
+    } else if (warmUp.busy || warmUp.wanted) warmUp.end(); // played another way since (Settings)
     let dt = rdt;
     if (held) dt = 0;
     else if (hitStop > 0) {
@@ -7762,7 +7777,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // slow one behind character select and create only now and then
       const menu = xbox && (mode === "loading" || mode === "title" || mode === "select" || mode === "create");
       if (drewLast) menuCost = real * 1000;
-      drewLast = !menu || (mode !== "loading" && mode !== "title" && menuDrawDue(now - drewAt, menuCost));
+      drewLast = !warmUp.busy && (!menu || (mode !== "loading" && mode !== "title" && menuDrawDue(now - drewAt, menuCost)));
       if (drewLast) {
         drewAt = now;
         updateFireFx(rdt);
@@ -9533,6 +9548,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
       skyEnv?.dispose();
+      warmUp.end();
       renderer.dispose();
       delete window.__veyr;
     },
@@ -9799,6 +9815,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     async startOnline(realm, e, isCurrent) {
       if (disposed || !isCurrent()) return;
       audio.unlock();
+      // a console goes in once the scene can be drawn without holding the page: until then (12 s at most) the menu's notice stays
+      if (isXbox() && !BENCH) {
+        await warmUp.when();
+        if (disposed || !isCurrent()) return;
+      }
       leaveOnline();
       const c = e.character;
       const w = e.world;

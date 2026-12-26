@@ -35,6 +35,7 @@ var mana := 0.0
 var first_person := false
 var controls := true
 var blocking := false
+var building := false ## the buttons place pieces: no blow, guard or dodge. Walking and looking go on
 var block_time := 0.0
 var lock_on: SliceFoe
 var safe := 0.0 ## seconds in which nothing hurts: somebody has just pulled us up
@@ -154,7 +155,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _on_action(a: String, down: bool) -> void:
-	if not down or not controls or hp <= 0.0:
+	if not down or not controls or hp <= 0.0 or building and a != "perspective":
 		return
 	match a:
 		"dodge": dodge()
@@ -175,7 +176,7 @@ func _physics_process(dt: float) -> void:
 		var speed_ := LOOK_SPEED * (Settings.part("aim_speed") if blocking else 1.0) * dt
 		look(-turn.x * speed_, -turn.y * speed_ * 0.75)
 	_hold_lock(dt)
-	_guard(live and Pad.held("block"), dt)
+	_guard(live and not building and Pad.held("block"), dt)
 	var want := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y)
 	var running := live and Pad.held("sprint") and stick.length() > 0.3 and stamina > 0.0 and not blocking
 	var speed := GameData.sprint_speed if running else GameData.walk_speed
@@ -202,7 +203,7 @@ func _physics_process(dt: float) -> void:
 	if global_position.y < lowest:
 		global_position = home
 		velocity = Vector3.ZERO
-	_attack(live, dt)
+	_attack(live and not building, dt)
 	var way := want if lock_on == null and _swing <= 0.0 and not blocking else forward()
 	if hands and _toward:
 		way = _toward

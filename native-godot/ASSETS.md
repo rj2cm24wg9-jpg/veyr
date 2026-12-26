@@ -27,6 +27,7 @@ shows it in the game.
 | The hero, one of five people, and friends in co-op | `art/heroes/` (`tools/heroes`), 5 bodies | Bodies: MakeHuman and its community. Clothes: six Meshy models from the project's Drive. Boots of two, and the armour: Mint. Shaped and dressed in Blender | CC0 1.0; clothes CC BY 4.0, credited in the game (`PersonLook.CREDITS`) | Evidence, file by file: `Docs/art/RIGHTS_PEOPLE.md` |
 | Nine suits of armour | `art/heroes/` | The web game: figures by Mint (mint.gg), cut out, fitted and recoloured in Blender | CC0 1.0 | The web game's own suits |
 | Goblins, Cookie | `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's |
+| The 30 pieces of a homestead, Hearthfen's bench, the hunters' fire | `data/homestead_shapes.json` | the web game's own shapes (`web/src/game/world/homestead-view.ts`), written out by `tools/export_data.mjs` | the project's own | They fit the 2 m grid and each other, and a kind is one draw. Drive has benches, anvils, a bedroll and a campfire from several makers: none is a set, and none fits the grid. Better looks: open, lane 5 |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Hills, trees, the copper hill, the ground and its caves, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 

@@ -21,6 +21,12 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
   beaten him the game no longer leads to an empty ring.
 - **Another version:** the host is told too when a console with another version wants to come in.
+- **Building:** LB + Y. Thirty pieces from a floor to a well, each once you have had its materials in hand. A or RT places, Y turns, LB and
+  RB choose, the D-pad reaches further, X takes down for half the price, B leaves. The piece shows green where it may stand, and the
+  panel says why where it may not. What you build is solid, saved with your journey, and nobody can dig the ground from under it.
+- **Home:** a bed to wake in, chests, a fire that gives health back, and nine stations that make their own things and can be improved.
+- **Crafting at a bench:** Hearthfen's bench and forge and the hunters' fire are open. Stand there and press X at yours, or D-pad down.
+  While friends are in your world your home is out of sight and out of reach, as in the first version of the game.
 - **Crafting:** the page stays open for the next thing, still on what you made. Left and right choose how many, A makes them all. Beside
   the list it says what is ready or missing, what is short first and where to gather it, and when the pack has no room. What you
   carry already can be equipped there.

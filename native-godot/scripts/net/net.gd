@@ -22,7 +22,7 @@ signal knocked(id: int, who: String)
 enum { ALONE, HOST, JOINING, GUEST }
 
 ## Raise this whenever what is sent changes: two different versions must refuse each other, not misread each other.
-const PROTO := 2
+const PROTO := 3
 ## An Xbox app may not use ports 57344 to 65535, and fixed ones belong between 1025 and 49151.
 const PORT := 28765
 const FIND_PORT := 28766

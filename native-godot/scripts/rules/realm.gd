@@ -50,7 +50,7 @@ const RULES: Dictionary = {
 	"earth_change": [CHARACTER, &"_rule_earth_change"], "codex": [CHARACTER, &"_rule_codex"],
 	"codex_save": [CHARACTER, &"_rule_codex_save"],
 	# the running village's own, in realm_village.gd
-	"felled": [CHARACTER, &"_rule_felled"], "set_down": [CHARACTER, &"_rule_set_down"],
+	"felled": [CHARACTER, &"_rule_felled"], "set_down": [CHARACTER, &"_rule_set_down"], "pulled_up": [CHARACTER, &"_rule_pulled_up"],
 }
 
 

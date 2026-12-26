@@ -254,7 +254,7 @@ static func missing() -> Array[String]:
 func _process(dt: float) -> void:
 	_clock += dt
 	_since_save += dt
-	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and player.hp > 0.0:
+	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and _may_save():
 		keep()
 	var here := player.global_position
 	# the bell waits for whoever is speaking
@@ -275,8 +275,13 @@ func _process(dt: float) -> void:
 
 ## Game writes a journey by itself when the console puts us aside. The deep has none.
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0 and not Game.playing():
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and _may_save() and not Game.playing():
 		save()
+
+
+## Not in the middle of a fall, unless we lie waiting for a friend: whoever opens that journey wakes at the bedroll (`restore`).
+func _may_save() -> bool:
+	return player.hp > 0.0 or coop != null and coop.rescue.down
 
 
 ## Writes the journey and waits for the disk.
@@ -414,6 +419,9 @@ func _near() -> Dictionary:
 	var here := player.global_position
 	if player.hp <= 0.0:
 		return {}
+	var fallen := coop.rescue.near()
+	if not fallen.is_empty():
+		return fallen
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
 	var tanic := here.distance_to(world.tanic) < TALK_REACH
@@ -627,10 +635,17 @@ func _show_pay(what: Dictionary) -> void:
 
 
 func _on_died() -> void:
-	_lines.clear()
-	hud.say("You fell.", 5.0)
-	await get_tree().create_timer(2.5).timeout
-	if player.hp <= 0.0: # or something else has woken them since
+	break_off()
+	if not coop.fell(): # a friend may still pull us up
+		wake()
+
+
+## Up again in the village, after a while on the ground.
+func wake(after := 2.5) -> void:
+	if after > 0.0:
+		hud.say("You fell.", 5.0)
+		await get_tree().create_timer(after).timeout
+	if player.hp <= 0.0 and not coop.rescue.down: # or something else has woken them since, and they may lie there again
 		player.revive()
 		hud.say("Hearthfen. Still breathing.", 5.0)
 		_save_soon = true

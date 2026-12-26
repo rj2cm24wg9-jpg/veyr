@@ -535,6 +535,46 @@ func test_meets_a_blow() -> void:
 	await _close()
 
 
+## By a friend who fell, or at something on the ground.
+func test_kneels_with_empty_hands() -> void:
+	await _open([["wpn_stone_knife", 1]])
+	var bag := JourneyBag.new()
+	hero.bag = bag
+	bag.follow_game()
+	JourneyAid.give("arm_leather_chest")
+	check(JourneyAid.wear("wpn_stone_knife") and JourneyAid.wear("arm_leather_chest"), "a knife and a jerkin on")
+	await frames(4)
+	var held: StringName = hero.figure.person.held
+	check(held != &"bare", "a knife in hand: %s" % held)
+	hero.kneel(1.5, Vector3(1, 0, 0))
+	await frames(4)
+	check(hero.hands and hero.swing_left() > 1.3, "on one knee, for as long as it takes: %.2f" % hero.swing_left())
+	near(hero.yaw, PI / 2, 0.01, "turned to whoever it is")
+	same(hero.figure.person.held, &"bare", "the knife is put by")
+	JourneyAid.give("mat_fibre")
+	await frames(4)
+	same(hero.figure.person.held, &"bare", "and stays so, whatever comes into the bag meanwhile")
+	check(hero.outfit.cut > 0.0, "armour on: %.3f" % hero.outfit.cut)
+	var had := hero.hp
+	hero.take_hit(20, HERE + Vector3(0, 0, 2))
+	var plain := roundf(20.0 * (1.0 - hero.outfit.cut))
+	near(had - hero.hp, plain, 0.01, "a blow is what it always is")
+	await frames(40)
+	hero.open_to_harm = Rescue.HURT_MORE
+	had = hero.hp
+	hero.take_hit(20, HERE + Vector3(0, 0, 2))
+	near(had - hero.hp, roundf(plain * 1.25), 0.01, "a quarter worse for whoever helps, after the armour")
+	hero.open_to_harm = 1.0
+	hero.kneel(1.5)
+	await frames(4)
+	hero.kneel(0.0)
+	await frames(4)
+	check(not hero.hands and hero.swing_left() == 0.0, "up again")
+	same(hero.figure.person.held, held, "with the knife")
+	bag.let_go()
+	await _close()
+
+
 func test_a_real_goblin_comes() -> void:
 	await _open()
 	_foe(HERE + Vector3(0, 0, 6))

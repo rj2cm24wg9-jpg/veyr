@@ -69,6 +69,8 @@ var work := Callable()
 var tools: Array[Callable] = []
 ## What came of the last blow against us: dodge, parry, block or hit.
 var met_with := ""
+## How much worse a blow is just now: for whoever kneels by a friend who fell (web: ReviveChannel.hurtScale).
+var open_to_harm := 1.0
 
 var _done := false
 var _lands := 0.0
@@ -259,8 +261,12 @@ func _dress() -> void:
 			on[GameData.item(s["def"]).get("slot", "")] = s["def"]
 	for slot: String in ["head", "chest", "hands", "legs", "feet"]:
 		body.wear(StringName(slot), StringName(on.get(slot, "")))
-	body.hold(&"hand_r", StringName(on.get("main", "")))
-	body.hold(&"shield", StringName(on.get("off", "")))
+	_take_in_hand(StringName(on.get("main", "")), StringName(on.get("off", "")))
+
+
+func _take_in_hand(main: StringName, off: StringName) -> void:
+	body.hold(&"hand_r", main)
+	body.hold(&"shield", off)
 
 
 # ------------------------------------------------------------------ buttons
@@ -963,6 +969,8 @@ func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
 			_holding = false
 	if d > 0.0:
 		d = maxf(1.0, roundf(d * (1.0 - outfit.cut) * (1.0 - growth.mark("guard"))))
+		if open_to_harm != 1.0:
+			d = maxf(1.0, roundf(d * open_to_harm))
 	if growth.has("laststand") and d >= Game.hp and Game.hp > 1.0 and _clock - _stood > 180.0:
 		_stood = _clock
 		d = Game.hp - 1.0
@@ -1025,16 +1033,18 @@ func _fall(killer: String) -> void:
 	fell.emit(killer)
 
 
-## On their feet again, where the world put them: rested, or with `part` of their health, and nothing touches them for `safe` seconds.
+## On their feet again, where the world put them, and nothing touches them for `safe` seconds: rested, or, where a friend pulled
+## them up, with `part` of their health and nothing else given back (web: Game.ts, reviveTick).
 func stand_up(part := 1.0, safe := 1.0) -> void:
 	dead = false
 	downed = false
 	action = ""
 	_state_shown = ""
-	Game.hp = max_hp * part
-	stamina = max_stamina
-	mana = max_mana
-	hunger = maxf(hunger, 50.0)
+	Game.hp = clampf(roundf(max_hp * part), 1.0, max_hp)
+	if part >= 1.0:
+		stamina = max_stamina
+		mana = max_mana
+		hunger = maxf(hunger, 50.0)
 	_knock = Vector2.ZERO
 	_safe = safe
 	if body.has_method("renew"):
@@ -1252,7 +1262,7 @@ func _tell() -> void:
 # ------------------------------------------------------------------ the view
 
 func _process(dt: float) -> void:
-	if controls and not dead:
+	if controls and (not dead or downed): # whoever lies waiting for a friend can look round for them
 		var turn := Pad.look_stick()
 		if lock_on and absf(turn.x) > 0.8:
 			_flick(turn.x > 0.0)

@@ -91,7 +91,7 @@ func until(c: Console, what: String, holds: Callable, patience := PATIENCE) -> D
 
 ## Somebody or something a console may not know of yet.
 func who(d: Dictionary, name_: String) -> Dictionary:
-	return d.friends.get(name_, {"id": 0, "pos": Vector3.INF, "last": Vector3.INF, "hp": INF, "held": "?", "shown": false, "worn": "", "drawn": "", "fares": ""})
+	return d.friends.get(name_, {"id": 0, "pos": Vector3.INF, "last": Vector3.INF, "hp": INF, "held": "?", "shown": false, "worn": "", "drawn": "", "fares": "", "tag": ""})
 
 
 func foe(d: Dictionary, n: int) -> Dictionary:
@@ -334,6 +334,7 @@ func _embers_fly(ash: Console, bea: Console, g: int) -> void:
 		seen = seen or int(ash.ask(["bolts"])) > 0
 		OS.delay_msec(10)
 	ok(seen, "and the host sees it fly")
+	same(who(ash.see(), "Bea").tag, "Fighting", "and who is at it")
 	var s := until(ash, "it burns a foe from nine metres", func(d: Dictionary) -> bool: return foe(d, g).hp < had)
 	same(had - s.foes[g].hp, 14.0, "as hard as an ember")
 	bea.ask(["forge", &"burn", [g, 14]])

@@ -544,6 +544,25 @@ func test_cookie_at_the_ring() -> void:
 
 # ------------------------------------------------------------------ the save
 
+## By a friend whose console our own realm does not know of (GB-GODOT-83).
+func test_pulled_up() -> void:
+	_open_up()
+	same(Game.at_once("pulled_up", {"part": 0.3}).get("error", ""), "You are on your feet", "nobody lies there")
+	Game.hp = 0.0
+	Game.beat()
+	same(Game.sheet["hp"], 0.0, "down")
+	for part: Variant in [0.31, 1.0, 0.0, -1.0, NAN, INF, "all", null]:
+		check(Game.at_once("pulled_up", {"part": part}).has("error"), "not with %s of their health" % part)
+	same(Game.sheet["hp"], 0.0, "still down")
+	check(not Game.at_once("pulled_up", {"part": 0.3}).has("error"), "with a third of it they are")
+	same(Game.sheet["hp"], 30.0, "which the journey keeps")
+	Game.hp = 30.0
+	Game.beat()
+	same(Game.sheet["hp"], 30.0, "and goes on from")
+	same(int(Game.sheet["deaths"]), 0, "nobody died of it")
+	_shut()
+
+
 func test_what_waits_is_kept() -> void:
 	Game.folder = SAVES + "_journeys"
 	for tail: String in ["", ".bak"]:

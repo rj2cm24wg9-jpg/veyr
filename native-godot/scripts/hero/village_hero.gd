@@ -33,6 +33,11 @@ var figure: Figure:
 	get:
 		return body as Figure
 
+## They kneel at something or reach for it. What is held is put by meanwhile: people do that with empty hands (people/person.gd).
+var hands: bool:
+	get:
+		return action == "gather" and _looks != &"mine"
+
 ## The item the hotbar stands on, "" for none.
 var _on_bar := "":
 	set(v):
@@ -40,6 +45,7 @@ var _on_bar := "":
 			_on_bar = v
 			chose.emit()
 var _stands: AnimatableBody3D
+var _put_by := false ## what is held is out of the hands just now
 
 
 func _ready() -> void:
@@ -302,9 +308,36 @@ func reach_down(then := Callable()) -> bool:
 	return not blocking and work_at("gather", REACH_DOWN * (1.0 - growth.mark("forage")), then if then.is_valid() else func() -> void: pass)
 
 
-## Seconds left of a swing, for a friend's console.
+## On one knee by somebody for so long, turned to them: no blow, no shield and no step meanwhile. 0 gets up again.
+func kneel(seconds: float, toward := Vector3.ZERO) -> void:
+	if seconds <= 0.0:
+		if hands:
+			action = ""
+			work = Callable()
+	elif work_at("gather", seconds, func() -> void: pass, 1.0) and Vector2(toward.x, toward.z).length() > 0.05:
+		yaw = atan2(toward.x, toward.z)
+
+
+## Seconds left of a swing, or of what the hands are at, for a friend's console.
 func swing_left() -> float:
+	if hands:
+		return maxf(0.0, dur - at)
 	return clampf(dur - at, 0.0, Player.SWING_TIME) if action in SWINGS or action == "gather" else 0.0
+
+
+func _pose() -> void:
+	_put_by_or_take_up()
+	super()
+
+
+func _put_by_or_take_up() -> void:
+	if _put_by != hands:
+		_put_by = hands
+		_dress()
+
+
+func _take_in_hand(main: StringName, off: StringName) -> void:
+	super(&"" if _put_by else main, &"" if _put_by else off)
 
 
 ## Nothing can touch the hero just now.
@@ -372,6 +405,20 @@ func underfoot() -> StringName:
 
 
 # ------------------------------------------------------------------ falling, rising, being kept
+
+func _fall(killer: String) -> void:
+	action = ""
+	_put_by_or_take_up() # whoever falls has what they carry beside them, and the body lies down after that
+	super(killer)
+
+
+## A friend pulled us up where we lie. The realm is our own console's and has not seen them, so it is told how well we are.
+func stand_up(part := 1.0, safe := 1.0) -> void:
+	if dead and part < 1.0:
+		Game.beat() # it may not have heard yet that we fell
+		Game.at_once("pulled_up", {"part": part})
+	super(part, safe)
+
 
 ## Wakes at home, whole. The realm counts the fall, and forgets where we lay.
 func revive() -> void:

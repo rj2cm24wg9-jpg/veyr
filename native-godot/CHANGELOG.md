@@ -4,6 +4,15 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+Both consoles need this version: it does not play together with 0.2.29.0 or older.
+
+- **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
+  they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
+  left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
+- **Picking up** flint and wood is seen: the hero goes down on one knee for it, also with a weapon in hand. Before, nothing moved.
+- **Friends** show what they are at over their name (Needs help, Up again, Fighting, Mining, Gathering, Tending), and an arrow with
+  name and distance says where they are when they are out of sight.
+
 ## 0.2.29.0 (26 December 2026)
 
 Both consoles need this version: it does not play together with 0.2.18.0 or older.

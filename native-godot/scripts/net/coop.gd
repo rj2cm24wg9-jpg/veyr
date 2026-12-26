@@ -18,6 +18,7 @@ const DIGS := 25.0
 const DIGS_A_SECOND := 3.0
 
 var main: Main
+var rescue := Rescue.new() ## who has fallen, and who pulls them up
 ## We stand in a friend's world, or are trying to get back into it.
 var visiting := false
 ## Their world has arrived and is drawn. Until then ours is still under our feet.
@@ -43,6 +44,8 @@ var _worn: Array = [] ## what we last told of who we are and what we wear
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	rescue.coop = self
+	add_child(rescue)
 	Net.entered.connect(_on_entered)
 	Net.closed.connect(_on_closed)
 	Net.joined.connect(_on_joined)
@@ -60,9 +63,19 @@ func _exit_tree() -> void:
 	Net.leave()
 
 
-## What belongs in our save: while we visit, our own hill and the place we left, not our friend's.
+## What belongs in our save: while we visit, our own hill and the place we left, not our friend's. Whoever lies waiting for a
+## friend is kept as if they had woken in the village (Main.snapshot has the place, Main.restore the health).
 func own(d: Dictionary) -> Dictionary:
 	return _own if visiting else d
+
+
+## Our hero's health is gone. True when they lie there and wait: somebody is here who could come.
+func fell() -> bool:
+	var together := Net.is_host() or Net.state == Net.GUEST and arrived
+	if not together or not friends.values().any(func(f: Friend) -> bool: return f.live()):
+		return false
+	rescue.fall()
+	return true
 
 
 func heroes() -> Array[Node3D]:
@@ -101,9 +114,11 @@ func _on_joined(id: int) -> void:
 				if friends[other].dress:
 					Net.send(&"look", [other, friends[other].dress], id)
 		Net.send(&"look", [1, _dress()], id)
+		Net.send(&"lying", rescue.rule.lying(), id)
 
 
 func _on_parted(id: int) -> void:
+	rescue.parted(id)
 	if friends.has(id):
 		(friends[id] as Friend).queue_free()
 		friends.erase(id)
@@ -116,6 +131,7 @@ func _on_parted(id: int) -> void:
 
 
 func _on_closed(_why: String) -> void:
+	rescue.closed()
 	_drop_friends()
 	_purse.clear()
 	_hits.clear()
@@ -304,7 +320,7 @@ func _show_ourselves() -> void:
 ## We threw the ember.
 func _on_thrown(from: Vector3, way: Vector3) -> void:
 	if arrived or not visiting:
-		Net.send(&"ember", [from, way.normalized()])
+		Net.send(&"ember", [from, way.normalized()] + ([Net.me()] if Net.is_host() else [])) # a guest is told who threw it
 
 
 func _give_world(id: int) -> void:
@@ -359,6 +375,9 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 				_dig(f, data)
 		&"ground":
 			_mend(f.id)
+		&"aid":
+			if _list(data, [TYPE_STRING, TYPE_INT, TYPE_FLOAT]):
+				rescue.asked(f.id, data[0], data[1], data[2])
 
 
 func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
@@ -385,10 +404,11 @@ func _ember(f: Friend, d: Array) -> void:
 		return
 	_embers[f.id] = now
 	_lit.get_or_add(f.id, []).append(now)
+	f.fights()
 	FriendBolt.seen(main, from, d[1])
 	for other: int in friends:
 		if other != f.id:
-			Net.send(&"ember", d, other)
+			Net.send(&"ember", d + [f.id], other)
 
 
 ## It struck a foe. One burn for each ember still in the air, as hard as embers are and no further off than they fly.
@@ -434,6 +454,7 @@ func _from_host(what: StringName, data: Variant) -> void:
 	if what == &"world":
 		if data is Dictionary:
 			_arrive(data)
+			rescue.back()
 		return
 	if not arrived:
 		return
@@ -450,8 +471,16 @@ func _from_host(what: StringName, data: Variant) -> void:
 			if _list(data, [TYPE_INT, TYPE_ARRAY]) and friends.has(data[0]) and Friend.can_wear(data[1]):
 				(friends[data[0]] as Friend).wear(data[1])
 		&"ember":
-			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]) and (data[0] as Vector3).is_finite() and (data[1] as Vector3).is_normalized():
+			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3, TYPE_INT]) and (data[0] as Vector3).is_finite() and (data[1] as Vector3).is_normalized():
 				FriendBolt.seen(main, data[0], data[1])
+				if friends.has(data[2]):
+					(friends[data[2]] as Friend).fights()
+		&"aid":
+			if _list(data, [TYPE_STRING, TYPE_INT, TYPE_DICTIONARY]):
+				rescue.answered(data[0], data[1], data[2])
+		&"lying":
+			if data is Dictionary and _is_lying(data):
+				rescue.told(data)
 		&"foe":
 			if _is_paper(data):
 				_puppet(data)
@@ -542,6 +571,11 @@ static func _list(data: Variant, types: Array) -> bool:
 
 static func _is_paper(data: Variant) -> bool:
 	return _list(data, [TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_PACKED_FLOAT32_ARRAY]) and _floats(data[3], FOE_REPORT)
+
+
+## Downed.lying, from another console.
+static func _is_lying(all: Dictionary) -> bool:
+	return all.keys().all(func(id: Variant) -> bool: return id is int and _list(all[id], [TYPE_FLOAT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT]))
 
 
 ## The numbers in a table of reports that can be used.

@@ -1,7 +1,7 @@
 extends "realm_save.gd"
 ## What the running village needs decided until the game's own foes, great foes and consoles stand in it. None of this is the web
 ## game's, and only the member whose machine runs the realm may ask. `felled` goes with slices 3 and 7 of GB-GODOT-01, `set_down`
-## with GB-GODOT-80.
+## and `pulled_up` with GB-GODOT-80, when friends stand in one realm.
 
 
 ## "One of the prototype's own foes fell to us": `kind`, a foe the realm has no spawn for, paid as single player pays one of its
@@ -67,6 +67,24 @@ func _rule_set_down(a: Dictionary) -> Dictionary:
 	_put(m, "last_seen", _now)
 	_stand(m, zone, x, z, _now)
 	return {"zone": zone, "x": m["x"], "z": m["z"]}
+
+
+## "A friend pulled me up": by the word of the world's host, whose rule it was (net/downed.gd), with the part of our health that
+## `revive_finish` gives. For whoever lies there only, and never more than that rule's own best.
+func _rule_pulled_up(a: Dictionary) -> Dictionary:
+	var m := _runner()
+	if m.is_empty():
+		return {}
+	var part := _place(a, "part")
+	if is_nan(part) or part <= 0.0 or part > 0.301: # a call's numbers have four bytes
+		return _refuse("Nobody is pulled up like that")
+	if _me["hp"] > 0.0:
+		return _refuse("You are on your feet")
+	_put(_me, "last_hp_at", _now)
+	_put(_me, "hp_heal_overflow", 0.0)
+	_put(_me, "updated_at", _now)
+	_put_char(_me, "hp", float(maxi(1, _rint(_me["max_hp"] * part))))
+	return char_json(_me["id"])
 
 
 ## The caller's member row if it is their machine that runs this realm, or none and a refusal.

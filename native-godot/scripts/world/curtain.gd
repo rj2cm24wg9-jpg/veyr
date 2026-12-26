@@ -3,7 +3,7 @@ extends CanvasLayer
 ## What stands before the world while it is being made ready. The first picture of a land makes the graphics card's
 ## programs for everything in it, which holds the game still; the far hills arrive a little later. The curtain is drawn
 ## first, alone, so that this wait has a picture, and it lifts when the land stands. Behind it everything a first fight
-## would draw for the first time is drawn once, so that the first blow does not stop the game.
+## or a friend's coming would draw for the first time is drawn once, so that neither stops the game.
 
 signal lifted
 
@@ -24,6 +24,8 @@ var _rehearsed := 0.0
 var _lifting := false
 var _face := Control.new()
 var _props: Node3D
+var _friend: HeroFigure
+var _size := 0.0 ## the picture's own, while it is drawn smaller
 
 
 ## `is_ready` answers whether the land stands; `eye` is the camera the world is seen through.
@@ -61,6 +63,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	get_viewport().disable_3d = false
+	_own_size()
 
 
 func _process(dt: float) -> void:
@@ -77,12 +80,26 @@ func _process(dt: float) -> void:
 		get_viewport().disable_3d = false
 		_rehearsed = _waited
 		_rehearse()
+		_size = Perf.scale_now
+		Perf.set_picture(Settings.preset().low)
 	elif _drawn > ALONE + 1:
-		_calm = _calm + 1 if _ready_yet.call() else 0
+		_calm = _calm + 1 if _ready_yet.call() and (_friend == null or _friend.ready_to_show()) else 0
+		if _calm == 1:
+			_own_size()
 	if _calm >= CALM and _waited - _rehearsed > SHORTEST or _waited > LONGEST:
 		_lifting = true
+		_own_size()
+		_friend = null
 		if _props:
 			_props.queue_free()
+
+
+## A busy graphics card is given a smaller picture (Perf), and programs of its own draw that. So the land is drawn small
+## first and at its own size after, both behind the curtain, or the first change of size would hold the game still.
+func _own_size() -> void:
+	if _size > 0.0:
+		Perf.set_picture(_size)
+		_size = 0.0
 
 
 ## Sparks, a ring, a number and the ember's own fire and light, once, in front of the camera. They touch nothing.
@@ -100,6 +117,15 @@ func _rehearse() -> void:
 	var glow := OmniLight3D.new()
 	glow.omni_range = 5.0
 	_props.add_child(glow)
+	# what is seen of a friend who comes to play, and no more: a Friend would be heard as well. Every suit of armour is drawn
+	# by the same programs, and a name by the number's
+	_friend = HeroFigure.new()
+	_friend.position.y = -1.0
+	_props.add_child(_friend)
+	_friend.person.wear("lllll")
+	var ring := FriendRing.new()
+	_friend.add_child(ring)
+	ring.show_for(3.0, false)
 
 
 ## Dusk over a ridge of pines, the same every time.

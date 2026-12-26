@@ -7,6 +7,11 @@ var _picture_at := 0
 var _turning := 0
 
 
+func begin(args: Dictionary) -> void:
+	Perf.set_process(false) # a software card is always too slow, and Perf would make the picture smaller at once
+	super(args)
+
+
 func _process(dt: float) -> void:
 	super(dt)
 	var now := Time.get_ticks_usec()
@@ -31,6 +36,11 @@ func sights(keep := false) -> Dictionary:
 		_pictures.clear()
 	return {"made": made, "pictures": Engine.get_frames_drawn(), "lifted": main.get_children().all(func(n: Node) -> bool: return not n is Curtain),
 		"worst": int(t[-1]) if t else 0, "usual": int(t[t.size() / 2]) if t else 0}
+
+
+## What Perf does when the graphics card is too busy.
+func picture(part: float) -> void:
+	Perf.set_picture(part)
 
 
 func turn() -> void:

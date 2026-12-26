@@ -66,6 +66,20 @@ func started() -> String:
 	return "ready after %.0f ms of its main thread, %d MB, %d nodes" % [_load, OS.get_static_memory_usage() >> 20, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)]
 
 
+## What this game holds now: memory as the system counts it and as the engine does (0 in a release build), objects, nodes,
+## nodes in no tree, meshes and the like.
+func held() -> String:
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	var mb := 0.0
+	while f and not f.eof_reached():
+		var l := f.get_line()
+		if l.begins_with("VmRSS"):
+			mb = l.to_int() / 1024.0
+			break
+	return "%.1f %d %d %d %d %d" % [mb, OS.get_static_memory_usage() >> 10, Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)]
+
+
 func watch() -> void:
 	_cost.clear()
 	_wire()
@@ -95,6 +109,12 @@ func _wire() -> Array:
 	var h := Net._enet.host
 	return [h.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA), h.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA),
 		h.pop_statistic(ENetConnection.HOST_TOTAL_SENT_PACKETS), h.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS)]
+
+
+## Far over the land at once; the ground there is laid while we wait.
+func away_at(x: float, z: float) -> void:
+	main.player.global_position = Vector3(x, main.world.wilds.shape.height(x, z) + 1.0, z)
+	main.player.velocity = Vector3.ZERO
 
 
 ## So many swings into our own hill, all over it.

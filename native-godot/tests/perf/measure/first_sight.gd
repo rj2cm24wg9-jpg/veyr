@@ -31,6 +31,11 @@ func _ready() -> void:
 	for item: String in ["arm_steel_chest", "arm_hound_legs", "arm_bk_head", "arm_steel_kite", "wpn_iron_sword"]:
 		_guest.ask(["put_on", item])
 	_event("nothing at all", [], 5)
+	# not among the counts, for the engine counts only what draws the world: a program made here makes the longest picture longer
+	_event("the picture gets smaller", [["picture", 0.9]], 6)
+	_event("and as large as before", [["picture", 1.0]], 6)
+	_event("smaller once more", [["picture", 0.9]], 6)
+	_host.ask(["picture", 1.0])
 	_guest.ask(["join", "127.0.0.1:%d" % _port])
 	_until(_host, func(d: Dictionary) -> bool: return not d.asking.is_empty())
 	_event("somebody at the door", [], 4)

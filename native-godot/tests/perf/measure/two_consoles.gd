@@ -8,10 +8,13 @@ extends Node
 ## tests/perf/measure/packed.sh does the same with the pack the Xbox package holds and a release build of the engine.
 
 const SCENES: Array[String] = ["alone", "join", "walk", "dig", "fight", "save", "home"]
+const RIDE: Array[Vector2] = [Vector2(400, 0), Vector2(300, 350), Vector2(-350, 300), Vector2(-400, -250), Vector2(0, 0)]
+const ON_ASKING: Array[String] = ["long"] ## what an evening leaves in memory; a minute by itself
 const SECONDS := 6.0
 
 var _server := TCPServer.new()
 var _port := 0
+var args := {} ## what was asked for on the command line
 var _host: Far
 var _guest: Far
 var _rows: Array[Dictionary] = []
@@ -44,7 +47,6 @@ class Far:
 
 
 func _ready() -> void:
-	var args := {}
 	for a in OS.get_cmdline_user_args():
 		args[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if args.has("console"):
@@ -56,7 +58,7 @@ func _ready() -> void:
 	_port = 20000 + (OS.get_process_id() * 7) % 20000
 	_host = _start("Ash")
 	_guest = _start("Bea")
-	var wanted := SCENES.filter(func(s: String) -> bool: return args.has(s))
+	var wanted := (SCENES + ON_ASKING).filter(func(s: String) -> bool: return args.has(s))
 	for s: String in wanted if wanted else SCENES:
 		call("_scene_" + s)
 	for c: Far in [_host, _guest]:
@@ -66,7 +68,8 @@ func _ready() -> void:
 		if OS.is_process_running(c.pid):
 			OS.kill(c.pid)
 		_sweep(c.folder)
-	print("%-22s %7s %6s %6s %6s %6s %5s %5s %8s %8s %6s" % ["", "frames", "middle", "1 in 20", "1 in 100", "worst", ">4ms", ">8ms", "out B/s", "in B/s", "pkt/s"])
+	if _rows:
+		print("%-22s %7s %6s %6s %6s %6s %5s %5s %8s %8s %6s" % ["", "frames", "middle", "1 in 20", "1 in 100", "worst", ">4ms", ">8ms", "out B/s", "in B/s", "pkt/s"])
 	for r in _rows:
 		print("%-22s %7d %6.2f %6.2f %8.2f %6.1f %5d %5d %8d %8d %6d" % [r.name, r.frames, r.p50, r.p95, r.p99, r.worst, r.over4, r.over8, r.up, r.down, r.packets])
 	if args.has("out"):
@@ -80,11 +83,11 @@ func _start(name_: String, drawn := false) -> Far:
 	c.name = name_
 	c.folder = "user://perf_%d_%s" % [OS.get_process_id(), name_]
 	_sweep(c.folder)
-	var args: Array = ["--rendering-driver", "vulkan", "--resolution", "640x360"] if drawn else ["--headless"]
+	var with: Array = ["--rendering-driver", "vulkan", "--resolution", "640x360"] if drawn else ["--headless"]
 	if OS.has_feature("editor"): # a packed game begins with this scene, see packed.sh
-		args.append_array(["--path", ProjectSettings.globalize_path("res://"), scene_file_path])
-	args.append_array(["--", "console", "name=" + name_, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()])
-	c.pid = OS.create_process(OS.get_executable_path(), args, false)
+		with.append_array(["--path", ProjectSettings.globalize_path("res://"), scene_file_path])
+	with.append_array(["--", "console", "name=" + name_, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()])
+	c.pid = OS.create_process(OS.get_executable_path(), with, false)
 	var end := Time.get_ticks_msec() + 60000
 	while not _server.is_connection_available() and Time.get_ticks_msec() < end:
 		OS.delay_msec(10)
@@ -182,6 +185,40 @@ func _scene_save() -> void:
 	_measure("saving", 2.0, func() -> void:
 		for c: Far in [_host, _guest]:
 			c.ask(["save_now"]))
+
+
+## The guest comes and goes eight times, and each time both run, dig, fight, look into every page and save, or only what
+## `doing=` names (`ride` as well: far over the land and back). What is held after the first rounds should be held after the last.
+func _scene_long() -> void:
+	var doing := str(args.get("doing", "run,dig_on,fight_on,pages,save,leave")).split(",")
+	print("%-6s %50s   %50s" % ["round", "host: MB of the system, KB of its own, objects, nodes, lost, things", "guest"])
+	for i in 8:
+		_together()
+		for what: String in ["run", "dig_on", "fight_on"]:
+			if not doing.has(what):
+				continue
+			_host.ask([what, -3.0 if what == "dig_on" else true])
+			_guest.ask([what, 3.0 if what == "dig_on" else true])
+			OS.delay_msec(1200)
+			for c: Far in [_host, _guest]:
+				c.ask([what, INF if what == "dig_on" else false])
+		if doing.has("ride"):
+			for at: Vector2 in RIDE:
+				for c: Far in [_host, _guest]:
+					c.ask(["away_at", at.x, at.y])
+				OS.delay_msec(900)
+		for page: String in ["bag", "craft", "journal", "pause", "options", "together", ""] if doing.has("pages") else []:
+			for c: Far in [_host, _guest]:
+				c.ask(["screen", page])
+			OS.delay_msec(60)
+		if doing.has("save"):
+			for c: Far in [_host, _guest]:
+				c.ask(["save_now"])
+		if doing.has("leave"):
+			_guest.ask(["leave"])
+			_until(_guest, func(d: Dictionary) -> bool: return not d.arrived)
+		OS.delay_msec(1200)
+		print("%-6d %50s   %50s" % [i + 1, _host.ask(["held"]), _guest.ask(["held"])])
 
 
 func _scene_home() -> void:

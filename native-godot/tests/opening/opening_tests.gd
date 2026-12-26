@@ -44,6 +44,7 @@ func _raise(land: Dictionary) -> Curtain:
 
 func _waits_and_lifts() -> void:
 	var land := {"stands": false}
+	var whole := Perf.scale_now
 	var c := _raise(land)
 	ok(get_viewport().disable_3d, "the curtain is drawn before the world is")
 	ok(c.layer > 5 and c.layer < Perf.layer, "over the HUD and under the frame rate", c.layer)
@@ -51,6 +52,7 @@ func _waits_and_lifts() -> void:
 	ok(c._face.size.is_equal_approx(get_viewport().get_visible_rect().size), "it covers the whole picture", c._face.size)
 	await frames(Curtain.ALONE + 1)
 	ok(not get_viewport().disable_3d, "then the world is drawn behind it")
+	ok(Perf.scale_now < 0.999, "first as small as for a busy graphics card, which takes programs of its own", Perf.scale_now)
 	ok(Fx._sparks.multimesh.visible_instance_count > 0 and Fx._rings.any(func(m: Node3D) -> bool: return m.visible) and Fx._numbers.any(func(l: Node3D) -> bool: return l.visible), "with everything a first blow shows")
 	ok(c._props.get_child_count() == 3, "and the ember's fire and light, and a friend")
 	await frames(int(Curtain.SHORTEST * 60) + 10)
@@ -61,7 +63,9 @@ func _waits_and_lifts() -> void:
 	ok(f.person._worn.mesh.get_surface_count() == 2 and f.person._worn.get_surface_override_material(1).shader == Person.SUIT_SHADER, "and in armour, which no first friend or first armour has to wait for any more")
 	ok(c.find_children("*", "CollisionObject3D", true, false).is_empty() and not c.find_children("*", "Node3D", true, false).any(func(n: Node) -> bool: return n is Friend), "but stands in nobody's way, and is not heard")
 	land.stands = true
-	await frames(Curtain.CALM + 2)
+	await frames(3)
+	ok(is_equal_approx(Perf.scale_now, whole) and not c._lifting, "then at its own size, before it lifts", Perf.scale_now)
+	await frames(Curtain.CALM - 1)
 	ok(c._lifting, "it lifts when the land stands")
 	await frames(int(Curtain.LIFT * 60) + 4)
 	ok(not is_instance_valid(c), "and is gone")
@@ -91,12 +95,16 @@ func _never_stays() -> void:
 	# at 60 pictures a second
 	await frames(int((Curtain.LONGEST + Curtain.LIFT) * 60) + 10)
 	ok(not is_instance_valid(c), "it lifts even if the land never stands")
+	ok(Perf.scale_now > 0.999, "and the picture has its own size then too", Perf.scale_now)
 
 
 func _taken_away_early() -> void:
 	var c := _raise({"stands": false})
+	await frames(Curtain.ALONE + 2)
+	var small := Perf.scale_now
 	c.free()
 	ok(not get_viewport().disable_3d, "taken away early, the world is drawn again")
+	ok(small < 0.999 and Perf.scale_now > 0.999, "at its own size", Perf.scale_now)
 	await frames(1)
 
 

@@ -38,8 +38,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   digging, alone or two at once, no longer makes frames late, also while the console is busy loading. The game is ready to start in a
   third of the time. Counted with two games on a desktop processor, not on a console yet (`tests/perf/measure`).
 - **Speed, first sight:** the first friend to come, and the first armour anybody puts on, no longer hold the picture still: what the
-  graphics card needs for them is made behind the title picture.
+  graphics card needs for them is made behind the title picture. The same for the first time a busy card gets a smaller picture.
 - **Speed, over land:** walking into new land while the console is still loading no longer stops the game until the loading is done.
+- **Speed, in the log:** once a minute the log says what the longest late frames were late with: scripts, drawing, physics and
+  network, a page opened, a save, new graphics programs. The meter's figure for scripts no longer holds the wait for the television.
 
 ## 0.2.9.0 and before
 

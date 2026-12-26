@@ -25,6 +25,7 @@ var _lifting := false
 var _face := Control.new()
 var _props: Node3D
 var _friend: HeroFigure
+var _size := 0.0 ## the picture's own, while it is drawn smaller
 
 
 ## `is_ready` answers whether the land stands; `eye` is the camera the world is seen through.
@@ -62,6 +63,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	get_viewport().disable_3d = false
+	_own_size()
 
 
 func _process(dt: float) -> void:
@@ -78,13 +80,26 @@ func _process(dt: float) -> void:
 		get_viewport().disable_3d = false
 		_rehearsed = _waited
 		_rehearse()
+		_size = Perf.scale_now
+		Perf.set_picture(Settings.preset().low)
 	elif _drawn > ALONE + 1:
 		_calm = _calm + 1 if _ready_yet.call() and (_friend == null or _friend.ready_to_show()) else 0
+		if _calm == 1:
+			_own_size()
 	if _calm >= CALM and _waited - _rehearsed > SHORTEST or _waited > LONGEST:
 		_lifting = true
+		_own_size()
 		_friend = null
 		if _props:
 			_props.queue_free()
+
+
+## A busy graphics card is given a smaller picture (Perf), and programs of its own draw that. So the land is drawn small
+## first and at its own size after, both behind the curtain, or the first change of size would hold the game still.
+func _own_size() -> void:
+	if _size > 0.0:
+		Perf.set_picture(_size)
+		_size = 0.0
 
 
 ## Sparks, a ring, a number and the ember's own fire and light, once, in front of the camera. They touch nothing.

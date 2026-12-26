@@ -89,7 +89,6 @@ First on each: Menu, Play together, Your name. The box may look empty, but "Wand
 [down]    Before the last goblin falls, let it hit B until B falls too, with A close by. Expect on B: a card "You fell" with the seconds that are left (30 at the start). B presses nothing. A puts the goblin down first, then stands beside B until "Revive Bea (hold)" shows, and holds X for 3 seconds. Expect: B stands again, with about a third of the health. Too late? B wakes in Hearthfen; that is right too.
     No goblin left? A: quit the game fully, start it, open the world again, and B comes in as in step 9. Then they stand there again.
     Then back to the middle of the village and along the other road, to the copper hill at its end. Take the pick (Y) and dig side by side. Expect: the same hole on both televisions. The first copper or iron of a journey is answered by knocks from below: the story again.
-[caves]    With time left, go together to the cave where the two goblins on the right stood (Fernhollow Burrow). Expect: its name on the screen, a hoard and a rune stone, and both of you see each other below.
 
 12. WRITE. A: hold LB and press D-pad up, choose "Hello!". Expect: it shows on both. There is no voice chat.
 [not settings]    The row "Voice chat" in Options, Sound does nothing yet. Leave it Off.

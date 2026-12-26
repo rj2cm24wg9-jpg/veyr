@@ -63,7 +63,7 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[late]` | The host takes a guest's blow that comes before the word of where they stand (`coop.gd`, `87803267`) | no | no |
 | `[told]` | The game says when a journey was mended or cannot be read (`save_game.gd`) | no | no |
 | `[saves]` | A save that does not open or cannot be written is told and tried again (`37a7de39`) | no | no |
-| `[caves]` | Three caves can be walked into and the land can be dug (`scripts/dig/caves.gd`, mining lane at `d34b22aa`) | no | no |
+| `[caves]` | One cave, Moss Hollow, can be walked into and the land can be dug (`scripts/dig/caves.gd`, mining lane at `d34b22aa`) | no | no |
 | `[pad]` | A controller that comes back needs a fresh press (`scripts/input/pad_hold.gd`, controller lane at `afd94905`) | no | no |
 | `[report]` | After a crash in play the next start opens the report page by itself (`xbox-native/host/last_start.h`, crash lane at `a1856d79`) | no | no |
 

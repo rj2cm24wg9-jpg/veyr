@@ -600,7 +600,7 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     assert.equal(/beside them holds the older game/.test(install) && /The way back \(folder/.test(issues), known.back, said);
     assert.equal(/may be added here later/.test(install) && /The way back to the older game is not ready yet/.test(issues), !known.back, said);
     for (const t of [script, changes]) assert.equal(/only tells the game that you are back|when the controller comes back/.test(t), known.pad, said);
-    for (const t of [script, changes, issues]) assert.equal(/Fernhollow Burrow|can be walked into/.test(t), known.caves, said);
+    for (const t of [changes, issues]) assert.equal(/can be walked into: Moss Hollow/.test(t), known.caves, said);
     assert.equal(/no way leads into them/.test(issues), !known.caves, said);
     for (const n of TEXTS) assert.doesNotMatch(text[n], /crickets|\brain\b|\bstream\b/, `${n} ${said}`);
     // the owner, 26 December 2026: "Hold those clothes"

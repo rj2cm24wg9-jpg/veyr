@@ -41,7 +41,7 @@ NOT IN THE GAME YET
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
 - Map, equipment page, steed, building and earthworks: their buttons say so.
 [not caves]- The caves of the browser game: no way leads into them yet.
-[caves]- Three of the browser game's caves can be walked into. They are not dark yet, and no spiders or bats live in them.
+[caves]- Only one of the browser game's caves can be walked into: Moss Hollow. Fernhollow Burrow and the Bramble Grotto open when the real Hearthfen land is in. It is not dark in the cave yet, and no spiders or bats live there.
 [settings]- Nobody speaks aloud yet. What people say is written. So the slider "Voices" in Settings, Sound does nothing.
 [not settings]- Nobody speaks aloud yet. What people say is written. So the slider "Voices of the realm" in Options, Sound does nothing.
 [people]- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.

@@ -35,7 +35,9 @@ it on its own: look here when the engine is updated.
 - **No buffers in memory that the processor and the card share** (`GPU_UPLOAD` heaps). A game stood still while it wrote to them.
 - **No SDFGI, no VoxelGI.** The console's own shader compiler crashes on one of their shaders, at the start of Forward+. They are left out of
   the engine (`GI::init`), so no scene may use them. If it crashes on another shader, the log names that one and the game goes on without
-  what it draws: an effect, or at worst the whole land behind the menus.
+  it. Without a shader that works something out, only an effect is missing; without the one that draws the land, the land is black.
+  An effect that leaves its own picture black must be left out then, as ambient shadows (`ssao_is_usable`) and FSR (`is_usable`) are:
+  TAA, FSR 2 and contact shadows are not, and the game uses none of them. Look at this before you turn one on.
 - **The window says 1920 × 1080 even on a 4K television,** as several ports found. So the television's mode decides how large the picture
   is (`picture_uwp.h`), up to what the web game gives a console: 2560 × 1440 on a Series X, 1920 × 1080 on the others. At 3840 × 2160 a
   game used more of the card's memory than it was given, and stood still; above that the card is taken away. The console stretches it.
@@ -43,10 +45,11 @@ it on its own: look here when the engine is updated.
 - **No enhanced barriers,** whatever the driver offers, until somebody has seen them work on a console (`barriers_uwp.h`).
 
 `tests/stand_in.c` is a `d3d12.dll` with these manners and with the limits of a Series S. The job "like a console" puts it into the
-finished package and starts that six times: with Direct3D's debug layer, which must have no error to tell; with a picture larger than its
-window; losing the card while the renderer starts, while the title screen is loaded, and in play, which must all end in the report screen;
-and with a compiler that crashes on every tenth shader, which the game must outlive. With it the unchanged 0.2.7.0 fails as it did on the
-console, in the same function.
+finished package and starts that seven times: with Direct3D's debug layer, which must have no error to tell; with a picture larger than its
+window and, for one second, no memory to upload with, after which no upload may be lost; losing the card while the renderer starts, while
+the title screen is loaded, and in play, which must all end in the report screen; with a compiler that crashes on every tenth shader, which
+the game must outlive; and with one that crashes on every shader for computing, and the land must still be lit. With it the unchanged
+0.2.7.0 fails as it did on the console, in the same function.
 
 ## When it stops
 

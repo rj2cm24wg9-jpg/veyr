@@ -12,7 +12,7 @@ const A_FRAME := 12 ## addresses asked in a frame, so that no router is flooded
 const FORGET := 14.0
 const SWEEP := 4 ## every so many rounds each address is asked by name; broadcasts go out every round
 
-## Worlds that answered: {address, port, name, players, max, proto, at}.
+## Worlds that answered: {address, port, name, code, players, max, proto, at}.
 var worlds: Dictionary = {}
 ## Host: what to answer, Callable() -> Dictionary.
 var answer := Callable()
@@ -115,7 +115,7 @@ func _hear(text: String, from: String) -> void:
 		return
 	worlds[id] = {
 		"address": worlds[id].address if known else from, "port": clampi(int(d.port), 1, 65535), "name": Net.clean(str(d.get("name", "")), Net.NAME_MAX),
-		"players": int(d.players), "max": int(d.max), "proto": int(d.proto), "at": Time.get_ticks_msec(),
+		"code": Net.plain_code(str(d.get("code", ""))).left(Net.CODE), "players": int(d.players), "max": int(d.max), "proto": int(d.proto), "at": Time.get_ticks_msec(),
 	}
 	if not known:
 		Net.note("found %s's world at %s:%d (%d of %d, version %d)" % [worlds[id].name, from, d.port, d.players, d.max, d.proto])

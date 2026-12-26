@@ -48,12 +48,13 @@ func _ready() -> void:
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_face.add_child(words)
-	for w: Array in [["Veyrmarch", 72, Color("e8e0d0")], [_place, 28, Color("e9bd68")]]:
+	for w: Array in [["Veyrmarch", 72, Ui.BONE], [_place, 28, Ui.GOLD]]:
 		var l := Label.new()
 		l.text = w[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.add_theme_font_size_override("font_size", w[1])
 		l.add_theme_color_override("font_color", w[2])
+		l.add_theme_font_override("font", Ui.SERIF)
 		words.add_child(l)
 	get_viewport().disable_3d = true
 

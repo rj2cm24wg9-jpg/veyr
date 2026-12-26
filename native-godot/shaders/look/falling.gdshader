@@ -8,6 +8,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_dis
 #include "hour.gdshaderinc"
 #include "wind.gdshaderinc"
 #include "weathered.gdshaderinc"
+#include "older.gdshaderinc"
 
 const int RAIN = 0;
 const int HITS = 1;
@@ -201,4 +202,5 @@ void fragment() {
 		ALBEDO = light * 1.25 + flash;
 	}
 	ALPHA = min(a * card.z, 0.9);
+	ALBEDO = written(ALBEDO); // the Compatibility renderer wants the colour of the screen (older.gdshaderinc)
 }

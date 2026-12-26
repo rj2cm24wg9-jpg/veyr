@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_dis
 
 #include "worn.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "older.gdshaderinc"
 
 uniform vec4 hearths[8]; // where each chimney ends, and when its home is lit: below 0 for the forge
 uniform float rising[8]; // 1 as a home gets up, falling to 0 as its fire settles
@@ -64,6 +65,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = puff.rgb;
+	ALBEDO = written(puff.rgb);
 	ALPHA = puff.a * smoothstep(1.0, 0.15, dot(at_, at_));
 }

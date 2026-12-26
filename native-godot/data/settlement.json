@@ -1,0 +1,4 @@
+{
+"unsettled":"Wild ground",
+"tiers":[{"tier":0,"name":"Camp","rise":"A bedroll and a fire. This is a camp now.","needs":[{"label":"Bedroll","counts":"bed","need":1},{"label":"Campfire","counts":"campfire","need":1}]},{"tier":1,"name":"Village","rise":"Beds, a well, a fence and food put by. Your camp has become a village.","needs":[{"label":"Beds","counts":"bed","need":4},{"label":"Well","counts":"well","need":1},{"label":"Workbench","counts":"bench","need":1},{"label":"Palisade","counts":"palisade","need":4},{"label":"Food in store","counts":"food","need":10}]}]
+}

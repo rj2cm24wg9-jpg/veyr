@@ -16,6 +16,13 @@ const LAMP := 10.0 / PI ## what a lamp gives after dark; the browser game's cand
 const FIRE := Vector2(9.0, 8.0) / PI ## by day, and what the night adds
 const LUT := 24
 
+## The Compatibility renderer, for a console without shader model 6, adds the sun to the finished colours of the shade: the
+## look's own shaders give it less by just as much (shaders/look/older.gdshaderinc), and the engine's lamp is turned down for
+## the materials that cannot. That is reckoned for a colour of this much light, with the sun this far over.
+static var older := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+const PLAIN := 0.3
+const ASLANT := 0.7
+
 ## What the weather does to the light, 0 to 1 each (GameData.table("world").skies). Whoever makes the weather sets it.
 static var weather: Dictionary = {}
 static var cut := false ## the weather changed unseen: its light is there at once
@@ -46,6 +53,7 @@ var _drift := 0.0
 var _given := Color() ## the light of the shade when it was last painted
 var _given_from := Vector3.UP
 var _shaded := 1.0
+var _share := 1.0 ## of the sun, what the engine's lamp gives
 var _film := ImageTexture3D.new()
 var _film_tint := Vector3.ZERO
 var _film_rest := Vector3.ZERO
@@ -88,6 +96,9 @@ func _init() -> void:
 	sun.name = "Sun"
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.6
+	if older:
+		sun.shadow_normal_bias = 6.0 # with the usual 2 the low sun draws stripes on flat ground there
+		sun.directional_shadow_pancake_size = 160.0 # it cuts off what stands farther toward the sun, where others flatten it
 	add_child(sun)
 	_env = env
 	_sun = sun
@@ -138,7 +149,7 @@ func _process(dt: float) -> void:
 	_drift += dt
 	var eye := get_viewport().get_camera_3d()
 	var at := eye.global_position if eye else Vector3.ZERO
-	RenderingServer.global_shader_parameter_set(&"hour_drift", Vector4(fposmod(_drift * 5.2 / TILE, 1.0) - at.x / TILE, fposmod(_drift * 2.1 / TILE, 1.0) - at.z / TILE, fmod(_drift, 3600.0), 0.0))
+	RenderingServer.global_shader_parameter_set(&"hour_drift", Vector4(fposmod(_drift * 5.2 / TILE, 1.0) - at.x / TILE, fposmod(_drift * 2.1 / TILE, 1.0) - at.z / TILE, fmod(_drift, 3600.0), _env.tonemap_exposure))
 	if flash > 0.0 or _env.ambient_light_energy != _shaded:
 		_env.ambient_light_energy = _shaded * (1.0 + 1.1 * flash * flash / maxf(0.2, light.hemi_i + light.env_i))
 	_since += dt
@@ -183,8 +194,10 @@ func look(dt := 0.0, at := Vector3.ZERO) -> void:
 
 func _show(at_once: bool) -> void:
 	var l := light
+	if older:
+		_share = share(l, l.exposure / ACES * Settings.part("brightness"))
 	_sun.light_color = l.sun.linear_to_srgb()
-	_sun.light_energy = l.sun_i / PI
+	_sun.light_energy = l.sun_i / PI * _share
 	_sun.visible = l.sun_i > MOONRISE
 	evening = l.lamps
 	if l.lamps >= 0.99 or l.lamps <= 0.01 or at_once:
@@ -247,7 +260,7 @@ func _picture_of_the_sky() -> void:
 	_tell(&"hour_moon", Vector4(l.moon, l.stars, l.moon_angle, 0.15 + l.lamps * 1.1))
 	_tell(&"hour_disc", l.disc)
 	var flat := sqrt((1.0 - l.disc_y * l.disc_y) / maxf(1e-6, s.x * s.x + s.z * s.z))
-	_tell(&"hour_sun_at", Vector4(s.x * flat, l.disc_y, s.z * flat, 0.0))
+	_tell(&"hour_sun_at", Vector4(s.x * flat, l.disc_y, s.z * flat, 1.0 / _share))
 	_tell(&"hour_haze", Vector4(l.fog.r, l.fog.g, l.fog.b, waking))
 	var edge := 0.82 - 0.5 * (0.34 + 0.24 * l.mood)
 	var share := 0.0 if _zone == "keep" else (1.0 - minf(1.0, l.cloud * 1.05)) * (0.18 if _zone == "waste" else 1.0)
@@ -264,10 +277,44 @@ func _tell(what: StringName, v: Vector4) -> void:
 	RenderingServer.global_shader_parameter_set(what, v)
 
 
+## The light of the shade on what looks up (1), to the side (0) or down (-1): shaders/look/sky.gdshader, light_of, as a surface
+## gathers it from all round.
+static func shade(l: HourLight, up: float, court: bool) -> Vector3:
+	var over := 0.5 + 0.5 * up
+	var floor_ := _vec(l.env_up) if court else _vec(l.ground) * l.hemi_i
+	var own := floor_.lerp(_vec(l.env_up), over) * l.env_i
+	own = own.lerp(Vector3.ONE * own.dot(Vector3(0.3, 0.5, 0.2)), 0.35)
+	var c := own + (_vec(l.ground) * l.hemi_i / PI).lerp(_vec(l.sky) * l.hemi_i / PI, over)
+	var violet := HourLight.SHADE * l.fill if l.fill > 0.0 else Vector3.ONE
+	return c * violet * (1.0 - (0.4 + 0.22 * (1.0 - l.night)) * (0.27 - 0.2 * up))
+
+
+## How much of the sun the engine's lamp may give there, so that a plain surface comes out as bright as elsewhere.
+static func share(l: HourLight, exposure: float) -> float:
+	var under := _luma(shade(l, 0.4, false)) * PLAIN * exposure
+	var more := _luma(_vec(l.sun)) * l.sun_i / PI * ASLANT * PLAIN * exposure
+	if more <= 0.0001:
+		return 1.0
+	var right := pow((_written(under + more) - _written(under) + 0.055) / 1.055, 2.4)
+	return clampf(right / more, 0.05, 1.0)
+
+
+static func _written(c: float) -> float:
+	return maxf(1.055 * pow(c, 1.0 / 2.4) - 0.055, 0.0)
+
+
+static func _luma(c: Vector3) -> float:
+	return c.dot(Vector3(0.2126, 0.7152, 0.0722))
+
+
 ## What the shade is lit with. Between two paintings only its strength follows the hour; it is painted again when its colour
 ## or the sun's place has moved enough to be seen.
 func _shade(at_once: bool) -> void:
 	var l := light
+	if older:
+		for part: Array in [[&"shade_up", 1.0], [&"shade_side", 0.0], [&"shade_down", -1.0]]:
+			var c := shade(l, part[1], _zone == "keep")
+			_tell(part[0], Vector4(c.x, c.y, c.z, 0.0))
 	var own := Color(l.env_up.r * l.env_i, l.env_up.g * l.env_i, l.env_up.b * l.env_i)
 	var up := l.sky * (l.hemi_i / PI) + own
 	var bright := up.get_luminance()

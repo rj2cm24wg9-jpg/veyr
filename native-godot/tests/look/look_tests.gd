@@ -37,6 +37,36 @@ func test_shapes_keep_to_their_limits() -> void:
 	check(all < 90000, "the whole village: %d triangles" % all)
 
 
+## The Compatibility renderer (Xbox One) wants colours another way: shaders/look/older.gdshaderinc. Forgetting it in one place
+## burns out or greys what is drawn there, and only there.
+func test_the_older_renderer_is_told_the_same_colours() -> void:
+	var colour := RegEx.create_from_string("uniform sampler2D(?:Array)? (\\w+) : source_color")
+	for file in DirAccess.get_files_at("res://shaders/look"):
+		if not file.ends_with(".gdshader") or file == "vignette.gdshader":
+			continue
+		var text := FileAccess.get_file_as_string("res://shaders/look/" + file)
+		check(text.contains("older.gdshaderinc"), file + " knows the older renderer")
+		var all := text + FileAccess.get_file_as_string("res://shaders/look/ground.gdshaderinc")
+		for m in colour.search_all(all):
+			var reads := RegEx.create_from_string("(.{0,5})texture\\w*\\(%s," % m.get_string(1))
+			for r in reads.search_all(text):
+				check(r.get_string(1).ends_with("read("), "%s reads %s as light" % [file, m.get_string(1)])
+		if text.contains("shader_type sky") or text.contains("unshaded"):
+			check(text.contains("written("), file + " gives back a colour of the screen")
+		else:
+			check(text.contains("FINISH(") and (text.contains("SUN(") or text.contains("plain_light.gdshaderinc")), file + " adds the sun as light")
+
+
+func test_the_older_renderer_gets_less_sun_but_some() -> void:
+	for hour: float in [6.0, 9.0, 13.0, 18.6, 23.0]:
+		var l := HourLight.new()
+		l.at(hour, 0, "over", 0.0, {})
+		var s := PaintedDusk.share(l, l.exposure / PaintedDusk.ACES)
+		check(s >= 0.05 and s <= 1.0, "at %.1f the lamp gives %.2f of the sun" % [hour, s])
+		if hour == 13.0:
+			check(s < 0.8, "at noon the sun would burn out: %.2f" % s)
+
+
 func test_walls_stand_where_they_did() -> void:
 	var w := await _village()
 	var drawn := _points(w)

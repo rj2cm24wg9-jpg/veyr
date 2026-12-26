@@ -8,6 +8,7 @@ shader_type spatial;
 #include "worn.gdshaderinc"
 #include "hour.gdshaderinc"
 #include "weathered.gdshaderinc"
+#include "older.gdshaderinc"
 
 const int MASONRY = 0;
 const int THATCH = 2;
@@ -103,7 +104,7 @@ void fragment() {
 		float rough = 0.84; // timber's own, on the average, for what has no relief
 		float metal = 0.0;
 		if (scanned) {
-			scan = texture(fabric_color, uv).rgb * (kind == TIMBER ? vec3(2.2) : vec3(tone));
+			scan = read(texture(fabric_color, uv)).rgb * (kind == TIMBER ? vec3(2.2) : vec3(tone));
 			vec3 relief = texture(fabric_relief, uv).xyz;
 			lean = lean_of(relief.xy);
 			rough = ROUGH[kind] * relief.z;
@@ -148,7 +149,7 @@ void fragment() {
 				c *= 1.0 + 0.12 * smoothstep(0.6, 0.665, k) * (1.0 - hole);
 				if (hole > 0.0) {
 					vec3 under = vec3(on.x, -on.y, 0.0) * 0.4167;
-					c = mix(c, texture(fabric_color, under).rgb * vec3(0.6, 0.52, 0.42) * (1.0 - 0.6 * smoothstep(0.75, 0.68, k)), hole);
+					c = mix(c, read(texture(fabric_color, under)).rgb * vec3(0.6, 0.52, 0.42) * (1.0 - 0.6 * smoothstep(0.75, 0.68, k)), hole);
 					lean = mix(lean, lean_of(texture(fabric_relief, under).xy), hole);
 				}
 				dent = -0.035 * hole;
@@ -160,7 +161,7 @@ void fragment() {
 				c *= mix(vec3(1.0), vec3(0.52, 0.5, 0.45), foot * 0.75);
 				c *= mix(vec3(1.0), vec3(0.5, 0.48, 0.47), run * 0.6 * (0.35 + 0.65 * age));
 				// moss starts in the joints, keeps off floors that are walked on, and is no brighter than its stone allows
-				float round_ = dot(texture(fabric_color, uv, 5.0).rgb, SEEN);
+				float round_ = dot(read(texture(fabric_color, uv, 5.0)).rgb, SEEN);
 				float joint = clamp(1.0 - dot(scan / tone, SEEN) / max(round_, 0.004), -0.5, 0.7);
 				float moss = smoothstep(0.64, 0.84, mid * 0.48 + fine * 0.27 + big * 0.2 + foot * 0.26 + smoothstep(0.55, 0.9, face.y) * 0.16 + joint * 0.24 - (1.0 - age) * 0.3) * age;
 				c = mix(c, vec3(0.075, 0.09, 0.033) * (0.45 + fine) * mix(0.22, 1.0, smoothstep(0.01, 0.16, round_)) + c * 0.12, moss * 0.8);
@@ -214,4 +215,8 @@ void fragment() {
 		RADIANCE = vec4(0.0, 0.0, 0.0, 1.0 - mix(1.0, mix(0.24, 1.0, metal), smoothstep(0.3, 0.75, ROUGHNESS)));
 		EMISSION = unlit(c, face) + thrown;
 	}
+	FINISH(1.0, 1.0, METALLIC)
 }
+
+#define GLANCE 0.5
+#include "plain_light.gdshaderinc"

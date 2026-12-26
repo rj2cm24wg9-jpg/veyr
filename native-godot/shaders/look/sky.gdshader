@@ -7,6 +7,8 @@ shader_type sky;
 
 #include "look.gdshaderinc"
 #include "hour.gdshaderinc"
+#define OF_THE_SKY
+#include "older.gdshaderinc"
 
 uniform sampler2D clouds : filter_linear_mipmap, repeat_enable;
 // how the shade is lit; new values here make the engine paint the light again
@@ -173,7 +175,7 @@ vec3 light_of(vec3 d) {
 void sky() {
 	vec3 d = vec3(-EYEDIR.x, EYEDIR.y, -EYEDIR.z);
 	if (AT_CUBEMAP_PASS) {
-		COLOR = light_of(d);
+		COLOR = written(light_of(d));
 	} else {
 		vec3 c = vec3(0.0);
 		if (hour_dusk.x < 0.999) {
@@ -194,6 +196,6 @@ void sky() {
 		// what is a little too bright is held just under where the engine's glow begins
 		float bright = dot(c, LUMA);
 		float held = mix(min(bright, 0.88 + 0.05 * smoothstep(0.88, 2.4, bright)) + max(0.0, bright - 2.4), bright, hour_sun.w);
-		COLOR = c * held / max(bright, 1e-4);
+		COLOR = written(c * held / max(bright, 1e-4));
 	}
 }

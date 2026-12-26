@@ -19,6 +19,7 @@ node native-godot/tools/export_data.mjs --check        # fails if the shared dat
 godot --path native-godot res://tests/shots.tscn -- /absolute/folder [preset]    # pictures and draw-call counts; needs a screen or xvfb
 godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder    # the first loop, step by step
 godot --path native-godot res://tests/story/shots/story_shots.tscn -- /absolute/folder    # the villagers and their quests
+godot --path native-godot res://tests/hud/measure/hud_cost.tscn    # what HUD and menus ask of the graphics card; needs a screen or xvfb
 ```
 
 A curtain (`scripts/world/curtain.gd`) stands before the world until the land is made and the graphics card has its programs for a
@@ -56,7 +57,8 @@ The shipping game's own layout, read from `web/src/game/`.
 | D-pad up / down / left | bag / crafting / journal | I / O / L |
 | LB held + D-pad up | write to friends | Enter |
 | Menu | pause: save, settings, controls, play together, credits, start again; or the answer to a friend at the door | Esc |
-| View, D-pad right, LB + A, Y, D-pad down | gear, map, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
+| LB held + Y | build: A or RT place, X salvage, Y turn, LB / RB piece, D-pad up / down reach, B leave | see the panel |
+| View, D-pad right, LB + A, D-pad down | gear, map, steed, earthworks: mapped, and say "not in the native prototype yet" | |
 
 Settings, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
 action that was there takes the old place, and the page says so. Attack, block and sprint are held down, so they never go behind LB. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
@@ -68,6 +70,10 @@ and says so. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `Pa
 
 Text is never under `HudLayout.TEXT` (27 pixels at 1080p), every part of the HUD stays inside the player's safe area, and the
 HUD is put away while a menu is open. `tests/controller/` checks the real nodes at text sizes 80 to 140 % and edges 0 to 10 %.
+`tests/ui/test_hud_joined.gd` plays the real scenes and holds what can be read on the screen against the hero, the bag, the road
+and the foe. Run it first when the HUD is changed for another; one that draws its own bars needs its readers taught.
+The step card is shown in full for twelve seconds and then at 55 %, as the design page has it (4.2), beside the middle of the
+picture; what tells that a quest is done stays over the hero's head. `tests/ui/test_quest_panels.gd` holds both to that.
 
 ## The first loop
 
@@ -115,13 +121,13 @@ the stilt camp; whoever fights the camp from afar has found it; and the world do
 | --- | --- |
 | Digging | A 32 x 20 x 32 m density field at half-metre points, rounded rock, redrawn a chunk at a time. Pick tiers and ore drops are the live game's. You can tunnel in, and climb out. |
 | The hills | Past the village floor the land is streamed: `wilds_shape.gd` says what it is, `terrain_stream.gd` draws it in squares of 32 m and up and keeps colliders near the hero. Detail follows the preset, and `detail_governor.gd` lowers it if frames stay late. Times: `tests/world/world_tests.tscn`. |
-| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping peck's timing. The ember flies and burns. No heavy attack or beam. |
-| Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Only Cookie has a fight.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
+| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping moves, timings and three phases (`scripts/combat/cookie_foe.gd` on `boss_foe.gd`; not yet: his extra hurt from fire, and the heavy blow from behind). **Bram** waits at the ruined shrine once Cookie has fallen, with his maul runs, charge, leap, roots and goblins in three phases (`scripts/combat/bram.gd`; not yet: his poise, for want of a heavy blow). The ember flies and burns. No heavy attack or beam. |
+| Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Cookie and Bram have their fights; the other three do not yet.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
 | The Second Bell | Chapter one, played through by the live game's rules (`scripts/story/second_bell.gd`; its walk is compared step by step in `tests/story/test_second_bell.gd`). It opens and closes no boss, as in the live game. |
-| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
+| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage), several at a time; no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
-| Sound | The village, its hero, friends, goblins and Cookie are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
+| Sound | The village, its hero, friends, goblins, Cookie and Bram are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
 | Multiplayer | Two to four consoles on one home network share a world: heroes, foes, bosses, the ember, the hill and written messages. How it works, the two-console test and its limits: `TOGETHER.md`. Not yet tried on real consoles. |
 | Touch controls | None in this scene. |
 

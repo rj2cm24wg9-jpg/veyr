@@ -6,6 +6,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 
 #include "worn.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "older.gdshaderinc"
 
 const int HALO = 0;
 const int FLAME = 1;
@@ -80,4 +81,8 @@ void fragment() {
 	float a = kind == POOL ? left * left * left * 0.62 : (kind == HALO ? (exp(-r * 13.0) * 0.5 + exp(-r * 4.5) * 0.12) * left : exp(-r * 4.0) * 0.9);
 	ALBEDO = glow * a;
 	ALPHA = a;
+#ifdef OLDER
+	ALBEDO = written(laid(shade_side.rgb * 0.15 * hour_drift.w, glow * a * a * hour_drift.w) / hour_drift.w);
+	ALPHA = 1.0;
+#endif
 }

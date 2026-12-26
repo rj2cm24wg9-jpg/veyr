@@ -2,11 +2,22 @@ class_name CaveKit
 ## What the caves are dressed with, each thing drawn in one go however often it stands there.
 
 static var _stone: StandardMaterial3D
+static var _shapes: Dictionary[String, Mesh] = {}
 
 
 ## A loose boulder, a metre tall on its foot: the one the shrine and the Kingsbridge are built of.
 static func boulder() -> Mesh:
 	return Models.mesh("places/stone")
+
+
+## One of the ten shapes of the kit, on its own foot.
+static func shape(name: String) -> Mesh:
+	if _shapes.is_empty():
+		var kit := Models.open("res://art/caves/cave_kit.glb")
+		for n in Models.meshes(kit):
+			_shapes[n.name] = n.mesh
+		kit.free()
+	return _shapes[name]
 
 
 static func stone() -> Material:

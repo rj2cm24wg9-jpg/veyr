@@ -84,12 +84,15 @@ static func many(mesh_: Mesh, at: Array[Transform3D], look: Material, tint := Co
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = look == grown() # its own colour: see grown.gdshader
+	mm.use_colors = PaintedDusk.older # there a colour nobody gave is black, not white (older.gdshaderinc)
 	mm.mesh = mesh_
 	mm.instance_count = at.size()
 	for i in at.size():
 		mm.set_instance_transform(i, at[i])
 		if mm.use_custom_data:
 			mm.set_instance_custom_data(i, tint)
+		if mm.use_colors:
+			mm.set_instance_color(i, Color.WHITE)
 	return shown(mm, look)
 
 

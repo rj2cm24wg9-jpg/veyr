@@ -7,6 +7,7 @@ shader_type spatial;
 #include "ground.gdshaderinc"
 #include "hour.gdshaderinc"
 #include "weathered.gdshaderinc"
+#include "older.gdshaderinc"
 
 uniform sampler2DArray over_ground : source_color, filter_linear, repeat_disable;
 uniform sampler2D over_way : filter_linear, repeat_disable;
@@ -56,9 +57,9 @@ void fragment() {
 	// what kind of ground this is and the painted colour of each kind, read a little to the side so that no border follows the map's squares
 	vec2 near_by = at + (vec2(nA, nB) - 0.5) * 1.3 + (vec2(nC, nD) - 0.5) * 0.4;
 	vec2 m = (near_by - FROM + 1.0) / (SIZE + 2.0);
-	vec4 turf = texture(over_ground, vec3(m, 0.0));
-	vec4 soil = texture(over_ground, vec3(m, 1.0));
-	vec4 rock = texture(over_ground, vec3(m, 2.0));
+	vec4 turf = read(texture(over_ground, vec3(m, 0.0)));
+	vec4 soil = read(texture(over_ground, vec3(m, 1.0)));
+	vec4 rock = read(texture(over_ground, vec3(m, 2.0)));
 	float wet = max(0.0, 1.0 - rock.a * 2.0);
 	// past the edge of the map: more of the same wood
 	float out_ = smoothstep(0.0, 14.0, max(max(FROM.x - at.x, at.x - FROM.x - SIZE.x), max(FROM.y - at.y, at.y - FROM.y - SIZE.y)));
@@ -146,13 +147,13 @@ void fragment() {
 		float layer = float(KIND[i]);
 		vec4 c = vec4(0.0);
 		if (off < 0.99) {
-			c = textureGrad(ground_color, vec3(from * s + shift_a, layer), dx * s, dy * s);
+			c = read(textureGrad(ground_color, vec3(from * s + shift_a, layer), dx * s, dy * s));
 			if (next > 0.01) {
-				c = mix(c, textureGrad(ground_color, vec3(from * s + shift_b, layer), dx * s, dy * s), next);
+				c = mix(c, read(textureGrad(ground_color, vec3(from * s + shift_b, layer), dx * s, dy * s)), next);
 			}
 		}
 		if (off > 0.01) {
-			c = mix(c, textureGrad(ground_color, vec3(from.yx * s * 0.23 + 0.37, layer), dx.yx * s * 0.23, dy.yx * s * 0.23), off);
+			c = mix(c, read(textureGrad(ground_color, vec3(from.yx * s * 0.23 + 0.37, layer), dx.yx * s * 0.23, dy.yx * s * 0.23)), off);
 		}
 		c.rgb = mix(vec3(MID), c.rgb, calm * (i == 2 ? 0.7 : (i == 3 ? mix(0.7, 1.0, way) : 1.0)));
 		got[i] = c;
@@ -169,7 +170,7 @@ void fragment() {
 	vec2 lean = vec2(0.0);
 	float high = 0.0;
 	float rough = 0.0;
-	float read = 1e-4;
+	float took = 1e-4;
 	vec3 sward = mix(turf.rgb, soil.rgb * vec3(0.72, 0.86, 0.5), way * 0.4);
 	for (int i = 0; i < 6; i++) {
 		w[i] /= max(sum, 1e-6);
@@ -183,11 +184,11 @@ void fragment() {
 			vec3 r = textureGrad(ground_relief, vec3(from * s + (next > 0.5 ? shift_b : shift_a), float(KIND[i])), dx * s, dy * s).xyz;
 			lean += (r.xy * 2.0 - 1.0) * w[i];
 			rough += r.z * w[i];
-			read += w[i];
+			took += w[i];
 		}
 	}
-	lean *= 1.25 / read * (1.0 - smoothstep(60.0, 110.0, far));
-	rough = far < 110.0 ? rough / read : 0.92;
+	lean *= 1.25 / took * (1.0 - smoothstep(60.0, 110.0, far));
+	rough = far < 110.0 ? rough / took : 0.92;
 	float green = w[0] + w[1];
 	float earth = w[2] + w[3] + w[5];
 
@@ -281,4 +282,8 @@ void fragment() {
 		to.xz -= out_way * wheel * rut * 7.0 * (1.0 - smoothstep(0.0, 0.35, pool));
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + to + vec3(0.0, up_, 0.0), 0.0)).xyz);
+	FINISH(AO, mix(1.0, AO, 0.2), 0.0)
 }
+
+#define GLANCE 0.25
+#include "plain_light.gdshaderinc"

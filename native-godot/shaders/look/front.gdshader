@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_dis
 #include "look.gdshaderinc"
 #include "hour.gdshaderinc"
 #include "weathered.gdshaderinc"
+#include "older.gdshaderinc"
 
 uniform float shelf = 0.0; // how far the storm's shelf has come up
 uniform float snowy = 0.0;
@@ -49,4 +50,5 @@ void fragment() {
 	float a = dark_part + veil * (1.0 - dark_part);
 	ALBEDO = mix(light * mix(vec3(0.56, 0.6, 0.68), vec3(1.05), snowy) + vec3(0.5, 0.58, 0.8) * lit * 0.4, dark, dark_part / max(a, 0.001));
 	ALPHA = a;
+	ALBEDO = written(ALBEDO); // the Compatibility renderer wants the colour of the screen (older.gdshaderinc)
 }

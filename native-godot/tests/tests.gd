@@ -578,6 +578,7 @@ func test_cookie_fight() -> void:
 	var m := await start()
 	var p := m.player
 	check(m.boss != null and m.boss.boss_id == "cookie", "Cookie is the first boss")
+	(m.boss as BossFoe).dice.seed = 1 # the same fight every time; the thumb below reads the ground, it does not guess
 	# nobody comes to this fight without the knife that Tanic asks for
 	check(p.bag.add("wpn_stone_knife") == 1 and p.bag.equip(p.bag.stacks.size() - 1), "knife in hand")
 	# stand and take it: the blow is shown before it lands
@@ -595,18 +596,25 @@ func test_cookie_fight() -> void:
 	p.toggle_lock()
 	check(p.lock_on == m.boss, "locks on")
 	var cookie := m.boss
-	for i in 60 * 120:
+	for i in 60 * 240:
 		if not is_instance_valid(cookie) or not cookie.alive() or p.hp <= 0.0:
 			break
-		var winding := cookie.state == SliceFoe.TELL
-		var near := p.global_position.distance_to(cookie.global_position) < 2.4
-		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding else 0.0)
-		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding else 0.0)
-		axis(JOY_AXIS_LEFT_Y, 0.0 if near else -1.0)
+		# read the ground as a player does: out of a circle or from under a toy, behind the guard for the rest
+		var b := cookie as BossFoe
+		var far := p.global_position.distance_to(b.global_position)
+		var winding := b.state in [SliceFoe.TELL, SliceFoe.STRIKE] and b.move != "call"
+		var back := winding and (b.move == "spin" and far < 4.6 or b.move == "slam" and p.global_position.distance_to(b._spot) < 4.8)
+		var aside := b._drops.any(func(d: Dictionary) -> bool: return d.left > 0.0 and p.global_position.distance_to(d.at) < 2.2)
+		var near := far < (2.4 if b.global_position.y < 1.0 else 3.2)
+		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding and not back else 0.0)
+		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if near and not winding and not aside else 0.0)
+		axis(JOY_AXIS_LEFT_Y, 1.0 if back else 0.0 if near else -1.0)
+		axis(JOY_AXIS_LEFT_X, 1.0 if aside else 0.0)
+		if p.hp < 50.0 and p.bag.count_of("cons_bandage") > 0:
+			p.heal()
 		await get_tree().physics_frame
-	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	axis(JOY_AXIS_LEFT_Y, 0.0)
+	axis(JOY_AXIS_LEFT_X, 0.0)
+	print("     Cookie took the hero to %d; he had %d left, in phase %d" % [p.hp, cookie.hp if is_instance_valid(cookie) else 0.0, (cookie as BossFoe).phase if is_instance_valid(cookie) else 0])
 	check(p.progress.flags.has("cookie"), "Cookie falls (hero left with %d)" % p.hp)
 	for id: String in ["wpn_cookie_blade", "wpn_cookie_pick", "key_cookie_core"]:
 		same(p.bag.count_of(id), 1, id)
@@ -666,7 +674,7 @@ func test_leave_and_come_back() -> void:
 	check(m.world.site.field.density == dug, "the hill is as it was dug")
 	same(p.bag.to_data(), bag, "the pack")
 	same([p.hp, p.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
-	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss == null, "Cookie stays down")
+	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss.boss_id == "bram", "Cookie stays down, and Bram is next")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
 	m._save_soon = false
 	p.progress.live("knocks")

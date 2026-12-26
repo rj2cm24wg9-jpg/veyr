@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, skip_vertex_transform;
+
+#include "older.gdshaderinc"
 // Forked lightning (web/src/game/look/lightning.ts): a ribbon for each step of the bolt, turned to the eye, and the glow it
 // lights in the cloud above. CUSTOM0: where the step leads; UV: across it and half its width; UV2.x: 0 the trunk to 1 the
 // end of a twig, 2 the glow.
@@ -31,4 +33,5 @@ void fragment() {
 		float x = abs(part.x);
 		ALBEDO = (vec3(1.0, 0.98, 1.05) * smoothstep(0.34, 0.08, x) * 7.0 + vec3(0.42, 0.5, 1.0) * pow(max(0.0, 1.0 - x), 2.5) * 1.4) * lit * (1.0 - 0.75 * part.z);
 	}
+	ALBEDO = written(ALBEDO); // the Compatibility renderer wants the colour of the screen (older.gdshaderinc)
 }

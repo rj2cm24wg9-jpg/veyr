@@ -14,6 +14,9 @@ env.add_source_files(
         "missing_uwp.cpp",
         "preflight_uwp.cpp",
         "graphics_lost_uwp.cpp",
+        "graphics_choice_uwp.cpp",
+        "gl_manager_uwp.cpp",
+        "gl_window_uwp.cpp",
         "#platform/windows/key_mapping_windows.cpp",
     ],
 )

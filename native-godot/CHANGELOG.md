@@ -6,6 +6,40 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **Hearthfen** is the village of the browser game, house for house: thatch and shingle, the bell, the smithy, the market, painted
+  signs, lamp posts, fences and yards, three gates.
+- **The ground** has the browser game's own earth, stones, moss and ruts, trodden where people walk.
+- **The day goes by:** dawn, noon, evening and night, a minute and a half to the hour, with the browser game's sun, moon, stars, clouds and haze.
+  Lamps burn after dark.
+- **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
+- **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
+- **Xbox One** shows Hearthfen in the same colours as the full picture, by day, in the evening and at night. The simpler renderer burnt out
+  the ground in the sun and greyed the trees. Seen on a desktop with that renderer, not yet on a console.
+- **Xbox One:** the game no longer stops at the start with "Direct3D 12 could not be started". An Xbox One has an older kind of shader
+  than the full picture needs, so there the game draws with Godot's simpler renderer: the same world, with plainer light and shadows.
+  The first start takes longer. Xbox Series X|S keep the picture they had. Not yet seen on a console.
+- **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
+  when the console falls behind. Not yet seen on a console.
+- **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
+  marked Better, Worse or Same with the reason, and press A to put it on.
+- **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.
+  It marks you, your objective, the people you have come near and your friends. There are no shrines to travel between yet.
+- **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning
+  look across the ring, and tin toys that he rings for. At the end he climbs his music box, toys fall where you stand, and he throws
+  himself down at you. Every blow is drawn on the ground first; when he is dizzy, strike. Leave the ring and he starts over. Friends in
+  a shared world see the same moves.
+- **Bram, Warden of the Giant Forest,** can be fought: the second boss, at the ruined shrine in the forest, once Cookie has fallen.
+  The card and the mark lead there. He swings his maul in runs of two, then three, then four, charges, and from half his health leaps;
+  roots come up under whoever stands close, and goblins answer him. Every blow lies red on the ground before it lands. Leave his
+  grove and he begins again. He gives his Thorn Maul and his Heartwood, once. With friends he has more health and all of you are paid.
+- **Fighting:** four amber slivers close on a goblin or Cookie about to strike and meet in a star: raise the shield (LT) as they meet
+  and the blow is parried. A plaque then says "Strike now" with the time that is left, and your next blow hits 1.6 times as hard,
+  twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
+- **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
+  and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
+- **Sound:** the game could stop without a word right after a long hitch, while a sound was being mixed. It no longer does.
+- **Your journey:** if the land is higher in a new version where you saved, you stand on top of it. Before, you could be shut in the
+  ground with no way out.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
@@ -21,13 +55,6 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
   beaten him the game no longer leads to an empty ring.
 - **Another version:** the host is told too when a console with another version wants to come in.
-- **Hearthfen** is the village of the browser game, house for house: thatch and shingle, the bell, the smithy, the market, painted
-  signs, lamp posts, fences and yards, three gates.
-- **The ground** has the browser game's own earth, stones, moss and ruts, trodden where people walk.
-- **The day goes by:** dawn, noon, evening and night, a minute and a half to the hour, with the browser game's sun, moon, stars, clouds and haze.
-  Lamps burn after dark.
-- **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
-- **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
 - **Weather:** rain, storms, mist and snow come and go over the land by the browser game's own rules. Playing together, each
   console still goes by its own clock, so the two skies can differ. Roofs, wood and mud turn dark and wet, water stands in the wheel ruts and gives back the sky, drops run off the eaves and
   none fall under a roof. Snow settles on roofs, trees and grass, and melts. Far off you see the rain coming.
@@ -36,19 +63,24 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Cookie's ring and the lookout** in the hills are stones with moss on them, no longer boxes.
 - **The copper hill** is grass and bare earth. The pick opens brown earth first, then grey stone, with the ore showing in it. Rain and
   snow lie on the hill and not in the tunnel.
-- **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for a third of a second,
-  and digging, alone or two at once, no longer makes frames late. Counted on a desktop processor, not on a console yet.
-- **Speed, digging:** rock is worked out about four times as fast. The rock looks the same.
-- **Speed, over land:** walking into new land while the console is still loading no longer stops the game until it is done.
-- **Speed, in the log:** once a minute the log says what the longest late frames were late with.
-- **Your journey:** closing the game while your hero lies dead keeps everything you earned; you wake in Hearthfen. A game cut off in
-  the very moment of saving goes on from the newest save. After Start again the old journey cannot come back by itself, and the new one
-  is saved at once. One spoiled part in a save no longer stops the game from starting.
+- **Building:** LB + Y. Thirty pieces from a floor to a well, each once you have had its materials in hand. A or RT places, Y turns, LB and
+  RB choose, the D-pad reaches further, X takes down for half the price, B leaves. The piece shows green where it may stand, and the
+  panel says why where it may not. What you build is solid, saved with your journey, and nobody can dig the ground from under it.
+- **Home:** a bed to wake in, chests, a fire that gives health back, and nine stations that make their own things and can be improved.
+  A bed and a fire make a camp; the panel says what a village wants.
+- **Crafting at a bench:** Hearthfen's bench and forge and the hunters' fire are open. Stand there and press X at yours, or D-pad down.
+  While friends are in your world your home is out of sight and out of reach, as in the first version of the game.
+- **Crafting:** the page stays open for the next thing, still on what you made. Left and right choose how many, A makes them all. Beside
+  the list it says what is ready or missing, what is short first and where to gather it, and when the pack has no room. What you
+  carry already can be equipped there.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
+- **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
+  with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
+- **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
   lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
   turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
@@ -79,6 +111,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
 - **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
 - **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
+- **Captions in a fight:** with All sounds, every blow of a goblin is told in words, not only the first in six seconds.
 - **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
   again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
   only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
@@ -110,6 +143,12 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Playing together, the host's network:** "Your world is open again." now waits until the network really is back.
 - **Play together, the menu:** a friend who knocks is announced on every page of it. A quick second press of A no longer gives up your own
   knocking or answers the next friend: a row that slides under the thumb by itself waits a third of a second.
+- **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
+  world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
+- **Fighting:** the edges of the picture redden when a blow lands, and beat slowly while your health is low. The healing button takes
+  a bandage first, then the weakest thing that heals, and says how many are left. When you fall, you are told what felled you.
+- **A finished quest** is told in a smaller box at the top, and the world shows through it. With the largest letters it no
+  longer hides your hero.
 
 ## 0.2.29.0 (26 December 2026)
 
@@ -159,6 +198,9 @@ Both consoles need this version: it does not play together with 0.2.18.0 or olde
   Penn's hives are models too.
 - **Hearthfen:** ten people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
   first made knife.
+- **Speed on the television:** the first words somebody says, the reward after a notice, the bag and Credits come up without a
+  hitch. HUD and menus look as before and give the graphics card a quarter to three quarters less to do. Counted on a desktop
+  processor, not on a console yet (`tests/hud/measure`).
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the

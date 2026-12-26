@@ -33,7 +33,7 @@ const LAG: Array[float] = [0.0, 0.28, 0.75] ## seconds each point of the brush t
 const JUMP := 6.0 ## metres in one frame: not a walk, but another place
 
 ## How high the ground is round a place, a metre to a dot, and how it slopes. Filled on a worker thread.
-class Survey:
+class Lie:
 	extends RefCounted
 	var from: Vector2i
 	var side: int
@@ -82,8 +82,8 @@ var _fitted := Vector3.ZERO
 var _side := 0
 var _metre := NOWHERE
 var _surveyed := NOWHERE
-var _survey: Survey ## being made
-var _ground: Survey ## in use; none on the flat floor
+var _survey: Lie ## being made
+var _ground: Lie ## in use; none on the flat floor
 var _lie: ImageTexture
 var _flat := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBAH))
 var _wake: Array[Vector3] = [Vector3(0, -1e4, 0), Vector3(0, -1e4, 0), Vector3(0, -1e4, 0)]
@@ -411,7 +411,7 @@ func _look_round() -> void:
 		_surveyed = _metre
 		_stand_on(null)
 		return
-	_survey = Survey.new()
+	_survey = Lie.new()
 	_survey.from = round_.position
 	_survey.side = _side
 	_survey.task = WorkerThreadPool.add_task(_survey.run.bind(shape), false, "the ground under the grass")
@@ -428,7 +428,7 @@ func _take_in() -> void:
 		_look_round()
 
 
-func _stand_on(ground: Survey) -> void:
+func _stand_on(ground: Lie) -> void:
 	_ground = ground
 	var m := Look.material("grass")
 	if ground == null:

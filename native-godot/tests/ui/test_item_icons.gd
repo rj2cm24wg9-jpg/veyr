@@ -172,6 +172,9 @@ func test_no_item_makes_the_card_too_tall() -> void:
 		var over: Array[String] = []
 		for id: String in GameData.table("items"):
 			var s := {"def": id, "count": 1, "equipped": false}
+			var d := GameData.item(id)
+			if d.kind in ["weapon", "armour"] and not d.soulbound and not str(d.moveset).contains("pick"):
+				s.mod = "heavy" if d.kind == "weapon" else "fleet" # the longest words a forge can add
 			m.hud._item.tell(s, p.bag.stacks + [s] as Array[Dictionary], [])
 			await frames(2)
 			if m.hud._panel.size != panel:

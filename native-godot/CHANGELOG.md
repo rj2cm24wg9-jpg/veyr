@@ -26,6 +26,10 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Armour sets:** five pieces of Houndhide bring stamina back a quarter faster; five of the Black Knight's make hits 15% harder and
   halve the stamina a block costs. The bag's card names the set, and the Equipment page the bonus you have.
 
+- **Better pieces from the forge:** a quarter of the swords and axes made at Mara's forge come out better than planned: Keen (+10% damage),
+  Heavy (+18% damage, dearer swings) or Balanced (swings cost 15% less). The name and the card say so, and your save keeps it.
+  A chest does not take such a piece. The enchanter who sets the one you choose stands in Harrenvale, which is not in the game yet.
+
 - **Choose your hotbar:** in the bag, X puts the lit weapon, tool, food or bandage on the hotbar or takes it off; left and right
   move it along. The card shows the seven places. A place you empty stays empty. Until you choose, it fills itself:
   weapons, picks, axes, then what heals. All of it is saved with the game.

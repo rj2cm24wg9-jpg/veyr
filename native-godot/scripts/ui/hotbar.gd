@@ -105,7 +105,10 @@ func draw_bag() -> void:
 	if hand != _in_hand:
 		_in_hand = hand
 		_left = NAMED if hand else 0.0
-		_name.text = str(GameData.item(hand).get("name", ""))
+		_name.text = ""
+		for s in _bag.stacks:
+			if s.equipped and s.def == hand:
+				_name.text = Inventory.name_of(s)
 		_how.text = "%s and %s switch" % [Pad.label("hotPrevious"), Pad.label("hotNext")]
 		_how.visible = weapons > 1
 

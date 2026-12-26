@@ -76,7 +76,46 @@ func craft(r: Dictionary) -> String:
 	if add(r.out, int(r.get("n", 1))) == 0:
 		from_data(before)
 		return "No room for that in your pack."
+	_better(r)
 	return ""
+
+
+## Smiths and armourers turn out a better piece than the recipe promised a quarter of the time (the web game's vm_craft, as in rules/realm_gather.gd).
+## Uniques and picks take no modifier.
+func _better(r: Dictionary) -> void:
+	var d := GameData.item(r.out)
+	if not r.get("station", "") in ["forge", "blacksmith", "armourer"] or not d.kind in ["weapon", "armour"] or d.stack != 1 \
+			or d.soulbound or str(d.moveset).contains("pick") or randf() >= 0.25:
+		return
+	var fit := GameData.table("modifiers").values().filter(func(m: Dictionary) -> bool: return m.on == d.kind)
+	for i in range(stacks.size() - 1, -1, -1):
+		if stacks[i].def == r.out and not stacks[i].has("mod"):
+			stacks[i].mod = fit.pick_random().id
+			changed.emit()
+			return
+
+
+## The modifier on a stack: {id, name, on, text and what it does}, or {}.
+static func mod(s: Dictionary) -> Dictionary:
+	return GameData.table("modifiers").get(s.get("mod", ""), {})
+
+
+## What a stack is called, its modifier with it (moddedName in web/src/game/data/items.ts).
+static func name_of(s: Dictionary) -> String:
+	var called := str(GameData.item(s.def).get("name", s.def))
+	var m := mod(s)
+	if m.is_empty():
+		return called
+	return "%s %s" % ([called, m.name] if m.get("suffix", false) else [m.name, called])
+
+
+## What the modifiers of all that is worn add up to: "dmg", "stam", "def" or "regen".
+func modded(what: String) -> float:
+	var n := 0.0
+	for s in stacks:
+		if s.equipped:
+			n += float(mod(s).get(what, 0.0))
+	return n
 
 
 ## Takes n, or nothing at all.
@@ -154,6 +193,8 @@ func from_data(data: Array) -> void:
 	for raw: Variant in data:
 		if raw is Dictionary and raw.get("def") is String and int(raw.get("count", 0)) > 0:
 			stacks.append({"def": raw.def, "count": int(raw.count), "equipped": bool(raw.get("equipped", false))})
+			if raw.get("mod") is String and raw.mod:
+				stacks[-1].mod = raw.mod
 	changed.emit()
 
 

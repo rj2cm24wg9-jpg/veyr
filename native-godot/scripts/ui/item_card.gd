@@ -71,7 +71,7 @@ func _init() -> void:
 func tell(s: Dictionary, items: Array, bar: Array) -> void:
 	var d := GameData.item(s.def)
 	_picture.texture = ItemIcon.of(s.def)
-	_put(_name, d.name)
+	_put(_name, Inventory.name_of(s))
 	_name.add_theme_color_override("font_color", Color(str(GameData.table("rarity_color").get(d.rarity, "#e8e0d0"))))
 	_put(_rank, "%s · tier %d" % [d.rarity, int(d.tier)])
 	var facts: Array[String] = [KIND.get(d.kind, d.kind)]
@@ -86,7 +86,7 @@ func tell(s: Dictionary, items: Array, bar: Array) -> void:
 	var than := {} if s.equipped else GearMath.compare(s.def, items.filter(func(o: Dictionary) -> bool: return not is_same(o, s)))
 	_put(_than, than.get("text", ""))
 	_than.add_theme_color_override("font_color", GearMath.tone(than.get("tone", "")))
-	_put(_does, d.get("passive", ""))
+	_put(_does, "\n".join([Inventory.mod(s).get("text", ""), d.get("passive", "")].filter(func(t: Variant) -> bool: return t != "")))
 	var whole: Dictionary = GameData.table("set_bonus").get(d.get("set", ""), {})
 	_put(_set, "Set: %s, %d pieces. %s" % [whole.name, whole.pieces, whole.text] if whole else "")
 	_put(_about, GameData.table("item_descriptions").get(s.def, ""))

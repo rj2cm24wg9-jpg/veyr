@@ -65,4 +65,6 @@ static func defence(items: Array) -> int:
 		var d := GameData.item(s.def)
 		if s.equipped and d.get("kind", "") == "armour" and d.get("slot", "") != "off":
 			n += int(d.defence)
+		if s.equipped:
+			n += int(Inventory.mod(s).get("def", 0))
 	return n

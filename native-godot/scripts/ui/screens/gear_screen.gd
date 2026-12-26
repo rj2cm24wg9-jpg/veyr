@@ -80,9 +80,9 @@ func _worn() -> void:
 		var whole: Dictionary = GameData.table("set_bonus")[id]
 		_text("%s: %s" % [whole.name, whole.text], Ui.BETTER)
 	for i in SLOTS.size():
-		var d := player.bag.equipped(SLOTS[i][0])
+		var on := player.bag.stacks.filter(func(s: Dictionary) -> bool: return s.equipped and GameData.item(s.def).get("slot", "") == SLOTS[i][0])
 		var none := "Fists" if SLOTS[i][0] == "main" else "Empty"
-		add_child(row(SLOTS[i][1], str(d.get("name", none)), Ui.DUST if d.is_empty() else Ui.BONE, _look_into.bind(i)))
+		add_child(row(SLOTS[i][1], none if on.is_empty() else Inventory.name_of(on[0]), Ui.DUST if on.is_empty() else Ui.BONE, _look_into.bind(i)))
 
 
 func numbers() -> String:
@@ -102,10 +102,12 @@ func _choices() -> void:
 		var s: Dictionary = player.bag.stacks[i]
 		# against everything but itself: a second pick of the same kind opens the same rock
 		var than := GearMath.compare(s.def, player.bag.stacks.filter(func(o: Dictionary) -> bool: return not is_same(o, s)))
-		var b := row(str(GameData.item(s.def).name), "Worn" if s.equipped else {"up": "Better", "down": "Worse"}.get(than.get("tone", ""), "Same"),
+		var b := row(Inventory.name_of(s), "Worn" if s.equipped else {"up": "Better", "down": "Worse"}.get(than.get("tone", ""), "Same"),
 			Ui.GOLD if s.equipped else {"up": Ui.BETTER, "down": Ui.WORSE}.get(than.get("tone", ""), Ui.DUST), _wear.bind(i))
 		if not s.equipped and than:
 			b.text += "\n" + str(than.text)
+		if Inventory.mod(s):
+			b.text += "\n" + str(Inventory.mod(s).text)
 		add_child(b)
 
 

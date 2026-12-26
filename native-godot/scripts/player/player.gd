@@ -28,6 +28,7 @@ const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit i
 
 var bag := Inventory.new()
 var _sets: Array[String] = [] ## the armour sets worn whole
+var _quick := 0.0 ## how much sooner modifiers bring stamina back
 var progress := Progress.new()
 var site: DigSite
 var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
@@ -75,7 +76,9 @@ func _ready() -> void:
 	glow.position = Vector3(0, 1.3, 0)
 	add_child(glow)
 	bag.changed.connect(_dress)
-	bag.changed.connect(func() -> void: _sets = bag.whole_sets())
+	bag.changed.connect(func() -> void:
+		_sets = bag.whole_sets()
+		_quick = bag.modded("regen"))
 	camera.fov = Settings.value("fov")
 	camera.far = Settings.preset().far
 	Settings.changed.connect(func(id: String) -> void:
@@ -195,7 +198,7 @@ func _physics_process(dt: float) -> void:
 	if running:
 		_spend(7.0 * dt, 0.3)
 	elif _tired <= 0.0:
-		stamina = minf(progress.max_stamina(), stamina + (10.0 if blocking else 32.0) * (1.25 if _sets.has("hound") else 1.0) * dt)
+		stamina = minf(progress.max_stamina(), stamina + (10.0 if blocking else 32.0) * (1.25 if _sets.has("hound") else 1.0) * (1.0 + _quick) * dt)
 	var flat := want * speed
 	if _dodge > 0.0:
 		_dodge -= dt
@@ -266,7 +269,7 @@ func _attack(live: bool, dt: float) -> void:
 			_landed = true
 			strike()
 	elif live and Pad.held("attack") and _dodge <= 0.0 and not blocking:
-		var cost: float = _weapon().stamLight
+		var cost: float = _weapon().stamLight * (1.0 + bag.modded("stam"))
 		if stamina >= cost * 0.5:
 			_spend(cost * (0.5 if holding_pick() else 1.0), 0.5)
 			_swing = SWING_TIME
@@ -282,7 +285,7 @@ func strike() -> void:
 	var met := false
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
-			var n := CombatRules.strike(w.damage, false, progress.power() * times * (1.15 if _sets.has("bk") else 1.0))
+			var n := CombatRules.strike(w.damage, false, progress.power() * times * (1.15 if _sets.has("bk") else 1.0) * (1.0 + bag.modded("dmg")))
 			f.take_hit(n, global_position)
 			_answer = 0.0
 			struck.emit(f, n, times)
@@ -526,7 +529,7 @@ func _weapon() -> Dictionary:
 
 
 func _defence() -> float:
-	var n := 0.0
+	var n := bag.modded("def")
 	for slot: String in ["head", "chest", "hands", "legs", "feet"]:
 		n += float(bag.equipped(slot).get("defence", 0))
 	return n

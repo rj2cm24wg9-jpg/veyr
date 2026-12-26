@@ -231,12 +231,12 @@ static func holds(p: Dictionary) -> int:
 	return int(pieces()[p.kind].get("storage", 0)) if not p.is_empty() else 0
 
 
-## What of a bag may go into a chest.
+## What of a bag may go into a chest: a chest counts things alike, so a modified piece stays out (as in rules/realm_home.gd).
 static func storable(bag: Inventory) -> Array[String]:
 	var out: Array[String] = []
 	for s in bag.stacks:
 		var d := GameData.item(s.def)
-		if not s.equipped and not d.is_empty() and not d.soulbound and d.kind != "key" and not out.has(s.def):
+		if not s.equipped and not s.has("mod") and not d.is_empty() and not d.soulbound and d.kind != "key" and not out.has(s.def):
 			out.append(s.def)
 	return out
 
@@ -251,7 +251,7 @@ func move(chest: String, id: String, putting: bool, bag: Inventory) -> String:
 	var stock: Array = plot.chests[chest]
 	var i := stock.find_custom(func(s: Dictionary) -> bool: return s.id == id)
 	if putting:
-		var from := bag.stacks.find_custom(func(s: Dictionary) -> bool: return s.def == id and not s.equipped)
+		var from := bag.stacks.find_custom(func(s: Dictionary) -> bool: return s.def == id and not s.equipped and not s.has("mod"))
 		if from < 0:
 			return NO_ITEM
 		if not storable(bag).has(id):

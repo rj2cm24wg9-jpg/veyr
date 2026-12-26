@@ -668,7 +668,7 @@ func open(which: String) -> void:
 					continue
 				var r := _rows.size()
 				_rows.append(i)
-				var name_: String = GameData.item(s.def).get("name", s.def)
+				var name_ := Inventory.name_of(s)
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
 					if player.bag.equip(i) or player.use(s.def):
 						open("bag")

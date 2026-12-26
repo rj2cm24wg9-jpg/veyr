@@ -44,6 +44,8 @@ const GATHER_MOST := 10
 
 ## Tests turn this off, and save only where they say.
 static var saving := true
+## Somebody plays, so a journey without a hero asks who it is.
+var asks_who := false
 static var slot := 1
 static var _told := false
 
@@ -111,6 +113,7 @@ func _ready() -> void:
 	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
+	hud.chose.connect(_become)
 	hud.crafted.connect(_craft)
 	hud.story = story
 	hud.home = home
@@ -123,9 +126,11 @@ func _ready() -> void:
 		hud.say("Saved." if save() == OK else "That save belongs to a newer version of the game, or could not be written. Nothing was changed."))
 	_objective()
 	# only for somebody who plays: tests and pictures look at the world from its first moment
-	if saving and DisplayServer.get_name() != "headless":
+	asks_who = saving and DisplayServer.get_name() != "headless"
+	if asks_who:
 		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled and player.figure.ready_to_show())
 		curtain.lifted.connect(_tell_of_the_save)
+		curtain.lifted.connect(_ask_who)
 		add_child(curtain)
 	else:
 		_tell_of_the_save()
@@ -134,6 +139,19 @@ func _ready() -> void:
 func _tell_of_the_save() -> void:
 	if SaveGame.told:
 		hud.say(SaveGame.told, 10.0)
+
+
+## A journey with no hero yet, a new one or one from before there was a choice, is asked for one.
+func _ask_who() -> void:
+	if asks_who and player.figure.look.is_empty() and hud.screen == "" and not Net.shared():
+		show_screen("hero")
+
+
+func _become(look: Dictionary) -> void:
+	player.be(look)
+	show_screen("")
+	if saving:
+		save()
 
 
 func _make_systems() -> void:
@@ -579,6 +597,7 @@ func _begin_again() -> void:
 		return
 	Net.new_code()
 	coop._fallen.clear()
+	player.be({})
 	player.bag.from_data([])
 	player.progress.from_data({})
 	home.from_data({})
@@ -597,6 +616,7 @@ func _begin_again() -> void:
 	hud.say("A new journey. The last one is set aside in the saves folder.")
 	if saving:
 		save()
+	_ask_who()
 
 
 func _objective() -> void:

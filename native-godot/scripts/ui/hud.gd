@@ -9,6 +9,8 @@ extends CanvasLayer
 signal resumed
 signal saved
 signal restarted
+## Who the hero of this journey is to be (HeroScreen).
+signal chose(look: Dictionary)
 signal crafted(recipe: Dictionary, times: int)
 
 const INK := Ui.SOOT
@@ -733,6 +735,15 @@ func open(which: String) -> void:
 				_bring = 0 if anew else 3)
 			_title.text = page.title()
 			_list.add_child(page)
+		"hero":
+			var page := HeroScreen.make(player.figure.look, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
+			page.chosen.connect(chose.emit)
+			page.turned.connect(func() -> void:
+				_title.text = page.title()
+				_scroll.scroll_vertical = 0
+				_draw_legend())
+			_title.text = page.title()
+			_list.add_child(page)
 		"together", "talk":
 			var page := TogetherPage.make("main" if which == "together" else "talk", Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
 			page.at_door = which == "together" and from == "" and not Net.asking.is_empty()
@@ -746,7 +757,7 @@ func open(which: String) -> void:
 				_scroll.follow_focus = not anew
 				_bring = 3)
 			_list.add_child(page)
-	if not which in ["options", "together", "talk", "craft", "chest", "gear", "map"]:
+	if not which in ["options", "together", "talk", "craft", "chest", "gear", "map", "hero"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():

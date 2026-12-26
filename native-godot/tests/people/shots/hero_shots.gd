@@ -3,6 +3,7 @@ extends Node3D
 ##   godot --path native-godot --resolution 1280x720 res://tests/people/shots/hero_shots.tscn -- <absolute folder> <shots.json>
 ## A shot: {file, at: [x, z], face: [x, z], who, wear: [item ids], do: [button names to hold], act: swing|dodge|gather|hurt|parry|fall, breath: 0 to 1,
 ## wait: seconds, first: true, cam: {yaw, dist, eye, look, fov}}. Without cam it is what the player sees; yaw is in degrees round
+## screen: a page of the menu, press: joypad buttons in it.
 ## the hero, 0 from behind. friend: {at, yaw, look, wear, flags}: a friend as their console tells of them (Friend). What a shot leaves out stays as the one before it had it.
 
 var _main: Main
@@ -73,6 +74,16 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 		"fall": p.take_hit(9999, p.global_position + p.forward() * 2.0)
 	if s.has("friend"):
 		await _tell(s["friend"])
+	if s.has("screen"): # with what is pressed in it
+		_main.show_screen(s["screen"])
+		for b: int in s.get("press", []):
+			await _pass(0.1)
+			for down: bool in [true, false]:
+				var e := InputEventJoypadButton.new()
+				e.button_index = b as JoyButton
+				e.pressed = down
+				Input.parse_input_event(e)
+				await _pass(0.1)
 	await _pass(float(s.get("wait", 0.0)))
 	if s.has("cam"):
 		var c: Dictionary = s["cam"]

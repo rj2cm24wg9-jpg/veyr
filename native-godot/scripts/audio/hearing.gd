@@ -22,6 +22,9 @@ func _ready() -> void:
 			_volumes())
 	add_child(SoundCaptions.new())
 	get_tree().node_added.connect(_on_added)
+	# the scene the game starts with is in the tree before any autoload is ready, and is not announced again
+	for n in get_tree().root.find_children("*", "", true, false):
+		_on_added(n)
 	Net.heard.connect(func(who: String, _text: String) -> void:
 		if who != Net.my_name: # a friend wrote, or somebody came or went
 			Sound.play(&"ui", null, 1.0, 1.35))

@@ -12,11 +12,15 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
 - **In main at 11:40 UTC:** steps 1 to 4, the saves, digging for two and the caves (`a6a594aad`).
 - **Newest order, 11:19 UTC, as the merging session reports it.** Package 1 is 0.2.51.0, main at `1a765b4f7`, steps 1 to 4. Package 2: 4b, 4c,
   the caves, the captions, then step 6 with the clothes. Package 3: 5b, 7, 5e, 8, then what else is finished.
-- **Package 2 passes in that order:** caves, captions `c449e9466`, step 6, clothes `6bb409aed`: 14,428 checks, 0 failed.
-- **The start of package 3 passes on top of it:** crafting by controller `d273b505b` (`dreamy-rubin-87rm8a`, no conflict), then 5b at
-  `23f40f246`: 15,570 checks, 0 failed.
-- **Without an owner on 26 December, 11:40 UTC:** the whole fights of Cookie and Bram. They are written on `intelligent-feynman-qapok4`,
-  `scripts/bosses`; main has one peck of Cookie's and no Bram. The character session was asked.
+- **Package 1, 0.2.51.0, is complete in Drive** (11:45 UTC).
+- **Package 2 is `6a901f0ed`** on `sleepy-gates-05ck02`: main, captions, speed, the second save fix, step 6 with the clothes. 14,532 checks here,
+  0 failed.
+- **Any change to `CREDITS.md`, `tools/`, `Docs/art/` or `Docs/programme/` on main starts the web game's check too.** The caves did, at 11:39 UTC.
+  Such a merge goes in when nothing else waits for a machine.
+- **Package 3, tried on package 2 in this order:** `66ff4644a` (HUD, quest panels and 5b in one, no conflict), `da9b2f07e` (weapon models),
+  `468a680ff` (building and crafting), `edfa873b6` (Cookie's whole fight), `087aa967d` (dark caves).
+  17,750 checks, 12 failed, all in `test_hud_joined` (building and the crafting page behave differently now; the boss bar) and `test_cookie`
+  (the peck). Each piece's lane has to look before it goes in.
 - On GitHub `godot` takes 2 to 3 minutes after each piece, and `xbox-native` with the signed package 5 to 9.
 - **0.2.33.0 and 0.2.40.0, both from main, are not to be installed:** the same game, silent at a normal start, and without step 3.
 

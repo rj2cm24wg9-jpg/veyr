@@ -4,7 +4,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
-## 0.2.25.0 (26 December 2026)
+## 0.2.28.0 (26 December 2026)
 
 Both consoles need this version: it does not play together with 0.2.18.0 or older.
 
@@ -21,7 +21,8 @@ Both consoles need this version: it does not play together with 0.2.18.0 or olde
   its party list, with the world's name and code, at the top left.
 - **Sound:** Hearthfen is heard. Steps change with the ground; swings, shields, wounds and the pick in the rock sound from where
   they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, and her music box runs down
-  as she does. Wind, birds, the forge, the bell with no rope, three knocks from under the hill, and music for a calm and for a fight.
+  as she does. Wind, the forge, the bell with no rope, three knocks from under the hill, and music for a calm and for a fight. Birds and
+  crickets are among the recordings that wait for their licence, so a package has none yet.
 - **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
 - **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Settings, Interface,
   Subtitles turns it off.

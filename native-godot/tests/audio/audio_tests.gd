@@ -258,11 +258,12 @@ func test_the_package_goes_without_held_recordings() -> void:
 	for id: StringName in bank.cues:
 		for i in bank.cues[id].layers.size():
 			var l: Sound.Bank.Layer = bank.cues[id].layers[i]
-			if l.streams[0].resource_path.begins_with("res://audio/free/"):
+			var file := l.streams[0].resource_path
+			if file.begins_with("res://audio/free/") or file.contains("_own_"): # the web's own synthesiser sets its own level
 				var off := _heard_db(l) - _heard_db(Sound.bank.cues[id].layers[i])
-				check(absf(off) < 1.0, "cue %s: %.1f dB louder than the recording" % [id, off])
+				check(absf(off) < (1.0 if file.contains("/free/") else 10.0), "cue %s: %.1f dB louder than the recording" % [id, off])
 				compared += 1
-	check(compared >= 20, "takes that stand in (%d)" % compared)
+	check(compared >= 22, "takes that stand in (%d)" % compared)
 	for id: StringName in bank.data.own_beds:
 		var off := linear_to_db(_loudness(bank.beds[id], 1.0) * bank.bed_gain[id]) - linear_to_db(_loudness(Sound.bank.beds[id], 1.0) * Sound.bank.bed_gain[id])
 		check(absf(off) < 10.0, "loop %s: %.1f dB louder than the recording" % [id, off]) # matched by ear (LUFS), not by this

@@ -1,0 +1,122 @@
+class_name FoeSound
+extends Node
+## What one SliceFoe sounds like, from where it stands. A goblin shrieks when it sees somebody, snarls before a blow,
+## swings, and has a last cry; its steps are heard. Cookie is a toy and nothing about him breathes: he rings to call, his
+## key ticks before the peck, his beak squeaks. It is a child of the foe and only reads it. (foes/foe.gd makes its own.)
+## The web game has the shriek, the swing, the blow, the bell and the squeak. The rest is asked for by the design notes and
+## the audio brief: a wind-up that can be heard, movement, a death.
+
+## A body reaches the ground this long after it falls (combat/foe.gd).
+const FALLS := 0.45
+## On a guest's console our own blow is heard at once; the host's word on it comes within this long.
+const ANSWER := 0.5
+## At the end of its leash a foe turns back and comes on again many times a second (combat/foe.gd): only one that had been
+## calm for so long has seen somebody anew.
+const CALM := 5.0
+## Seconds from one tick of Cookie's key to the next.
+const KEY := 0.13
+## An ember that bursts so near was thrown at this foe.
+const SCORCHED := 3.0
+
+var foe: SliceFoe
+
+var _feet: VillageSound.Feet
+var _state := SliceFoe.IDLE
+var _hp := 0.0
+var _most := 0.0
+var _phase := 1
+var _struck := false
+var _answer := 0.0
+var _down := 0.0
+var _calm := CALM
+var _tick := 0.0
+var _burnt := INF ## seconds since an ember burst on it
+
+
+func _ready() -> void:
+	foe = get_parent()
+	var main := foe.get_parent() as Main
+	_feet = VillageSound.Feet.new("foe:%d" % foe.get_instance_id(), main.world if main else null)
+	_state = foe.state
+	_hp = foe.hp
+	_most = foe.max_hp
+	_phase = VillageSound._phase(foe)
+	foe.asked.connect(func(_foe: SliceFoe, _damage: int, _from: Vector3) -> void:
+		_struck = true)
+	Sound.heard.connect(_on_heard)
+
+
+func _exit_tree() -> void:
+	Sound.forget(_feet.id)
+
+
+func _on_heard(cue: StringName, at: Variant) -> void:
+	if cue == &"burn" and (at == null or foe.global_position.distance_to(at) < SCORCHED): # our own is told without a place
+		_burnt = 0.0
+
+
+func _process(dt: float) -> void:
+	var at := foe.global_position
+	var mouth := at + Vector3.UP * float(foe._def.height) * 0.8
+	_wounds(dt, mouth)
+	if foe.kind == "cookie":
+		_cookie(dt, mouth)
+	else:
+		if foe.state != _state:
+			_goblin(at, mouth)
+		if foe.alive(): # one that the host moves, or that nobody has woken yet, never touches the ground here
+			_feet.go(at, foe.puppet or foe.is_on_floor() or not foe.is_physics_processing(), 0.7)
+	_calm = _calm + dt if foe.state == SliceFoe.IDLE else 0.0
+	_state = foe.state
+	if not foe.alive() and _down < FALLS:
+		_down += dt
+		if _down >= FALLS:
+			Sound.play(&"thud", at, 1.0 if foe.kind == "cookie" else 0.6, 0.85 if foe.kind == "cookie" else 1.25)
+
+
+func _wounds(dt: float, mouth: Vector3) -> void:
+	_answer -= dt
+	# a boss has less health again when a friend leaves: that is no wound
+	var told := foe.hp < _hp and is_equal_approx(foe.max_hp, _most)
+	if (_struck or told and _answer <= 0.0) and _burnt > 0.1: # the ember has a sound of its own
+		Sound.hit(false, mouth)
+	_burnt += dt
+	if _struck:
+		_answer = ANSWER
+	elif told:
+		_answer = 0.0
+	_struck = false
+	_hp = foe.hp
+	_most = foe.max_hp
+
+
+func _goblin(at: Vector3, mouth: Vector3) -> void:
+	match foe.state:
+		SliceFoe.CHASE:
+			if _calm >= CALM:
+				Sound.cry("shriek", mouth)
+		SliceFoe.TELL:
+			Sound.play(&"growl", mouth, 0.7, 1.5)
+		SliceFoe.STRIKE:
+			Sound.swing(false, at + Vector3.UP * 0.8)
+		SliceFoe.DEAD:
+			Sound.play(&"shriek", mouth, 0.8, 0.72)
+
+
+func _cookie(dt: float, mouth: Vector3) -> void:
+	if foe.state == SliceFoe.TELL:
+		_tick -= dt
+		if _tick <= 0.0:
+			_tick += KEY
+			Sound.play(&"clack", mouth, 0.5, 1.6)
+	else:
+		_tick = 0.0
+	if foe.state != _state:
+		if foe.state == SliceFoe.CHASE and _calm >= CALM:
+			Sound.bell(0.2, 660.0, mouth)
+		elif foe.state == SliceFoe.STRIKE:
+			Sound.play(&"squeak", mouth)
+	var now := VillageSound._phase(foe)
+	if now > _phase and foe.alive():
+		Sound.play(&"squeak", mouth)
+	_phase = now

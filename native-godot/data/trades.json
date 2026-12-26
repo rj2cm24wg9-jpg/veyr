@@ -1,0 +1,6 @@
+[
+{"id":"t_bandage","give":[{"id":"mat_bone","n":2}],"get":{"id":"cons_bandage","n":1},"label":"2 Bone → Bandage"},
+{"id":"t_copper","give":[{"id":"mat_leather","n":2}],"get":{"id":"mat_copper","n":2},"label":"2 Leather → 2 Copper"},
+{"id":"t_flint","give":[{"id":"mat_wood","n":3}],"get":{"id":"mat_flint","n":2},"label":"3 Wood → 2 Flint"},
+{"id":"t_fibre","give":[{"id":"mat_stone","n":2}],"get":{"id":"mat_fibre","n":3},"label":"2 Stone → 3 Fibre"}
+]

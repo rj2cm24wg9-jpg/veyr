@@ -1,9 +1,11 @@
 ---
 name: playwright-gameplay-test
-description: Use when a gameplay, HUD, world or asset change has to be seen working in the real game - entering the world, driving the player, taking screenshots, checking for page errors - or when writing or fixing one of the browser check scripts under web/scripts.
+description: Use when the web game of Veyrmarch, the reference for the Godot port, has to be seen running - a picture of a place, a person, a fight or a screen to put beside the Godot one, or how something behaves - or when one of its browser check scripts under web/scripts fails. To see the Godot game, use the skill godot.
 ---
 
-# Playwright gameplay tests
+# The web game in a browser: the reference
+
+Use it to see what the Godot game has to match. Stand in the same place at the same hour in both and compare the two pictures.
 
 The game is a canvas, so tests drive it through the debug hook `window.__veyr` and the shared harness
 `web/scripts/lib/harness.mjs`, not by clicking pixels.

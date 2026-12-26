@@ -1,0 +1,11 @@
+{
+"seam_line":{"CLEAR":63.2,"DEEP":60,"END":85.2,"HEAP":4,"SPOIL":"vec3(0.52, 0.44, 0.41)","STEP":1.7,"TIPS":[{"z":19.5,"side":1},{"z":71.2,"side":-1}],"TURNOUT":57.5,"WIDE":[0,0.72,1.08,1.12,1.16]},
+"seam_low":{"PAST":0.25},
+"seam_memory":{"GRACE":10},
+"seam_prospect":{"CLEAR":1.7,"DARTS":26,"GLANCE":4,"MOTES":9,"PACE":8,"STEP":0.62,"WALK":40},
+"seam_ride":{"BOARD":0.385,"DOWN":0.28,"DRIVE":8.5,"ENDS":[6,83.6],"GAP":1.2,"REACH":2.2,"REST":0.45,"ROLL":5.5,"TAIL":1,"UP":0.35},
+"seam_state":{"BLOW":2,"HEAP_GROWN":0.95,"HEAP_LOW":0.42,"LONG_AGO":60,"LUMPS":8,"SPENT_PLAYED":3},
+"seam_tub":{"BESIDE":1.6,"FULL":5,"HULL":[[0,-0.98,0,0.98],[-0.41,-0.74,-0.41,0.74],[0.41,-0.74,0.41,0.74],[0,-0.98,-0.41,-0.74],[0,-0.98,0.41,-0.74],[0,0.98,-0.41,0.74],[0,0.98,0.41,0.74]],"OVER":[0.35,1.15,2.1,2.9],"PIECES":6,"PULL":3.2,"REST":0.7,"THROWN":1.15,"WHEEL":0.17},
+"seam_wound":{"CHUNKS":14,"SWING":1.6},
+"seam_sound":{"AXLE":0.42,"JOINT":1.7,"SLEEPER":0.42,"STONES":[0.86,1,1.09,1.15,1.22,1.27,1.33,1.41,1.5,1.62,1.79,2.02]}
+}

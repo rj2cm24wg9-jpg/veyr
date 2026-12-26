@@ -8,6 +8,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   RB choose, the D-pad reaches further, X takes down for half the price, B leaves. The piece shows green where it may stand, and the
   panel says why where it may not. What you build is solid, saved with your journey, and nobody can dig the ground from under it.
 - **Home:** a bed to wake in, chests, a fire that gives health back, and nine stations that make their own things and can be improved.
+  A bed and a fire make a camp; the panel says what a village wants.
 - **Crafting at a bench:** Hearthfen's bench and forge and the hunters' fire are open. Stand there and press X at yours, or D-pad down.
   While friends are in your world your home is out of sight and out of reach, as in the first version of the game.
 - **Crafting:** the page stays open for the next thing, still on what you made. Left and right choose how many, A makes them all. Beside

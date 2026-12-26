@@ -67,6 +67,7 @@ func test_place_turn_choose_salvage_and_leave() -> void:
 	check(b.on and b.panel.visible and m.hud.screen == "" and m.player.controls, "LB + Y begins, and the hero can still walk and look")
 	same([b.kind, _status(m)], ["floor", ""], "with a floor that may go here")
 	check(_shown(m).contains("Floor") and _shown(m).contains("Wood 20 / 2") and _shown(m).contains("0 / 240"), "the piece, its price and how many stand: " + _shown(m))
+	check(_shown(m).contains("more pieces to discover"), "and that there is more to find")
 	await tap(JOY_BUTTON_A)
 	same([_kinds(m), m.player.bag.count_of("mat_wood")], [["floor"], 18], "A places it, and it is paid for")
 	same(m.hud._line.text, "Floor placed.", "and said")
@@ -368,6 +369,42 @@ func test_with_friends_nobody_builds() -> void:
 	Net.roster.clear()
 	await frames(6)
 	same(m.systems["builder"].view.count(), 1, "and are back when they have gone")
+	await stop(m)
+
+
+## Wild ground, a camp, a village (systems/settlement.ts): the panel says what the next one wants, and a rise is told.
+func test_a_camp_and_then_a_village() -> void:
+	var m := await _begin({"mat_wood": 9, "mat_stone": 9, "mat_fibre": 9})
+	var b: Node = m.systems["builder"]
+	await _open(m)
+	check(_shown(m).contains("Wild ground") and _shown(m).contains("Next: Camp") and _shown(m).contains("Bedroll 0/1"), "nothing stands yet: " + _shown(m))
+	await _choose(m, "bed")
+	await tap(JOY_BUTTON_A)
+	same(m.hud._line.text, "Bedroll placed.", "a bed alone is no camp")
+	await _stand(m, PLOT + Vector2(6, 0))
+	await _choose(m, "campfire")
+	await tap(JOY_BUTTON_A)
+	same(m.hud._line.text, "A bedroll and a fire. This is a camp now.", "with a fire it is")
+	check(_shown(m).contains("Next: Village") and _shown(m).contains("Beds 1/4") and _shown(m).contains("Food in store 0/10"), "and what a village wants: " + _shown(m))
+	for part: Array in [[100, 80], [140, 100]]:
+		Settings.put("hud_scale", part[0])
+		Settings.put("safe_area", part[1])
+		await frames(4)
+		for kind: String in ["base_alchemy", "roof", "base_forge"]:
+			b.kind = kind
+			await frames(3)
+			var at: Rect2 = b.panel.get_global_rect()
+			check(get_viewport().get_visible_rect().encloses(at), "%s fits at %d%%: %s in %s" % [kind, part[0], at, get_viewport().get_visible_rect().size])
+	Settings.put("hud_scale", 100)
+	await frames(4)
+	var h: Home = m.home
+	for i in 4:
+		h.plot.pieces.append(h.snap("palisade", 10 + i * 2, -34, 0))
+		h.plot.pieces.append(h.snap("bed", 10 + i * 2, -50, 0))
+	h.plot.pieces.append_array([h.snap("well", 20, -46, 0), h.snap("bench", 24, -46, 0), h.snap("chest", 24, -42, 0)])
+	same(h.ledger().tier, 0, "food is still missing")
+	h.plot.chests[h.key(h.plot.pieces[-1])] = [{"id": "cons_bread", "n": 10}]
+	same([h.ledger().tier, h.ledger().name, h.ledger().needs], [1, "Village", []], "ten portions make the village")
 	await stop(m)
 
 

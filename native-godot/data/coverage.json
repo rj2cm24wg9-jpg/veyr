@@ -81,7 +81,7 @@
 "game/systems/pick-lead.ts":{"tables":["loops","strings"]},
 "game/systems/quests.ts":{"tables":["quest_rules","strings"]},
 "game/systems/recipe-book.ts":{"account":"logic only","tables":["strings"]},
-"game/systems/settlement.ts":{"tables":["loops","strings"]},
+"game/systems/settlement.ts":{"tables":["loops","settlement","strings"]},
 "game/systems/shelter-lead.ts":{"tables":["loops","strings"]},
 "game/systems/starter.ts":{"tables":["loops","strings"]},
 "game/systems/sword-loop.ts":{"tables":["loops","strings"]},

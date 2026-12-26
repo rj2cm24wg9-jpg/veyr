@@ -278,6 +278,33 @@ func move(chest: String, id: String, putting: bool, bag: Inventory) -> String:
 	return ""
 
 
+# ------------------------------------------------------------------ camp and village
+
+static func foods() -> Array:
+	return GameData.table("hunger").hunger.FOODS.keys()
+
+
+## What this homestead has become, -1 to begin with, and what the next one still wants: {tier, name, next, needs}.
+func ledger() -> Dictionary:
+	var table: Dictionary = GameData.table("settlement")
+	var out := {"tier": -1, "name": table.unsettled, "next": "", "needs": []}
+	for t: Dictionary in table.tiers:
+		var needs: Array = t.needs.map(func(n: Dictionary) -> Dictionary: return {"label": n.label, "have": _count(n.counts), "need": int(n.need)})
+		if not needs.all(func(n: Dictionary) -> bool: return n.have >= n.need):
+			out.next = t.name
+			out.needs = needs
+			break
+		out.tier = int(t.tier)
+		out.name = t.name
+	return out
+
+
+func _count(what: String) -> int:
+	if what == "food":
+		return foods().reduce(func(n: int, id: String) -> int: return n + stored(id), 0)
+	return plot.pieces.filter(func(p: Dictionary) -> bool: return p.kind == what).size()
+
+
 # ------------------------------------------------------------------ the book
 
 func knows(key_: String) -> bool:

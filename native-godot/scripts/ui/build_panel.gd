@@ -5,6 +5,8 @@ extends PanelContainer
 const GOOD := Color("9fc27e")
 const BAD := Color("e08a6a")
 const WIDE := 300.0
+## With larger text than this there is only room for what one builds with (Homestead.tsx TV_LEDGER).
+const LEDGER_UNTIL := 1.15
 
 var _rows := VBoxContainer.new()
 var _keys := VBoxContainer.new()
@@ -30,6 +32,13 @@ func _init() -> void:
 func tell(b: Builder) -> void:
 	var bag := b.main.player.bag
 	var lines: Array = [["Homestead   %d / %d" % [b.main.home.plot.pieces.size(), int(HomeView.numbers().BUILD_LIMIT)], StepCard.DIM, HudLayout.TEXT]]
+	var stands := b.stands
+	var roomy: bool = Settings.part("hud_scale") <= LEDGER_UNTIL
+	if roomy:
+		lines.append([stands.name + ("   Next: " + stands.next if stands.next else ""), Hud.BRIGHT, HudLayout.TEXT])
+		if stands.next:
+			var wants: Array = stands.needs.filter(func(n: Dictionary) -> bool: return n.have < n.need)
+			lines.append([", ".join(wants.map(func(n: Dictionary) -> String: return "%s %d/%d" % [n.label, n.have, n.need])), StepCard.DIM, HudLayout.TEXT])
 	var kind: String = b._piece.get("kind", b.kind) if b.removing else b.kind
 	var name_: String = Home.pieces()[kind].name
 	var ready_ := b.status == ""
@@ -40,7 +49,7 @@ func tell(b: Builder) -> void:
 			for c: Array in back:
 				lines.append(["%s +%d" % [GameData.item(c[0]).name, c[1]], GOOD, HudLayout.TEXT])
 			if back.is_empty():
-				lines.append(["Nothing comes back.", StepCard.DIM, HudLayout.TEXT])
+				lines.append(["Nothing comes back", StepCard.DIM, HudLayout.TEXT])
 	else:
 		lines.append([name_, Hud.BONE, 24])
 		var fetch := ""
@@ -52,6 +61,8 @@ func tell(b: Builder) -> void:
 				fetch = "%d more %s%s" % [c[1] - have, GameData.item(c[0]).name, ": " + from if from else ""]
 		if fetch:
 			lines.append([fetch, StepCard.DIM, HudLayout.TEXT])
+		elif roomy and b.unknown > 0 and ready_:
+			lines.append(["%d more piece%s to discover: carry new materials to see them." % [b.unknown, "" if b.unknown == 1 else "s"], StepCard.DIM, HudLayout.TEXT])
 	lines.append([b.status if not ready_ else ("Ready to salvage" if b.removing else "Ready to place"), GOOD if ready_ else BAD, HudLayout.TEXT])
 	if lines != _was:
 		_was = lines

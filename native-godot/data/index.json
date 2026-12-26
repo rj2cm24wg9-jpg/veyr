@@ -82,6 +82,7 @@
 "seams":{"source":["web/src/game/data/mining.ts"],"rows":183,"x":"local"},
 "second_bell":{"source":["web/src/game/data/second-bell.ts"],"rows":16,"x":"local"},
 "set_bonus":{"source":["web/src/game/data/items.ts"],"rows":2},
+"settlement":{"source":["web/src/game/systems/settlement.ts"],"rows":2},
 "shift_story":{"source":["web/src/game/play/bosses/shift-story.ts","web/src/game/play/bosses/shift-below.register.ts","web/src/game/play/bosses/shift-kit.ts"],"rows":16},
 "shops":{"source":["web/src/game/data/shops.ts"],"rows":7},
 "shrines":{"source":["web/src/game/data/zones.ts"],"rows":6,"x":"local"},

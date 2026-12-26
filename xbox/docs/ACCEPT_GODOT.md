@@ -5,9 +5,9 @@ the console: packages come from `main`, where the lanes meet, or from the branch
 
 **On 26 Dec 2026 no package passes yet.** Do not upload or install any of these:
 
-- **0.2.47.0**, from `main` with the map and the sound, is nearest. Everything in it passes, and the game is heard. It is refused only because its
-  console checks were cancelled halfway.
-- **What should pass next is `main` with the crash fixes** (`claude/sleepy-gates-05ck02`), once that build has run to its end.
+- **0.2.47.0**, from `main` with the map and the sound, is nearest. Everything in it passes, and the game is heard. It is refused for its
+  console checks alone: three were cancelled, and `main` does not have the fourth yet, which takes the graphics card away at the start.
+- **What should pass next is `main` with the crash fixes** (`claude/sleepy-gates-05ck02`), which bring that check, once the build has run to its end.
 - **0.2.46.0**, Lane 6's newest, has more of the game (a downed friend can be raised, and you see what friends are at), but its five heroes wear the
   clothes that Charlie has held, and it is silent. The characters lane has made new clothes (`c6a478336`); no package has them yet.
 
@@ -103,7 +103,7 @@ What it measures against is `xbox/validate/native-baseline.json`. Change it only
 
 | Package | Answer |
 | --- | --- |
-| **0.2.47.0**, run 51935992774, `main` `e2c7d6537` | `REFUSED`, 1 failed: its console checks were cancelled. Everything else passes, sound too: music -41 dB, wind and fire -45 dB, steps -10 dB. The 44 new recordings are all in `native-godot/audio/CREDITS.md`, and the 24 pages it names offer them as CC0 |
+| **0.2.47.0**, run 51935992774, `main` `e2c7d6537` | `REFUSED`, 1 failed: three console checks were cancelled, and `loses-it-at-the-start` is not on `main` yet. Everything else passes, sound too: music -41 dB, wind and fire -45 dB, steps -10 dB. The 44 new recordings are all in `native-godot/audio/CREDITS.md`, and the 24 pages it names offer them as CC0 |
 | 0.2.46.0, run 51934424611, Lane 6 | `REFUSED`, 3 failed: held clothes, silent, and the console check `refuses-shaders`. There the engine crashed while it drew a letter's outline; the same engine file passed that check in 0.2.39.0 and 0.2.42.0. The crash lane has it |
 | 0.2.42.0, run 51910132499, Lane 6 | `REFUSED`: held clothes, silent |
 | 0.2.43.0, run 51910294340, performance lane | `REFUSED`: held clothes, silent, and without the check `loses-it-at-the-start` |

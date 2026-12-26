@@ -214,8 +214,10 @@ func test_nothing_said_over_tanic_loses_his_words() -> void:
 	await frames(30)
 	same([m.hud._line.text, m.hud._who.text], [first, "Tanic"], "and he comes back after anything else")
 	await hear_out(m)
-	await frames(5)
-	check(m.player.progress.beats.has("bell"), "then it tolls")
+	await frames(60)
+	same([m.hud._line.text, m.player.progress.beats.has("bell")], ["New task: gather flint and wood", false], "and for what there is to do now")
+	await frames(300)
+	same([m.hud._line.text, m.player.progress.beats.has("bell")], [GameData.story.words.toll, true], "then it tolls")
 	await stop(m)
 
 

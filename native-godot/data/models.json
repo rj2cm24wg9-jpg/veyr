@@ -161,7 +161,7 @@
 		"maker": "Mint",
 		"licence": "CC0-1.0",
 		"source": "Drive: mint_elf-archer-character.glb, 1yEuNqb0E674CCyCzi76udUccZaYE-EtC; mint.gg/free-3d-models/elf-archer-character",
-		"changes": "ears and bow taken away, thinned to 10,000 triangles, cut and coloured anew, 16 bones, idle, look, walk and talk baked in, coat 1024 (tools/people)",
+		"changes": "ears and bow taken away, thinned to 10,000 triangles, cut and coloured anew, 19 bones, three of them her cloak's, idle, look, walk and talk baked in, coat 1024 (tools/people)",
 		"kind": "character",
 		"triangles": 10000,
 		"used": "Sera",

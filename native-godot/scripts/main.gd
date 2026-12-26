@@ -138,8 +138,8 @@ func _process(dt: float) -> void:
 	if saving and _since_save > AUTOSAVE and player.hp > 0.0:
 		save()
 	var here := player.global_position
-	# the bell waits for whoever is speaking
-	if _lines.is_empty() and _clock > float(GameData.story.firstToll) and here.distance_to(world.bell) < 32.0:
+	# the bell waits for whoever is speaking, and for what is still being told
+	if _lines.is_empty() and hud.quiet() and _clock > float(GameData.story.firstToll) and here.distance_to(world.bell) < 32.0:
 		_live("bell", "toll")
 	if not _lines.is_empty() and here.distance_to(_spoken_at) > TALK_REACH + 2.0:
 		break_off() # walked off in the middle: nothing was agreed

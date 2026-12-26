@@ -19,7 +19,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
   turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
 - **Hearthfen:** twelve people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the first made knife.
-  Words, order, pay and places are the web game's: "Talk · Old Penn", "New quest: ...", "Quest complete · 60 XP · 15 crowns".
+  Words, order and pay are the web game's: "Talk · Old Penn", "New quest: ...", "Quest complete · 60 XP · 15 crowns". Three quests
+  send you to other places than there, because the creek and the forest paths are not here yet.
 - **The first hearth** has its rune stone in the forest. X reads what they carved on it.
 - **X goes to what you look at:** between two people it is the one you face. In first person you look at a thing to use it.
 - **Tanic** gives the ember with all of his words, and the game says what to do next: "Show Tanic your knife."

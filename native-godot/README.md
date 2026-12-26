@@ -104,8 +104,9 @@ person to what is looked at (`scripts/play/reach.gd`). Words, steps, levels and 
 Several can be open at once. The journal chooses which one the card and the mark follow, or the road. Pay that finds no room in
 the pack is kept, saved, and handed over when there is some. Sera's wolves wait for a wolf, and the rest for their places. The
 rules are `scripts/story/quest_book.gd`, the people and talk `story.gd`, the places `quest_places.gd`; Main and Hud only ask.
-Played by controller events in `tests/story/story_tests.tscn`. The noticeboard lists what the live one lists. What still differs from
-the live game: the place words of three quests, because the creek, the old veins and the forest paths are not here yet; no redcap at
+Played by controller events in `tests/story/story_tests.tscn`. The noticeboard has the live one's notices, in its order and with its
+words. What still differs from the live game: Sera's wolves and the road to Cookie are not on the board, and work that waits for Tanic
+is only counted there; the place words of three quests, because the creek, the old veins and the forest paths are not here yet; no redcap at
 the stilt camp; whoever fights the camp from afar has found it; and the world does not stand still while somebody talks.
 
 ## What is here

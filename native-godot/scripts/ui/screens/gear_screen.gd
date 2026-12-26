@@ -99,8 +99,9 @@ func numbers() -> String:
 	var hand: Dictionary = player.bag.equipped("main")
 	# only a hero who can hunger has a figure to show
 	var food := "     Food %d/%d" % [roundi(player.get("hunger")), int(GameData.table("hunger").hunger.HUNGER_MAX)] if "hunger" in player else ""
-	return "Level %d     Health %d/%d     Stamina %d/%d%s\nDamage %d     Defence %d     Carry weight %d/%d     Crowns %d" % [
-		p.level(), ceili(player.hp), p.max_hp(), ceili(player.stamina), p.max_stamina(), food,
+	var far := XpRow.counted(p) if p.level() < GameData.level_xp.size() else "Level cap reached" # xpLabel's title
+	return "Level %d · %s     Health %d/%d     Stamina %d/%d%s\nDamage %d     Defence %d     Carry weight %d/%d     Crowns %d" % [
+		p.level(), far, ceili(player.hp), p.max_hp(), ceili(player.stamina), p.max_stamina(), food,
 		int((hand if hand else GameData.item("wpn_fists")).get("damage", 0)), GearMath.defence(player.bag.stacks),
 		player.bag.load_used(), GameData.load_limit, p.crowns]
 

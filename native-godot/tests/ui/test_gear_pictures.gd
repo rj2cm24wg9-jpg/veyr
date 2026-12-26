@@ -51,5 +51,18 @@ func test_food_is_told_only_of_who_can_hunger() -> void:
 	await stop(m)
 
 
+func test_experience_stands_beside_the_level() -> void:
+	var m := await start()
+	var p := m.player.progress
+	var steps := GameData.level_xp
+	var told := func(xp: int) -> String:
+		p.xp = xp
+		return GearScreen.make(m.player).numbers().get_slice("     ", 0)
+	same(told.call(int(steps[1]) + 50), "Level 2 · 50 / %d XP" % (int(steps[2]) - int(steps[1])), "how far into the level, in the web game's words")
+	same(told.call(int(steps[1])), "Level 2 · 0 / %d XP" % (int(steps[2]) - int(steps[1])), "a level just reached")
+	same(told.call(int(steps[-1]) + 999), "Level %d · Level cap reached" % steps.size(), "and at the last")
+	await stop(m)
+
+
 func page(m: Node) -> Node:
 	return m.hud.find_children("*", "GearScreen", true, false)[-1]

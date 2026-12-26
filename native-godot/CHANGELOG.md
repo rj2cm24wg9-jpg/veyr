@@ -41,7 +41,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
   marked Better, Worse or Same with the reason, and press A to put it on. Everything has its picture; an empty slot shows faintly what
-  goes there.
+  goes there. Your experience stands beside your level.
 - **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.
   It marks you, your objective, the people you have come near and your friends. There are no shrines to travel between yet.
 - **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning

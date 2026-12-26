@@ -151,4 +151,6 @@ static func lamp(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0) -> vo
 	l.omni_range = reach
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 40.0
+	l.set_meta(&"full", energy)
+	l.add_to_group(&"lamps") # lit after dark: painted_dusk.gd
 	parent.add_child(l)

@@ -32,6 +32,7 @@ const SAVE_REST := 10.0
 const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
+const MORNING := 7.3 ## the hour a new journey begins
 const TALK_REACH := 2.4
 const GATHER_REACH := 2.2
 ## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
@@ -82,6 +83,8 @@ func _ready() -> void:
 	add_child(hud)
 	var kept := SaveGame.read(slot) if saving else {}
 	if kept.is_empty():
+		if saving:
+			_set_clock(null)
 		player.give_starter(TO_BE_MADE)
 	else:
 		restore(kept)
@@ -213,14 +216,27 @@ func _print() -> int:
 
 
 func snapshot() -> Dictionary:
-	var d := {"player": player.to_data(), "dig": world.site.field.to_data()}
+	var now: Array = [Game.day, Game.hour]
+	if coop.visiting: # our own world's, not our friend's
+		now = coop._own.get("clock", now)
+	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "clock": now}
 	if player.hp <= 0.0: # kept as if they had woken in the village already
 		d.player.hp = player.progress.max_hp()
 		d.player.pos = [player.home.x, player.home.y, player.home.z]
 	return coop.own(d)
 
 
+## The day and the hour a save holds. One from before there was a clock begins in the morning.
+func _set_clock(kept: Variant) -> void:
+	Game.day = 1
+	Game.hour = MORNING
+	if kept is Array and kept.size() == 2 and kept.all(func(n: Variant) -> bool: return n is float or n is int) and kept[0] >= 1 and kept[1] >= 0.0 and kept[1] < 24.0:
+		Game.day = int(kept[0])
+		Game.hour = kept[1]
+
+
 func restore(d: Dictionary) -> void:
+	_set_clock(d.get("clock"))
 	player.from_data(SaveGame.part(d, "player", {}))
 	if not world.site.load_data(SaveGame.part(d, "dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
@@ -520,6 +536,7 @@ func _begin_again() -> void:
 	world.site.load_data({})
 	for n in world.nodes:
 		n.renew()
+	_set_clock(null)
 	_lines.clear()
 	hud.hush(true)
 	boss = null

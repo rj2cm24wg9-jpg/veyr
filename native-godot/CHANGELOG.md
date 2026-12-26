@@ -40,7 +40,10 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   the miner's wife takes the second bowl off the table when the mine goes quiet. The first copper you break is answered by three knocks,
   the creek bank slips, and one light leads on: the old digging, the ring in the wheel ruts, the lid of his tin, his stool.
 - **Copper rocks** stand north of the village, where the creek will run, for whoever carries a pick. The water and the footbridge that
-  the words name are not here yet, and the day stands still, so the bell's three daily tolls do not come yet either.
+  the words name are not here yet.
+- **Day and night:** the day goes round, as in the web game: an hour lasts a minute and a half, a day 36 minutes. A new journey begins
+  in the morning at 7.3; the sun climbs and sets, the lamps are lit at dusk, and the moon lights the night. Your save keeps the hour.
+  The bell with no rope now rings three times a day, at 7.2, 12.5 and 18.6: about 8 and 17 minutes into a new journey.
 - **At the bell and the well:** look at the cut rope, then toss a pebble at the bell; a drink gives 15 health.
 - **The Journal** says where to look next.
 - **The noticeboard** is read when you stand up to it and look at it.

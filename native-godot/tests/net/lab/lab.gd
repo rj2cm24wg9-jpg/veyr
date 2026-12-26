@@ -848,7 +848,7 @@ func _homestead() -> void:
 	for c: Console in [ash, bea]:
 		until(c, "%s's home is out of sight while they play together" % c.name, func(_d: Dictionary) -> bool: return c.ask(["homestead"]).shown == 0)
 		var refused: Array = c.ask(["try_to_build"])
-		ok(not refused[0] and refused[1] == Builder.ALONE, "%s cannot build meanwhile, and is told why" % c.name, refused)
+		ok(not refused[0] and refused[1], "%s cannot build meanwhile, and is told why" % c.name, refused)
 	ok(ash.ask(["saved_home"]) == had[ash].kept and bea.ask(["saved_home"]) == had[bea].kept, "both homes are in the saves meanwhile")
 	# the friend digs where the host's house stands: neither of them can see it
 	for c: Console in [ash, bea]:

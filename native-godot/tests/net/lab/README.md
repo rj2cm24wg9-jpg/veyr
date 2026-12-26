@@ -27,6 +27,9 @@ consoles printed is kept in `LAB_OUT`. It is no part of `tests/run.sh`. A FAIL i
 | `strangers` | Noise from the internet at that open port, then a flood |
 | `line` | Five lines, from a home network to a bad one across the world: what each sees of the other, blows, rock, a foe's warning |
 | `tunnel` | Both dig one tunnel with trigger and stick for a minute; then the ground goes from under the friend's feet |
+| `homestead` | Both have a home: out of sight while they play together, whole and on its own ground when they part |
+| `seams` | Both work the same ore in the open land: each their own, paid the same |
+| `bosses` | Cookie and Bram, both in the ring, both strike, the friend strikes last; on a good line and a poor one |
 | `dug` | Joining a hill that has been dug for many evenings |
 | `long` | Two players who do whatever comes to mind, with bad moments, for `LAB_SECONDS` |
 | `patience` | By name only: the silences again with other numbers in the game, to see which would help |

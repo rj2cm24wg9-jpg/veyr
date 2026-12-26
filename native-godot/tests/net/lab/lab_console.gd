@@ -233,40 +233,41 @@ func quiet_for() -> float:
 
 
 # ------------------------------------------------------------------ a home, and ore in the open
+# asked for by name, so that the lab still plays a game that has neither
 
 const PLOT := Vector2(120, 68) ## open land far from the village, in the web game's positions
 
 
 ## A floor, a bed, a chest with ten pieces of wood and a bench, by the game's own rules and prices.
 func build_home() -> Dictionary:
-	var b: Builder = main.systems["builder"]
+	var b: Variant = main.get("systems").builder
 	var bag := main.player.bag
 	bag.add("mat_wood", 10, true)
-	for p: Dictionary in [main.home.snap("floor", PLOT.x, PLOT.y, 0), main.home.snap("bed", PLOT.x, PLOT.y + 6, 0), main.home.snap("chest", PLOT.x + 6, PLOT.y, 0), main.home.snap("bench", PLOT.x + 6, PLOT.y + 6, 0)]:
-		for c: Array in Home.price(p.kind):
+	for p: Dictionary in [main.get("home").snap("floor", PLOT.x, PLOT.y, 0), main.get("home").snap("bed", PLOT.x, PLOT.y + 6, 0), main.get("home").snap("chest", PLOT.x + 6, PLOT.y, 0), main.get("home").snap("bench", PLOT.x + 6, PLOT.y + 6, 0)]:
+		for c: Array in main.get("home").price(p.kind):
 			bag.add(c[0], int(c[1]), true)
-		var why := main.home.place(p, bag, b.view.samples(p))
+		var why: String = main.get("home").place(p, bag, b.view.samples(p))
 		if why:
 			Net.note("LAB: %s: %s" % [p.kind, why])
-	for p: Dictionary in main.home.plot.pieces:
+	for p: Dictionary in main.get("home").plot.pieces:
 		if p.kind == "bed":
-			main.home.rest(p)
+			main.get("home").rest(p)
 		elif p.kind == "chest":
-			main.home.move(main.home.key(p), "mat_wood", true, bag)
+			main.get("home").move(main.get("home").key(p), "mat_wood", true, bag)
 	main.save()
 	return homestead()
 
 
 func homestead() -> Dictionary:
-	var b: Builder = main.systems["builder"]
-	var floor_: Array = main.home.plot.pieces.filter(func(p: Dictionary) -> bool: return p.kind == "floor")
-	return {"pieces": main.home.plot.pieces.map(func(p: Dictionary) -> String: return p.kind), "shown": b.view.count(),
-		"floor": b.view.where(floor_[0]).origin if floor_ else Vector3.ZERO, "kept": _built(main.home.to_data())}
+	var b: Variant = main.get("systems").builder
+	var floor_: Array = main.get("home").plot.pieces.filter(func(p: Dictionary) -> bool: return p.kind == "floor")
+	return {"pieces": main.get("home").plot.pieces.map(func(p: Dictionary) -> String: return p.kind), "shown": b.view.count(),
+		"floor": b.view.where(floor_[0]).origin if floor_ else Vector3.ZERO, "kept": _built(main.get("home").to_data())}
 
 
 ## All of a home but the recipes that are known, which grow by themselves.
-static func _built(d: Dictionary) -> String:
-	var all: Dictionary = Home._whole(d)
+func _built(d: Dictionary) -> String:
+	var all: Dictionary = main.get("home")._whole(d)
 	all.erase("rc")
 	return JSON.stringify(all, "", true)
 
@@ -278,13 +279,13 @@ func saved_home() -> String:
 
 
 func try_to_build() -> Array:
-	var b: Builder = main.systems["builder"]
+	var b: Variant = main.get("systems").builder
 	b.toggle()
-	return [b.on, main.hud._line.text]
+	return [b.on, main.hud._line.text == b.ALONE]
 
 
 func ground_at(where: Vector3) -> float:
-	return main.systems["builder"].ground(where.x, where.z)
+	return main.get("systems").builder.ground(where.x, where.z)
 
 
 ## One swing at the ground there, wherever it lies by now. What the pick is told.
@@ -294,12 +295,12 @@ func dig_down(where: Vector3) -> String:
 
 
 func seams() -> Array:
-	return main.world.site.seams.map(func(s: OreSeam) -> Array: return [s.id, s.ore, s.global_position.snapped(Vector3.ONE * 0.1), s.left])
+	return main.world.site.get("seams").map(func(s: Variant) -> Array: return [s.id, s.ore, s.global_position.snapped(Vector3.ONE * 0.1), s.left])
 
 
 ## Blow after blow at one seam until it breaks: {left, drops}.
 func work_seam(id: String) -> Dictionary:
-	var s: OreSeam = main.world.site.seams.filter(func(x: OreSeam) -> bool: return x.id == id)[0]
+	var s: Variant = main.world.site.get("seams").filter(func(x: Variant) -> bool: return x.id == id)[0]
 	var out := {"left": s.left, "drops": {}}
 	for i in 30:
 		if s.left == 0:

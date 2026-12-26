@@ -66,10 +66,9 @@ func _ready() -> void:
 	var model := MeshInstance3D.new()
 	if kind != "cookie":
 		model.mesh = preload("res://art/watch/cutpurse.res")
-	elif Settings.preset_name() == "performance":
-		model.mesh = preload("res://art/watch/caller_low.res")
 	else:
-		model.mesh = preload("res://art/watch/caller.res")
+		_cookie_detail("preset", model)
+		Settings.changed.connect(_cookie_detail.bind(model))
 	model.material_override = preload("res://art/watch/enamel.tres")
 	_body.add_child(model)
 	# where the blow will fall, on the ground
@@ -84,6 +83,15 @@ func _ready() -> void:
 	_mark.material_override = paint
 	_mark.visible = false
 	add_child(_mark)
+
+
+func _cookie_detail(id: String, model: MeshInstance3D) -> void:
+	if id != "preset":
+		return
+	if Settings.preset_name() == "performance":
+		model.mesh = preload("res://art/watch/caller_low.res")
+	else:
+		model.mesh = preload("res://art/watch/caller.res")
 
 
 func alive() -> bool:

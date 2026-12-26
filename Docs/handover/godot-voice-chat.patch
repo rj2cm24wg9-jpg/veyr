@@ -1,0 +1,2067 @@
+From a30c7a935d7ffcb0968df301001a75ebfcb6efdb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 05:33:10 +0000
+Subject: [PATCH] Godot co-op: voice chat with friends who stand near,
+ unfinished (Godot primary, Xbox first)
+
+Handed over to the Godot multiplayer lane, which owns this feature. It stands on 01e75d7db and is not finished.
+
+What it is. One switch, Settings, Play together, Voice chat, off at first and nothing to press. A friend is heard from their
+hero: full up to 6 m, silent from 30 m, sent up to 36 m (the web game's numbers, web/src/voice/core.ts on the branch
+claude/sharp-fermat-gjchrd). An autoload of its own, Voice, with its own @rpc on channel 1; coop.gd and friend.gd are not
+touched. The message name &"voice" goes over Net.send. A gold dot beside whoever speaks, over the head and in the party; mute
+rows under Play together. Nothing is recorded.
+
+Seen, headless, on one computer, with pretend microphones:
+- tests/net/test_voice.gd: 110 checks, 0 failed.
+- tests/net/voice_tests.tscn, whole games, one run: off at first and no microphone opened; a friend beside us is heard 89 to
+  127 ms after they begin; both at once; the marks come and go. Then 1 of 41 checks failed: at 12 m a voice came at 0.43 of
+  its strength, not 0.56, which is what 14.3 m would give. Look first at where the test stands the hero.
+- Never run: the rest of that file (off again, no microphone, three consoles, mute, lies and floods, fighting and digging while
+  talking, put aside and back).
+
+Missing:
+- Net.PROTO must go up when this comes in. This patch leaves it alone.
+- The Xbox microphone. Godot has no input on that driver, so the app would have to record: nothing is written, and the
+  package asks for no microphone. GB-GODOT-84: if it cannot be done, saying "Use an Xbox party" needs Charlie's yes.
+- The desktop microphone (voice_mic.gd) has never heard a real device.
+- No picture of the page, the settings or the party has been looked at. TOGETHER.md, CHANGELOG.md and the migration row
+  voice_chat are as they were.
+
+Shared files: project.godot (autoload, audio/driver/enable_input), settings.gd (two "waits"), hud.gd (_make_party, party,
+_party_row), together_page.gd (_ready, _process, _show, _main, _record), tests/net/net_tests.gd (make_console, start).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01NwBG5hwAV7Ry9X9NsDxFkS
+---
+ native-godot/project.godot                  |   2 +
+ native-godot/scripts/core/settings.gd       |   4 +-
+ native-godot/scripts/net/voice.gd           | 387 ++++++++++++++++++++
+ native-godot/scripts/net/voice.gd.uid       |   1 +
+ native-godot/scripts/net/voice_code.gd      |  69 ++++
+ native-godot/scripts/net/voice_code.gd.uid  |   1 +
+ native-godot/scripts/net/voice_ear.gd       | 154 ++++++++
+ native-godot/scripts/net/voice_ear.gd.uid   |   1 +
+ native-godot/scripts/net/voice_gate.gd      |  90 +++++
+ native-godot/scripts/net/voice_gate.gd.uid  |   1 +
+ native-godot/scripts/net/voice_mic.gd       |  59 +++
+ native-godot/scripts/net/voice_mic.gd.uid   |   1 +
+ native-godot/scripts/net/voice_order.gd     | 139 +++++++
+ native-godot/scripts/net/voice_order.gd.uid |   1 +
+ native-godot/scripts/ui/hud.gd              |  18 +-
+ native-godot/scripts/ui/together_page.gd    |  21 +-
+ native-godot/tests/net/net_tests.gd         |   9 +-
+ native-godot/tests/net/pretend_mic.gd       |  41 +++
+ native-godot/tests/net/pretend_mic.gd.uid   |   1 +
+ native-godot/tests/net/test_voice.gd        | 257 +++++++++++++
+ native-godot/tests/net/test_voice.gd.uid    |   1 +
+ native-godot/tests/net/voice_console.gd     | 135 +++++++
+ native-godot/tests/net/voice_console.gd.uid |   1 +
+ native-godot/tests/net/voice_tests.gd       | 312 ++++++++++++++++
+ native-godot/tests/net/voice_tests.gd.uid   |   1 +
+ native-godot/tests/net/voice_tests.tscn     |   6 +
+ 26 files changed, 1706 insertions(+), 7 deletions(-)
+ create mode 100644 native-godot/scripts/net/voice.gd
+ create mode 100644 native-godot/scripts/net/voice.gd.uid
+ create mode 100644 native-godot/scripts/net/voice_code.gd
+ create mode 100644 native-godot/scripts/net/voice_code.gd.uid
+ create mode 100644 native-godot/scripts/net/voice_ear.gd
+ create mode 100644 native-godot/scripts/net/voice_ear.gd.uid
+ create mode 100644 native-godot/scripts/net/voice_gate.gd
+ create mode 100644 native-godot/scripts/net/voice_gate.gd.uid
+ create mode 100644 native-godot/scripts/net/voice_mic.gd
+ create mode 100644 native-godot/scripts/net/voice_mic.gd.uid
+ create mode 100644 native-godot/scripts/net/voice_order.gd
+ create mode 100644 native-godot/scripts/net/voice_order.gd.uid
+ create mode 100644 native-godot/tests/net/pretend_mic.gd
+ create mode 100644 native-godot/tests/net/pretend_mic.gd.uid
+ create mode 100644 native-godot/tests/net/test_voice.gd
+ create mode 100644 native-godot/tests/net/test_voice.gd.uid
+ create mode 100644 native-godot/tests/net/voice_console.gd
+ create mode 100644 native-godot/tests/net/voice_console.gd.uid
+ create mode 100644 native-godot/tests/net/voice_tests.gd
+ create mode 100644 native-godot/tests/net/voice_tests.gd.uid
+ create mode 100644 native-godot/tests/net/voice_tests.tscn
+
+diff --git a/native-godot/project.godot b/native-godot/project.godot
+index 91376dbba..f763f8f6c 100644
+--- a/native-godot/project.godot
++++ b/native-godot/project.godot
+@@ -17,6 +17,7 @@ boot_splash/bg_color=Color(0.11, 0.09, 0.14, 1)
+ [audio]
+ 
+ buses/default_bus_layout="res://audio/bus_layout.tres"
++driver/enable_input=true
+ 
+ [autoload]
+ 
+@@ -36,6 +37,7 @@ Sound="*res://scripts/audio/sound.gd"
+ Hearing="*res://scripts/audio/hearing.gd"
+ Play="*res://scripts/core/play.gd"
+ Net="*res://scripts/net/net.gd"
++Voice="*res://scripts/net/voice.gd"
+ 
+ [debug]
+ 
+diff --git a/native-godot/scripts/core/settings.gd b/native-godot/scripts/core/settings.gd
+index 21b46adc1..da3ab039c 100644
+--- a/native-godot/scripts/core/settings.gd
++++ b/native-godot/scripts/core/settings.gd
+@@ -36,8 +36,8 @@ const ALL := {
+ 	"vol_effects": {"page": "Sound", "label": "Effects", "default": 90, "min": 0, "max": 100, "step": 5, "unit": "%"},
+ 	"vol_speech": {"page": "Sound", "label": "Voices", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
+ 	"text_chat": {"page": "Play together", "label": "Text chat", "default": true},
+-	"voice_chat": {"page": "Play together", "label": "Voice chat", "default": false, "waits": "GB-GODOT-84"},
+-	"vol_chat": {"page": "Play together", "label": "Other players' voices", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%", "waits": "GB-GODOT-84"},
++	"voice_chat": {"page": "Play together", "label": "Voice chat", "default": false},
++	"vol_chat": {"page": "Play together", "label": "Other players' voices", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
+ }
+ ## Which of the game's volumes (Sound) each of ours is.
+ const LOUD: Dictionary[String, String] = {"vol_master": "master", "vol_music": "music", "vol_ambience": "ambience", "vol_effects": "sfx", "vol_speech": "voice", "vol_chat": "chat"}
+diff --git a/native-godot/scripts/net/voice.gd b/native-godot/scripts/net/voice.gd
+new file mode 100644
+index 000000000..96e8604ed
+--- /dev/null
++++ b/native-godot/scripts/net/voice.gd
+@@ -0,0 +1,387 @@
++extends Node
++## Autoload. Speaking with friends: what our microphone hears goes to the friends who stand near, and what they say comes
++## out of their hero, as loud as in the web game (web/src/voice/core.ts). One setting turns it on or off, and there is
++## nothing else to press. Off is off: the microphone is not opened, and nobody is heard.
++##
++## It shares the connection with `Net` and nothing else: its sound has a channel of its own, may be lost, and holds up
++## nobody's hero. The host passes a guest's voice on to the others who are near. Nothing is recorded, on no console.
++## Of the player's world it only wants to know who stands where: a VoiceEar in every Friend tells it.
++
++signal changed
++
++## Metres between two heroes: full volume up to the first, silent from the second. It is sent a little further than that.
++const NEAR := 6.0
++const FAR := 30.0
++const REACH := 36.0
++## Seconds a speaker's mark stays, through the gaps between words.
++const SPEAK_HOLD := 0.6
++## A guest's console may send so many pieces at once, after a hiccup, and so many a second.
++const BURST := 50.0
++const A_SECOND := 60.0
++## Seconds until a microphone that is not there is looked for again.
++const AGAIN := 5.0
++## So many seconds of nothing at all are no quiet room but a headset that is switched off.
++const DEAD := 3.0
++const FILE := "user://voice.cfg"
++const MUTED_MOST := 200
++## What we say of the microphone (web/src/voice/words.ts), in a sentence and in a few words.
++const SAYS := {
++	VoiceMic.OFF: "",
++	VoiceMic.ASKING: "Waiting for you to allow the microphone...",
++	VoiceMic.ON: "Your microphone is on: near players hear you.",
++	VoiceMic.REFUSED: "The microphone was not allowed, so voice chat is off. Allow it for Veyrmarch in the console's settings, then turn voice chat on again.",
++	VoiceMic.NONE: "No microphone was found. You can still listen.",
++	VoiceMic.FAILED: "The microphone could not be opened. You can still listen.",
++}
++const SHORT := {
++	VoiceMic.OFF: "Voice: listening only",
++	VoiceMic.ASKING: "Voice: waiting for the microphone",
++	VoiceMic.ON: "Mic on",
++	VoiceMic.REFUSED: "Mic refused: listening only",
++	VoiceMic.NONE: "No mic: listening only",
++	VoiceMic.FAILED: "Mic failed: listening only",
++}
++const NO_SOUND := "Mic is giving no sound"
++## What a piece is sent with: whose it is (their seat) and what VoiceOrder wants to know in one byte, its number in two.
++const HEAD := 3
++const SEAT := 3
++
++## The gold dot beside a speaker's name, with the web game's colours (web/src/voice/install.ts).
++static var mark := _dot()
++
++var on := false
++var mic: VoiceMic = VoiceMic.new()
++var gate := VoiceGate.new()
++var ears: Dictionary = {} ## network id -> VoiceEar
++var file := FILE
++
++var _with: Dictionary = {} ## who else has voice on, by network id
++var _muted: Dictionary = {} ## names
++var _code := VoiceCode.new()
++var _seq := 0
++var _purse: Dictionary = {} ## host: id -> {left, at}
++var _asked := false ## the switch was turned on a moment ago, and the player waits to hear how it went
++var _aside := false
++var _was := VoiceMic.OFF
++var _again := 0.0
++var _dead := 0.0
++var _tried := -1 ## how the last try at the microphone went, for the record
++var _heard := false
++var _counts := {"sent": 0, "came": 0, "passed": 0, "refused": 0}
++
++
++func _ready() -> void:
++	process_mode = Node.PROCESS_MODE_ALWAYS
++	read()
++	on = Settings.value("voice_chat")
++	Settings.changed.connect(func(id: String) -> void:
++		if id == "voice_chat":
++			_turn(Settings.value("voice_chat")))
++	Net.entered.connect(_on_entered)
++	Net.joined.connect(_on_joined)
++	Net.parted.connect(_forget)
++	Net.closed.connect(func(_why: String) -> void: _on_entered())
++	Net.got.connect(_on_got)
++	get_tree().node_added.connect(func(n: Node) -> void:
++		if n is Friend:
++			_give_ear.call_deferred(n)) # once it has made its own children
++
++
++## How loud a voice is from so many metres away.
++static func loudness(d: float) -> float:
++	if not d >= 0.0 or d >= FAR:
++		return 0.0
++	return 1.0 if d <= NEAR else ((FAR - d) / (FAR - NEAR)) ** 2
++
++
++## How far somebody is from our hero, along the ground.
++func apart(at: Vector3) -> float:
++	return _from(Net.me(), at)
++
++
++func speaks(id: int) -> bool:
++	return ears.has(id) and (ears[id] as VoiceEar).speaks()
++
++
++func has_voice(id: int) -> bool:
++	return _with.get(id, false)
++
++
++# ------------------------------------------------------------------ the switch and the microphone
++
++func _turn(now: bool) -> void:
++	if on == now:
++		return
++	on = now
++	_asked = on
++	_again = 0.0
++	Net.note("voice chat %s" % ("on" if on else "off"))
++	_mind_mic(0.0)
++	if not on:
++		_tried = -1
++	_tell()
++	changed.emit()
++
++
++## It is open only while somebody could hear us, and for a moment after the switch: whether we may use it is asked then,
++## and not in the middle of a fight.
++func _mind_mic(dt: float) -> void:
++	var wanted := on and not _aside and (Net.shared() or _asked)
++	_again -= dt
++	if not wanted:
++		if mic.state != VoiceMic.OFF:
++			mic.close()
++			gate = VoiceGate.new()
++	elif mic.state == VoiceMic.OFF or mic.state in [VoiceMic.NONE, VoiceMic.FAILED] and _again <= 0.0:
++		_again = AGAIN
++		_dead = 0.0
++		mic.open()
++	mic.mind()
++	if mic.state == _was:
++		return
++	# looking again in vain is no news
++	var news: bool = mic.state != VoiceMic.OFF and mic.state != _tried
++	_was = mic.state
++	if mic.state in [VoiceMic.OFF, VoiceMic.ASKING]:
++		changed.emit()
++		return
++	_tried = mic.state
++	if news:
++		Net.note("microphone: %s%s" % [verdict(), " (%s)" % mic.why if mic.why else ""])
++		if _asked or mic.state != VoiceMic.ON:
++			Net.said.emit(SAYS[mic.state])
++	_asked = false
++	if mic.state == VoiceMic.REFUSED:
++		Settings.put("voice_chat", false)
++	changed.emit()
++
++
++func _process(dt: float) -> void:
++	_mind_mic(dt)
++	while mic.state == VoiceMic.ON:
++		var piece := mic.take()
++		if piece.is_empty():
++			break
++		var before := gate.picked
++		for p: Array in gate.pass_on(piece):
++			_say(p[0], p[1])
++		if gate.picked and not before:
++			Net.note("microphone: " + verdict())
++		_dead = 0.0 if gate.loud > 0.0 else _dead + VoiceCode.PIECE / float(VoiceCode.RATE)
++
++
++## Tells ours to whoever is near enough, or nobody.
++func _say(flags: int, sound: PackedFloat32Array) -> void:
++	var to := _with.keys().filter(func(id: int) -> bool: return _with[id] and _from(id, _at(Net.me())) <= REACH)
++	if to.is_empty():
++		gate.cut()
++		return
++	var d := PackedByteArray([int(Net.roster.get(Net.me(), {}).get("seat", 0)) & SEAT | flags << 2, _seq & 255, _seq >> 8])
++	d.append_array(_code.pack(sound))
++	_seq = (_seq + 1) & 0xffff
++	if Net.is_host():
++		for id: int in to:
++			_send(id, d)
++	else:
++		_send(1, d)
++
++
++func _send(id: int, d: PackedByteArray) -> void:
++	if multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
++		_counts.sent += 1
++		_sound.rpc_id(id, d)
++
++
++# ------------------------------------------------------------------ what comes in
++
++## Twenty milliseconds of somebody's voice. From a guest's console it is somebody else's word: whose it is and how often it
++## may come, the host decides. Of the sound itself every byte is only sound.
++@rpc("any_peer", "call_remote", "unreliable", 1)
++func _sound(d: PackedByteArray) -> void:
++	var from := multiplayer.get_remote_sender_id()
++	if d.size() != HEAD + VoiceCode.SIZE:
++		return
++	if Net.state == Net.HOST and Net.roster.has(from):
++		if not _may(from):
++			_counts.refused += 1
++			return
++		d[0] = d[0] & ~SEAT | int(Net.roster[from].seat) & SEAT
++		var at := _at(from)
++		for id: int in _with:
++			if id != from and _with[id] and _from(id, at) <= REACH:
++				_counts.passed += 1
++				_send(id, d)
++	elif Net.state == Net.GUEST and from == 1:
++		from = 0
++		for id: int in Net.roster:
++			if int(Net.roster[id].seat) == d[0] & SEAT:
++				from = id
++	else:
++		return
++	_counts.came += 1
++	if on and ears.has(from):
++		(ears[from] as VoiceEar).hear(d.decode_u16(1), d[0] >> 2, d.slice(HEAD))
++		_heard = _heard or speaks(from)
++
++
++func _may(id: int) -> bool:
++	var now := Time.get_ticks_msec() / 1000.0
++	var p: Dictionary = _purse.get_or_add(id, {"left": BURST, "at": now})
++	p.left = minf(BURST, p.left + (now - p.at) * A_SECOND)
++	p.at = now
++	if p.left < 1.0:
++		return false
++	p.left -= 1.0
++	return true
++
++
++# ------------------------------------------------------------------ who has it on
++
++func _tell(to := 0) -> void:
++	if Net.is_host():
++		Net.send(&"voice", [1, on], to)
++	elif Net.is_guest():
++		Net.send(&"voice", on)
++
++
++func _on_got(from: int, what: StringName, data: Variant) -> void:
++	if what != &"voice":
++		return
++	if Net.is_host():
++		if data is bool:
++			_with[from] = data
++			for id: int in Net.roster:
++				if id != 1 and id != from:
++					Net.send(&"voice", [from, data], id)
++	elif data is Array and data.size() == 2 and data[0] is int and data[1] is bool and Net.roster.has(data[0]):
++		_with[data[0]] = data[1]
++
++
++func _on_entered() -> void:
++	_with.clear()
++	_purse.clear()
++	_tell()
++
++
++func _on_joined(id: int) -> void:
++	if Net.is_host():
++		_tell(id)
++		for other: int in _with:
++			Net.send(&"voice", [other, _with[other]], id)
++
++
++func _forget(id: int) -> void:
++	_with.erase(id)
++	_purse.erase(id)
++
++
++func _give_ear(friend: Variant) -> void:
++	if is_instance_valid(friend) and (friend as Node).is_inside_tree(): # and not gone again in the same frame
++		(friend as Node).add_child(VoiceEar.new())
++
++
++func _at(id: int) -> Vector3:
++	if ears.has(id):
++		return (ears[id] as VoiceEar).friend.global_position
++	return (ears.values()[0] as VoiceEar).hero.global_position if id == Net.me() and not ears.is_empty() else Vector3.INF
++
++
++func _from(id: int, at: Vector3) -> float:
++	var here := _at(id)
++	return Vector2(here.x - at.x, here.z - at.z).length() if here.is_finite() and at.is_finite() else INF
++
++
++# ------------------------------------------------------------------ not this one
++
++func muted(who: String) -> bool:
++	return _muted.has(who)
++
++
++## A friend we do not want to hear. It is kept, by name, until we take it back.
++func mute(who: String, yes: bool) -> void:
++	_muted.erase(who)
++	if yes:
++		_muted[who] = true
++		if _muted.size() > MUTED_MOST:
++			_muted.erase(_muted.keys()[0])
++	write()
++	changed.emit()
++
++
++func read() -> void:
++	_muted.clear()
++	var kept := ConfigFile.new()
++	if kept.load(file) == OK:
++		for who: Variant in kept.get_value("voice", "muted", PackedStringArray()):
++			_muted[str(who)] = true
++
++
++func write() -> void:
++	var kept := ConfigFile.new()
++	kept.set_value("voice", "muted", PackedStringArray(_muted.keys()))
++	kept.save(file)
++
++
++# ------------------------------------------------------------------ in words
++
++## For the page where friends play together.
++func says() -> String:
++	if not on:
++		return "Voice chat is off. Settings, Play together turns it on."
++	return NO_SOUND + "." if _silent() else SAYS[mic.state] if mic.state != VoiceMic.OFF else "Voice chat is on. The microphone opens when a friend is here."
++
++
++## For the corner of the screen, while we share a world.
++func brief() -> String:
++	return "" if not on else NO_SOUND if _silent() else SHORT[mic.state]
++
++
++func _silent() -> bool:
++	return mic.state == VoiceMic.ON and _dead > DEAD
++
++
++## What somebody who tries this out reports back: one plain line.
++func verdict() -> String:
++	var how := "NOT TRIED (turn Voice chat on in Settings, play with a friend, then look again)"
++	match _tried if mic.state == VoiceMic.OFF else mic.state:
++		VoiceMic.ASKING: how = "WAITING for an answer"
++		VoiceMic.REFUSED: how = "LISTEN-ONLY (refused)"
++		VoiceMic.NONE: how = "LISTEN-ONLY (none)"
++		VoiceMic.FAILED: how = "LISTEN-ONLY (failed%s)" % (": " + mic.why if mic.why else "")
++		VoiceMic.ON: how = "MIC WORKING (sound picked up)" if gate.picked else "MIC OPEN, NO SOUND YET (speak, then look again)"
++	return "%s; heard another player: %s" % [how, "yes" if _heard else "no"]
++
++
++func report() -> PackedStringArray:
++	var out := PackedStringArray(["Voice: " + verdict()])
++	if Net.shared():
++		out.append("voice pieces: %d sent, %d received, %d passed on, %d refused" % [_counts.sent, _counts.came, _counts.passed, _counts.refused])
++		for id: int in ears:
++			var e := ears[id] as VoiceEar
++			out.append("%s: voice %s, %d%% loud here, %d ms kept in hand, %d holes" % [Net.name_of(id), "on" if has_voice(id) else "off", roundi(e.near * 100.0), roundi(e.order.lead * VoiceOrder.PIECE_MS), e.holes])
++	return out
++
++
++static func _dot() -> GradientTexture2D:
++	var g := Gradient.new()
++	g.offsets = PackedFloat32Array([0.0, 0.42, 0.5, 1.0])
++	g.colors = PackedColorArray([Color("ffd27a"), Color("ffd27a"), Color(Color("c9a05a"), 0.6), Color(Color("c9a05a"), 0.0)])
++	var t := GradientTexture2D.new()
++	t.gradient = g
++	t.fill = GradientTexture2D.FILL_RADIAL
++	t.fill_from = Vector2(0.5, 0.5)
++	t.fill_to = Vector2(1.0, 0.5)
++	t.width = 56
++	t.height = 56
++	return t
++
++
++## The console takes the microphone away from a game that is put aside; it is opened again when we are back.
++func _notification(what: int) -> void:
++	if what == NOTIFICATION_APPLICATION_PAUSED:
++		_aside = true
++		_mind_mic(0.0)
++	elif what == NOTIFICATION_APPLICATION_RESUMED:
++		_aside = false
++	elif what == NOTIFICATION_EXIT_TREE:
++		mic.close()
+diff --git a/native-godot/scripts/net/voice.gd.uid b/native-godot/scripts/net/voice.gd.uid
+new file mode 100644
+index 000000000..1dc53a744
+--- /dev/null
++++ b/native-godot/scripts/net/voice.gd.uid
+@@ -0,0 +1 @@
++uid://o5qb0x4026eg
+diff --git a/native-godot/scripts/net/voice_code.gd b/native-godot/scripts/net/voice_code.gd
+new file mode 100644
+index 000000000..392fd9bca
+--- /dev/null
++++ b/native-godot/scripts/net/voice_code.gd
+@@ -0,0 +1,69 @@
++class_name VoiceCode
++extends RefCounted
++## Twenty milliseconds of a voice in 160 bytes and back, with the engine's own QOA coder (AudioStreamWAV): it costs some
++## 20 microseconds a piece, where the same sums in GDScript cost hundreds, and brings in no library.
++## A piece stands by itself. It begins with the end of the one before it, from which the decoder finds its feet and which is
++## then thrown away: a lost piece spoils nothing that comes after it.
++
++const RATE := 16000
++## Samples in a piece, and of the piece before that go in front.
++const PIECE := 320
++const RUN_UP := 80
++const SIZE := 160
++## What the engine's resampler, through which the sound comes out, is behind.
++const BEHIND := 2
++
++## The same first bytes on every console, so they are not sent: what a WAV file of a piece begins with, and a QOA file.
++static var _wav := _wav_head()
++static var _head := AudioStreamWAV.load_from_buffer(_wav + _silence(RUN_UP + PIECE).to_byte_array(), {"compress/mode": 2}).data.slice(0, 32)
++
++var _before := _silence(RUN_UP)
++var _out := AudioStreamWAV.new()
++
++
++func _init() -> void:
++	_out.format = AudioStreamWAV.FORMAT_QOA
++
++
++func pack(sound: PackedFloat32Array) -> PackedByteArray:
++	var all := _before + sound
++	_before = sound.slice(PIECE - RUN_UP)
++	return AudioStreamWAV.load_from_buffer(_wav + all.to_byte_array(), {"compress/mode": 2}).data.slice(32)
++
++
++## Any bytes at all give some sound; it is for the caller to see that there are SIZE of them.
++func unpack(piece: PackedByteArray) -> PackedVector2Array:
++	var file := _head + piece
++	# it says that it is longer than it is: the engine stops a little before the end
++	file.encode_u16(6, (RUN_UP + PIECE + 128) << 8 & 0xff00 | (RUN_UP + PIECE + 128) >> 8)
++	_out.mix_rate = roundi(AudioServer.get_mix_rate()) # as if it were as fast as the speakers: one sample out for each in
++	_out.data = file
++	var play := _out.instantiate_playback()
++	play.start()
++	return play.mix_audio(1.0, RUN_UP + PIECE + BEHIND).slice(RUN_UP + BEHIND)
++
++
++static func _silence(samples: int) -> PackedFloat32Array:
++	var out := PackedFloat32Array()
++	out.resize(samples)
++	return out
++
++
++static func _wav_head() -> PackedByteArray:
++	var size := (RUN_UP + PIECE) * 4
++	var h := PackedByteArray()
++	h.resize(44)
++	h.encode_u32(0, 0x46464952) # RIFF
++	h.encode_u32(4, 36 + size)
++	h.encode_u32(8, 0x45564157) # WAVE
++	h.encode_u32(12, 0x20746d66) # fmt
++	h.encode_u32(16, 16)
++	h.encode_u16(20, 3) # decimal numbers
++	h.encode_u16(22, 1)
++	h.encode_u32(24, RATE)
++	h.encode_u32(28, RATE * 4)
++	h.encode_u16(32, 4)
++	h.encode_u16(34, 32)
++	h.encode_u32(36, 0x61746164) # data
++	h.encode_u32(40, size)
++	return h
+diff --git a/native-godot/scripts/net/voice_code.gd.uid b/native-godot/scripts/net/voice_code.gd.uid
+new file mode 100644
+index 000000000..7e6e8fb17
+--- /dev/null
++++ b/native-godot/scripts/net/voice_code.gd.uid
+@@ -0,0 +1 @@
++uid://b11xvysp4w5bt
+diff --git a/native-godot/scripts/net/voice_ear.gd b/native-godot/scripts/net/voice_ear.gd
+new file mode 100644
+index 000000000..10a145172
+--- /dev/null
++++ b/native-godot/scripts/net/voice_ear.gd
+@@ -0,0 +1,154 @@
++class_name VoiceEar
++extends AudioStreamPlayer3D
++## A friend's voice, out of the mouth of their hero, and a gold mark beside their name while they can be heard. A child of
++## the Friend, put there by `Voice`, which hands it what came over the network.
++
++const MOUTH := Vector3(0, 1.6, 0)
++## Seconds of sound it has room for, more than VoiceOrder ever keeps in hand.
++const ROOM := 0.5
++## Where something was left out the sound goes on from where it was, so that nobody hears a click: so many samples.
++const SEAM := 40
++## A lost piece is filled with the last one, back and forth, this much softer each time.
++const FADE := 0.5
++## How fast it grows louder and softer: a tenth of a second, as in the web game.
++const SMOOTH := 0.1
++
++var friend: Friend
++var hero: Player ## who hears it
++var order := VoiceOrder.new()
++## How loud they are where we stand, 0 to 1.
++var near := 0.0
++## Holes that had to be filled, for the record.
++var holes := 0
++
++var _code := VoiceCode.new()
++var _playback: AudioStreamGeneratorPlayback
++var _room := 0
++var _last := PackedVector2Array()
++var _gain := 0.0
++var _tail := 0.0
++var _seam := true
++var _spoke := -INF
++var _mark: Sprite3D
++
++
++func _ready() -> void:
++	friend = get_parent()
++	hero = (friend.get_parent() as Main).player
++	process_mode = Node.PROCESS_MODE_ALWAYS
++	position = MOUTH
++	bus = &"Chat"
++	# how loud is the web game's own rule; the player only tells left from right (see sound_pool.gd)
++	attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
++	attenuation_filter_db = 0.0
++	volume_db = -80.0
++	var g := AudioStreamGenerator.new()
++	g.mix_rate = VoiceCode.RATE
++	g.buffer_length = ROOM
++	stream = g
++	_mark = Sprite3D.new()
++	_mark.texture = Voice.mark
++	_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
++	_mark.no_depth_test = true
++	_mark.fixed_size = true
++	_mark.pixel_size = friend._name.pixel_size
++	_mark.position = friend._name.position - MOUTH
++	_mark.render_priority = 1
++	_mark.visible = false
++	add_child(_mark)
++	Voice.ears[friend.id] = self
++
++
++func _exit_tree() -> void:
++	if Voice.ears.get(friend.id) == self:
++		Voice.ears.erase(friend.id)
++	stop()
++
++
++## Something they said has arrived.
++func hear(seq: int, flags: int, piece: PackedByteArray) -> void:
++	if near <= 0.0 or not playing:
++		return
++	order.put(seq, flags, piece)
++	if flags & VoiceOrder.LOUD:
++		_spoke = Time.get_ticks_msec() / 1000.0
++
++
++## They can be heard here, now. It stays through the gaps between words.
++func speaks() -> bool:
++	return near > 0.0 and Time.get_ticks_msec() / 1000.0 - _spoke < Voice.SPEAK_HOLD
++
++
++func _process(dt: float) -> void:
++	if playing != Voice.on:
++		_turn(Voice.on)
++	if not Voice.on:
++		return
++	near = 0.0 if Voice.muted(friend.who) else Voice.loudness(Voice.apart(friend.global_position)) if friend.visible else 0.0
++	var now := db_to_linear(volume_db)
++	volume_db = maxf(-80.0, linear_to_db(now + (near - now) * minf(1.0, dt / SMOOTH)))
++	var left := (_room - _playback.get_frames_available()) * 1000.0 / VoiceCode.RATE
++	while true:
++		var p: Variant = order.next(left, dt * 1000.0)
++		if p == null:
++			break
++		_playback.push_buffer(_fill() if p is int else _open(p))
++		left += VoiceOrder.PIECE_MS
++	if left <= 0.0: # they have stopped, and so has the sound
++		_seam = true
++		_tail = 0.0
++	order.rest(dt)
++	_show_mark()
++
++
++func _turn(on: bool) -> void:
++	_mark.visible = false
++	_spoke = -INF
++	near = 0.0
++	if on:
++		order = VoiceOrder.new()
++		volume_db = -80.0
++		play()
++		_playback = get_stream_playback()
++		_room = _playback.get_frames_available()
++	else:
++		stop()
++		_playback = null
++
++
++func _open(piece: PackedByteArray) -> PackedVector2Array:
++	var frames := _code.unpack(piece)
++	if _seam:
++		_seam = false
++		var step := Vector2.ONE * (_tail - frames[0].x)
++		for i in SEAM:
++			frames[i] += step * (1.0 - float(i) / SEAM) ** 2
++	_last = frames
++	_gain = 1.0
++	_tail = frames[-1].x
++	return frames
++
++
++## In place of a piece that is lost: what came before it, turned round, and dying away.
++func _fill() -> PackedVector2Array:
++	holes += 1
++	_seam = true
++	var out := PackedVector2Array()
++	out.resize(VoiceCode.PIECE)
++	if _last.is_empty() or _gain <= 0.0:
++		return out
++	_last.reverse()
++	var to := _gain - FADE
++	for i in out.size():
++		out[i] = _last[i] * lerpf(_gain, to, float(i) / out.size())
++	_gain = to
++	_tail = out[-1].x
++	return out
++
++
++func _show_mark() -> void:
++	_mark.visible = speaks() and friend._near > 0.02
++	if _mark.visible:
++		var name_ := friend._name
++		_mark.offset.x = name_.font.get_string_size(name_.text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_.font_size).x / 2.0 + name_.font_size * 0.7
++		_mark.modulate.a = friend._near
+diff --git a/native-godot/scripts/net/voice_ear.gd.uid b/native-godot/scripts/net/voice_ear.gd.uid
+new file mode 100644
+index 000000000..f6fcd4cc9
+--- /dev/null
++++ b/native-godot/scripts/net/voice_ear.gd.uid
+@@ -0,0 +1 @@
++uid://7tovsrewavfi
+diff --git a/native-godot/scripts/net/voice_gate.gd b/native-godot/scripts/net/voice_gate.gd
+new file mode 100644
+index 000000000..8cb2a0599
+--- /dev/null
++++ b/native-godot/scripts/net/voice_gate.gd
+@@ -0,0 +1,90 @@
++class_name VoiceGate
++extends RefCounted
++## Whether what the microphone hears is worth sending: a voice is, the noise of a room is not. Between words nothing goes
++## out at all. A soft microphone is made louder, as a browser does it for the web game (web/src/voice/device.ts).
++
++## Never open for less, however quiet the room, and always for this much, however loud.
++const FAINT := 0.0015
++const PLAIN := 0.05
++## A voice is so many times louder than the room.
++const OVER := 3.0
++## In pieces of 20 ms: what is sent from before a word, so that its beginning is not cut off, and from after it.
++const BEFORE := 3
++const AFTER := 20
++## The quietest piece of the last one to two times so many pieces is the room.
++const ROOM := 75
++## How loud a voice should be, and how much may be done for it.
++const WANTED := 0.1
++const MOST := 8.0
++
++## How loud the microphone is right now, 0 to 1.
++var loud := 0.0
++## Sound has come out of it at all since it was opened.
++var picked := false
++
++var _held: Array[PackedFloat32Array] = []
++var _open := false ## in the middle of a word
++var _left := 0 ## pieces until it is over
++var _low := INF
++var _low_before := INF
++var _count := 0
++var _voice := WANTED
++var _lift := 1.0
++
++
++## One piece from the microphone. What is to be sent now, as [VoiceOrder's flags, the sound].
++func pass_on(piece: PackedFloat32Array) -> Array:
++	var sum := 0.0
++	var peak := 0.0
++	for v in piece:
++		sum += v * v
++		peak = maxf(peak, absf(v))
++	loud = sqrt(sum / piece.size())
++	if loud > 0.01: # the web's own measure
++		picked = true
++	var room := minf(_low, _low_before)
++	_low = minf(_low, loud)
++	_count += 1
++	if _count >= ROOM:
++		_count = 0
++		_low_before = _low
++		_low = INF
++	_held.append(piece)
++	var speaks := loud > clampf((0.0 if room == INF else room) * OVER, FAINT, PLAIN)
++	if speaks:
++		_left = AFTER
++		_voice = lerpf(_voice, loud, 0.1)
++	elif _left > 0:
++		_left -= 1
++	elif _held.size() > BEFORE:
++		_held.pop_front()
++		return []
++	else:
++		return []
++	_lift = lerpf(_lift, clampf(WANTED / maxf(_voice, 0.001), 1.0, MOST), 0.1)
++	var out := []
++	for p in _held:
++		out.append([VoiceOrder.FIRST if not _open else 0, _lifted(p, minf(_lift, 0.95 / maxf(peak, 0.001)))])
++		_open = true
++	_held.clear()
++	if speaks:
++		out.back()[0] |= VoiceOrder.LOUD
++	if _left == 0:
++		out.back()[0] |= VoiceOrder.LAST
++		_open = false
++	return out
++
++
++## Nobody hears us now. Whoever comes near in the middle of a word gets a beginning.
++func cut() -> void:
++	_open = false
++
++
++func _lifted(piece: PackedFloat32Array, by: float) -> PackedFloat32Array:
++	if absf(by - 1.0) < 0.02:
++		return piece
++	var out := PackedFloat32Array()
++	out.resize(piece.size())
++	for i in piece.size():
++		out[i] = clampf(piece[i] * by, -1.0, 1.0)
++	return out
+diff --git a/native-godot/scripts/net/voice_gate.gd.uid b/native-godot/scripts/net/voice_gate.gd.uid
+new file mode 100644
+index 000000000..46e6e52cd
+--- /dev/null
++++ b/native-godot/scripts/net/voice_gate.gd.uid
+@@ -0,0 +1 @@
++uid://o50mj4sbqowv
+diff --git a/native-godot/scripts/net/voice_mic.gd b/native-godot/scripts/net/voice_mic.gd
+new file mode 100644
+index 000000000..8de68f81b
+--- /dev/null
++++ b/native-godot/scripts/net/voice_mic.gd
+@@ -0,0 +1,59 @@
++class_name VoiceMic
++extends RefCounted
++## A microphone that gives its sound in pieces for VoiceCode. This one is the engine's own, for a desktop.
++
++enum { OFF, ASKING, ON, REFUSED, NONE, FAILED }
++
++var state := OFF
++## Why it did not open, for the record.
++var why := ""
++
++var _fresh := 0 ## samples of the microphone's in one piece
++var _before := PackedVector2Array()
++
++
++func open() -> void:
++	why = ""
++	if AudioServer.get_input_device_list().is_empty():
++		state = NONE
++		return
++	var err := AudioServer.set_input_device_active(true)
++	state = ON if err == OK else FAILED
++	why = "" if err == OK else error_string(err)
++	_fresh = roundi(AudioServer.get_input_mix_rate() * VoiceCode.PIECE / VoiceCode.RATE)
++	_before = PackedVector2Array()
++	_before.resize(_fresh)
++
++
++func close() -> void:
++	if state == ON:
++		AudioServer.set_input_device_active(false)
++	state = OFF
++
++
++## Once a frame: whether it has been allowed by now, or taken away.
++func mind() -> void:
++	pass
++
++
++## The next piece, or nothing yet.
++func take() -> PackedFloat32Array:
++	if state != ON or AudioServer.get_input_frames_available() < _fresh:
++		return PackedFloat32Array()
++	return _lower(AudioServer.get_input_frames(_fresh))
++
++
++## From the microphone's rate to ours. A picture one line high is made smaller: the engine's Lanczos filter does what a
++## filter for sound does, and does it a hundred times faster than a loop in here. It needs what lies on both sides, so
++## the piece before goes with it and the last few samples wait for the next.
++func _lower(frames: PackedVector2Array) -> PackedFloat32Array:
++	var line := Image.create_from_data(_fresh * 2, 1, false, Image.FORMAT_RGF, (_before + frames).to_byte_array())
++	_before = frames
++	line.resize(VoiceCode.PIECE * 2, 1, Image.INTERPOLATE_LANCZOS)
++	var both := line.get_data().to_float32_array()
++	var out := PackedFloat32Array()
++	out.resize(VoiceCode.PIECE)
++	var from := VoiceCode.PIECE - 4
++	for i in VoiceCode.PIECE:
++		out[i] = clampf((both[(from + i) * 2] + both[(from + i) * 2 + 1]) * 0.5, -1.0, 1.0)
++	return out
+diff --git a/native-godot/scripts/net/voice_mic.gd.uid b/native-godot/scripts/net/voice_mic.gd.uid
+new file mode 100644
+index 000000000..e989eb272
+--- /dev/null
++++ b/native-godot/scripts/net/voice_mic.gd.uid
+@@ -0,0 +1 @@
++uid://b4eqfrap716wq
+diff --git a/native-godot/scripts/net/voice_order.gd b/native-godot/scripts/net/voice_order.gd
+new file mode 100644
+index 000000000..28f3e45f0
+--- /dev/null
++++ b/native-godot/scripts/net/voice_order.gd
+@@ -0,0 +1,139 @@
++class_name VoiceOrder
++extends RefCounted
++## Puts the pieces of a friend's voice back in order, and says what is played next. Some sound is always kept in hand, so
++## that a piece may be a little late. One that is still missing when its turn comes leaves a hole to be filled. A line that
++## is often late is given more time, and gives it back when it has been good for a while.
++
++const PIECE_MS := 20.0
++## What is kept in hand, in pieces: at first and at least (as many as a word begins with), and at most.
++const LEAST := 4
++const MOST := 12
++## Once a later piece is here, a missing one is given up with so much in hand beyond the next frame.
++const HOPE := 20.0
++## With so much more in hand than was wanted we lag behind the speaker, and leave a piece out.
++const SLACK := 70.0
++## So many seconds without trouble, and a piece less is kept in hand.
++const CALM := 20.0
++## So many holes are filled when nothing at all comes any more. Then they have gone, or the line has stalled.
++const BLIND := 3
++## More missing at once than this is not filled piece by piece.
++const WIDE := 5
++## A number so far from the last is somebody who began anew.
++const ANEW := 250
++
++## What is said of a piece: a word begins with it, or ends, or somebody is speaking in it and not only drawing breath.
++enum { FIRST = 1, LAST = 2, LOUD = 4 }
++## What `next` gives in place of a piece that is not there: something to fill the hole with is wanted.
++const HOLE := -1
++
++var lead := LEAST
++
++var _waiting: Dictionary = {} ## number -> [flags, piece]
++var _next := 0
++var _met := false
++var _new := true ## nothing of them has been played yet, so nothing can be late
++var _going := false ## in the middle of what somebody says
++var _waited := 0.0 ## so many milliseconds for the rest of what a word begins with
++var _blind := 0
++var _holes: Dictionary = {} ## numbers whose turn has passed
++var _stretch := 0 ## so many holes are to give the missing piece more time, not to pass it over
++var _calm := 0.0
++
++
++## A piece came. `seq` counts to 65535 and begins again.
++func put(seq: int, flags: int, piece: PackedByteArray) -> void:
++	var n := _next + wrapi(seq - _next, -32768, 32768)
++	if not _met or absi(n - _next) > ANEW:
++		_met = true
++		_new = true
++		_waiting.clear()
++		_going = false
++		_next = n
++	elif n < _next and not _going and flags & FIRST:
++		_next = n # it was overtaken by what follows it, or somebody began anew
++	if n >= _next:
++		_waiting[n] = [flags, piece]
++	elif _holes.erase(n):
++		_trouble()
++
++
++## What to play next, with `left` milliseconds still in hand and so many until we are asked again: a piece, HOLE, or null for
++## nothing now. It is asked until it says null.
++func next(left: float, frame := 1000.0 / 60.0) -> Variant:
++	if not _going and not _begin(left):
++		return null
++	_catch_up(left)
++	if _waiting.has(_next):
++		var p: Array = _waiting[_next]
++		_waiting.erase(_next)
++		_next += 1
++		_blind = 0
++		_going = not p[0] & LAST
++		return p[1]
++	if left > frame + (0.0 if _waiting.is_empty() else HOPE):
++		return null
++	if _waiting.is_empty():
++		if _blind >= BLIND:
++			if left <= 0.0: # whatever comes now begins again
++				_going = false
++				_next -= _blind
++			return null
++		_blind += 1
++	else:
++		if _stretch > 0:
++			_stretch -= 1
++			return HOLE
++		var there: int = _waiting.keys().min()
++		if there - _next > WIDE:
++			_next = there
++			return next(left, frame)
++	_holes[_next] = true
++	_next += 1
++	return HOLE
++
++
++## Time passes; so many seconds. To be called once a frame, after the asking.
++func rest(dt: float) -> void:
++	if not _going and not _waiting.is_empty():
++		_waited += dt * 1000.0
++	_calm += dt
++	if _calm > CALM:
++		_calm = 0.0
++		lead = maxi(LEAST, lead - 1)
++
++
++## A word begins when there is enough of it, or all, or when it has kept us waiting for as long as that would last.
++func _begin(left: float) -> bool:
++	if _waiting.is_empty():
++		return false
++	var wanted := lead * PIECE_MS - left
++	if _waiting.size() * PIECE_MS < wanted and _waited < wanted and not _waiting[_waiting.keys().max()][0] & LAST:
++		return false
++	_going = true
++	_waited = 0.0
++	_blind = 0
++	_stretch = 0
++	_holes.clear()
++	if not _new and not _waiting[_waiting.keys().min()][0] & FIRST:
++		_trouble() # it was no pause: the sound had not come
++	_new = false
++	_catch_up(left)
++	if _waiting.is_empty():
++		return false
++	_next = _waiting.keys().min()
++	return true
++
++
++## What is old news is left out, so that nobody lags behind their own mouth.
++func _catch_up(left: float) -> void:
++	while not _waiting.is_empty() and left + _waiting.size() * PIECE_MS > lead * PIECE_MS + SLACK:
++		_next = _waiting.keys().min()
++		_waiting.erase(_next)
++		_next += 1
++
++
++func _trouble() -> void:
++	_calm = 0.0
++	if lead < MOST:
++		lead += 1
++		_stretch += 1
+diff --git a/native-godot/scripts/net/voice_order.gd.uid b/native-godot/scripts/net/voice_order.gd.uid
+new file mode 100644
+index 000000000..e33f90d9b
+--- /dev/null
++++ b/native-godot/scripts/net/voice_order.gd.uid
+@@ -0,0 +1 @@
++uid://c5vvr1pd2nh43
+diff --git a/native-godot/scripts/ui/hud.gd b/native-godot/scripts/ui/hud.gd
+index dda1c7df0..63e208850 100644
+--- a/native-godot/scripts/ui/hud.gd
++++ b/native-godot/scripts/ui/hud.gd
+@@ -80,6 +80,7 @@ var _left: VBoxContainer
+ var _party := VBoxContainer.new()
+ var _party_head := HBoxContainer.new()
+ var _party_note := Label.new()
++var _party_mic := Label.new()
+ var _party_rows := VBoxContainer.new()
+ ## Somebody wants to come into our world, and which button leads to the answer.
+ var _door := PanelContainer.new()
+@@ -386,7 +387,9 @@ func _make_party() -> void:
+ 			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+ 		_party_head.add_child(l)
+ 	_party_note.add_theme_color_override("font_color", Ui.DUST)
+-	for c: Control in [_party_head, _party_note, _party_rows]:
++	_party_mic.add_theme_color_override("font_color", Ui.DUST)
++	_party_mic.add_theme_font_size_override("font_size", Ui.SMALL)
++	for c: Control in [_party_head, _party_note, _party_rows, _party_mic]:
+ 		_party.add_child(c)
+ 	party([])
+ 
+@@ -400,6 +403,8 @@ func party(friends: Array, realm := "", code := "") -> void:
+ 	(_party_head.get_child(1) as Label).text = code
+ 	_party_note.visible = friends.is_empty() and code == Net.code and Net.is_host()
+ 	_party_note.text = "Alone here. Share code %s." % code
++	_party_mic.text = Voice.brief()
++	_party_mic.visible = _party_mic.text != "" and not friends.is_empty()
+ 	if friends.size() != _party_rows.get_child_count():
+ 		for c in _party_rows.get_children():
+ 			_party_rows.remove_child(c)
+@@ -411,6 +416,9 @@ func party(friends: Array, realm := "", code := "") -> void:
+ 		var row := _party_rows.get_child(i)
+ 		var fares := f.fares()
+ 		(row.get_node("Words/Who") as Label).text = f.who
++		var talks := row.get_node("Words/Talks") as TextureRect
++		talks.visible = Voice.on
++		talks.modulate.a = 1.0 if Voice.speaks(f.id) else 0.0 # its room is kept, so that nothing jumps with every word
+ 		(row.get_node("Words/Where") as Label).text = fares if fares else "Hearthfen"
+ 		row.modulate = Color(1, 1, 1, 0.5) if fares == "away" else Color("e8a08a") if fares == "down" else Color.WHITE
+ 		var bar := row.get_node("Health") as ProgressBar
+@@ -427,6 +435,12 @@ func _party_row() -> VBoxContainer:
+ 	who.name = "Who"
+ 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
++	var talks := TextureRect.new()
++	talks.name = "Talks"
++	talks.texture = Voice.mark
++	talks.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
++	talks.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
++	talks.custom_minimum_size = Vector2(26, 0)
+ 	var where := Label.new()
+ 	where.name = "Where"
+ 	where.add_theme_color_override("font_color", Ui.DUST)
+@@ -434,6 +448,8 @@ func _party_row() -> VBoxContainer:
+ 		l.add_theme_font_size_override("font_size", Ui.SMALL)
+ 		l.add_theme_constant_override("line_spacing", -2)
+ 		words.add_child(l)
++	words.add_child(talks)
++	words.move_child(talks, 1)
+ 	var b := ProgressBar.new()
+ 	b.name = "Health"
+ 	_bar(b, Color("9cc06a"), Vector2(90, 6))
+diff --git a/native-godot/scripts/ui/together_page.gd b/native-godot/scripts/ui/together_page.gd
+index 2f1c34a05..64ea95ef3 100644
+--- a/native-godot/scripts/ui/together_page.gd
++++ b/native-godot/scripts/ui/together_page.gd
+@@ -51,6 +51,7 @@ func _ready() -> void:
+ 		if view == "talk":
+ 			_again())
+ 	Net.finder.found.connect(_on_found)
++	Voice.changed.connect(_again)
+ 	_seek()
+ 	go(root)
+ 
+@@ -121,7 +122,7 @@ func _process(dt: float) -> void:
+ 	_clock += dt
+ 	if _details and _clock > 1.0:
+ 		_clock = 0.0
+-		_details.text = "\n".join(Net.report())
++		_details.text = _record()
+ 
+ 
+ func _show(lit: String) -> void:
+@@ -146,7 +147,7 @@ func _show(lit: String) -> void:
+ 			_note = Net.join(t)
+ 			go("main"), PadBoard.NUMBERS)
+ 		"details":
+-			_details = _text("\n".join(Net.report()), PALE)
++			_details = _text(_record(), PALE)
+ 	var rows := _rows()
+ 	if not rows.is_empty():
+ 		MenuFocus.chain(rows)
+@@ -202,7 +203,13 @@ func _main() -> void:
+ 			else:
+ 				_text("You are in %s. What you earn here is yours; your own hill waits as you left it." % Net.realm())
+ 			_text("Here: " + ", ".join(Net.roster.values().map(func(r: Dictionary) -> String: return str(r.name))))
++			_text(Voice.says(), PALE)
+ 			_row("talk", "Write to friends", go.bind("talk"))
++			if Voice.on:
++				for id: int in Net.roster:
++					var who := Net.name_of(id)
++					if id != Net.me():
++						_row("mute %d" % id, ("Unmute %s" if Voice.muted(who) else "Mute %s") % who, func() -> void: Voice.mute(who, not Voice.muted(who)))
+ 			if Net.is_host():
+ 				for id: int in Net.roster:
+ 					if id != 1:
+@@ -213,6 +220,16 @@ func _main() -> void:
+ 	_row("advanced", "Advanced", go.bind("advanced"))
+ 
+ 
++## What the network and the microphone did, to be read aloud when something does not work.
++func _record() -> String:
++	var all := Net.report()
++	var at := all.find("")
++	for l in Voice.report():
++		all.insert(at, l)
++		at += 1
++	return "\n".join(all)
++
++
+ ## What only somebody whose consoles do not find each other needs.
+ func _advanced() -> void:
+ 	_text("This console's address:  " + _where_we_are())
+diff --git a/native-godot/tests/net/net_tests.gd b/native-godot/tests/net/net_tests.gd
+index 0adfe8025..ac099f29d 100644
+--- a/native-godot/tests/net/net_tests.gd
++++ b/native-godot/tests/net/net_tests.gd
+@@ -42,7 +42,7 @@ func _ready() -> void:
+ 	for a in OS.get_cmdline_user_args():
+ 		args[a.get_slice("=", 0)] = a.get_slice("=", 1)
+ 	if args.has("console"):
+-		var c := TestConsole.new()
++		var c := make_console()
+ 		add_child(c)
+ 		c.begin(args)
+ 		return
+@@ -65,6 +65,11 @@ func _ready() -> void:
+ 	get_tree().quit(1 if _failed else 0)
+ 
+ 
++## Other tests with several consoles stand on this one, with consoles that can do more.
++func make_console() -> TestConsole:
++	return TestConsole.new()
++
++
+ func ok(good: bool, what: String, seen: Variant = "") -> void:
+ 	_checks += 1
+ 	if not good:
+@@ -111,7 +116,7 @@ func start(names: Array) -> Array[Console]:
+ 		c.name = n
+ 		c.folder = "user://net_test_%d_%s" % [OS.get_process_id(), n]
+ 		_sweep(c.folder)
+-		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/net/net_tests.tscn", "--",
++		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), scene_file_path, "--",
+ 			"console", "name=" + n, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()]
+ 		c.pid = OS.create_process(OS.get_executable_path(), args, false)
+ 		# one after another, so that each line is known to be the right one
+diff --git a/native-godot/tests/net/pretend_mic.gd b/native-godot/tests/net/pretend_mic.gd
+new file mode 100644
+index 000000000..9635fbe5b
+--- /dev/null
++++ b/native-godot/tests/net/pretend_mic.gd
+@@ -0,0 +1,41 @@
++class_name PretendMic
++extends VoiceMic
++## A microphone for tests: a hum of one pitch, in the time of the clock on the wall, or the silence of a quiet room.
++
++## What comes of the next try to open it.
++var answers := ON
++## The pitch it hears, 0 for nobody speaking.
++var pitch := 0.0
++var loud := 0.1
++## How often it was opened.
++var opened := 0
++## It gives nothing but zeros, as a headset does that is switched off.
++var dead := false
++
++var _from := 0
++var _given := 0
++
++
++func open() -> void:
++	opened += 1
++	state = answers
++	_from = Time.get_ticks_msec()
++	_given = 0
++
++
++func close() -> void:
++	state = OFF
++
++
++func take() -> PackedFloat32Array:
++	var out := PackedFloat32Array()
++	if state != ON or (_given + 1) * 20 > Time.get_ticks_msec() - _from:
++		return out
++	if (_given + 25) * 20 < Time.get_ticks_msec() - _from: # a real one throws away what nobody fetched for half a second
++		_given = floori((Time.get_ticks_msec() - _from) / 20.0) - 1
++	out.resize(VoiceCode.PIECE)
++	if not dead:
++		for i in out.size():
++			out[i] = randfn(0.0, 0.0004) + (loud * sin(TAU * pitch * (_given * VoiceCode.PIECE + i) / VoiceCode.RATE) if pitch else 0.0)
++	_given += 1
++	return out
+diff --git a/native-godot/tests/net/pretend_mic.gd.uid b/native-godot/tests/net/pretend_mic.gd.uid
+new file mode 100644
+index 000000000..ee30a5aa2
+--- /dev/null
++++ b/native-godot/tests/net/pretend_mic.gd.uid
+@@ -0,0 +1 @@
++uid://iy1riy35hwod
+diff --git a/native-godot/tests/net/test_voice.gd b/native-godot/tests/net/test_voice.gd
+new file mode 100644
+index 000000000..5db0c830f
+--- /dev/null
++++ b/native-godot/tests/net/test_voice.gd
+@@ -0,0 +1,257 @@
++extends Suite
++## Voice chat without a network or a microphone: the numbers of the web game, a voice packed and unpacked, pieces that come
++## late, twice, out of turn or not at all, and when the microphone's sound is worth sending.
++
++const PIECE := VoiceCode.PIECE
++
++
++## The web game's numbers, from its own file where that is here (it is on the branch that brought voice to the browser).
++func test_as_loud_as_in_the_web_game() -> void:
++	same([Voice.NEAR, Voice.FAR, Voice.REACH, Voice.SPEAK_HOLD], [6.0, 30.0, 36.0, 0.6], "near, far, how far it is sent, how long the mark stays")
++	var web := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../web/src/voice/core.ts"))
++	if web:
++		for line: String in ["NEAR = %d, FAR = %d, JOIN = %d," % [Voice.NEAR, Voice.FAR, Voice.REACH], "SPEAK_HOLD_MS = %d;" % (Voice.SPEAK_HOLD * 1000), "const left = (FAR - d) / (FAR - NEAR);", "return left * left;"]:
++			check(web.contains(line), "the web game says so too: " + line)
++	same([0.0, 6.0, 18.0, 30.0, 400.0, NAN, INF].map(Voice.loudness), [1.0, 1.0, 0.25, 0.0, 0.0, 0.0, 0.0], "full beside us, a quarter half way, nothing far off")
++
++
++## A vowel as a throat makes it: a buzz at `pitch` with its overtones, never quite steady.
++func _voice(samples: int, pitch := 140.0, loud := 0.25, from := 0) -> PackedFloat32Array:
++	var out := PackedFloat32Array()
++	out.resize(samples)
++	for i in samples:
++		var t := float(from + i) / VoiceCode.RATE
++		var v := 0.0
++		for h in range(1, 12):
++			v += sin(TAU * pitch * h * t + h) / h * (1.6 if h in [4, 5, 9] else 0.7)
++		out[i] = v * loud * (0.8 + 0.2 * sin(TAU * 3.0 * t))
++	return out
++
++
++func _loud(a: PackedFloat32Array) -> float:
++	var s := 0.0
++	for v in a:
++		s += v * v
++	return sqrt(s / maxi(1, a.size()))
++
++
++func test_a_voice_comes_back_as_it_went() -> void:
++	var said := _voice(PIECE * 25)
++	var code := VoiceCode.new()
++	var heard := PackedFloat32Array()
++	for i in 25:
++		var piece := code.pack(said.slice(i * PIECE, (i + 1) * PIECE))
++		same(piece.size(), VoiceCode.SIZE, "every piece is as long as the next")
++		var frames := VoiceCode.new().unpack(piece) # by itself: whatever came before it may have been lost
++		same(frames.size(), PIECE, "and gives as much sound as went in")
++		for f in frames:
++			heard.append(f.x)
++	var lost := PackedFloat32Array()
++	for i in said.size():
++		lost.append(heard[i] - said[i])
++	var clean := 20.0 * log(_loud(said) / _loud(lost)) / log(10.0)
++	check(clean > 18.0, "the noise it gains is far below the voice: %.1f dB" % clean)
++	check(VoiceCode.SIZE * 8 * 50 <= 64000, "in 64 kbit/s")
++
++
++func test_any_bytes_are_only_noise() -> void:
++	var code := VoiceCode.new()
++	for fill in [0, 255, 0x80, 0x7f]:
++		var bad := PackedByteArray()
++		bad.resize(VoiceCode.SIZE)
++		bad.fill(fill)
++		var frames := code.unpack(bad)
++		check(frames.size() == PIECE and Array(frames).all(func(f: Vector2) -> bool: return is_finite(f.x) and absf(f.x) <= 1.001), "bytes of %d are sound and nothing worse" % fill)
++	seed(7)
++	for i in 50:
++		var bad := PackedByteArray()
++		for b in VoiceCode.SIZE:
++			bad.append(randi() % 256)
++		if code.unpack(bad).size() != PIECE:
++			check(false, "chance bytes give a piece as well")
++	check(true, "")
++
++
++## Plays a line: `comes` is [milliseconds, number, flags] of each piece. Gives what was played, as [number or HOLE,
++## when it was handed over, how much was in hand then, and how long it had been silent before].
++func _play(order: VoiceOrder, comes: Array, long: float, frame := 1000.0 / 60.0) -> Array:
++	var out := []
++	var left := 0.0
++	var dry := 0.0
++	var t := 0.0
++	var i := 0
++	while t < long:
++		while i < comes.size() and comes[i][0] <= t:
++			order.put(comes[i][1] & 0xffff, comes[i][2], PackedByteArray([comes[i][1] & 255, comes[i][1] >> 8]))
++			i += 1
++		while true:
++			var p: Variant = order.next(left, frame)
++			if p == null:
++				break
++			out.append([p.decode_u16(0) if p is PackedByteArray else p, t, left, dry])
++			dry = 0.0
++			left += VoiceOrder.PIECE_MS
++		t += frame
++		dry += maxf(0.0, frame - left)
++		left = maxf(0.0, left - frame)
++		order.rest(frame / 1000.0)
++	return out
++
++
++func _numbers(played: Array) -> Array:
++	return played.map(func(p: Array) -> int: return p[0]).filter(func(n: int) -> bool: return n >= 0)
++
++
++func _count(played: Array, what: int) -> int:
++	return played.filter(func(p: Array) -> bool: return p[0] == what).size()
++
++
++## A word: pieces from `from` on, one every 20 ms after the few that it begins with, each as late as `late` says.
++func _line(from: int, count: int, late: Callable, start := 0.0) -> Array:
++	var out := []
++	for i in count:
++		var flags := (VoiceOrder.FIRST if i == 0 else 0) | (VoiceOrder.LAST if i == count - 1 else 0)
++		out.append([start + maxi(0, i - VoiceGate.BEFORE) * 20.0 + float(late.call(i)), from + i, flags])
++	return _in_time(out)
++
++
++func _in_time(comes: Array) -> Array:
++	comes.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or a[0] == b[0] and a[1] < b[1])
++	return comes
++
++
++func _on_time(_i: int) -> float:
++	return 0.0
++
++
++func test_a_steady_line_is_played_whole() -> void:
++	for frame: float in [1000.0 / 60.0, 1000.0 / 30.0, 1000.0 / 144.0]:
++		var order := VoiceOrder.new()
++		var out := _play(order, _line(65500, 100, _on_time), 2600.0, frame) # and over the end of the count
++		same(_numbers(out), range(65500, 65600).map(func(n: int) -> int: return n & 0xffff), "every piece once, in order, at %d frames a second" % roundi(1000.0 / frame))
++		same(_count(out, VoiceOrder.HOLE), 0, "with no hole filled")
++		check(out[0][1] < 1.0 and out[0][0] >= 0, "it begins at once")
++		check(out.slice(1).all(func(p: Array) -> bool: return p[3] == 0.0), "and never stops for want of sound")
++		check(out.all(func(p: Array) -> bool: return p[2] < 100.0), "nor is it more than a tenth of a second behind")
++		same(order.lead, VoiceOrder.LEAST, "with no more in hand than need be")
++
++
++func test_late_and_crossed_pieces_find_their_place() -> void:
++	seed(3)
++	var out := _play(VoiceOrder.new(), _line(0, 200, func(_i: int) -> float: return randf() * 24.0), 5000.0)
++	same(_numbers(out), range(200), "crossed on the way, played in order")
++	var comes := _in_time(_line(0, 60, _on_time) + _line(0, 60, func(_i: int) -> float: return 25.0))
++	var order := VoiceOrder.new()
++	same(_numbers(_play(order, comes, 2000.0)), range(60), "a piece that comes twice is played once")
++	same(order.lead, VoiceOrder.LEAST, "and is no trouble")
++
++
++func test_a_lost_piece_is_a_filled_hole() -> void:
++	var lost := [20, 40, 41, 59]
++	var out := _play(VoiceOrder.new(), _line(0, 60, _on_time).filter(func(c: Array) -> bool: return c[1] not in lost), 2000.0)
++	same(_numbers(out), range(60).filter(func(n: int) -> bool: return n not in lost), "the rest is played in order")
++	same(_count(out, VoiceOrder.HOLE), 3 + VoiceOrder.BLIND, "each hole is filled, and the end that never came is let die away")
++	check(out.slice(1).all(func(p: Array) -> bool: return p[3] == 0.0), "without a gap")
++
++
++func test_a_stall_is_not_talked_through_afterwards() -> void:
++	# half a second in which nothing arrives, and then everything at once
++	var late := func(i: int) -> float: return maxf(0.0, 1000.0 - maxi(0, i - 3) * 20.0) if i > 25 and i < 53 else 0.0
++	var order := VoiceOrder.new()
++	var out := _play(order, _line(0, 150, late), 4000.0)
++	var after := out.filter(func(p: Array) -> bool: return p[1] > 990.0 and p[0] >= 0)
++	check(after[0][0] > 40, "what is old by then is left out: goes on with %d" % after[0][0])
++	var behind := after.map(func(p: Array) -> float: return p[1] + p[2] - maxi(0, p[0] - 3) * 20.0)
++	check(behind.max() < 200.0, "nobody lags behind their own mouth: %d ms" % behind.max())
++	same(_numbers(out).back(), 149, "to the end")
++	check(order.lead > VoiceOrder.LEAST, "a line that stalled is given more time")
++	for i in 200:
++		order.rest(1.0)
++	same(order.lead, VoiceOrder.LEAST, "until it has been good for a while")
++
++
++func test_a_bad_line_gets_more_time() -> void:
++	seed(5)
++	var order := VoiceOrder.new()
++	var out := _play(order, _line(0, 1500, func(_i: int) -> float: return 90.0 if randf() < 0.15 else randf() * 15.0), 31000.0)
++	check(order.lead > VoiceOrder.LEAST and order.lead <= VoiceOrder.MOST, "more is kept in hand: %d pieces" % order.lead)
++	var numbers := _numbers(out)
++	var sorted := numbers.duplicate()
++	sorted.sort()
++	same(numbers, sorted, "always in order")
++	check(numbers.size() > 1400, "and hardly anything is lost: %d of 1500" % numbers.size())
++
++
++func test_words_with_silence_between() -> void:
++	var order := VoiceOrder.new()
++	var comes := []
++	for w in 5:
++		comes.append_array(_line(w * 30, 30, _on_time, w * 1500.0))
++	var out := _play(order, comes, 7500.0)
++	same(_numbers(out), range(150), "each word whole")
++	same(order.lead, VoiceOrder.LEAST, "a pause is no stall")
++	same(_count(out, VoiceOrder.HOLE), 0, "and nothing is made up for it")
++	# somebody who begins again from the start is not taken for somebody late
++	same(_numbers(_play(order, _line(0, 30, _on_time), 1000.0)), range(30), "nor is one who begins anew")
++
++
++func test_chance_never_stops_it() -> void:
++	for s in 40:
++		seed(s)
++		var order := VoiceOrder.new()
++		var comes := []
++		for i in 400:
++			comes.append([randf() * 4000.0, randi() % (100 if s % 2 else 65536), randi() % 4])
++		var out := _play(order, _in_time(comes), 4500.0, 5.0 + randf() * 60.0)
++		if out.any(func(p: Array) -> bool: return p[2] > (VoiceOrder.MOST + 1) * 20.0 + VoiceOrder.SLACK) or out.size() > 1000:
++			check(false, "whatever is sent, what is in hand stays small (%d)" % s)
++	check(true, "")
++
++
++## What a gate lets through of a sound, as [flags, sound].
++func _through(gate: VoiceGate, sound: PackedFloat32Array) -> Array:
++	var out := []
++	for i in sound.size() / PIECE:
++		for p: Array in gate.pass_on(sound.slice(i * PIECE, (i + 1) * PIECE)):
++			out.append(p)
++	return out
++
++
++func _hiss(samples: int, loud: float) -> PackedFloat32Array:
++	var out := PackedFloat32Array()
++	out.resize(samples)
++	for i in samples:
++		out[i] = randfn(0.0, loud)
++	return out
++
++
++func test_silence_is_not_sent() -> void:
++	seed(11)
++	var gate := VoiceGate.new()
++	same(_through(gate, _hiss(PIECE * 100, 0.0)).size(), 0, "nothing at all")
++	same(_through(gate, _hiss(PIECE * 100, 0.0006)).size(), 0, "nor what an empty room sounds like")
++	# a fan or a console near the microphone
++	gate = VoiceGate.new()
++	_through(gate, _hiss(PIECE * 150, 0.008))
++	same(_through(gate, _hiss(PIECE * 100, 0.008)).size(), 0, "a noise that never stops is soon left out")
++
++
++func test_a_word_is_sent_whole() -> void:
++	seed(12)
++	var gate := VoiceGate.new()
++	_through(gate, _hiss(PIECE * 100, 0.001))
++	var word := _voice(PIECE * 30)
++	var sent := _through(gate, _hiss(PIECE * 3, 0.001) + word + _hiss(PIECE * 60, 0.001))
++	check(sent.size() >= 30 + 2 + 15 and sent.size() < 60, "all of it, a little before and a little after: %d pieces of 30" % sent.size())
++	var flags := sent.map(func(p: Array) -> int: return p[0] & ~VoiceOrder.LOUD)
++	same([flags[0], flags.back(), flags.count(0)], [VoiceOrder.FIRST, VoiceOrder.LAST, flags.size() - 2], "its beginning and its end are marked, once")
++	near(sent.filter(func(p: Array) -> bool: return p[0] & VoiceOrder.LOUD).size(), 30, 1.0, "and the speaking in it, not what follows")
++	check(gate.loud > 0.0, "the player's own voice is seen")
++	var quiet := VoiceGate.new()
++	_through(quiet, _hiss(PIECE * 100, 0.0004))
++	var soft := _voice(PIECE * 50, 140.0, 0.004)
++	sent = _through(quiet, soft)
++	check(sent.size() >= 48, "a microphone that is far too soft is heard as well: %d of 50" % sent.size())
++	check(_loud(sent.back()[1]) > 2.0 * _loud(soft.slice(PIECE * 49)), "and made louder")
++	var shout := _through(VoiceGate.new(), _voice(PIECE * 50, 140.0, 0.9))
++	check(shout.all(func(p: Array) -> bool: return Array(p[1]).all(func(v: float) -> bool: return absf(v) <= 1.0)), "a shout is not made louder than sound can be")
+diff --git a/native-godot/tests/net/test_voice.gd.uid b/native-godot/tests/net/test_voice.gd.uid
+new file mode 100644
+index 000000000..08b8e732d
+--- /dev/null
++++ b/native-godot/tests/net/test_voice.gd.uid
+@@ -0,0 +1 @@
++uid://dbqai1v5m1w8f
+diff --git a/native-godot/tests/net/voice_console.gd b/native-godot/tests/net/voice_console.gd
+new file mode 100644
+index 000000000..4c48edd91
+--- /dev/null
++++ b/native-godot/tests/net/voice_console.gd
+@@ -0,0 +1,135 @@
++class_name VoiceConsole
++extends TestConsole
++## A console in the voice tests: it has a pretend microphone, and listens to what comes out of its own loudspeakers.
++
++const KEPT := 2.0
++
++var mic := PretendMic.new()
++
++var _tap := AudioEffectCapture.new()
++var _sound := PackedVector2Array()
++var _late := 0.0 ## the longest frame lately, in ms
++var _since := 0
++
++
++func begin(args: Dictionary) -> void:
++	super(args)
++	DirAccess.make_dir_recursive_absolute(args.folder)
++	Voice.file = str(args.folder).path_join("voice.cfg")
++	Voice.read()
++	Voice.mic = mic
++	_tap.buffer_length = 1.0
++	AudioServer.add_bus_effect(AudioServer.get_bus_index("Chat"), _tap)
++
++
++func _process(dt: float) -> void:
++	super(dt)
++	_late = maxf(_late, dt * 1000.0)
++	var n := _tap.get_frames_available()
++	if n:
++		_sound.append_array(_tap.get_buffer(n))
++		var most := roundi(KEPT * AudioServer.get_mix_rate())
++		if _sound.size() > most:
++			_sound = _sound.slice(_sound.size() - most)
++
++
++func see() -> Dictionary:
++	var s := super()
++	s.voice = {
++		"on": Voice.on, "mic": Voice.mic.state, "opened": mic.opened, "says": Voice.says(), "brief": Voice.brief(), "verdict": Voice.verdict(),
++		"line": main.hud._party_mic.text if main.hud._party_mic.visible else "", "counts": Voice._counts, "with": Voice._with.values().count(true),
++		"speaks": Voice.ears.values().filter(func(e: VoiceEar) -> bool: return e.speaks()).map(func(e: VoiceEar) -> String: return e.friend.who),
++		"marks": Voice.ears.values().filter(func(e: VoiceEar) -> bool: return e._mark.visible).map(func(e: VoiceEar) -> String: return e.friend.who),
++		"rows": main.hud._party_rows.get_children().filter(func(r: Node) -> bool: return r.get_node("Words/Talks").visible and r.get_node("Words/Talks").modulate.a > 0.5).map(func(r: Node) -> String: return r.get_node("Words/Who").text),
++		"hand": Voice.ears.values().map(func(e: VoiceEar) -> int: return e.order.lead), "holes": Voice.ears.values().map(func(e: VoiceEar) -> int: return e.holes),
++	}
++	return s
++
++
++func voice(yes: bool) -> void:
++	Settings.put("voice_chat", yes)
++
++
++func speak(pitch: float) -> float:
++	mic.pitch = pitch
++	return Time.get_unix_time_from_system()
++
++
++## What the microphone does from now on: how the next try to open it ends, and whether it gives any sound.
++func plug(answers: int, dead := false) -> void:
++	mic.answers = answers
++	mic.dead = dead
++	Voice._again = 0.0
++
++
++## It is pulled out while it is open.
++func unplug() -> void:
++	mic.answers = VoiceMic.NONE
++	mic.state = VoiceMic.NONE
++
++
++func mute(who: String, yes: bool) -> void:
++	Voice.mute(who, yes)
++
++
++## How loud each pitch has been in the last moments, and everything together.
++func hears(pitches: Array, seconds := 0.4) -> Array:
++	var part := _sound.slice(maxi(0, _sound.size() - roundi(seconds * AudioServer.get_mix_rate())))
++	var out := []
++	var all := 0.0
++	for f in part:
++		all += (f.x + f.y) ** 2
++	for pitch: float in pitches:
++		var w := TAU * pitch / AudioServer.get_mix_rate()
++		var c := 2.0 * cos(w)
++		var a := 0.0
++		var b := 0.0
++		for f in part:
++			var v := f.x + f.y + c * a - b
++			b = a
++			a = v
++		out.append(sqrt(maxf(0.0, a * a + b * b - c * a * b)) * 2.0 / maxi(1, part.size()))
++	out.append(sqrt(all / maxi(1, part.size())))
++	return out
++
++
++## When the sound that lies in the ear now began, by the clock both consoles go by.
++func began() -> float:
++	var step := roundi(AudioServer.get_mix_rate() / 200.0)
++	var at := -1
++	var quiet := 0
++	for i in range(0, _sound.size() - step, step):
++		var loudest := 0.0
++		for f in _sound.slice(i, i + step):
++			loudest = maxf(loudest, absf(f.x) + absf(f.y))
++		if loudest < 0.004:
++			quiet += 1
++		elif at < 0 and quiet > 20:
++			at = i
++	return Time.get_unix_time_from_system() - (_sound.size() - at) / AudioServer.get_mix_rate() if at >= 0 else 0.0
++
++
++func hush() -> void:
++	_sound.clear()
++
++
++## Pieces as no game of ours sends them, all at once.
++func pester(count: int, size: int, seat := 0) -> void:
++	for i in count:
++		var d := PackedByteArray()
++		for b in size:
++			d.append(randi() % 256)
++		if size:
++			d[0] = d[0] & ~3 | seat
++		Voice._sound.rpc_id(1, d)
++
++
++func lie(what: Variant) -> void:
++	Net.send(&"voice", what)
++
++
++## The longest frame since the last time it was asked.
++func slowest() -> float:
++	var out := _late
++	_late = 0.0
++	return out
+diff --git a/native-godot/tests/net/voice_console.gd.uid b/native-godot/tests/net/voice_console.gd.uid
+new file mode 100644
+index 000000000..25915960a
+--- /dev/null
++++ b/native-godot/tests/net/voice_console.gd.uid
+@@ -0,0 +1 @@
++uid://bornccu5j0rf2
+diff --git a/native-godot/tests/net/voice_tests.gd b/native-godot/tests/net/voice_tests.gd
+new file mode 100644
+index 000000000..ab9c8172b
+--- /dev/null
++++ b/native-godot/tests/net/voice_tests.gd
+@@ -0,0 +1,312 @@
++extends "res://tests/net/net_tests.gd"
++## Friends who speak: two and three whole games on real sockets, each with a pretend microphone, and an ear at what comes
++## out of its own loudspeakers. By hand:
++##   godot --headless --path native-godot res://tests/net/voice_tests.tscn -- loud
++
++const LOW := 400.0
++const MID := 640.0
++const HIGH := 1000.0
++## So loud, at the least, is a voice beside us; so soft is none.
++const HEARD := 0.02
++const SILENT := 0.0015
++
++
++func make_console() -> TestConsole:
++	return VoiceConsole.new()
++
++
++func _plain() -> void:
++	pass
++
++
++func _play() -> void:
++	var c := start(["Ash", "Bea", "Cole"])
++	var ash := c[0]
++	var bea := c[1]
++	var cole := c[2]
++	for part: Callable in [_off_at_first.bind(ash, bea), _beside.bind(ash, bea), _by_distance.bind(ash, bea), _off_is_off.bind(ash, bea), _no_microphone.bind(ash, bea),
++			_three.bind(ash, bea, cole), _not_this_one.bind(ash, bea, cole), _lies.bind(ash, bea, cole), _everything_at_once.bind(ash, bea, cole), _away_and_back.bind(ash, bea, cole)]:
++		var t := Time.get_ticks_msec()
++		part.call()
++		print("%s %s (%.1f s)" % ["FAIL" if _failed else "ok  ", part.get_method(), (Time.get_ticks_msec() - t) / 1000.0])
++		if _failed:
++			return
++
++
++## Waits until a pitch is heard, or no longer is.
++func hears(c: Console, pitch: float, yes: bool, what: String, patience := 5.0) -> float:
++	var end := Time.get_ticks_msec() + int(patience * 1000.0)
++	while true:
++		var l: Array = c.ask(["hears", [pitch], 0.2])
++		if yes and l[0] > HEARD or not yes and l[0] < SILENT:
++			ok(true, what)
++			return l[0]
++		if Time.get_ticks_msec() > end:
++			ok(false, what, "%s of %.0f Hz, %s in all" % [l[0], pitch, l[1]])
++			return l[0]
++		OS.delay_msec(20)
++	return 0.0
++
++
++## How loud a pitch is, once it is steady.
++func level(c: Console, pitch: float) -> float:
++	OS.delay_msec(900)
++	return c.ask(["hears", [pitch], 0.5])[0]
++
++
++func _together(ash: Console, bea: Console) -> void:
++	ash.ask(["stand", Vector3(0, 0.1, 20), Vector3.FORWARD])
++	bea.ask(["stand", Vector3(2, 0.1, 20), Vector3.FORWARD])
++
++
++func _off_at_first(ash: Console, bea: Console) -> void:
++	same(ash.ask(["open"]), "", "the world opens")
++	bea.ask(["join", "127.0.0.1:%d" % _port])
++	let_in(ash, "Bea")
++	until(bea, "a guest comes in", func(d: Dictionary) -> bool: return d.arrived)
++	until(ash, "and is seen", func(d: Dictionary) -> bool: return who(d, "Bea").shown)
++	_together(ash, bea)
++	for c: Console in [ash, bea]:
++		var v: Dictionary = c.see().voice
++		same([v.on, v.mic, v.opened, v.line], [false, VoiceMic.OFF, 0, ""], "%s: off to begin with, and no microphone opened" % c.name)
++		same(v.says, "Voice chat is off. Settings, Play together turns it on.", "the page says where it is turned on")
++	ash.ask(["speak", LOW])
++	ash.ask(["voice", true])
++	var a := until(ash, "turned on, the microphone opens", func(d: Dictionary) -> bool: return d.voice.mic == VoiceMic.ON)
++	same([a.voice.opened, a.said.back(), a.voice.line], [1, "Your microphone is on: near players hear you.", "Mic on"], "once, and says so")
++	until(ash, "and it hears", func(d: Dictionary) -> bool: return d.voice.verdict == "MIC WORKING (sound picked up); heard another player: no")
++	OS.delay_msec(400)
++	same([ash.see().voice.counts.sent, bea.see().voice.counts.came], [0, 0], "nothing is sent to somebody who has it off")
++
++
++func _beside(ash: Console, bea: Console) -> void:
++	ash.ask(["speak", 0.0])
++	bea.ask(["voice", true])
++	until(ash, "the other turns it on too", func(d: Dictionary) -> bool: return d.voice.with == 1)
++	OS.delay_msec(700)
++	# from mouth to ear
++	var ways := []
++	for i in 5:
++		bea.ask(["hush"])
++		OS.delay_msec(300)
++		var at: float = ash.ask(["speak", LOW])
++		hears(bea, LOW, true, "a friend beside us is heard")
++		ways.append(roundi((float(bea.ask(["began"])) - at) * 1000.0))
++		ash.ask(["speak", 0.0])
++		hears(bea, LOW, false, "and then not")
++		OS.delay_msec(700)
++	ways.sort()
++	print("     mouth to ear: %s ms" % [ways])
++	ok(ways[2] > 0 and ways[2] < 250, "in under a quarter of a second", ways)
++	ash.ask(["speak", LOW])
++	var b := until(bea, "a mark beside their name, over their head and in the party", func(d: Dictionary) -> bool: return d.voice.speaks == ["Ash"] and d.voice.marks == ["Ash"] and d.voice.rows == ["Ash"])
++	same([b.voice.holes, b.voice.hand], [[0], [VoiceOrder.LEAST]], "nothing is lost on a good line")
++	ok(ash.ask(["hears", [LOW]])[1] < SILENT, "nobody hears themselves")
++	bea.ask(["speak", HIGH])
++	hears(ash, HIGH, true, "both speak at once")
++	hears(bea, LOW, true, "and hear each other")
++	ash.ask(["speak", 0.0])
++	until(bea, "the mark goes when they have done", func(d: Dictionary) -> bool: return d.voice.speaks == [] and d.voice.rows == [])
++	same(ash.see().voice.verdict, "MIC WORKING (sound picked up); heard another player: yes", "what a tester reads out")
++	bea.ask(["speak", 0.0])
++
++
++func _by_distance(ash: Console, bea: Console) -> void:
++	bea.ask(["speak", MID])
++	hears(ash, MID, true, "near")
++	var full := level(ash, MID)
++	for w: Array in [[5.0, 1.0], [12.0, 0.5625], [18.0, 0.25], [24.0, 0.0625]]:
++		bea.ask(["stand", Vector3(0, 0.1, 20.0 - w[0]), Vector3.FORWARD])
++		var l := level(ash, MID) / full
++		ok(absf(l - w[1]) < 0.03 + w[1] * 0.12, "%d m away: %.2f of it" % [w[0], w[1]], l)
++	bea.ask(["stand", Vector3(0, 0.1, -13), Vector3.FORWARD])
++	hears(ash, MID, false, "33 m away: nothing")
++	var s := until(ash, "and no mark", func(d: Dictionary) -> bool: return d.voice.speaks == [])
++	bea.ask(["stand", Vector3(0, 0.1, -25), Vector3.FORWARD])
++	OS.delay_msec(700)
++	var before: int = ash.see().voice.counts.came
++	OS.delay_msec(500)
++	same(ash.see().voice.counts.came, before, "and further away it is not even sent")
++	ok(s.friends.has("Bea"), "though they are still here")
++	_together(ash, bea)
++	hears(ash, MID, true, "back beside us, in the middle of a word")
++	bea.ask(["speak", 0.0])
++
++
++func _off_is_off(ash: Console, bea: Console) -> void:
++	bea.ask(["speak", MID])
++	ash.ask(["speak", LOW])
++	hears(ash, MID, true, "they are heard")
++	ash.ask(["voice", false])
++	hears(ash, MID, false, "turned off, they are not")
++	hears(bea, LOW, false, "and we are not either")
++	var a: Dictionary = ash.see().voice
++	same([a.mic, a.line, a.speaks, a.rows], [VoiceMic.OFF, "", [], []], "the microphone is closed, and nothing on the screen speaks of it")
++	OS.delay_msec(500)
++	var before: int = bea.see().voice.counts.sent
++	OS.delay_msec(500)
++	same(bea.see().voice.counts.sent, before, "nobody speaks to a console that does not listen")
++	ash.ask(["voice", true])
++	hears(ash, MID, true, "and on again")
++	hears(bea, LOW, true, "both ways")
++	bea.ask(["speak", 0.0])
++
++
++func _no_microphone(ash: Console, bea: Console) -> void:
++	ash.ask(["unplug"])
++	var a := until(ash, "a headset is pulled out", func(d: Dictionary) -> bool: return d.voice.mic == VoiceMic.NONE)
++	same([a.said.back(), a.voice.line, a.voice.on], ["No microphone was found. You can still listen.", "No mic: listening only", true], "and that is said")
++	bea.ask(["speak", MID])
++	hears(ash, MID, true, "friends are still heard")
++	hears(bea, LOW, false, "but do not hear us")
++	var said: int = ash.see().said.size()
++	OS.delay_msec(300)
++	ash.ask(["plug", VoiceMic.ON])
++	until(ash, "plugged in again, it opens by itself", func(d: Dictionary) -> bool: return d.voice.mic == VoiceMic.ON)
++	hears(bea, LOW, true, "and we are heard")
++	same(ash.see().said.size(), said, "without a word about it")
++	ash.ask(["plug", VoiceMic.ON, true])
++	until(ash, "a headset that is switched off gives no sound, and the screen says so", func(d: Dictionary) -> bool: return d.voice.line == "Mic is giving no sound", 8.0)
++	ash.ask(["plug", VoiceMic.ON])
++	until(ash, "until it does again", func(d: Dictionary) -> bool: return d.voice.line == "Mic on")
++	# somebody who says no to the console's question
++	ash.ask(["voice", false])
++	ash.ask(["plug", VoiceMic.REFUSED])
++	ash.ask(["voice", true])
++	a = until(ash, "not allowed: it turns itself off", func(d: Dictionary) -> bool: return not d.voice.on and d.voice.mic == VoiceMic.OFF)
++	ok(str(a.said.back()).begins_with("The microphone was not allowed, so voice chat is off."), "and says why", a.said.back())
++	same(a.said.size(), said + 1, "once")
++	ash.ask(["plug", VoiceMic.FAILED])
++	ash.ask(["voice", true])
++	a = until(ash, "it cannot be opened: listening only", func(d: Dictionary) -> bool: return d.voice.on and d.voice.line == "Mic failed: listening only")
++	hears(ash, MID, true, "friends are heard")
++	ash.ask(["plug", VoiceMic.ON])
++	hears(bea, LOW, true, "and it is tried again by itself")
++	ash.ask(["speak", 0.0])
++	bea.ask(["speak", 0.0])
++
++
++func _three(ash: Console, bea: Console, cole: Console) -> void:
++	cole.ask(["voice", true])
++	var c := until(cole, "alone, the microphone is asked for once, and closed again", func(d: Dictionary) -> bool: return d.voice.opened == 1 and d.voice.mic == VoiceMic.OFF)
++	same([c.said.back(), c.voice.on], ["Your microphone is on: near players hear you.", true], "with an answer")
++	cole.ask(["join", "127.0.0.1:%d" % _port])
++	let_in(ash, "Cole")
++	until(cole, "a third comes in", func(d: Dictionary) -> bool: return d.arrived and d.voice.with == 2)
++	until(bea, "everybody knows who has it on", func(d: Dictionary) -> bool: return d.voice.with == 2 and who(d, "Cole").shown)
++	cole.ask(["stand", Vector3(1, 0.1, 22), Vector3.FORWARD])
++	bea.ask(["speak", MID])
++	hears(cole, MID, true, "one guest hears another, through the host")
++	hears(ash, MID, true, "and so does the host")
++	cole.ask(["speak", HIGH])
++	ash.ask(["speak", LOW])
++	hears(bea, HIGH, true, "three at once")
++	hears(bea, LOW, true, "all heard")
++	hears(cole, LOW, true, "by all")
++	until(cole, "each by their own name", func(d: Dictionary) -> bool: return d.voice.rows == ["Ash", "Bea"] or d.voice.rows == ["Bea", "Ash"])
++	# the host need not take part to pass it on
++	ash.ask(["voice", false])
++	hears(ash, MID, false, "the host turns it off")
++	OS.delay_msec(300)
++	hears(cole, MID, true, "and the guests still speak with each other")
++	hears(cole, LOW, false, "without the host")
++	ash.ask(["voice", true])
++	hears(cole, LOW, true, "who comes back to it")
++
++
++func _not_this_one(ash: Console, bea: Console, cole: Console) -> void:
++	ash.ask(["mute", "Bea", true])
++	hears(ash, MID, false, "one of them is not to be heard")
++	hears(ash, HIGH, true, "the other is")
++	hears(cole, MID, true, "and everybody else hears both")
++	until(ash, "no mark for whoever is not heard", func(d: Dictionary) -> bool: return d.voice.rows == ["Cole"])
++	bea.ask(["cut"])
++	until(ash, "they drop out", func(d: Dictionary) -> bool: return not d.friends.has("Bea"))
++	until(ash, "and come back", func(d: Dictionary) -> bool: return who(d, "Bea").shown, 20.0)
++	bea.ask(["stand", Vector3(2, 0.1, 20), Vector3.FORWARD])
++	hears(cole, MID, true, "speaking as before")
++	OS.delay_msec(500)
++	hears(ash, MID, false, "and are still not to be heard")
++	ash.ask(["mute", "Bea", false])
++	hears(ash, MID, true, "until we want to")
++
++
++## What a guest's console sends is somebody else's word.
++func _lies(ash: Console, bea: Console, cole: Console) -> void:
++	bea.ask(["speak", 0.0])
++	cole.ask(["speak", 0.0])
++	for size: int in [0, 1, 3, 162, 164, 1200, 5000]:
++		bea.ask(["pester", 5, size])
++	for what: Variant in [null, 5, "yes", [1, true], {"on": true}]:
++		bea.ask(["lie", what])
++	var before: Dictionary = cole.see().voice.counts.duplicate()
++	# noise in the host's name, far more than anybody can say
++	for i in 10:
++		bea.ask(["pester", 200, 163, 0])
++	var c := until(cole, "noise comes through", func(d: Dictionary) -> bool: return d.voice.counts.came > before.came)
++	OS.delay_msec(600)
++	c = cole.see()
++	ok(c.voice.counts.came - before.came < 170, "but no more than a voice is", c.voice.counts.came - before.came)
++	ok(ash.see().voice.counts.refused > 1500, "the rest is thrown away", ash.see().voice.counts)
++	ok("Ash" not in c.voice.speaks, "and it is not taken for the host's", c.voice.speaks)
++	until(cole, "after which it is quiet again", func(d: Dictionary) -> bool: return d.voice.speaks == [])
++	bea.ask(["speak", MID])
++	hears(cole, MID, true, "whoever did it can still speak")
++	same([ash.see().state, bea.see().state, cole.see().state], [Net.HOST, Net.GUEST, Net.GUEST], "and nobody fell out of the world")
++
++
++## Everybody speaks while they fight, dig and write: none of it waits for a voice.
++func _everything_at_once(ash: Console, bea: Console, cole: Console) -> void:
++	for c: Console in [ash, bea, cole]:
++		c.ask(["slowest"])
++	ash.ask(["speak", LOW])
++	cole.ask(["speak", HIGH])
++	bea.ask(["swap"])
++	bea.ask(["dig", 6, 0.0])
++	bea.ask(["swap"])
++	var b := bea.see()
++	until(ash, "the rock is the same", func(d: Dictionary) -> bool: return d.rock == b.rock)
++	until(cole, "for everybody", func(d: Dictionary) -> bool: return d.rock == b.rock)
++	same(cole.ask(["write", "Can you hear me?"]), "", "somebody writes")
++	until(bea, "and is read", func(d: Dictionary) -> bool: return not d.lines.is_empty() and d.lines.back() == {"who": "Cole", "text": "Can you hear me?"})
++	var n: int = ash.see().foes.keys()[0]
++	var hp: float = foe(ash.see(), n).hp
++	bea.ask(["stand", foe(ash.see(), n).pos + Vector3(0, 0, 1.4), Vector3.FORWARD])
++	until(ash, "a friend walks up to a foe", func(d: Dictionary) -> bool: return who(d, "Bea").last.distance_to(foe(d, n).pos) < 3.0)
++	for i in 12:
++		bea.ask(["strike", n])
++		OS.delay_msec(450)
++		if foe(ash.see(), n).hp < hp:
++			break
++	ok(foe(ash.see(), n).hp < hp, "and strikes it", foe(ash.see(), n))
++	bea.ask(["stand", Vector3(2, 0.1, 20), Vector3.FORWARD])
++	hears(cole, MID, true, "all the while everybody is heard")
++	hears(ash, HIGH, true, "all of them")
++	print("     slowest frame: %s ms" % [[ash, bea, cole].map(func(c: Console) -> int: return roundi(c.ask(["slowest"])))])
++
++
++func _away_and_back(ash: Console, bea: Console, cole: Console) -> void:
++	bea.ask(["aside", true])
++	var b := until(bea, "the game is put aside: the microphone is closed", func(d: Dictionary) -> bool: return d.voice.mic == VoiceMic.OFF)
++	hears(ash, MID, false, "and nobody hears it any more")
++	bea.ask(["aside", false])
++	until(bea, "back in the world", func(d: Dictionary) -> bool: return d.state == Net.GUEST and d.arrived, 20.0)
++	bea.ask(["stand", Vector3(2, 0.1, 20), Vector3.FORWARD])
++	hears(ash, MID, true, "and heard", 10.0)
++	hears(bea, LOW, true, "both ways")
++	ok(b.voice.on, "without touching the switch")
++	# the host's console goes to its home screen and comes back
++	ash.ask(["aside", true])
++	until(bea, "the host is away", func(d: Dictionary) -> bool: return d.state == Net.JOINING)
++	ash.ask(["aside", false])
++	for c: Console in [bea, cole]:
++		until(c, "%s is back in its world" % c.name, func(d: Dictionary) -> bool: return d.state == Net.GUEST, 20.0)
++	_together(ash, bea)
++	cole.ask(["stand", Vector3(1, 0.1, 22), Vector3.FORWARD])
++	hears(ash, MID, true, "everybody speaks again", 10.0)
++	hears(cole, MID, true, "guest to guest", 10.0)
++	hears(bea, LOW, true, "and the host", 10.0)
++	bea.ask(["leave"])
++	b = until(bea, "gone home, the microphone is closed", func(d: Dictionary) -> bool: return d.state == Net.ALONE and d.voice.mic == VoiceMic.OFF)
++	ok(b.voice.on, "though the switch stays as it was")
++	hears(bea, LOW, false, "and it is quiet")
+diff --git a/native-godot/tests/net/voice_tests.gd.uid b/native-godot/tests/net/voice_tests.gd.uid
+new file mode 100644
+index 000000000..115c55e76
+--- /dev/null
++++ b/native-godot/tests/net/voice_tests.gd.uid
+@@ -0,0 +1 @@
++uid://yumiejwig7e6
+diff --git a/native-godot/tests/net/voice_tests.tscn b/native-godot/tests/net/voice_tests.tscn
+new file mode 100644
+index 000000000..d6eb0a29a
+--- /dev/null
++++ b/native-godot/tests/net/voice_tests.tscn
+@@ -0,0 +1,6 @@
++[gd_scene load_steps=2 format=3]
++
++[ext_resource type="Script" path="res://tests/net/voice_tests.gd" id="1"]
++
++[node name="Tests" type="Node"]
++script = ExtResource("1")
+-- 
+2.43.0
+

@@ -30,6 +30,7 @@ var site: DigSite
 var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
 var hp := 100.0
 var stamina := 100.0
+var felled_by := "" ## the name of whatever struck the last blow, if it has one
 var mana := 0.0
 var first_person := false
 var controls := true
@@ -295,8 +296,8 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 	return r
 
 
-## A blow coming in. Returns "dodge", "parry", "block" or "hit".
-func take_hit(damage: int, from: Vector3) -> String:
+## A blow coming in, and whose. Returns "dodge", "parry", "block" or "hit".
+func take_hit(damage: int, from: Vector3, whose := "") -> String:
 	if hp <= 0.0 or dodging():
 		return "dodge"
 	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
@@ -312,6 +313,7 @@ func take_hit(damage: int, from: Vector3) -> String:
 	var how := "block" if held_off else "hit"
 	hurt.emit(n, how)
 	if hp <= 0.0:
+		felled_by = whose
 		lock_on = null
 		died.emit()
 	return how
@@ -379,16 +381,26 @@ func step_hotbar(way: int) -> void:
 			return
 
 
+## A bandage first; without one, the weakest thing carried that heals.
 func heal() -> bool:
 	if hp >= progress.max_hp():
 		return false
+	var best := {}
+	var left := -1
 	for s in bag.stacks:
 		var d := GameData.item(s.def)
-		if d.get("kind", "") == "consumable" and d.heal > 0:
-			hp = minf(progress.max_hp(), hp + d.heal)
-			return bag.take(s.def, 1)
-	said.emit("Nothing to heal with.")
-	return false
+		if d.get("kind", "") != "consumable" or d.heal <= 0:
+			continue
+		left += int(s.count)
+		if best.is_empty() or best.id != "cons_bandage" and (s.def == "cons_bandage" or d.heal < best.heal):
+			best = {"id": s.def, "heal": d.heal, "name": d.name}
+	if best.is_empty():
+		said.emit("Nothing to heal with. Craft bandages from fibre.")
+		return false
+	hp = minf(progress.max_hp(), hp + best.heal)
+	bag.take(best.id, 1)
+	said.emit("%s used. %d of %d healing items left." % [best.name, left, GameData.heal_cap])
+	return true
 
 
 func toggle_lock() -> void:

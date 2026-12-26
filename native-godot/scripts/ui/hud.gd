@@ -92,6 +92,9 @@ func _ready() -> void:
 	Settings.changed.connect(func(id: String) -> void:
 		if id in ["safe_area", "hud_scale"]:
 			_edges())
+	var edge := HurtEdge.new()
+	edge.hero = player
+	root.add_child(edge) # under everything that is read
 	root.add_child(safe)
 	var page := _page
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE

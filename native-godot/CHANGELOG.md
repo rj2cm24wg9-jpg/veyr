@@ -6,6 +6,9 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 - **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
   world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
+- **Fighting:** the edges of the picture redden when a blow lands, and beat slowly while your health is low. The healing button takes
+  a bandage first, then the weakest thing that heals, and says how many are left. When you fall, you are told what felled you.
+- **A new level** fills your health and stamina, as in the web game.
 - **A finished quest** is told in a smaller box at the top, and the world shows through it.
 - **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
   graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this

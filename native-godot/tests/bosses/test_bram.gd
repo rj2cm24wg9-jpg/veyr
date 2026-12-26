@@ -106,6 +106,22 @@ func test_every_blow_is_shown_first() -> void:
 	await stop(m)
 
 
+func test_nobody_is_safe_behind_the_altar() -> void:
+	var m := await _to_bram()
+	var b := m.boss as Bram
+	for roll in 4:
+		b.dice.seed = roll
+		m.player.hp = 100.0
+		m.player.global_position = m.world.glade + Vector3(0, 0.3, 5)
+		var waited := 0
+		while m.player.hp == 100.0 and waited < 60 * 14:
+			waited += 1
+			await get_tree().physics_frame
+		check(m.player.hp < 100.0, "he comes round it (%.1f s)" % (waited / 60.0))
+		b._reset()
+	await stop(m)
+
+
 func test_runs_grow_with_his_anger() -> void:
 	var m := await _to_bram()
 	for row: Array in [[1, 2], [2, 3], [3, 4]]:

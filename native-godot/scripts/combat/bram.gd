@@ -52,7 +52,8 @@ var _was := Vector3.ZERO
 func _ready() -> void:
 	_fight = GameData.table("boss_fights").bram
 	_boss = GameData.bosses[boss_id]
-	centre = global_position
+	# a friend who comes in mid-fight finds him anywhere in his grove
+	centre = (get_parent() as Main).world.glade if get_parent() is Main else global_position
 	super()
 	_mark.queue_free()
 	dice.randomize()
@@ -293,13 +294,16 @@ func _think(dt: float) -> void:
 				if _cool <= 0.0 and _pick(foe, far):
 					return
 				var speed := 2.4 if phase == 1 else 3.2
-				if far > 13.0:
+				if far > 2.6 and _hidden(foe): # nobody is safe behind the altar: he comes round it
+					walk = speed * 0.5
+					aside = speed
+				elif far > 13.0:
 					walk = speed * 1.15
 				elif far > 5.0 or far <= 2.6:
 					aside = 1.2 # he holds the range and circles: the charge and the leap decide from here
 				else:
 					walk = speed
-				if dice.randf() < dt * 0.4:
+				if dice.randf() < dt * 0.4 and aside < 2.0:
 					_side = -_side
 		WIND:
 			if k < 0.7:
@@ -375,7 +379,7 @@ func _think(dt: float) -> void:
 func _pick(foe: Node3D, far: float) -> bool:
 	var r := dice.randf()
 	_cool = 0.35
-	if far > 5.0 and far < 14.0 and r < 0.45:
+	if far > 5.0 and far < 14.0 and r < 0.45 and not _hidden(foe):
 		_go(CHARGE_TELL, _fight.CHARGE_TELL)
 	elif phase >= 2 and far > 3.5 and far < 13.0 and r >= 0.45 and r < 0.8:
 		_aim_at = _inside(foe.global_position, 1.6)
@@ -387,6 +391,19 @@ func _pick(foe: Node3D, far: float) -> bool:
 	else:
 		return false
 	return true
+
+
+## Something solid stands between them, for shoulders as wide as his.
+func _hidden(foe: Node3D) -> bool:
+	var from := global_position + Vector3(0, 0.8, 0)
+	var way := (foe.global_position - global_position) * Vector3(1, 0, 1)
+	var wide := way.normalized().cross(Vector3.UP) * (float(_def.radius) + 0.1)
+	for side: float in [-1.0, 1.0]:
+		var q := PhysicsRayQueryParameters3D.create(from + wide * side, from + wide * side + way, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and hit.collider is StaticBody3D:
+			return true
+	return false
 
 
 func _inside(at: Vector3, edge: float) -> Vector3:
@@ -426,12 +443,7 @@ func _strike_all(damage: int, hits: Callable) -> void:
 		if h in _caught or absf(h.global_position.y - global_position.y) > 2.5 or not hits.call(h):
 			continue
 		_caught.append(h)
-		_hurt(h, damage * _hard(), global_position)
-
-
-## His blows for so many: the table's own share for a party (bosstune.ts dmgMult).
-func _hard() -> float:
-	return GameData.table("boss_moves").tune.bram[0][0].dmg
+		_hurt(h, damage * float(_tune().dmg), global_position) # harder for a party
 
 
 func _hurt(h: Node3D, damage: float, from: Vector3) -> void:

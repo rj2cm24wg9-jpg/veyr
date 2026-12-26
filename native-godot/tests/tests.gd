@@ -300,6 +300,7 @@ func test_blows() -> void:
 	check(CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -2), 3, 0.5), "ahead")
 	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, 2), 3, 0.5), "behind")
 	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -4), 3, 0.5), "too far")
+	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 6, -2), 3, 0.5), "on the grass over a tunnel")
 
 
 func test_saves_survive_damage() -> void:
@@ -639,7 +640,7 @@ func test_leave_and_come_back() -> void:
 	check(m.world.site.field.density == dug, "the hill is as it was dug")
 	same(p.bag.to_data(), bag, "the pack")
 	same([p.hp, p.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
-	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss == null, "Cookie stays down")
+	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss.boss_id == "bram", "Cookie stays down, and Bram is next")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
 	Main.saving = true
 	m._begin_again()

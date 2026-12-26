@@ -6,6 +6,16 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **The hero** in Hearthfen is the browser game's now. RT strikes a one-two-three that grows harder, held it winds up a heavy blow, and
+  each weapon has its own reach and speed. A blow met at the last moment opens the foe for a riposte, a stab in the back counts more,
+  and a guard without breath breaks. Health mends by itself once nobody has hit you for six seconds, and running costs breath only in
+  a fight. The camera stands further back, as it does there.
+- **A new level** fills health and breath.
+- **A full bag** no longer costs you a reward: what a quest, a boss or a foe pays waits until there is a place for it. Goblins pay crowns,
+  leather and fibre as well as experience.
+- **Your journey** goes on where it stood in 0.2.29.0: level, money, bag, quests, the dug hill and the place you stood. The old file stays
+  as it is.
+- **Playing together:** a guest's third blow, riposte and stab in the back count for what they are.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.

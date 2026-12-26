@@ -216,6 +216,11 @@ func test_a_journey_kept_while_we_lay_there() -> void:
 	m = await start()
 	near(m.player.hp, m.player.max_hp, 0.1, "is somebody whole")
 	check(m.player.global_position.distance_to(m.player.home) < 0.5 and not m.player.dead, "and awake at the bedroll: %s" % m.player.global_position)
+	check(Game.sheet.hp >= m.player.max_hp - 0.1, "and the realm knows it: %.1f" % Game.sheet.hp)
+	same(m.save(), OK, "kept again")
+	await stop(m)
+	m = await start()
+	check(m.player.hp >= m.player.max_hp - 0.1, "still whole the next time: %.1f" % m.player.hp)
 	await stop(m)
 	Main.saving = false
 

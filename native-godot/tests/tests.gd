@@ -686,7 +686,13 @@ func test_leave_and_come_back() -> void:
 	check(m._save_soon, "a beat of the story is worth writing at once")
 	Main.saving = true
 	Game.keeps = true
+	check(m.save() == OK, "written")
+	var older := FileAccess.get_file_as_string(Game.path(0))
+	p.progress.live("lunch")
+	check(m.save() == OK and FileAccess.get_file_as_string(Game.path(0) + ".bak") == older, "the copy beside it is the one before")
+	p.hunger = 45.0
 	m._begin_again()
+	check(p.hunger > 79.0, "nobody begins hungry: %.1f" % p.hunger)
 	Main.saving = false
 	Engine.max_fps = 0 # as fast as this machine goes
 	check(p.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.boss != null, "a new journey starts clean")

@@ -14,12 +14,14 @@ func _ready() -> void:
 	add_child(m)
 	var p: VillageHero = m.player
 	var w := m.world
+	if not w.wilds.is_settled: # the game keeps its curtain down until then
+		await w.wilds.settled
 	await _take("1_wake", p, w.spawn, w.board - w.spawn, 20)
-	await _take("2_board_near", p, w.board + Vector3(-1.2, 0, 2.4), Vector3(0.6, 0, -1))
+	await _take("2_board_near", p, w.board + Vector3(-1.0, 0, 2.0), Vector3(0.6, 0, -1))
 	m._near().act.call()
 	await _take("3_board_read", p, p.global_position, Vector3(0.6, 0, -1))
 	m.show_screen("")
-	await _take("4_tanic", p, w.tanic + Vector3(-2.4, 0, 1.4), Vector3(1, 0, -0.5))
+	await _take("4_tanic", p, w.tanic + Vector3(-1.8, 0, 1.1), Vector3(1, 0, -0.5))
 	m._near().act.call()
 	await _take("5_tanic_speaks", p, p.global_position, Vector3(1, 0, -0.5))
 	while not m._lines.is_empty():
@@ -37,7 +39,7 @@ func _ready() -> void:
 	m.show_screen("craft")
 	await _take("11_craft", p, p.global_position, Vector3(-0.3, 0, -1))
 	m._on_crafted(FirstLoop.recipe())
-	await _take("12_return", p, w.tanic + Vector3(-2.4, 0, 1.4), Vector3(1, 0, -0.5))
+	await _take("12_return", p, w.tanic + Vector3(-1.8, 0, 1.1), Vector3(1, 0, -0.5))
 	m._near().act.call()
 	while not m._lines.is_empty():
 		m._next_line()
@@ -47,7 +49,7 @@ func _ready() -> void:
 	for i in 3:
 		await get_tree().physics_frame
 	p.cast_ember()
-	await _take("14_ember", p, p.global_position, Vector3.FORWARD, 2)
+	await _take("14_ember", p, p.global_position, Vector3.FORWARD, 12) # it leaves the hand after nine frames
 	get_tree().quit()
 
 
@@ -55,8 +57,11 @@ func _take(name_: String, p: VillageHero, at: Vector3, way: Vector3, settle := 6
 	if at != p.global_position:
 		p.set_down(at * Vector3(1, 0, 1), 0.0)
 	p.face(way)
+	RenderingServer.render_loop_enabled = false # only the last frames are drawn; needs --fixed-fps
 	for i in settle:
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = true
+	for i in 3:
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_folder.path_join(name_ + ".png"))
 	print(name_, "  draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))

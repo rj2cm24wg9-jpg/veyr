@@ -242,6 +242,7 @@ func _on_changed(part: StringName) -> void:
 		if body.has_method("be"):
 			body.be(Game.sheet.get("look", {}))
 		shown_name = Game.sheet.get("name", "")
+		var grown := growth.level
 		growth = Growth.of(Game.sheet, Game.codex)
 		var was := max_hp
 		max_hp = float(Game.sheet.get("max_hp", 100)) + (0.0 if Game.shared() else growth.health)
@@ -250,6 +251,10 @@ func _on_changed(part: StringName) -> void:
 		Game.hp = minf(Game.hp, max_hp)
 		max_stamina = growth.stamina
 		stamina = minf(stamina, max_stamina)
+		if was > 0.0 and growth.level > grown and not dead and not downed: # a new level makes whole
+			Game.hp = max_hp
+			stamina = max_stamina
+			Fx.burst(40, global_position + Vector3(0, 1.2, 0), 3.0, Color("ffd86a"), 1.2, 0.22, 3.0, -0.5)
 		var breath: float = Game.sheet.get("mana_max", 0)
 		max_mana = breath + growth.mana if breath > 0.0 else 0.0
 

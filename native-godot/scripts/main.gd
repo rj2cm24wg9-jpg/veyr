@@ -286,20 +286,24 @@ func _may_save() -> bool:
 
 ## Writes the journey and waits for the disk.
 func save() -> Error:
-	keep()
+	_make_ready()
 	if not Game.keeps:
 		return ERR_FILE_UNRECOGNIZED
-	Game.save(true)
+	Game.save(true) # once: a second time would push the older copy out of its .bak
 	return Game.written
 
 
 ## The same without waiting.
 func keep() -> void:
+	_make_ready()
+	Game.save()
+
+
+func _make_ready() -> void:
 	_since_save = 0.0
 	_save_soon = false
 	Game.beat()
 	Game.stir()
-	Game.save()
 
 
 ## A quest taken, a step done, a beat of the story, a boss beaten: worth keeping before the clock comes round.
@@ -672,6 +676,9 @@ func _begin_again() -> void:
 	_lines.clear()
 	hud.hush(true)
 	player.stand_up()
+	if player is VillageHero:
+		player.dismount()
+		player.hunger = 80.0
 	restore({})
 	_ungrow()
 	Game.keepers[KEEPER] = snapshot

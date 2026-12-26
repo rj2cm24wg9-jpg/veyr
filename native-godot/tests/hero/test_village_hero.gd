@@ -216,6 +216,8 @@ func test_rides_without_a_horse_to_show() -> void:
 	hero.growth.level = 5
 	hero.whistle()
 	await frames(50)
+	check(not hero.riding, "nobody rides what cannot be seen")
+	hero._mount()
 	check(hero.riding, "in the saddle, and nothing breaks for want of a horse's body")
 	axis(JOY_AXIS_LEFT_Y, -1.0)
 	await frames(60)
@@ -323,6 +325,36 @@ func test_mends_from_the_journey() -> void:
 	check(hero.heal(), "the realm takes a bandage")
 	near(hero.hp, 68.0, 0.5, "and it mends")
 	same(Game.count("cons_bandage"), 1, "one is gone")
+	await _close()
+
+
+## Half an hour of play without a bite, which nobody in the village can offer yet.
+func test_nobody_starves_unseen() -> void:
+	await _open()
+	var rules: Dictionary = GameData.table("hunger").hunger
+	near(VillageHero.FED, rules.HUNGER_STATES.filter(func(s: Dictionary) -> bool: return s.id == "satisfied")[0].from, 0.0, "where the web game's hunger begins to bite")
+	hero.hunger = 60.0
+	await frames(120)
+	near(hero.hunger, 60.0 - float(rules.HUNGER_DRAIN) / 30.0, 0.02, "it falls as it does there")
+	hero.hunger = 0.0
+	hero.hp = 50.0
+	hero.combat = 0.0
+	await frames(60)
+	check(hero.hp > 51.5, "a hero mends all the same: %.1f" % hero.hp)
+	await _close()
+
+
+func test_a_new_level_makes_whole() -> void:
+	await _open()
+	hero.hp = 30.0
+	hero.stamina = 10.0
+	JourneyAid.learn(20)
+	await frames(1)
+	check(hero.hp < 35.0 and hero.stamina < 20.0, "a little experience does not: %.0f, %.0f" % [hero.hp, hero.stamina])
+	JourneyAid.learn(100)
+	await frames(1)
+	check(hero.growth.level == 2 and hero.max_hp > 100.0, "the second level")
+	same([hero.hp, hero.stamina], [hero.max_hp, hero.max_stamina], "all their health and breath")
 	await _close()
 
 
@@ -532,6 +564,28 @@ func test_meets_a_blow() -> void:
 	await frames(2)
 	same([hero.dead, hero.hp], [false, hero.max_hp], "on their feet and whole")
 	near(hero.global_position.distance_to(hero.home), 0.0, 0.01, "at home")
+	await _close()
+
+
+func test_a_guard_without_breath_breaks() -> void:
+	await _open()
+	axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await frames(20) # past the last moment
+	hero.stamina = 5.0
+	heard.clear()
+	same(hero.take_hit(10, HERE + Vector3(0, 0, 1.4)), "hit", "ten and thirteen breath, of five")
+	near(hero.max_hp - hero.hp, 10.0, 0.01, "the whole blow comes through")
+	check(heard.has("Guard broken") and hero.stamina == 0.0, "and it is said: %s" % [heard])
+	await frames(48)
+	check(hero.busy() and not hero.blocking, "LT still down, they reel for most of a second")
+	await frames(60)
+	check(not hero.busy() and not hero.blocking, "and has to raise it anew, as in the web game")
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await frames(2)
+	axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await frames(2)
+	check(hero.blocking, "LT again does")
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await _close()
 
 

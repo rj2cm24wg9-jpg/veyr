@@ -17,6 +17,8 @@ const DIG_SECONDS := 0.7 ## one stroke at the rock, and where in it the pick lan
 const DIG_LANDS := 0.45
 const REACH_DOWN := 0.62 ## and the hand closes at the same part of it
 const DUSK := 19.0 ## the hour the village is lit for
+const HORSE := "res://scripts/hero/steed.gd" ## its body, not here yet (GB-GODOT-46); Main says so to whoever whistles
+const FED := 40.0 ## below this a hero is "Hungry"
 
 var bag: Inventory = Inventory.new(): set = _set_bag
 var progress: Progress = Progress.new()
@@ -248,6 +250,12 @@ func _dig_ahead() -> bool:
 	return holding_pick() and not rock_ahead().is_empty() and work_at("gather", DIG_SECONDS, strike, DIG_LANDS, &"mine")
 
 
+## Nobody rides a horse that cannot be seen.
+func whistle() -> void:
+	if riding or ResourceLoader.exists(HORSE):
+		super()
+
+
 ## The moment a swing lands: rock if a pick is held and rock is what it points at, otherwise whatever is in the arc.
 func strike() -> void:
 	if holding_pick():
@@ -378,6 +386,13 @@ func _time(dt: float) -> void:
 			combat = maxf(combat, 1.0)
 
 
+## The village has no food yet and nothing on the screen shows hunger (GB-GODOT-01, slice 6). Until then it falls as in the web game,
+## but not so far that a hero mends worse for it or bleeds.
+func _mend(dt: float) -> void:
+	super(dt)
+	hunger = maxf(hunger, FED)
+
+
 func boss_here() -> Target:
 	for t in Target.all:
 		if t is OldFoe and t.key and t.open() and not t.unaware():
@@ -422,7 +437,7 @@ func stand_up(part := 1.0, safe := 1.0) -> void:
 
 ## Wakes at home, whole. The realm counts the fall, and forgets where we lay.
 func revive() -> void:
-	if dead:
+	if dead or hp <= 0.0: # a journey kept while they lay there opens with nobody fallen yet
 		Game.at_once("died")
 	stand_up()
 	set_down(home, home_yaw)

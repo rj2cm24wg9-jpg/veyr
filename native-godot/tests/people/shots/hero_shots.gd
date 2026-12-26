@@ -1,7 +1,7 @@
 extends Node3D
 ## Pictures of our hero in the running game, from the game's own camera or from close by. Not part of the game.
 ##   godot --path native-godot --resolution 1280x720 res://tests/people/shots/hero_shots.tscn -- <absolute folder> <shots.json>
-## A shot: {file, at: [x, z], face: [x, z], who, wear: [item ids], do: [button names to hold], act: swing|dodge|gather|hurt|fall,
+## A shot: {file, at: [x, z], face: [x, z], who, wear: [item ids], do: [button names to hold], act: swing|dodge|gather|hurt|parry|fall, breath: 0 to 1,
 ## wait: seconds, first: true, cam: {yaw, dist, eye, look, fov}}. Without cam it is what the player sees; yaw is in degrees round
 ## the hero, 0 from behind. What a shot leaves out stays as the one before it had it.
 
@@ -52,6 +52,10 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 			Input.action_press(a)
 	p.controls = not (s.get("do", []) as Array).is_empty()
 	await _pass(float(s.get("run", 0.4)))
+	if s.has("breath"):
+		p.stamina = p.progress.max_stamina() * float(s["breath"])
+		await _pass(0.4)
+		p.stamina = p.progress.max_stamina() * float(s["breath"])
 	match s.get("act", ""):
 		"swing":
 			p.controls = true
@@ -61,6 +65,9 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 		"dodge": p.dodge()
 		"gather": p.reach_down()
 		"hurt": p.take_hit(3, p.global_position + p.forward() * 2.0)
+		"parry":
+			p.block_time = 0.0
+			p.take_hit(3, p.global_position + p.forward() * 2.0)
 		"fall": p.take_hit(9999, p.global_position + p.forward() * 2.0)
 	await _pass(float(s.get("wait", 0.0)))
 	if s.has("cam"):

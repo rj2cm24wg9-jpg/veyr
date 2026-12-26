@@ -274,6 +274,7 @@ async function held() {
     body.rotation.set(own.rot[0], own.rot[1], own.rot[2]); body.scale.setScalar(own.scale); body.position.set(own.at[0], own.at[1], own.at[2]);
     models.set(id, out.add(body)); steel.set(id, weapons01Steel(own.url));
   }
+  models.set("arrow", (await loadGobkit("/models/shared_weapon_arrow_plain.glb")).scene.clone(true)); // tip at the origin, flying to +Z
   // the painted ones take the place of their stand-ins once they are loaded: until nothing has changed for three seconds
   const state = () => [...models.values()].map((m) => { let k = ""; m.traverse((o) => (k += o.uuid[0] + o.uuid[1] + o.uuid[2] + o.uuid[3])); return k; }).join();
   for (let was = state(), calm = 0; calm < 12; ) { await new Promise((r) => setTimeout(r, 250)); const now = state(); calm = now === was ? calm + 1 : 0; was = now; }
@@ -313,7 +314,7 @@ async function held() {
         for (let i = 0; i < n; i++) { k3.copy(mat.vertexColors && c ? v.fromBufferAttribute(c as Any, i) && k3.setRGB(v.x, v.y, v.z) : mat.color); if (mat.vertexColors && c) k3.multiply(mat.color); k3.convertLinearToSRGB().toArray(col, i * 3); }
         raw.put(key + "/colour", col);
         raw.put(key + "/metal", Uint8Array.from({ length: n }, (_, i) => ((p ? p.getY(i) : (mat.metalness ?? 0)) > 0.4 ? 1 : 0)));
-        parts.push({ map: false, glow: glows ? mat.emissiveIntensity : 0, light: glows ? mat.emissive.clone().convertLinearToSRGB().toArray() : [0, 0, 0] });
+        parts.push({ map: false, string: /^bowstring$|_Material_0$/.test(mat.name) && (PLAY_ITEMS as Any)[id]?.family === "bow", glow: glows ? mat.emissiveIntensity : 0, light: glows ? mat.emissive.clone().convertLinearToSRGB().toArray() : [0, 0, 0] });
       }
     }
     list[id] = parts;

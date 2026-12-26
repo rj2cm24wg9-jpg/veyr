@@ -288,6 +288,18 @@
 		"lane": 2
 	},
 	{
+		"file": "res://art/held/arrow.res",
+		"name": "Arrow",
+		"maker": "Quaternius",
+		"licence": "CC0-1.0",
+		"source": "Drive asset library, Medieval Weapons Pack: https://opengameart.org/content/lowpoly-medieval-weapons; the browser game's web/public/models/shared_weapon_arrow_plain.glb (Docs/art/ASSET_REGISTER.csv)",
+		"changes": "quaternius_arrow.glb (Medieval Weapons Pack, Sept 2018; placed in the hand and written as a Godot file (tools/heroes/bake_held.gd)",
+		"kind": "weapon",
+		"triangles": 224,
+		"used": "On the string of a drawn bow, first person",
+		"lane": 2
+	},
+	{
 		"file": "res://art/held/wpn_oak_longbow.res",
 		"name": "Wooden Bow",
 		"maker": "Quaternius",

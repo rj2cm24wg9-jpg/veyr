@@ -11,6 +11,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
 - **First person:** you see your own hands, with the weapon and shield you carry and the sleeves and gauntlets you wear. They swing,
   raise the shield, take the blow on it and sink when you are out of breath. Before, there was nothing in front of you.
+- **First person:** a bow's string bends as you draw it, with the arrow on it. The shield glints gold while a blow would be parried,
+  a parry throws sparks and your blade glints while the moment to answer lasts. The shield cracks as your breath runs out, and the
+  blow that takes the last of it breaks your guard in embers.
 - **Picking up** flint and wood is seen: the hero goes down on one knee for it, also with a weapon in hand. Before, nothing moved.
 - **Friends** show what they are at over their name (Needs help, Up again, Fighting, Mining, Gathering, Tending), and an arrow with
   name and distance says where they are when they are out of sight.

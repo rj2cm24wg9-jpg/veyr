@@ -6,7 +6,7 @@ extends SceneTree
 
 const TO := "res://art/held/"
 ## Without a picture, and yet not made here.
-const FOUND: Array[String] = ["wpn_steel_dagger", "arm_home_band_shield", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow"]
+const FOUND: Array[String] = ["wpn_steel_dagger", "arm_home_band_shield", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow", "arrow"]
 ## The browser game's hunting bow lies in the hand by its string: here by its wood, like the other four.
 const MOVED: Dictionary[String, Vector3] = {"wpn_hunting_bow": Vector3(0, 0, -0.165)}
 
@@ -102,7 +102,8 @@ func _painted(id: String, parts: Array) -> ArrayMesh:
 	return mesh
 
 
-## Colour at every point; what is metal, what is not and what glows are each one draw.
+## Colour at every point; what is metal, what is not and what glows are each one draw. A bow's string is a surface of its own,
+## with that name: OwnHands draws it.
 func _shapes(id: String, parts: Array) -> ArrayMesh:
 	var kinds: Dictionary[String, SurfaceTool] = {}
 	for k in parts.size():
@@ -115,6 +116,8 @@ func _shapes(id: String, parts: Array) -> ArrayMesh:
 			var kind := "glow" if p.glow > 0.0 else "metal" if metal[f[i]] else "matt"
 			if kind == "glow":
 				kind += str(p.light) + str(p.glow)
+			if p.string:
+				kind = "string" + kind
 			if not kinds.has(kind):
 				kinds[kind] = SurfaceTool.new()
 				kinds[kind].begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -128,6 +131,8 @@ func _shapes(id: String, parts: Array) -> ArrayMesh:
 	for kind in kinds:
 		kinds[kind].index()
 		kinds[kind].commit(mesh)
+		if kind.begins_with("string"):
+			mesh.surface_set_name(mesh.get_surface_count() - 1, "string")
 	return mesh
 
 

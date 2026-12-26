@@ -205,3 +205,84 @@ func test_own_hands() -> void:
 	await frames(2)
 	check(not own.visible, "none when we lie there")
 	p.queue_free()
+
+
+func _own(p: Player, wear: Array) -> OwnHands:
+	add_child(p)
+	p.set_physics_process(false)
+	for id: String in wear:
+		p.bag.add(id, 1)
+		p.bag.equip(p.bag.stacks.size() - 1)
+	p.set_first_person(true)
+	return p.camera.get_node("OwnHands")
+
+
+## Every bow has a string that bends to the fingers, with an arrow on it until it is let go.
+func test_own_bow() -> void:
+	var p: Player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+	var own := _own(p, ["wpn_hunting_bow"])
+	await frames(30)
+	for id: String in ["wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow", "wpn_hunting_bow"]:
+		p.figure.hold(&"main", id)
+		await frames(3)
+		var bow := Held.shape(id) as ArrayMesh
+		check(bow.surface_find_by_name("string") >= 0, id + " has a string of its own")
+		check(own._string[0].visible and own._weapon.mesh.get_surface_count() == bow.get_surface_count() - 1, id + ": the straight one is not drawn with it")
+		check(own._top.y - own._foot.y > 0.8, id + " is strung from tip to tip")
+		check(not own._arrow.visible, "no arrow at rest")
+	var long := func() -> float: return own._string[0].scale.y + own._string[1].scale.y
+	var rest: float = long.call()
+	p.figure.play_for(&"light1", 0.5, 0.25)
+	await frames(13)
+	check(own._arrow.visible, "an arrow on the string")
+	check(long.call() > rest + 0.03, "the string is drawn back")
+	check(own._arrow.basis.z.dot(Vector3.FORWARD) > 0.8, "the arrow points ahead")
+	await frames(6)
+	check(not own._arrow.visible, "and is gone when it is let go")
+	await frames(30)
+	check(absf(long.call() - rest) < 0.02, "the string is straight again")
+	p.figure.hold(&"main", &"wpn_stone_knife")
+	await frames(3)
+	check(not own._string[0].visible and not own._arrow.visible, "a knife has no string")
+	p.queue_free()
+
+
+## The shield tells how the guard stands: a glint while a blow would be parried, cracks as breath runs out, and it breaks.
+func test_own_guard() -> void:
+	var p: Player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+	var own := _own(p, ["wpn_stone_knife", "arm_stump_shield"])
+	var ahead := p.global_position + p.forward() * 2.0
+	await frames(30)
+	check(own._drawn == 0, "nothing shines at rest")
+	p.blocking = true
+	p.block_time = 0.05
+	await frames(2)
+	check(own._drawn == 2, "a glint while a blow would be parried")
+	check(p.take_hit(10, ahead) == "parry", "it is")
+	await frames(2)
+	check(own._motes.size() == 20, "a parry throws sparks")
+	p.block_time = 1.0
+	await frames(40)
+	check(own._motes.is_empty() and own._drawn == 2, "then the blade glints: strike now")
+	await frames(20)
+	check(own._drawn == 0, "until the moment is over")
+	check(p.take_hit(10, ahead) == "block", "a late guard blocks")
+	await frames(2)
+	check(own._motes.size() == 7, "with a few sparks")
+	p.stamina = p.progress.max_stamina() * 0.2
+	await frames(40)
+	var some := own._drawn
+	p.stamina = p.progress.max_stamina() * 0.05
+	await frames(30)
+	check(some > 0 and own._drawn > some, "it cracks further and further as breath runs out")
+	var up := own.left.position
+	check(p.take_hit(10, ahead) == "block", "the last breath")
+	await frames(20)
+	check(own._motes.size() > 0 and own._motes[0].colour == Color(own._rules.EMBER), "it breaks in embers")
+	check(own.left.position.x < up.x - 0.1, "and is flung wide")
+	check(own._drawn <= int(own._rules.CAP), "never more than there is room for")
+	p.blocking = false
+	p.stamina = p.progress.max_stamina()
+	await frames(80)
+	check(own._drawn == 0, "nothing of it stays")
+	p.queue_free()

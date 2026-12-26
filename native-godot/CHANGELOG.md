@@ -4,6 +4,13 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Hearthfen** is the village of the browser game, house for house: thatch and shingle, the bell, the smithy, the market, painted
+  signs, lamp posts, fences and yards, three gates.
+- **The ground** has the browser game's own earth, stones, moss and ruts, trodden where people walk.
+- **The day goes by:** dawn, noon, evening and night, a minute and a half to the hour, with the browser game's sun, moon, stars, clouds and haze.
+  Lamps burn after dark.
+- **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
+- **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.

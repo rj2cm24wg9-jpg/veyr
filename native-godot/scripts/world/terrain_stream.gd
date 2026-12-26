@@ -55,18 +55,13 @@ var _solid_jobs: Dictionary = {}
 var _queue: Array[Vector3i] = []
 var _from := Vector2.INF
 var _last := 0
-var _paint := StandardMaterial3D.new()
-var _near_tree := TerrainMesher.tree(true)
-var _far_tree := TerrainMesher.tree(false)
+var _paint := Look.land() ## a land that is dug into (scripts/mining/land_stream.gd) paints its own squares with it too
 
 
 func _init() -> void:
 	name = "TerrainStream"
 	# before whoever walks on it
 	process_physics_priority = -10
-	_paint.vertex_color_use_as_albedo = true
-	_paint.vertex_color_is_srgb = true
-	_paint.roughness = 0.95
 
 
 func _ready() -> void:
@@ -168,16 +163,8 @@ func _place(j: Job) -> Node3D:
 		n.mesh = m
 		n.material_override = _paint
 	if not j.trees.is_empty():
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _near_tree if near else _far_tree
-		mm.instance_count = j.trees.size() / 12
-		mm.buffer = j.trees
-		var t := MultiMeshInstance3D.new()
-		t.multimesh = mm
-		t.material_override = Still.plain()
-		t.cast_shadow = n.cast_shadow
-		n.add_child(t)
+		var square := Vector2i(j.key.x, j.key.y) / TerrainLod.LEAF
+		n.add_child(Woods.stand(square, Woods.places(j.trees)) if near else Woods.far(square, j.trees))
 	add_child(n)
 	return n
 

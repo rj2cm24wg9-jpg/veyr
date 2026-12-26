@@ -66,3 +66,86 @@ renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.web="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
+
+[shader_globals]
+
+hour_sun={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+hour_air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hour_mist={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0.7)
+}
+hour_lens={
+"type": "vec4",
+"value": Vector4(1, 1, 0, 0)
+}
+hour_dusk={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hour_moon={
+"type": "vec4",
+"value": Vector4(0, 0, 3.14159, 0)
+}
+hour_disc={
+"type": "vec4",
+"value": Vector4(0.026, 0, 0, 0)
+}
+hour_sun_at={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+hour_haze={
+"type": "vec4",
+"value": Vector4(0.5, 0.5, 0.45, 0)
+}
+hour_drift={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hour_cloud={
+"type": "vec4",
+"value": Vector4(0.6, 0.77, 0.8, 0.5)
+}
+hour_lit={
+"type": "vec4",
+"value": Vector4(0.9, 0.9, 0.8, 0)
+}
+hour_shade={
+"type": "vec4",
+"value": Vector4(0.45, 0.45, 0.54, 0)
+}
+hour_deck={
+"type": "vec4",
+"value": Vector4(0.3, 0.3, 0.3, 0)
+}
+hour_glow={
+"type": "vec4",
+"value": Vector4(0.3, 0.2, 0.1, 0)
+}
+hour_thick={
+"type": "vec4",
+"value": Vector4(0.006, 1, 400, 0)
+}
+hour_deck_glow={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+brush_hero={
+"type": "vec4",
+"value": Vector4(0, 0, -10000, 0)
+}
+brush_wake={
+"type": "vec4",
+"value": Vector4(0, 0, -10000, 0)
+}
+brush_tail={
+"type": "vec4",
+"value": Vector4(0, 0, -10000, 0)
+}

@@ -12,6 +12,42 @@
 		"lane": 1
 	},
 	{
+		"file": "res://art/world/village.glb",
+		"name": "Hearthfen, its houses and yards",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/world/overworld.ts and its builders, run by native-godot/tools/look/village.ts",
+		"changes": "",
+		"kind": "set",
+		"triangles": 66686,
+		"used": "the village inside the palisade, and the palisade",
+		"lane": 5
+	},
+	{
+		"file": "res://art/world/trees.glb",
+		"name": "Oaks, beeches, pines, young trees, snags and giants",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/look/grove.ts and trees.ts, run by native-godot/tools/look/shapes.ts",
+		"changes": "",
+		"kind": "set",
+		"triangles": 61312,
+		"used": "every tree",
+		"lane": 5
+	},
+	{
+		"file": "res://art/world/floor.glb",
+		"name": "Bushes, boulders, logs, stumps, ferns, flowers and mushrooms",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/look/grove.ts, stones.ts and engine/kit.ts, run by native-godot/tools/look/shapes.ts",
+		"changes": "",
+		"kind": "set",
+		"triangles": 13278,
+		"used": "what lies and grows between the trees",
+		"lane": 5
+	},
+	{
 		"file": "res://art/gather/over_rock_flint_a.glb",
 		"name": "Rock 09",
 		"maker": "Jenelle van Heerden, Poly Haven",

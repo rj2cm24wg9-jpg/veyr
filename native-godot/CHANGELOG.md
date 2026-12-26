@@ -20,6 +20,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **What a thing is:** beside the bag's list a card tells of the lit thing: its picture, how rare it is, damage or defence, what it
   does, and in green or red whether it is better or worse than what you wear.
 
+- **Choose your hotbar:** in the bag, left and right move the lit weapon, tool, food or bandage along the hotbar. The card shows the
+  seven places. Right from the last place takes it off. It is saved with the game.
+
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,

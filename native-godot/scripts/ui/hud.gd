@@ -61,6 +61,7 @@ var _slots := Hotbar.new()
 var _panel := PanelContainer.new()
 var _title := Label.new()
 var _list := VBoxContainer.new()
+var _pushed := "" ## the way a stick is held in the bag
 var _item := ItemCard.new() ## beside the list, in the bag
 var _line_left := 0.0
 var _prompt_row := HBoxContainer.new()
@@ -256,6 +257,8 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
+	if _pushed and not Input.is_action_pressed(_pushed):
+		_pushed = ""
 	_mana.visible = player.progress.max_mana() > 0
 	_mana.max_value = maxi(1, player.progress.max_mana())
 	_mana.value = player.mana
@@ -646,6 +649,7 @@ func open(which: String) -> void:
 				row_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				row_.focus_entered.connect(func() -> void: _item.tell(s, player.bag.stacks))
 				row_.focus_entered.connect(_draw_legend, CONNECT_DEFERRED)
+				row_.gui_input.connect(_along_the_bar.bind(i))
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
 		"craft":
@@ -803,6 +807,11 @@ func _draw_legend() -> void:
 		var does := _bag_does() if screen == "bag" else "Choose"
 		if does:
 			says.push_front([0, "Enter", does])
+		if screen == "bag":
+			var lit := _bag_row()
+			if player.bag.step_to(lit, -1) >= 0 or player.bag.step_to(lit, 1) >= 0:
+				says.insert(says.size() - 1, [14, "Left", ""])
+				says.insert(says.size() - 1, [15, "Right", "Hotbar place"])
 	elif screen in ["journal", "controls", "credits"]:
 		says.append_array([[12, "Up", ""], [13, "Down", "Read on"]])
 	if screen == "options":
@@ -828,10 +837,32 @@ func _draw_legend() -> void:
 		_legend.add_child(pair)
 
 
+func _bag_row() -> int:
+	return maxi(0, MenuFocus.buttons(_list).find(get_viewport().gui_get_focus_owner()))
+
+
+## Left and right in the bag: the lit thing goes a place along the hotbar, and stays lit.
+func _along_the_bar(e: InputEvent, row: int) -> void:
+	for by: int in [-1, 1]:
+		var way := "ui_left" if by < 0 else "ui_right"
+		if e.is_action_pressed(way, true):
+			get_viewport().set_input_as_handled()
+			# a stick tells every small move of its way across: one push is one place
+			if e is InputEventJoypadMotion:
+				if _pushed == way:
+					return
+				_pushed = way
+			var to := player.bag.step(row, by)
+			if to != row:
+				Sound.play(&"ui")
+				open("bag")
+				_light(to)
+			return
+
+
 ## What A does to the lit thing in the bag, in the live game's words. "" for what is only carried, or is in use already.
 func _bag_does() -> String:
-	var at := MenuFocus.buttons(_list).find(get_viewport().gui_get_focus_owner())
-	var s: Dictionary = player.bag.stacks[maxi(at, 0)]
+	var s: Dictionary = player.bag.stacks[_bag_row()]
 	var d := GameData.item(s.def)
 	if Inventory.heals(d):
 		return "Eat" if GameData.table("hunger").hunger.FOODS.has(s.def) else "Use"

@@ -13,6 +13,10 @@ var _kind := _line(Ui.BONE)
 var _than := _line(Ui.BONE)
 var _does := _line(Ui.GOLD)
 var _about := _line(Ui.DUST)
+var _where := _line(Ui.DUST)
+var _bar := HBoxContainer.new() ## the hotbar's places, small
+var _place := Plate.of(Hud._box(0.5, 0.3, 1, 1, 1))
+var _here := Plate.of(Hud._box(0.8, 1.0, 2, 1, 1))
 
 
 func _init() -> void:
@@ -43,6 +47,23 @@ func _init() -> void:
 	head.add_child(called)
 	for l: Label in [_kind, _than, _does, _about]:
 		all.add_child(l)
+	var foot := VBoxContainer.new()
+	foot.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	foot.add_theme_constant_override("separation", 4)
+	all.add_child(foot)
+	foot.add_child(_where)
+	_bar.add_theme_constant_override("separation", 3)
+	foot.add_child(_bar)
+	for i in Inventory.HOTBAR:
+		var p := PanelContainer.new()
+		p.custom_minimum_size.y = 36
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var t := TextureRect.new()
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		p.add_child(t)
+		_bar.add_child(p)
 
 
 ## `s` is one of `items`, the bag's own stacks.
@@ -66,6 +87,12 @@ func tell(s: Dictionary, items: Array) -> void:
 	_than.add_theme_color_override("font_color", GearMath.tone(than.get("tone", "")))
 	_put(_does, d.get("passive", ""))
 	_put(_about, GameData.table("item_descriptions").get(s.def, ""))
+	var at := items.find_custom(func(o: Dictionary) -> bool: return is_same(o, s))
+	_put(_where, "Hotbar, place %d" % (at + 1) if at >= 0 and at < Inventory.HOTBAR else "Not on the hotbar")
+	for i in Inventory.HOTBAR:
+		var p := _bar.get_child(i) as PanelContainer
+		p.add_theme_stylebox_override("panel", _here if i == at else _place)
+		(p.get_child(0) as TextureRect).texture = ItemIcon.of(items[i].def) if i < items.size() else null
 
 
 static func _put(l: Label, words: Variant) -> void:

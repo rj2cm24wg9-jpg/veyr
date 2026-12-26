@@ -140,6 +140,31 @@ func from_data(data: Array) -> void:
 	changed.emit()
 
 
+## What the player may put on the hotbar: weapons, tools among them, and what is eaten, drunk or bound on (hotbarUsable in
+## web/src/game/systems/hotbar.ts).
+static func for_bar(d: Dictionary) -> bool:
+	return d.get("kind", "") in ["weapon", "consumable"]
+
+
+## Where one step left (-1) or right (1) along the hotbar takes this stack, or -1 for nowhere. From the backpack the way
+## is left, onto the last place; right from the last place is off the bar again.
+func step_to(from: int, way: int) -> int:
+	if from < 0 or from >= stacks.size() or not for_bar(GameData.item(stacks[from].def)):
+		return -1
+	var to := mini(from + way, HOTBAR - 1) if way < 0 else from + way
+	return -1 if to < 0 or to >= stacks.size() or to > HOTBAR else to
+
+
+## The others keep their order. Says where it is now.
+func step(from: int, way: int) -> int:
+	var to := step_to(from, way)
+	if to < 0:
+		return from
+	stacks.insert(to, stacks.pop_at(from))
+	changed.emit()
+	return to
+
+
 static func heals(d: Dictionary) -> bool:
 	return d.kind == "consumable" and d.heal > 0
 

@@ -260,6 +260,11 @@ var _main_thing: Held
 var _off_thing: Held
 
 
+## What the weapon hand holds, null when that is nothing.
+func in_hand() -> Held:
+	return _main_thing
+
+
 func _hang(was: Held, on: Node3D, item: String) -> Held:
 	if was != null:
 		was.queue_free()

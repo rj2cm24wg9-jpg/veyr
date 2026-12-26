@@ -286,3 +286,60 @@ func test_own_guard() -> void:
 	await frames(80)
 	check(own._drawn == 0, "nothing of it stays")
 	p.queue_free()
+
+
+## From behind: the blade leaves light where it cut, the guard cracks and breaks, a parry glints until it is answered.
+func test_marks_from_behind() -> void:
+	var p: Player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
+	_own(p, ["wpn_iron_sword", "arm_oak_shield"])
+	p.set_first_person(false)
+	p.figure.person.wait_dressed()
+	var marks: HeroMarks = p.figure.get_node("HeroMarks")
+	var ahead := p.global_position + p.forward() * 2.0
+	await frames(5)
+	check(not marks._air.visible and not marks._mark.visible, "nothing at rest")
+	p.figure.play_for(&"light1", Player.SWING_TIME, Player.HIT_AT)
+	var most := 0
+	var far := 0.0
+	for i in 60:
+		await frames(1)
+		most = maxi(most, marks._ages.size())
+		if marks._ages.size() > 1:
+			far = maxf(far, marks._swept[1].distance_to(marks._swept[3]))
+	check(most >= 6 and most <= HeroMarks.POINTS, "a sword leaves a trail of %d" % most)
+	check(far > 0.05, "along the way its point went")
+	check(not marks._air.visible, "which fades")
+	check(marks._point.length() > 0.5 and marks._point.length() < 1.3, "the point of a sword is %.2f from the hand" % marks._point.length())
+	for quiet: Array in [["wpn_iron_sword", &"mine"], ["wpn_hunting_bow", &"light1"], ["", &"light1"]]:
+		p.figure.person.hold(quiet[0], "")
+		p.figure.play_for(quiet[1], Player.SWING_TIME, Player.HIT_AT)
+		await frames(12)
+		check(marks._ages.is_empty(), "no trail for %s with '%s'" % [quiet[1], quiet[0]])
+	p.figure.stop()
+	p.blocking = true
+	p.block_time = 0.05
+	check(p.take_hit(10, ahead) == "parry", "a parry")
+	await frames(2)
+	check(marks._mark.visible and marks._mark.position == HeroMarks.SWORD, "glints over the sword")
+	p._answer = 0.0
+	await frames(2)
+	check(not marks._mark.visible, "until it is answered")
+	p.block_time = 1.0
+	p.stamina = p.progress.max_stamina() * 0.3
+	await frames(2)
+	var some := marks._mark.mesh.get_faces().size()
+	p.stamina = p.progress.max_stamina() * 0.05
+	await frames(2)
+	check(marks._mark.visible and marks._mark.mesh.get_faces().size() > some, "a tired guard cracks further and further")
+	check(p.take_hit(10, ahead) == "block", "the last breath")
+	await frames(2)
+	check(marks._broken > 0.0 and p.figure.act == &"guard_break", "it breaks, and they reel")
+	p.blocking = false
+	p.stamina = p.progress.max_stamina()
+	await frames(80)
+	check(not marks._mark.visible, "nothing of it stays")
+	p.set_first_person(true)
+	p.figure.play_for(&"light1", Player.SWING_TIME, Player.HIT_AT)
+	await frames(12)
+	check(marks._ages.is_empty(), "OwnHands has first person")
+	p.queue_free()

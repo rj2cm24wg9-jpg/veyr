@@ -67,6 +67,7 @@ func _ready() -> void:
 	figure.rotation.y = PI # a person looks along +Z, this body walks along its own -Z
 	body.add_child(figure)
 	camera.add_child(OwnHands.new(self))
+	figure.add_child(HeroMarks.new(self))
 	# a lantern at the belt, for the dark of a tunnel
 	var glow := OmniLight3D.new()
 	glow.light_color = Kit.AMBER

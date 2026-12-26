@@ -70,6 +70,7 @@ var _spoken_at := Vector3.ZERO
 var _then := Callable()
 var _yes := ""
 var _save_soon := false
+var _first := false ## a journey that has only just begun, by somebody who plays
 var _steps := 0 ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
 
 
@@ -89,6 +90,7 @@ func _ready() -> void:
 	var kept := SaveGame.read(slot) if saving else {}
 	if kept.is_empty():
 		player.give_starter(TO_BE_MADE)
+		_first = saving
 	else:
 		restore(kept)
 	_steps = _print()
@@ -131,6 +133,8 @@ func _ready() -> void:
 func _tell_of_the_save() -> void:
 	if SaveGame.told:
 		hud.say(SaveGame.told, 10.0)
+	elif _first:
+		hud.first_hints()
 
 
 func _make_systems() -> void:

@@ -96,6 +96,8 @@ var _party_rows := VBoxContainer.new()
 var _door := PanelContainer.new()
 var _door_who := Label.new()
 var _chat := ChatLog.new()
+var _middle := CenterContainer.new()
+var _hints: FirstHints
 
 
 func _ready() -> void:
@@ -209,7 +211,7 @@ func _ready() -> void:
 	root.add_child(_shade)
 	# the edge marks stay over the shade
 	root.move_child(_frame_holder(), -1)
-	var middle := CenterContainer.new()
+	var middle := _middle
 	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(middle)
@@ -581,7 +583,23 @@ func back() -> bool:
 	return true
 
 
+## The buttons, once, for somebody whose journey has just begun. The rest of the HUD waits until they have been read.
+func first_hints() -> void:
+	if _hints or screen:
+		return
+	_hints = FirstHints.new()
+	_hints.room = _list_room.x
+	_hints.add_theme_stylebox_override("panel", _box(0.86, 0.4, 1, 20, 14))
+	_hints.closed.connect(func() -> void:
+		_hints = null
+		_page.visible = screen == "")
+	_page.visible = false
+	_middle.add_child(_hints)
+
+
 func open(which: String) -> void:
+	if _hints:
+		_hints.close()
 	var from := screen
 	var row := UNDER_PAUSE.get(from, 0) as int if which == "pause" else 0
 	came_from = from

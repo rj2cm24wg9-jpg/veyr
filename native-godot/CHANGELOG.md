@@ -109,6 +109,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Playing together, the host's network:** "Your world is open again." now waits until the network really is back.
 - **Play together, the menu:** a friend who knocks is announced on every page of it. A quick second press of A no longer gives up your own
   knocking or answers the next friend: a row that slides under the thumb by itself waits a third of a second.
+- **A new journey** begins with the buttons on one card, as your controller has them. Any button puts it away, or twelve seconds.
 - **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
   world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
 - **Fighting:** the edges of the picture redden when a blow lands, and beat slowly while your health is low. The healing button takes

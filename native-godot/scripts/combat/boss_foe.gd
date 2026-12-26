@@ -91,6 +91,11 @@ func _show(_k: float, _dt: float) -> void:
 	pass
 
 
+## How hard its own blows are; what falls on the ground is as hard for everybody.
+func _might() -> float:
+	return 1.0
+
+
 ## What a blow is worth to it.
 func _price(n: float) -> float:
 	return n * (1.3 if dizzy else 1.0)
@@ -271,11 +276,11 @@ func _catch(m: Dictionary, test: Callable) -> void:
 	for hero: Node3D in fighters():
 		if not hero in _caught and test.call(hero):
 			_caught.append(hero)
-			_blow(hero, float(m.dmg), global_position, m.get("parry", false))
+			_blow(hero, float(m.dmg) * float(_tune().get("dmg", 1.0)) * _might(), global_position, m.get("parry", false))
 
 
 func _blow(hero: Node3D, damage: float, from: Vector3, may_parry := false) -> void:
-	var n := roundi(damage * float(_tune().get("dmg", 1.0)))
+	var n := roundi(damage)
 	if hero is Friend:
 		if hero.alive():
 			(hero as Friend).struck.emit(hero, self, n)

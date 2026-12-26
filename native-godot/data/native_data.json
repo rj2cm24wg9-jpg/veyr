@@ -20,14 +20,14 @@
    "source": "web/src/game/play/mobs.ts goblin/stab; xp from progression.ts; half and cooldown are native values"
   },
   "soldier": {
-      "hp": 30, "run": 3.4, "aggro": 14, "leash": 40, "radius": 0.45, "height": 1.4, "xp": 10,
+      "hp": 30, "run": 3.4, "aggro": 14, "leash": 40, "radius": 0.45, "height": 1.4, "xp": 0,
       "attack": {"name": "bayonet", "range": 2.8, "tell": 0.55, "active": 0.22, "recover": 0.9, "half": 0.2, "size": 3.2, "dmg": 10, "cooldown": 1.2},
-      "source": "web/src/game/play/mobs.ts soldier/bayonet; half is a native value for the lane 0.6 wide"
+      "source": "web/src/game/play/mobs.ts soldier/bayonet; half is a native value for the lane 0.6 wide; a toy pays nothing (boss sheet, 25 Dec 2026)"
     },
     "mouse": {
-      "hp": 12, "run": 6.8, "aggro": 12, "leash": 40, "radius": 0.3, "height": 0.4, "xp": 4,
-      "attack": {"name": "nip", "range": 1.3, "tell": 0.4, "active": 0.15, "recover": 0.6, "half": 0.7, "size": 1.4, "dmg": 5, "cooldown": 0.9},
-      "source": "web/src/game/play/mobs.ts mouse/nip"
+      "hp": 12, "run": 6.8, "aggro": 12, "leash": 40, "radius": 0.3, "height": 0.4, "xp": 0,
+      "attack": {"name": "nip", "range": 1.3, "tell": 0.45, "active": 0.15, "recover": 0.6, "half": 0.7, "size": 1.4, "dmg": 5, "cooldown": 0.9},
+      "source": "web/src/game/play/mobs.ts mouse/nip; the tell is 0.45 and it pays nothing (boss sheet, 25 Dec 2026)"
     },
     "cookie": {
    "run": 3.0, "aggro": 14, "leash": 22, "radius": 0.9, "height": 2.4,

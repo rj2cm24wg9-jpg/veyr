@@ -11,7 +11,7 @@ const ENRAGED := 0.15
 const TOYS := [Color("8e2f35"), Color("b08a3e"), Color("4f6b72"), Color("5d6138")]
 
 var _on_box := false
-var _call_in := 6.0
+var _call_in := 5.0
 var _drop_in := 0.5
 var _coat := 0.0
 var _spin := 0.0
@@ -71,8 +71,18 @@ func _most_toys() -> int:
 
 func _called() -> void:
 	_call_in = 14.0
-	for i in _most_toys() - standing().size():
+	var up := standing()
+	if company.size() >= 2: # one of each for a party
+		for kind_: String in ["soldier", "mouse"]:
+			if not up.any(func(f: SliceFoe) -> bool: return f.kind == kind_):
+				call_up(kind_, 1)
+	elif up.is_empty():
 		call_up("soldier" if randf() < 0.7 else "mouse", 1)
+
+
+## Somebody that green who comes alone is let off lightly.
+func _might() -> float:
+	return 0.7 if company.size() < 2 and target is Player and (target as Player).progress.level() < 3 else 1.0
 
 
 func _climb() -> void:
@@ -138,7 +148,7 @@ func _falling() -> Node3D:
 
 func _tidy() -> void:
 	_on_box = false
-	_call_in = 6.0
+	_call_in = 5.0
 	if _beam:
 		_beam.hide()
 

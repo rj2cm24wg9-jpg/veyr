@@ -12,6 +12,8 @@ func face_him(m: Main, at: Vector3) -> BossFoe:
 	m.player.global_position = b.global_position + at
 	m.player.face(-at)
 	await frames(3)
+	while m.player.progress.level() < 3: # one below that is let off lightly
+		m.player.progress.gain(100)
 	b._cool = 99.0 # it does nothing of its own accord
 	b._call_in = 99.0
 	return b
@@ -85,6 +87,18 @@ func test_every_blow_is_shown_and_can_be_left() -> void:
 	await stop(m)
 
 
+func test_a_beginner_alone_is_let_off_lightly() -> void:
+	var m := await start()
+	var b := m.boss as BossFoe
+	same([m.player.progress.level() < 3, b._might()], [true, 0.7], "alone and new")
+	b.company = [m.player, m.player]
+	same(b._might(), 1.0, "not with a friend beside them")
+	b.company = []
+	await face_him(m, Vector3(0, 0, 3))
+	same(b._might(), 1.0, "nor from the third level on")
+	await stop(m)
+
+
 func test_a_parry_opens_him_only_to_the_beak() -> void:
 	var m := await start()
 	var b := await face_him(m, Vector3(0, 0, 3))
@@ -134,7 +148,7 @@ func test_the_three_phases() -> void:
 	check(not b._drops.is_empty() and p.global_position.distance_to(b._drops[0].at) < 1.0, "a toy will fall where the hero stands")
 	same(p.hp, 100.0, "which is shown first")
 	await frames(75)
-	same(p.hp, 82.0, "and hurts whoever stays")
+	same(p.hp, 85.0, "and hurts whoever stays")
 	b._drop_in = 99.0
 	# down he comes, and up again
 	do(b, "slam")
@@ -164,6 +178,10 @@ func test_the_toys() -> void:
 			break
 		await frames(1)
 	same(b.friends_here.size(), 1, "one toy for one hero")
+	var had := m.player.progress.xp
+	b.friends_here[0].take_hit(99, m.player.global_position)
+	same(m.player.progress.xp, had, "who pays nothing")
+	b._called()
 	check(b.friends_here[0].kind in ["soldier", "mouse"], "a tin soldier or a mouse")
 	same(get_tree().get_nodes_in_group("foes").size(), before + 1, "who can be fought")
 	check(m.coop.foes.values().has(b.friends_here[0]), "and whom a friend's console is told of")

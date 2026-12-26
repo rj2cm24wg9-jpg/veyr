@@ -478,7 +478,8 @@ func _on_fell(f: SliceFoe) -> void:
 	if f.boss_id == "":
 		player.progress.gain(int(GameData.foes[f.kind].xp))
 		story.fell(f)
-		Fx.number("+%d XP" % int(GameData.foes[f.kind].xp), f.global_position + Vector3(0, 1.8, 0), "xp")
+		if int(GameData.foes[f.kind].xp) > 0: # a boss's toys pay nothing
+			Fx.number("+%d XP" % int(GameData.foes[f.kind].xp), f.global_position + Vector3(0, 1.8, 0), "xp")
 		return
 	for r: Array in player.progress.defeat(f.boss_id):
 		player.progress.owe(r[0], int(r[1]))

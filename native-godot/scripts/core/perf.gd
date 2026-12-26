@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Autoload. Measures what a frame really costs, keeps the picture's scale where the frame rate holds, and writes a line
-## a minute to the log. Numbers count as frame rates only from the machine they were measured on: the line names it.
+## a minute to the log, with what the longest frames of it were late with. Numbers count as frame rates only from the
+## machine they were measured on: the line names it.
 
 const WINDOW := 600 ## frames looked at
 const LOG_SECONDS := 60.0
@@ -11,6 +12,7 @@ const DOWN_AFTER := 1.0
 const UP_AFTER := 8.0
 
 var scale_now := 1.0
+var late := LateFrames.new()
 
 var _times := PackedFloat32Array()
 var _at := 0
@@ -18,6 +20,10 @@ var _count := 0
 var _last := 0
 var _gpu := 0.0
 var _cpu := 0.0
+var _scripts := 0.0
+var _physics := 0.0
+var _drawn := DisplayServer.get_name() != "headless"
+var _told := false ## the graphics card has said how long it needs
 var _high := 0.0
 var _low := 0.0
 var _since_log := 0.0
@@ -44,6 +50,8 @@ func _ready() -> void:
 		if id in ["safe_area", "hud_scale"]:
 			_place())
 	get_viewport().size_changed.connect(_place)
+	if _drawn: # without a picture no frame is late
+		late.listen(get_tree())
 	_place()
 	set_picture(Settings.preset().high)
 
@@ -52,25 +60,39 @@ func _process(_dt: float) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now - _last) / 1000.0 if _last else 0.0
 	_last = now
+	var view := get_tree().root.get_viewport_rid()
+	var card := RenderingServer.viewport_get_measured_render_time_gpu(view)
+	if card > 0.0 and not _told: # without this line in a console's log the picture cannot follow what the card can do
+		_told = true
+		print("The graphics card says how long it needs: %.1f ms for one of its first pictures." % card)
 	if ms <= 0.0 or ms > 2000.0: # the first frame, or back from being put aside
 		return
 	_times[_at] = ms
 	_at = (_at + 1) % WINDOW
 	_count = mini(_count + 1, WINDOW)
-	var view := get_tree().root.get_viewport_rid()
-	_gpu = lerpf(_gpu, RenderingServer.viewport_get_measured_render_time_gpu(view), 0.1)
+	_gpu = lerpf(_gpu, card, 0.1)
 	_cpu = lerpf(_cpu, RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu(), 0.1)
+	_scripts = lerpf(_scripts, late.scripts if _drawn else Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1)
+	_physics = lerpf(_physics, late.physics if _drawn else Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1)
 	_hold(ms / 1000.0)
 	_since_log += ms / 1000.0
 	if _since_log > LOG_SECONDS:
 		_since_log = 0.0
-		print(line())
+		print("\n".join(PackedStringArray([line()]) + late.take()))
 	_since_draw += ms / 1000.0
 	# a menu has the screen to itself
 	visible = Settings.value("show_speed") and not Pad.menu
 	if visible and _since_draw > 0.5:
 		_since_draw = 0.0
 		_label.text = short()
+
+
+## The game is put aside or left, and there may be no next minute.
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE]:
+		var last := late.take()
+		if last:
+			print("\n".join(last))
 
 
 ## Moves the scale in steps, seldom: every change makes the renderer's buffers anew, which is a hitch of its own.
@@ -104,10 +126,10 @@ func numbers() -> Dictionary:
 	t.sort()
 	if t.is_empty():
 		return {}
-	var late := 1000.0 / float(Settings.preset().fps) * 1.5
+	var limit := 1000.0 / float(Settings.preset().fps) * LateFrames.LATE
 	var missed := 0
 	for v in t:
-		if v > late:
+		if v > limit:
 			missed += 1
 	return {"middle": t[t.size() / 2], "slow": t[int(t.size() * 0.99)], "worst": t[t.size() - 1], "missed": missed, "frames": t.size()}
 
@@ -118,8 +140,7 @@ func short() -> String:
 	if n.is_empty():
 		return ""
 	return "%.0f fps   %.1f ms\nslowest 1%% %.1f ms\n%d of %d late\ngraphics %.1f ms\nscripts %.1f ms\n%d draws\npicture %d%%" % [
-		1000.0 / n.middle, n.middle, n.slow, n.missed, n.frames, _gpu,
-		(Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0,
+		1000.0 / n.middle, n.middle, n.slow, n.missed, n.frames, _gpu, _scripts + _physics,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), roundi(scale_now * 100.0)]
 
 
@@ -135,8 +156,7 @@ func line() -> String:
 	if n.is_empty():
 		return "No frames yet."
 	return "%.0f fps, middle frame %.1f ms, slowest 1%% %.1f ms, worst %.1f ms, %d of %d late; graphics card %.1f ms, drawing on the processor %.1f ms, scripts %.1f ms, physics %.1f ms; %d draw calls, %.2f M triangles, picture %d%%; memory %d MB, graphics %d MB, %d nodes; %s, %s, %s" % [
-		1000.0 / n.middle, n.middle, n.slow, n.worst, n.missed, n.frames, _gpu, _cpu,
-		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+		1000.0 / n.middle, n.middle, n.slow, n.worst, n.missed, n.frames, _gpu, _cpu, _scripts, _physics,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1.0e6, roundi(scale_now * 100.0),
 		_memory(), int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
 		OS.get_model_name(), RenderingServer.get_video_adapter_name(), Settings.preset_name()]

@@ -113,6 +113,8 @@ func test_everything_held_has_its_shape() -> void:
 			continue
 		var box := mesh.get_aabb()
 		check(box.grow(0.03).has_point(Vector3.ZERO), "%s is held at its grip: %s" % [item.id, box])
+		if item.get("family", "") == "bow":
+			check(box.position.z < -0.15 and box.end.z < 0.25, "%s is held by its wood, its string behind: %s" % [item.id, box])
 		var up := box.end.y
 		check(up > 0.15 and up < 1.9, "%s reaches %.2f m up" % [item.id, up])
 	check(seen > 70, "%d things to hold" % seen)

@@ -7,6 +7,8 @@ extends SceneTree
 const TO := "res://art/held/"
 ## Without a picture, and yet not made here.
 const FOUND: Array[String] = ["wpn_steel_dagger", "arm_home_band_shield", "wpn_oak_longbow", "wpn_horn_recurve", "wpn_ironwood_warbow", "wpn_ember_bow"]
+## The browser game's hunting bow lies in the hand by its string: here by its wood, like the other four.
+const MOVED: Dictionary[String, Vector3] = {"wpn_hunting_bow": Vector3(0, 0, -0.165)}
 
 var _raw: PackedByteArray
 var _arrays: Dictionary
@@ -144,7 +146,7 @@ func _material(kind: String, p: Dictionary) -> StandardMaterial3D:
 func _shape(key: String, pictured: bool) -> Array:
 	var a: Array = []
 	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = _cut(key + "/at").to_vector3_array()
+	a[Mesh.ARRAY_VERTEX] = Transform3D(Basis.IDENTITY, MOVED.get(key.get_slice("/", 0), Vector3.ZERO)) * _cut(key + "/at").to_vector3_array()
 	a[Mesh.ARRAY_NORMAL] = _cut(key + "/normal").to_vector3_array()
 	if pictured:
 		a[Mesh.ARRAY_TEX_UV] = _cut(key + "/uv").to_vector2_array()

@@ -10,7 +10,7 @@ A paragraph is one line in these texts, however long, so that a phone can wrap i
 ## Where it stands (26 December 2026, 10:25 UTC)
 
 **0.2.18.0 stays the package to install.** It is **not** confirmed to have started on an Xbox: Charlie has not said so, and there is no
-`start.log`. Until then its replacement is only prepared: nothing goes to Drive without a new word for it. Nothing newer is in Drive, and nothing built so far may go there:
+`start.log`. The replacement goes to Drive as soon as it is validated (Charlie's order of 26 December). Nothing newer is in Drive, and nothing built so far may go there:
 
 | Package | Why not |
 | --- | --- |
@@ -102,7 +102,7 @@ its DRAFT line until its last blank is filled.
 
 ## Drive
 
-Upload only after the hand-over and with the word for it (see the top), into a **new** folder in Ready to Install, with `ONLY FOR GOING BACK` as a folder inside it. Upload the game file
+Upload only after the hand-over, into a **new** folder in Ready to Install, with `ONLY FOR GOING BACK` as a folder inside it. Upload the game file
 first and check its size, so that no "missing file" note is needed. Then **read Drive itself**: list the folder, compare every size, read the texts
 back, and compare the `.msix`, `.cer` and `.appx` with the records. A session's word that it uploaded something is not enough. Move, rename, replace
 and delete nothing that is there. Deleting anything needs Charlie.

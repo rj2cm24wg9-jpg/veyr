@@ -301,7 +301,8 @@ const running = () => (globalThis as { __veyr?: unknown }).__veyr;
 let voice: { say: (text: string) => void; game: unknown } | null = null;
 let eye = BLINK;
 // the counters are out in the world, and may be come to long after the mine, or with it never entered since the game was opened
-if (typeof document !== "undefined") {
+// a page with shops and a bag in it, and not the bare stand-in that the Godot exporter reads the tables with
+if (typeof document !== "undefined" && "getElementsByClassName" in document) {
   const open = document.getElementsByClassName("vm-shopname"), book = document.getElementsByClassName("vm-craftbook"), bag = document.getElementsByClassName("vm-bag");
   // a click on the smith's steel, until the purse has paid for it, or it was refused
   let asked: number[] = [];

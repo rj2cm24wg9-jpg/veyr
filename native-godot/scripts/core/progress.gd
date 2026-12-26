@@ -134,17 +134,17 @@ func to_data() -> Dictionary:
 
 
 func from_data(d: Dictionary) -> void:
-	xp = maxi(0, int(d.get("xp", 0)))
-	crowns = maxi(0, int(d.get("crowns", 0)))
-	flags.assign(d.get("flags", []))
-	beats.assign(d.get("sb", []))
+	xp = maxi(0, int(SaveGame.part(d, "xp", 0)))
+	crowns = maxi(0, int(SaveGame.part(d, "crowns", 0)))
+	flags.assign(SaveGame.part(d, "flags", []))
+	beats.assign(SaveGame.part(d, "sb", []))
 	# a journey from before the first loop was here, already past where it stands, is not sent back to the start
 	var past := not d.has("marks") and (not flags.is_empty() or beats.has("knocks"))
-	marks.assign(["read", "talked", "ember"] if past else d.get("marks", []))
+	marks.assign(["read", "talked", "ember"] if past else SaveGame.part(d, "marks", []))
 	quests = _read(d.get("quests"), func(q: Variant) -> Variant: return {"s": int(q.get("s", 0)), "b": int(q.get("b", 0)), "done": bool(q.get("done", false))} if q is Dictionary else null)
 	kills = _read(d.get("kills"), _whole)
 	owed = _read(d.get("owed"), _whole)
-	follow = str(d.get("follow", ""))
+	follow = SaveGame.part(d, "follow", "")
 	changed.emit()
 
 

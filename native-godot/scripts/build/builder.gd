@@ -36,6 +36,7 @@ var _spot_issue := ""
 var _spot_left := 0.0
 var _warm_left := 0.0
 var _stale := true
+var _down := false ## the hero has fallen
 var _half := Vector2.ZERO
 
 
@@ -49,7 +50,6 @@ func _ready() -> void:
 	main.hud.places = workplace
 	main.home.changed.connect(_on_home)
 	main.player.bag.changed.connect(func() -> void: _stale = true)
-	main.player.died.connect(_on_died)
 	_village()
 	_on_home()
 	main.home.learn(main.player.bag) # quietly: it was all known before
@@ -65,6 +65,9 @@ func _process(dt: float) -> void:
 	if _stale:
 		_stale = false
 		_learn()
+	if _down and main.player.hp > 0.0 and _shown and not main.home.bed().is_empty():
+		main.hud.say("You wake at your homestead.", 5.0) # said on waking, after whatever Main says of it
+	_down = main.player.hp <= 0.0
 	if on and (main.hud.screen != "" or main.player.hp <= 0.0 or not _shown):
 		_leave()
 	if on:
@@ -94,11 +97,6 @@ func _learn() -> void:
 		main.hud.say("New recipes: %s." % ", ".join(fresh))
 	else:
 		main.hud.say("%d new recipes in your crafting book." % fresh.size())
-
-
-func _on_died() -> void:
-	if _shown and not main.home.bed().is_empty():
-		main.hud.say.call_deferred("You wake at your homestead.", 5.0)
 
 
 ## How high the ground is. In the copper hill it is whatever has been left of it.

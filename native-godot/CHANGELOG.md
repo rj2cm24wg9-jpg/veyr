@@ -19,6 +19,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
 - **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
   and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
+- **Your journey:** if the land is higher in a new version where you saved, you stand on top of it. Before, you could be shut in the
+  ground with no way out.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.

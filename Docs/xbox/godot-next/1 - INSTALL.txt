@@ -7,6 +7,8 @@ Built by GitHub run {RUN} from commit {COMMIT}. Certificate SHA-1: {CERT_SHA1}.
 It replaces {BEFORE}.
 THIS IS THE ONE TO INSTALL. Do not install 0.2.7.0 or 0.2.8.0, which still lie in "Ready to Install": they crash at the start.
 
+[one]On an Xbox One this is the first version made to start. 0.2.18.0, 0.2.51.0 and 0.2.61.0 ask for graphics that an Xbox One does not have.
+
 NOT YET PROVEN ON A CONSOLE. It installs, starts and draws on an automatic Windows machine. Your start is the real test.
 
 FILES YOU NEED FROM THIS FOLDER
@@ -14,7 +16,8 @@ FILES YOU NEED FROM THIS FOLDER
 [large]  It is more than twice as large as 0.2.18.0, so saving and sending it take longer.
 - Microsoft.VCLibs.x64.14.00.appx   the one dependency
 - Veyrmarch_{VERSION}_x64.cer   the certificate. Leave it: the Xbox is not expected to ask for it
-[not back]A folder "ONLY FOR GOING BACK" may be added here later, with the older game under a higher number. Take nothing from it now.
+[not back][not one]A folder "ONLY FOR GOING BACK" may be added here later, with the older game under a higher number. Take nothing from it now.
+[not back][one]There is no older game to go back to on an Xbox One, because none starts there.
 [back]The folder "ONLY FOR GOING BACK" beside them holds the older game under a higher number. Take nothing from it now.
 
 INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
@@ -36,7 +39,7 @@ In two homes? Read "5 - PLAY WITH A FRIEND.txt" first. In one home there is noth
 [network]It cannot play together with any older version, so update both Xboxes before you try.
 
 WHAT TO TELL US
-- Series X or Series S. Did the title picture come? Did Hearthfen come? Could you walk about for five minutes?
+- Xbox One, Series X or Series S. Did the title picture come? Did Hearthfen come? Could you walk about for five minutes?
 - If you had a save: was it still there?
 - A photo of Hearthfen, and start.log (below), also when all went well.
 
@@ -44,7 +47,9 @@ IF THE UPDATE IS REFUSED
 Every build has a new certificate. On Windows this version went over {TRIED OVER} all the same, and the journey was kept. It has not been tried on a console. Stop there, keep what you have, and send a photo of the message with its code. Add no certificate and change no setting. Do not uninstall to get past it: that deletes the saves.
 
 IF THE PICTURE STANDS STILL
-Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.
+[one]At the first start wait three minutes: this version prepares its picture then, which took 43 seconds on the test machine and 5 the next time.
+[one]Later, wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.
+[not one]Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.
 
 IF IT CLOSES OR DOES NOT START
 1. Fetch start.log first (and crash.txt if it is there): the way of step 4, but the folder logs instead of saves. The next start moves them to start-1.log and crash-1.txt, the one after that loses them.
@@ -52,6 +57,7 @@ IF IT CLOSES OR DOES NOT START
    Press Y twice for the page "Log" and photograph that too.
 [not report]   If the game closed later than its first pictures, the page can say "Everything is ready. The last start worked." It only means that the game had begun.
 3. If it does not start twice, press X on that page for simpler graphics and try once more. That stays on for later starts too: X on the same page turns it off again.
+[one]   On an Xbox One this changes nothing: the game already draws the simple way there. Leave it out.
 4. Send everything, and say which of these you did.
 
 Never send the Device Portal password. Never open the Device Portal to the internet (no port forwarding).

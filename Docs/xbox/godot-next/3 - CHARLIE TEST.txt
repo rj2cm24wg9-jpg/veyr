@@ -118,9 +118,11 @@ PART 4. LAST
 
 IF IT FREEZES, CLOSES OR DOES NOT START, at any step
 1. Write the time, the console and what you were doing. Photograph the screen.
+[one]   At the very first start of this version wait three minutes before you call it frozen.
 2. Frozen? Wait one minute. If it moves again, write that. If not: Xbox button, Menu on the game's tile, Quit.
 3. BEFORE you start it again, fetch the files of step 14. The next start puts new ones in their place.
 4. Start it again holding View and Menu while it opens. Photograph the report page; Y turns to its other pages, photograph those too.
 [not report]   After a crash in the middle of play it can say "Everything is ready. The last start worked." That only means that the game had started. The files of step 14 tell the rest.
 5. Start and try the same thing once more. Write whether it happened again. No third time, but for this: if the game does not even start, press X on the report page for simpler graphics, start it once like that, and write that you did.
+[one]   On an Xbox One leave X out: it changes nothing there.
 Do not try to make it crash. Do not uninstall, reset the app, add a certificate or change a network or security setting.

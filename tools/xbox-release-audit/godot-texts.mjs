@@ -46,6 +46,7 @@ export function facts({ at, names, size }) {
     settings: menu[0] === "Settings",
     network: proto > 1,
     1440: larger,
+    one: screen.includes("gl_manager"), // a renderer for a console without shader model 6
     people: names.some((n) => n.startsWith("art/heroes/")),
     free: names.some((n) => n.startsWith("audio/free/")),
     down: names.some((n) => n.startsWith("scripts/net/downed.")),

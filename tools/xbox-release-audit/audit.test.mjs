@@ -527,7 +527,7 @@ test("the old browser app's pages say so, and nothing here moves or replaces the
   assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });
 
-const FACTS = ["settings", "network", "1440", "people", "large", "free", "down", "caves", "pad", "report", "back", "told", "saves", "late", "captions"], NEWER = ["calm", "loop", "home", "mixer"];
+const FACTS = ["settings", "network", "1440", "people", "large", "free", "down", "caves", "pad", "report", "back", "told", "saves", "late", "captions"], NEWER = ["calm", "loop", "home", "mixer", "one"];
 // every combination of FACTS; the four newer ones only choose lines of their own, so each combination gets one of their sixteen answers in turn, and the last of FACTS both ways
 const every = Array.from({ length: 1 << FACTS.length }, (_, n) => ({ ...Object.fromEntries(FACTS.map((f, i) => [f, Boolean(n & (1 << i))])), ...Object.fromEntries(NEWER.map((f, i) => [f, Boolean((n ^ (n >> 5) ^ (n >> 11)) & (1 << i))])) }));
 const drafts = Object.fromEntries(TEXTS.map((n) => [n, repo(`godot-next/${n}`)]));
@@ -569,7 +569,7 @@ test("the drafts for the next Godot package cannot pass for a release and promis
       "Do it only when you have the copies of step 2", 'see that this Xbox takes a save back, while nothing is deleted yet: step 15 of "3 - CHARLIE TEST.txt"', "DO NOT UNINSTALL. Say so", "Copy the saves once more", "uninstall Veyrmarch Godot. THIS DELETES ITS SAVES"].map((s) => back.indexOf(s));
     assert.ok(order.every((n, i) => n > (order[i - 1] ?? 0)), `${order} ${said}`);
     // the older game has the higher number, so nobody may take it for the newer one
-    assert.match(install, new RegExp(`"${GOING_BACK}" ${known.back ? "beside them holds the older game" : "may be added here later, with the older game"} under a higher number\\. Take nothing from it now`));
+    if (known.back || !known.one) assert.match(install, new RegExp(`"${GOING_BACK}" ${known.back ? "beside them holds the older game" : "may be added here later, with the older game"} under a higher number\\. Take nothing from it now`));
     assert.match(back, /0\.2\.7\.0 and 0\.2\.8\.0 have the crash at the start/);
     for (const t of [install, script, back]) {
       assert.match(t, /The bin under "Delete" stands right beside.{0,40}never press/i);
@@ -606,7 +606,10 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     assert.deepEqual([/The host's game can close by itself/.test(issues), /while a sound was being mixed/.test(changes)], [!known.mixer, known.mixer], said);
     assert.deepEqual([/Bram, Warden/.test(changes), /Cookie and Bram can be fought/.test(issues), /LB held with Y is building/.test(script), /Only Cookie has a fight/.test(issues)], [known.home, known.home, known.home, !known.home], said);
     assert.equal(/beside them holds the older game/.test(install) && /The way back \(folder/.test(issues), known.back, said);
-    assert.equal(/may be added here later/.test(install) && /The way back to the older game is not ready yet/.test(issues), !known.back, said);
+    assert.equal(/may be added here later/.test(install) && /The way back to the older game is not ready yet/.test(issues), !known.back && !known.one, said);
+    // no older version starts on an Xbox One: promise none, and claim no start that nobody has seen
+    assert.equal(/There is no older game to go back to on an Xbox One/.test(install) && /There is no way back on an Xbox One[^]*do not uninstall/.test(issues), !known.back && known.one, said);
+    assert.equal(/first version made to start/.test(install) && /It has not been seen on a real one/.test(issues) && /Not seen on a console yet/.test(changes), known.one, said);
     for (const t of [script, changes]) assert.equal(/only tells the game that you are back|when the controller comes back/.test(t), known.pad, said);
     for (const t of [changes, issues]) assert.equal(/can be walked into: Moss Hollow/.test(t), known.caves, said);
     assert.equal(/no way leads into them/.test(issues), !known.caves, said);
@@ -661,8 +664,8 @@ const OLD_PICTURE = "const Size2i most = pc ? Size2i(3840, 2160) : Size2i(1920, 
 
 test("what the texts depend on is read from the package, and an unknown answer stops them", () => {
   const read = (files, names = [], size = 62_000_000) => facts({ at: (p) => (names.length && p.endsWith("/sound.gd") ? "process_frame.connect(_let_the_mixer_finish)" : files[p]) ?? (p.endsWith("/together_page.gd") ? "const CALM := 0.35" : undefined), names, size });
-  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false, free: false, down: false, caves: false, pad: false, told: false, saves: false, late: false, calm: false, loop: false, home: false, mixer: false, captions: false, report: false });
-  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE, NEW_START, "This journey was mended from its last good copy. could not be opened, and nothing of it is lost", "func stand_here() -> void:", '"captions": {"page": "Screen"'), ["art/heroes/maren.glb", "audio/free/amb_night.ogg.import", "scripts/net/downed.gdc", "scripts/input/pad_hold.gdc", "scripts/dig/caves.gdc", "scripts/ui/together_page.gdc", "scripts/story/second_bell.gdc", "scripts/build/home.gdc"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true, free: true, down: true, caves: true, pad: true, told: true, saves: true, late: true, calm: true, loop: true, home: true, mixer: true, captions: true, report: true });
+  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, one: false, people: false, large: false, free: false, down: false, caves: false, pad: false, told: false, saves: false, late: false, calm: false, loop: false, home: false, mixer: false, captions: false, report: false });
+  assert.deepEqual(read(source("Settings", 2, `${NEW_PICTURE} gl_manager`, NEW_START, "This journey was mended from its last good copy. could not be opened, and nothing of it is lost", "func stand_here() -> void:", '"captions": {"page": "Screen"'), ["art/heroes/maren.glb", "audio/free/amb_night.ogg.import", "scripts/net/downed.gdc", "scripts/input/pad_hold.gdc", "scripts/dig/caves.gdc", "scripts/ui/together_page.gdc", "scripts/story/second_bell.gdc", "scripts/build/home.gdc"], 140_000_000), { settings: true, network: true, 1440: true, one: true, people: true, large: true, free: true, down: true, caves: true, pad: true, told: true, saves: true, late: true, calm: true, loop: true, home: true, mixer: true, captions: true, report: true });
   assert.throws(() => read(source("Choices", 1, OLD_PICTURE)), /Options or Settings/);
   assert.throws(() => read(source("Options", "", OLD_PICTURE)), /network version/);
   assert.throws(() => read(source("Options", 1, "")), /how large the picture/);

@@ -6,9 +6,15 @@ const GRASS := Vector2(-40, -100) ## open ground, nothing dug
 const PIT := Vector2(-152, 20)
 
 
+## One frame of play. Headless ones take no time at all, and the threads that draw the rock need some.
+func _step() -> void:
+	OS.delay_msec(3)
+	await frames(1)
+
+
 func _settled(m: Main) -> void:
 	for i in 900:
-		await frames(1)
+		await _step()
 		if m.world.site.land.ready_at(m.player.global_position) and m.world.wilds.is_settled:
 			return
 		if i > 240 and not m.player.is_physics_processing():
@@ -54,8 +60,8 @@ func test_who_stood_in_their_own_pit_still_does() -> void:
 	await _settled(m)
 	for i in 5:
 		m.world.site.dig_at(Vector3(PIT.x, _height(m, PIT) - i * 0.6, PIT.y), 1.0, 9)
-	for i in 900: # the hole has to be drawn before anybody falls into it
-		await frames(1)
+	for i in 3000: # the hole has to be drawn before anybody falls into it
+		await _step()
 		if m.player.global_position.y < _height(m, PIT) - 1.0 and m.player.is_on_floor():
 			break
 	await frames(60)

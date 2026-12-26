@@ -26,6 +26,7 @@ INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
    The older browser app, "Veyrmarch" (0.1.6.0), is another app. It stays as it is.
 6. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {VERSION} and set App type to GAME. As an App it gets far too little memory and graphics. "Uninstall" is in the same menu: leave it alone.
 7. Start it, and count the seconds until you see Hearthfen. A title picture stands for a while, then Hearthfen. The first start may take longer than later ones.
+   A report page comes first? It tells of the start before this one, so of the older version. Photograph it, then press A to start the game.
 
 TWO CONSOLES
 Install this same version on both. Then follow "3 - CHARLIE TEST.txt", or "2 - TWO CONSOLE TEST.txt" for the long version.
@@ -45,7 +46,8 @@ Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and 
 IF IT CLOSES OR DOES NOT START
 1. Fetch start.log first (and crash.txt if it is there): the way of step 4, but the folder logs instead of saves. The next start moves them to start-1.log and crash-1.txt, the one after that loses them.
 2. Start it again and hold View + Menu while it opens: a report page says what went wrong. Photograph it.
-   If the game closed later than its first pictures, that page can say "Everything is ready. The last start worked." It only means that the game had begun. Press Y twice for the page "Log" and photograph that too.
+   Press Y twice for the page "Log" and photograph that too.
+[not report]   If the game closed later than its first pictures, the page can say "Everything is ready. The last start worked." It only means that the game had begun.
 3. If it does not start twice, press X on that page for simpler graphics and try once more. That stays on for later starts too: X on the same page turns it off again.
 4. Send everything, and say which of these you did.
 

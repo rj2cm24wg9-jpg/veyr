@@ -527,7 +527,7 @@ test("the old browser app's pages say so, and nothing here moves or replaces the
   assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });
 
-const FACTS = ["settings", "network", "1440", "people", "large", "free", "down"];
+const FACTS = ["settings", "network", "1440", "people", "large", "free", "down", "report"];
 const every = Array.from({ length: 1 << FACTS.length }, (_, n) => Object.fromEntries(FACTS.map((f, i) => [f, Boolean(n & (1 << i))])));
 const drafts = Object.fromEntries(TEXTS.map((n) => [n, repo(`godot-next/${n}`)]));
 const [INSTALL, SCRIPT, REPORT, CHANGES, ISSUES, BACK] = TEXTS;
@@ -587,6 +587,10 @@ test("the drafts for the next Godot package cannot pass for a release and promis
       assert.deepEqual([there.test(t), not.test(t)], [known.free, !known.free], said);
     // falling and being pulled up is tried, asked about and told of together, or not at all
     for (const t of [script, text[REPORT], changes]) assert.equal(/holds? X beside|holds X for 3 seconds|A pulled B up/.test(t), known.down, said);
+    // what the next start says after a crash; and a page about the older version is not taken for a crash of this one
+    for (const t of [install, script, issues]) assert.equal(/The last start worked/.test(t), !known.report, said);
+    for (const t of [changes, issues]) assert.equal(/next start opens the report page by itself|which the page then names/.test(t), known.report, said);
+    for (const t of [install, script, back]) assert.match(t, /A report page comes first\? It tells of the start before this one, so of (the older version|\{VERSION\})/);
     for (const n of TEXTS) assert.doesNotMatch(text[n], /crickets|\brain\b|\bstream\b/, `${n} ${said}`);
     // the owner, 26 December 2026: "Hold those clothes"
     assert.match(issues, /heroes' clothes and Aldric's beard, held back on 26 December, are not in this package/);
@@ -632,16 +636,18 @@ test("Charlie's test pack has an answer to send back for every step, whichever g
 });
 
 const hud = (word) => `\t_button("Save", _save)\n\t_button("${word}", open_page)\n`;
-const source = (word, proto, picture) => ({ "native-godot/scripts/ui/hud.gd": hud(word), "native-godot/scripts/net/net.gd": `const PROTO := ${proto} ## raised when\n`, "xbox-native/engine/platform/uwp/display_server_uwp.cpp": picture });
+const OLD_START = "if (wants_report() || (journal::last.known && !journal::last.ok)) {", NEW_START = "if (wants_report() || went_wrong(journal::last)) {";
+const source = (word, proto, picture, start = OLD_START) => ({ "xbox-native/host/app.cpp": start, "native-godot/scripts/ui/hud.gd": hud(word), "native-godot/scripts/net/net.gd": `const PROTO := ${proto} ## raised when\n`, "xbox-native/engine/platform/uwp/display_server_uwp.cpp": picture });
 const OLD_PICTURE = "const Size2i most = pc ? Size2i(3840, 2160) : Size2i(1920, 1080);", NEW_PICTURE = "const Picture picture = picture_for(device, window, screen);";
 
 test("what the texts depend on is read from the package, and an unknown answer stops them", () => {
   const read = (files, names = [], size = 62_000_000) => facts({ at: (p) => files[p], names, size });
-  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false, free: false, down: false });
-  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE), ["art/heroes/maren.glb", "audio/free/amb_night.ogg.import", "scripts/net/downed.gdc"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true, free: true, down: true });
+  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false, free: false, down: false, report: false });
+  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE, NEW_START), ["art/heroes/maren.glb", "audio/free/amb_night.ogg.import", "scripts/net/downed.gdc"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true, free: true, down: true, report: true });
   assert.throws(() => read(source("Choices", 1, OLD_PICTURE)), /Options or Settings/);
   assert.throws(() => read(source("Options", "", OLD_PICTURE)), /network version/);
   assert.throws(() => read(source("Options", 1, "")), /how large the picture/);
+  for (const start of ["", OLD_START + NEW_START]) assert.throws(() => read(source("Options", 1, OLD_PICTURE, start)), /what the next start says/);
   assert.equal(choose("a\r\n[settings]b\n[not settings][people]c\n[not settings][not people]d\ne", { settings: false, people: false }), "a\nd\ne");
   assert.throws(() => choose("[setings]b", { settings: true }), /no such fact/);
   for (const late of [" [settings]b", "[settings] [not settings]b", "a [ Not  settings ] b"]) assert.throws(() => choose(late, { settings: true }), /not at the start of its line/, late);

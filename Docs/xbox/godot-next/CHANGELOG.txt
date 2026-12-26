@@ -14,6 +14,7 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 - Two kinds of lighting that crash the console's shader compiler are taken out. Veyrmarch uses neither.
 - If the console refuses one shader, the game goes on without that one effect, and start.log names it.
 - If the graphics card does not answer for 5 seconds, start.log says so and how far it got.
+[report]- After a crash in the middle of play the next start opens the report page by itself, once, and names the version it happened in. A starts the game.
 [1440]- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, as in the browser game. The console stretches it over the television. A 4K picture used too much graphics memory.
 [not 1440]- The picture is at most 1920 x 1080 on every console, which stretches it over the television. A 4K picture used too much graphics memory.
 [people]
@@ -34,7 +35,7 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- Both consoles need this version. It cannot play together with 0.2.18.0.
 [settings]
 [settings]MENUS, BUTTONS, SAVES
-[settings]- Options is now called Settings, on five pages: Controller, Picture, Interface, Sound, Play together. LB and RB turn them. A setting that does nothing yet is not shown.
+[settings]- Options is now called Settings, on five pages: Controller, Picture, Interface, Sound, Play together. LB and RB turn them.
 [settings]- Running: press the left stick once; it ends when you let it go. Settings, Controller, Hold to sprint brings the old way back.
 [settings]- Changing a button tells you where the other one went. Attack, block and run cannot go behind LB.
 [settings]- The letters and colours of the design: Cinzel for titles and names, Alegreya Sans for the rest.
@@ -42,13 +43,13 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
 
 SOUND
-- Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and snarl before they strike; Cookie's music box, which runs down as he does; the bell with no rope and the three knocks; music for a calm and for a fight.
+- Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and growl before they strike; Cookie's music box, which runs down as he does; the bell with no rope and the three knocks; music for a calm and for a fight.
 [free]- Where a recording waits for its licence, a free one chosen to sound like it plays: birds, wind, swings, shields, wounds, the anvil, the goblins' growl and the quest horn.
 [not free]- The birds are among the recordings that wait for their licence, so they are silent.
 - You hear a friend's steps, blows and digging from where they are.
-[settings]- A shriek, a snarl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
+[settings]- A shriek, a growl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
 [settings]- The sound sliders in Settings now change the sound. Before, they did nothing.
-[not settings]- A shriek, a snarl or a bell is also written at the right edge, with the side it came from. Options, Screen, Subtitles turns it off.
+[not settings]- A shriek, a growl or a bell is also written at the right edge, with the side it came from. Options, Screen, Subtitles turns it off.
 [not settings]- The sliders Music, Effects and Surroundings in Options, Sound now change the sound of the village. Before, they did nothing there.
 [not settings]
 [not settings]THE SAME AS IN 0.2.18.0

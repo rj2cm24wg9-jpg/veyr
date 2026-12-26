@@ -17,13 +17,15 @@ LIMITS OF THIS KIND OF PACKAGE
 [not settings]- Nobody is asked when a friend comes in: whoever on your home network finds your open world can join it. Menu, Play together, Close my world ends that.
 - No voice chat. The package asks for no microphone.
 [settings]  The On or Off setting for it comes with voice chat itself.
-[not settings]  The row "Voice chat" in Options, Sound does nothing yet.
+[not settings]  The rows "Voice chat" and "Other players' voices" in Options, Sound do nothing yet.
 
 IF YOU SEE IT
 - An effect is missing (a glow, the sky, smooth edges), or the land is black: the console may have refused a shader. The game goes on. Photograph it. Send start.log: it names the shader in a line "The graphics driver refused the shader".
 - The picture stands still: start.log may say "The graphics card has not answered for 5 seconds". If the next lines say "The graphics card has answered", it was only slow. If not, that line is the one we need.
 - The graphics card is lost in play: the game should show its report page, "Veyrmarch had to stop", with the reason. The automatic check for this failed on 0.2.18.0 and passes since. Never seen on a console.
-- The report page says "Everything is ready. The last start worked." although the game closed: it only tells whether the last start drew its first pictures (the title picture may still have stood there), not that the game closed later. Fetch start-1.log and crash-1.txt.
+[report]- The game opens with a report page: the start before this one crashed or did not finish, also one of an older version, which the page then names. Photograph it and, with Y, its page "Log". A starts the game.
+[not report]- The game opens with the report page "The last start did not finish": it tells of the start before this one, also of an older version, without naming it. Photograph it. A starts the game.
+[not report]- The report page says "Everything is ready. The last start worked." although the game closed: it only tells whether the last start drew its first pictures (the title picture may still have stood there), not that the game closed later. Fetch start-1.log and crash-1.txt.
 [settings]- "This journey was mended from its last good copy": the save could not be read, and the copy beside it, usually less than a minute older, was used. Quit at once, download everything in the folder saves and start.log, and only then play on: later saves go over the older ones.
 [settings]- "This journey cannot be read. It is set aside, and a new one begins": quit and play no further. Nothing is lost yet: the old files are in the folder saves, with "set_aside" in their names. Download everything there and say so.
 [not settings]- You are a little back from where you stopped: the save could not be read, and the copy beside it, usually about a minute older, was used. This version does not say so. Quit at once, download both save files and start.log, and only then play on: later saves go over the older ones.
@@ -33,7 +35,8 @@ NOT IN THE GAME YET
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
 - Map, equipment page, steed, building and earthworks: their buttons say so.
 - The caves of the browser game: no way leads into them yet.
-- Nobody speaks aloud yet. What people say is written.
+[settings]- Nobody speaks aloud yet. What people say is written. So the slider "Voices" in Settings, Sound does nothing.
+[not settings]- Nobody speaks aloud yet. What people say is written. So the slider "Voices of the realm" in Options, Sound does nothing.
 [people]- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
 [people]- The hero is chosen by the save. There is no page to choose one of the five people yet.
 [not people]- Models: Hearthfen's people, the camp and things to gather are real models. You, your friends, goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
@@ -42,7 +45,10 @@ NOT IN THE GAME YET
 SMALLER
 - The world, foes and rock live on the host's console. When the host leaves, everybody goes home.
 - Flint, wood, villagers and quests are each console's own while playing together.
-- Goblins have no health bar. Only a boss has one. The three by the road come back only when the game is started anew; their camp in the forest fills again when you have been far away from it.
+- Cookie falls once in each journey. Whoever still has him before them must open the world: with a friend who has beaten him the ring is empty, though the card still points there.
+[not settings]- A friend who drops out just before Cookie falls gets nothing for him. He is not lost: the friend opens the world, and you beat him there together.
+[not settings]- A console that is switched off or loses the network is noticed late: its hero stands still for up to 16 seconds. When the network is back, you are together again without doing anything.
+- Goblins have no health bar. Only a boss has one. The three by the road come back only when the game is started anew; their camp in the forest fills again when all of you have been far away from it.
 [settings]- The game saves by itself every 45 seconds, and when you quit or go Home. A crash can cost you that much.
 [not settings]- The game saves by itself every minute, and when you quit or go Home. A crash can cost you that much.
 - Text can be made 140 % as large. Microsoft advises 200 %.

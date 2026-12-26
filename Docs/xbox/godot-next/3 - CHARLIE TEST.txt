@@ -28,6 +28,7 @@ PART 1. SAVES AND UPDATE (on both consoles)
    Refused? Photograph the message with its code and stop on that console.
 
 3. START. Count the seconds from pressing A on the tile until you see Hearthfen. Expect: a title picture, then Hearthfen, with your old journey if you had one: the same step on the card at the top left, the same things in the bag (D-pad up).
+   A report page comes first? It tells of the start before this one, so of the older version. Photograph it, press A, and count from there.
    Not your journey? Quit, do not play on, and say so. You have the copy.
    No old journey? A new one begins. After about a quarter of a minute the bell rings by itself, with words on the screen. That is the story, and right.
 
@@ -36,7 +37,7 @@ PART 2. EACH CONSOLE ALONE (A is enough)
 
 [not settings]4. PLAY FIVE MINUTES. Menu, Options, Show frame rate: On. Press B twice to go back to the game. The numbers stand at the top right.
 [settings]4. PLAY FIVE MINUTES. Menu, Settings, RB to the page Picture, Show frame times: On. Press B twice to go back to the game. The numbers stand at the top right.
-   Walk through Hearthfen and out to the forest, turning the camera. Photograph the numbers once in the village and once outside.
+   Walk through Hearthfen and out to the forest, turning the camera. Photograph the numbers once in the village and once outside. Then switch them off again: with large text they lie over other words.
 
 5. CONTROLLER. Try each:
 [not settings]   Left stick walks. Keep it pressed in while you walk to run. Right stick looks.
@@ -55,8 +56,8 @@ PART 2. EACH CONSOLE ALONE (A is enough)
 7. A VILLAGE QUEST. Someone with a gold stone over the head has work. Good first one: Old Penn, "Smoke and Bees". X hears him out and agrees. Gather 4 fibre (nettles by the paths), then go back to him: X gives it.
    Expect: 60 XP and 15 crowns, once. Did that one before? Take any other with a gold stone and write its name.
 
-8. SOUND. Stand still in the village, then walk on the road and on grass, swing, gather, and open the menu. Then follow the road past the noticeboard, through the village and out through the gap in the fence. Goblins stand in the field there: two on the right, one by itself on the left. Fight the left one. Leave the other two for step 11: these three come back only when the game is started anew.
-   Expect to hear: wind, the forge when you stand right beside its fire, and quiet music; your steps, different on road and grass; a swing and a hit; the menu's clicks; a goblin's shriek when it sees you, quietly, with the words "A shriek" at the right edge; other music in the fight; and near the goblins, faintly, a music box: that is Cookie, the boss, further on. Leave him alone for now.
+8. SOUND. Stand still in the village, then walk on the road and on grass, swing, gather, and open the menu. Then follow the road past the noticeboard, through the village to the gap in the fence. Do not walk straight on from there: between the lamps ahead sits Cookie, the boss, and he wakes when you come near. Go half left: one goblin stands there by itself. Fight it. The two on the right are for step 11: these three come back only when the game is started anew.
+   Expect to hear: wind, the forge when you stand right beside its fire, and quiet music; your steps, different on road and grass; a swing and a hit; the menu's clicks; a goblin's shriek when it sees you, quietly, with the words "A shriek" at the right edge; other music in the fight; and in the field, faintly, a music box: that is Cookie.
 [not settings]   Menu, Options, RB to the page Sound: Music 0 must silence only the music. Put it back.
 [settings]   Menu, Settings, RB to the page Sound: Music 0 must silence only the music. Put it back.
 [free]   Also birds: softly in the village, louder outside the fence. Some recordings are left out on purpose until their licence is settled; free ones play in their place.
@@ -66,7 +67,7 @@ PART 2. EACH CONSOLE ALONE (A is enough)
 
 PART 3. TOGETHER (the full version is "2 - TWO CONSOLE TEST.txt")
 
-First on each: Menu, Play together, Your name. The letter board opens with "Wanderer" in it. X takes one letter away. When all are gone, the first letter is a capital by itself (RB switches capitals on and off). Type "Ash" on A and "Bea" on B. Menu keeps the name; B would throw it away.
+First on each: Menu, Play together, Your name. The box may look empty, but "Wanderer" is in it: press X until it is gone, eight times. Then the first letter is a capital by itself (RB switches capitals on and off). Type "Ash" on A and "Bea" on B. Menu keeps the name; B would throw it away.
 
 9. HOST AND JOIN.
 [not settings]   A: on the same page, Open my world to friends. Expect: "Your world is open" and an address. B twice, back to the game.
@@ -115,6 +116,6 @@ IF IT FREEZES, CLOSES OR DOES NOT START, at any step
 2. Frozen? Wait one minute. If it moves again, write that. If not: Xbox button, Menu on the game's tile, Quit.
 3. BEFORE you start it again, fetch the files of step 14. The next start puts new ones in their place.
 4. Start it again holding View and Menu while it opens. Photograph the report page; Y turns to its other pages, photograph those too.
-   After a crash in the middle of play it can say "Everything is ready. The last start worked." That only means that the game had started. The files of step 14 tell the rest.
+[not report]   After a crash in the middle of play it can say "Everything is ready. The last start worked." That only means that the game had started. The files of step 14 tell the rest.
 5. Start and try the same thing once more. Write whether it happened again. No third time, but for this: if the game does not even start, press X on the report page for simpler graphics, start it once like that, and write that you did.
 Do not try to make it crash. Do not uninstall, reset the app, add a certificate or change a network or security setting.

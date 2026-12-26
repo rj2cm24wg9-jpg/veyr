@@ -7,9 +7,10 @@ back into a folder of its own, `ONLY FOR GOING BACK`, so that nobody installs th
 
 A paragraph is one line in these texts, however long, so that a phone can wrap it.
 
-## Where it stands (26 December 2026, 06:45 UTC)
+## Where it stands (26 December 2026, 10:25 UTC)
 
-**0.2.18.0 is the only package to install.** Nothing newer is in Drive, and nothing built so far may go there:
+**0.2.18.0 stays the package to install.** It is **not** confirmed to have started on an Xbox: Charlie has not said so, and there is no
+`start.log`. Until then its replacement is only prepared: nothing goes to Drive without a new word for it. Nothing newer is in Drive, and nothing built so far may go there:
 
 | Package | Why not |
 | --- | --- |
@@ -25,7 +26,7 @@ characters lane). They are part of the bodies, so every package with those `art/
 The replacement is the first package from `main` that has the sound fix (`927ffb40`) and that the validation session accepts. Its number will be
 higher than every one in this table. By the integration session's tested order (`Docs/programme/XBOX-INTEGRATION.md` on its branch) there will be two:
 
-1. `main` with the map, sound and crash pieces: of the marks below, `[1440]` and `[free]` are true. The crash session puts them in, one at a time
+1. `main` with the map, sound and crash pieces: of the marks below, `[1440]`, `[free]` and `[report]` are true. The crash session puts them in, one at a time
    and tested each time. The map is in (`21fb6a4a`). The cave piece is tested too, but nobody has the word to put it in yet. The texts fit both ways.
 2. The same with lane 6's newer game, once the five heroes wear other clothes.
 
@@ -58,6 +59,7 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[large]` | The game file is above 125,000,000 bytes, more than twice 0.2.18.0 | no | yes |
 | `[down]` | With a friend about, a hero at 0 health is down, not dead (`scripts/net/downed.gd`, lane 6 at `f6d10090`) | no | no |
 | `[free]` | Free recordings stand in for the held ones (`audio/free/`, sound lane at `30702cf2`): the birds are heard | no | no |
+| `[report]` | After a crash in play the next start opens the report page by itself (`xbox-native/host/last_start.h`, crash lane at `a1856d79`) | no | no |
 
 `[not settings]` and so on stand for the opposite. Both sets were played step by step with a controller, two consoles at a time, in the game files
 of 0.2.33.0, 0.2.28.0 and 0.2.29.0 on one computer (`[down]` in 0.2.39.0's), and then compared line by line with the code of both games. Every
@@ -68,12 +70,14 @@ Look at these by hand, because no mark knows them:
 - "Goblins, Cookie, houses … simple shapes" (`KNOWN ISSUES.txt`): true while `native-godot/ASSETS.md` says Greybox for them.
 - The way to the goblins and the copper hill (`3 - CHARLIE TEST.txt`, steps 8 and 11): changes when lane 1's land is joined.
 - "The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out" (`KNOWN ISSUES.txt`): true until Charlie has decided about them.
-- Birds, but no word of crickets, rain or the stream: the village stands still at 19:00 without weather, and its ground has no water until lane 1's
+- Birds, but no word of crickets, rain or the stream: the hour in the village stands still by day, without weather, and its ground has no water until lane 1's
   land is joined (`village_sound.gd`).
 - "Nobody speaks aloud yet" (`KNOWN ISSUES.txt`): true while no recording of a spoken line lies in `native-godot/audio`.
 - "The caves … no way leads into them yet" (`KNOWN ISSUES.txt`): true while nothing but the tests opens `scenes/deep.tscn`.
 - "Tried on Windows with these very files" (`ROLLBACK.txt`): true when `SHA256SUMS.txt` in the artifact `ship` of the same pipeline run names the
   checksum of the new package. Neither check looks at that yet.
+- The two `[not settings]` lines on a friend who drops out (`KNOWN ISSUES.txt`): tried by the readiness session in `main`'s game at `1d9553fa`. Lane 6
+  may have cures for them; ask before its game goes out.
 - "Everything in 0.2.18.0, and what follows" (`CHANGELOG.txt`): add the lines of every other lane joined since.
 
 ## Filling in
@@ -98,7 +102,7 @@ its DRAFT line until its last blank is filled.
 
 ## Drive
 
-Upload only after the hand-over, into a **new** folder in Ready to Install, with `ONLY FOR GOING BACK` as a folder inside it. Upload the game file
+Upload only after the hand-over and with the word for it (see the top), into a **new** folder in Ready to Install, with `ONLY FOR GOING BACK` as a folder inside it. Upload the game file
 first and check its size, so that no "missing file" note is needed. Then **read Drive itself**: list the folder, compare every size, read the texts
 back, and compare the `.msix`, `.cer` and `.appx` with the records. A session's word that it uploaded something is not enough. Move, rename, replace
 and delete nothing that is there. Deleting anything needs Charlie.
@@ -109,4 +113,5 @@ Read on 26 December at 06:06 UTC: the newest in Ready to Install is the 0.2.18.0
 ## When Charlie's report comes back
 
 Copy it to `../results/godot-<version>-attempt-<n>.md`, word for word; blank means unknown. Nothing is called fixed or
-playable before that.
+playable before that. In `start.log` the line "Graphics check: … memory X of N MiB" tells whether the app type was right: N near 5000 is Game, near
+1000 is App (from the code and Microsoft's figures, not seen on a console yet).

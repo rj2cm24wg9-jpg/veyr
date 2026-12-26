@@ -36,6 +36,8 @@ export function facts({ at, names, size }) {
   if (!proto) throw new Error("no network version in net.gd");
   const screen = at("xbox-native/engine/platform/uwp/display_server_uwp.cpp"), full = screen.includes("Size2i(1920, 1080);"), larger = screen.includes("picture_for(");
   if (full === larger) throw new Error("cannot tell how large the picture is on a console");
+  const start = at("xbox-native/host/app.cpp"), older = start.includes("(journal::last.known && !journal::last.ok)"), report = start.includes("went_wrong(journal::last)");
+  if (older === report) throw new Error("cannot tell what the next start says after a crash");
   return {
     settings: menu[0] === "Settings",
     network: proto > 1,
@@ -43,6 +45,7 @@ export function facts({ at, names, size }) {
     people: names.some((n) => n.startsWith("art/heroes/")),
     free: names.some((n) => n.startsWith("audio/free/")),
     down: names.some((n) => n.startsWith("scripts/net/downed.")),
+    report,
     large: size > 125_000_000,
   };
 }
@@ -114,7 +117,7 @@ export function build(args, ask = git) {
   const texts = TEXTS.map((n) => [n, fill(choose(readFileSync(new URL(n, SOURCE), "utf8"), known), values)]);
   const fonts = ask("ls-tree", "-r", "--name-only", "--full-tree", said.run.commit, "native-godot/scripts/ui/fonts").split("\n").filter((f) => /LICENSE[^/]*\.txt$/.test(f));
   const all = new Map([...files, ...[...older.files].map(([n, data]) => [`${GOING_BACK}/${n}`, data]), ...texts.map(([n, text]) => [n === "ROLLBACK.txt" ? `${GOING_BACK}/${n}` : n, text]),
-    ["2 - TWO CONSOLE TEST.txt", `For version ${said.version}. The same version must be on both consoles. Where this differs from "3 - CHARLIE TEST.txt", go by that one. A restart moves start.log to start-1.log: send both.\n\n${plain(at("native-godot/TOGETHER.md"))}`],
+    ["2 - TWO CONSOLE TEST.txt", `For version ${said.version}. The same version must be on both consoles. Where this differs from "3 - CHARLIE TEST.txt", go by that one. A restart moves start.log to start-1.log: send both. Cookie falls once in each journey: when you change places, his ring stays empty.\n\n${plain(at("native-godot/TOGETHER.md"))}`],
     ["ASSETS.txt", plain(at("native-godot/ASSETS.md"))],
     ["LICENCES.txt", engine + fonts.map((f) => `\n\nFONT: ${basename(f, ".txt").replace("LICENSE-", "")}\n\n${at(f)}`).join("")],
   ]);

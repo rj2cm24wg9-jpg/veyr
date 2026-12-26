@@ -23,6 +23,7 @@ ON BOTH CONSOLES, because whoever plays together needs the same version
 3. INSTALL. My games & apps, Add. Choose Veyrmarch_{BACK}_x64.msix, not {VERSION}, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. Keep Safari open and the iPhone awake until then. DO NOT UNINSTALL anything first: that deletes the journey.
 4. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {BACK}, and set App type to GAME if it is not.
 5. Start it. Expect: your journey, where you left it. The village is silent: the older game has no music, wind or steps there. That is right.
+   A report page comes first? It tells of the start before this one, so of {VERSION}. Press A to start the game.
    Not your journey? Quit, do not play on, and say so. Keep these copies and the ones from before the update.
 
 [not settings]0.2.18.0 keeps its saves in the same form, so it reads this version's.

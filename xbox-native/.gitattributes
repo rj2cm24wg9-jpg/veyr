@@ -1,0 +1,3 @@
+# The repository keeps pictures in Git LFS; the packaging tools need the real files.
+*.png -filter -diff -merge binary
+*.patch -text

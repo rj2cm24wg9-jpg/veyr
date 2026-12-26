@@ -8,6 +8,7 @@ const HILL_DEEP := 12.0 ## the ground is kept this deep beside the hill, whose s
 const FLOOR_DEEP := 14.0 ## and this deep under a floor that is laid over the land
 
 var land: LandSite
+var seams: Array[OreSeam] = [] ## the ore that stands on the land. Each hero works their own, as in the web game
 
 
 func _init() -> void:
@@ -47,6 +48,8 @@ func _holds(world: Hearthfen) -> LandHolds:
 	var wide := half_width() * 2.0
 	holds.add_box(Rect2(global_position.x, global_position.z, wide.x, wide.y).grow(3.0), HILL_DEEP, LandHolds.NO_DEEPER)
 	holds.add_round(Vector2(world.ring.x, world.ring.z), 14.0, LandHolds.ALL, LandHolds.PLACE)
+	for at in OreSeam.places():
+		holds.add_round(Vector2(at.x, at.z), 1.8, 4.0, "The seam stands here. Work the ore first.")
 	for c: Vector3 in QuestPlaces.CLEAR:
 		var at := GameData.from_web(c.x, c.y)
 		holds.add_round(Vector2(at.x, at.z), c.z, LandHolds.ALL, LandHolds.PLACE)
@@ -64,6 +67,9 @@ func in_hill(where: Vector3) -> bool:
 func dig_at(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	if in_hill(where):
 		return super(where, radius, pick_tier)
+	for s in seams:
+		if s.holds(where):
+			return s.strike(where, pick_tier)
 	var walled := land.of_land().wall_at(where)
 	if walled:
 		var at := _strike_wall(walled, where, pick_tier)

@@ -26,6 +26,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   menu) sets it aside if you want a new one.
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
+- **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
+  with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
+- **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
   rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
   key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,

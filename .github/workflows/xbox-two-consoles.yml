@@ -4,6 +4,7 @@ name: xbox-two-consoles
 #   play:   copies of the package, each in an app container of its own, play the game's own two-console tests together
 #   update: the package goes over the one a console has now, then the ways back; artifact "rollback" is the one that keeps the saves
 #   ship:   the tools of the bundling and validation sessions say whether it may go to a console. They decide, not this file
+#   back:   the validation session's tool says whether the way back may lie beside it: only if the package itself may ship
 # two_consoles.json names the runs of xbox-native: "run" made the package, "from" the one it replaces. Once this file is on main,
 # every package that xbox-native finishes is tried as well. Nothing is numbered or published here. Free: standard runners.
 on:
@@ -155,3 +156,31 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: ship, path: proof }
+
+  back:
+    name: may the way back ship
+    needs: [which, update, ship]
+    if: ${{ !cancelled() && needs.update.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, ref: "${{ env.VALIDATION }}", path: validation, sparse-checkout: xbox/validate }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, ref: main, path: main, sparse-checkout: native-godot/tools }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: Veyrmarch_xbox, path: over, run-id: "${{ needs.which.outputs.run }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: ship, path: gate }
+      - name: the validation session's check of the way back
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir proof
+          node validation/xbox/validate/way-back.mjs back --run "$GITHUB_RUN_ID" --over over --accepted gate/gate.json --godot "$(main/native-godot/tools/engine.sh)" --record proof/way-back.json 2>&1 | tee proof/way-back.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: way-back, path: proof }

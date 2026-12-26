@@ -42,8 +42,6 @@ var combat := 0.0
 var controls := true
 
 var action := ""
-## Counts what was begun, so that a friend's machine can tell one swing from the next.
-var acts := 0
 var at := 0.0
 var dur := 0.0
 var lock_on: Target
@@ -298,7 +296,6 @@ func look(turn: float, tilt: float) -> void:
 # ------------------------------------------------------------------ acting
 
 func start(what: String, seconds: float, lands := 2.0) -> void:
-	acts += 1
 	action = what
 	at = 0.0
 	dur = seconds
@@ -889,28 +886,6 @@ func _fall(killer: String) -> void:
 	if body.has_method("die"):
 		body.die(&"stay")
 	fell.emit(killer)
-
-
-## Pulled up by a friend where they lay, with some of their health.
-func raise_up(part: float, spared: float) -> void:
-	var at_ := stamina
-	stand_up()
-	Game.hp = maxf(1.0, roundf(max_hp * part))
-	stamina = maxf(at_, max_stamina * 0.4)
-	_safe = spared
-	Fx.burst(24, global_position + Vector3.UP, 3.0, Color("ffd28a"), 1.0, 0.2, 2.0, -0.5)
-	Sound.bell(0.12, 523.0, global_position)
-
-
-## What we wear and hold, for friends to see.
-func worn_looks() -> Dictionary:
-	var looks: Dictionary = GameData.table("gear_looks")
-	var out := {"main": outfit.weapon.get("id", ""), "off": outfit.off.get("id", ""), "bell": get_meta(&"hound_bell", false)}
-	for part_: String in ["head", "chest", "hands", "legs", "feet"]:
-		out[part_] = _style(Game.worn(part_).get("def", ""), looks)
-	if out["main"] == "wpn_fists":
-		out["main"] = ""
-	return out
 
 
 ## On their feet again: rested, where the world put them.

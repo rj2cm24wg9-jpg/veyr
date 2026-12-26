@@ -12,6 +12,8 @@ env.add_source_files(
         "display_server_uwp.cpp",
         "joypad_uwp.cpp",
         "missing_uwp.cpp",
+        "preflight_uwp.cpp",
+        "graphics_lost_uwp.cpp",
         "#platform/windows/key_mapping_windows.cpp",
     ],
 )

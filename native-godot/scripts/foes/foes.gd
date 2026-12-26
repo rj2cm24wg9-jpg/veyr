@@ -223,60 +223,14 @@ func engage(f: Foe) -> void:
 
 func _on_fell(target: Target) -> void:
 	var f := target as Foe
-	if f.puppet:
-		# the machine that runs it tells us once the realm knows
-		slain.emit(f, _asked.has(f.key))
-		return
 	var ours := _asked.has(f.key)
 	_asked.erase(f.key)
 	slain.emit(f, ours)
-	if not f.known:
+	if not f.known or f.puppet:
 		return
 	var said := await Game.ask("mob_killed", {"mob": f.key, "x": Zones.world_x(Land.zone, f.global_position.x), "z": f.global_position.z})
-	if said.get("ok", false):
-		Net.tell("kill", {"m": f.key})
-		if ours:
-			reward(f.key)
-
-
-## The realm knows it fell, on a friend's word: ours to share in if we struck it.
-func fallen(key: String) -> void:
-	if _asked.erase(key):
-		reward(key)
-
-
-## This land's foes are ours to move, or a friend's.
-func run(ours: bool) -> void:
-	for f in all:
-		f.puppet = not ours
-		if ours:
-			f._again = Foe.LIFE if f.respawns else INF
-
-
-## A friend's foes as they stand now. One we have not met (a brood, a boss's call) is made; one no longer told of is gone.
-func show_snaps(list: Array) -> void:
-	for s: Variant in list:
-		if not s is Array or s.size() < 11 or not s[0] is String:
-			continue
-		var f := by_key(s[0])
-		if f == null:
-			if not GameData.table("foes").has(s[1]) or all.size() > 160:
-				continue
-			f = add(s[0], s[1], Vector2(s[2], s[3]))
-			f.known = false
-			f.respawns = false
-			f.puppet = true
-		if f.puppet:
-			f.show_snap(s)
-
-
-## Those worth telling others of: near one of us, or not at rest.
-func snaps() -> Array:
-	var out: Array = []
-	for f in all:
-		if (f.alive and (f.state != Foe.IDLE or (_turn + f.get_index()) % 8 == 0) or f.state == Foe.DEAD and f.dead_for < 3.0) and _nearest(f.global_position) < 70.0:
-			out.append(f.snap())
-	return out
+	if said.get("ok", false) and ours:
+		reward(f.key)
 
 
 ## Asks for our share of a fallen foe and shows it.

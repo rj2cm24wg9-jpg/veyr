@@ -1,9 +1,9 @@
 #include "os_uwp.h"
 
 #include "display_server_uwp.h"
+#include "graphics_lost_uwp.h"
 
 #include "core/config/engine.h"
-#include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/os/main_loop.h"
 #include "drivers/windows/dir_access_windows.h"
@@ -13,7 +13,6 @@
 #include "drivers/windows/thread_windows.h"
 #include "main/main.h"
 #include "servers/audio/audio_server.h"
-#include "servers/rendering/rendering_device.h"
 
 #include <windows.h>
 
@@ -109,12 +108,15 @@ void OS_UWP::run() {
 	if (!main_loop) {
 		return;
 	}
+	if (graphics_lost_uwp()) {
+		return; // The host knows why.
+	}
 	host->stage("opening the first screen");
 	main_loop->initialize();
 	int shown = 0;
-	while (!close_wanted) {
+	while (!close_wanted && !graphics_lost_uwp()) {
 		DisplayServer::get_singleton()->process_events();
-		if (close_wanted || Main::iteration()) {
+		if (close_wanted || Main::iteration() || graphics_lost_uwp()) {
 			break;
 		}
 		// A few frames in, everything that can go wrong at the start has had its chance.
@@ -122,22 +124,19 @@ void OS_UWP::run() {
 			host->running();
 		}
 	}
-	if (close_wanted) {
+	if (close_wanted || (graphics_lost_uwp() && shown == 10)) {
 		main_loop->notification(MainLoop::NOTIFICATION_APPLICATION_PAUSED); // Saves.
 	}
 	main_loop->finalize();
 }
 
-void OS_UWP::suspend(RenderingDevice *p_rendering_device) {
+void OS_UWP::suspend() {
 	if (joypad) {
 		joypad->stop_rumble();
 	}
 	Input::get_singleton()->release_pressed_events();
 	if (main_loop) {
 		main_loop->notification(MainLoop::NOTIFICATION_APPLICATION_PAUSED); // The game saves here, before it returns.
-	}
-	if (GLOBAL_GET("rendering/rendering_device/pipeline_cache/enable")) {
-		p_rendering_device->update_pipeline_cache(true); // Players put a game aside; they hardly ever close it.
 	}
 	host->suspend_ready();
 	host->wait_for_resume();

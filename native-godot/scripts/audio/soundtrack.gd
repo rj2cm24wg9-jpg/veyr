@@ -79,10 +79,14 @@ var _now := 0.0
 var _met_at := 0.0
 
 
-func setup(table: Dictionary) -> void:
+## `there` answers whether a file is in the package. A cue with none of its pieces gives way to the next that fits, and
+## where none does the synthesised theme plays.
+func setup(table: Dictionary, there: Callable) -> void:
 	var list: Dictionary = table.tracks
 	for id: String in list:
 		var d: Dictionary = list[id]
+		if not there.call(d.file):
+			continue
 		var t := Track.new()
 		t.path = ROOT + str(d.file)
 		t.title = d.title
@@ -105,8 +109,9 @@ func setup(table: Dictionary) -> void:
 		c.combat_min = float(when.get("combatMin", -1.0))
 		c.hold = float(d.get("holdSec", 0.0))
 		c.gap = float(d.get("gapSec", 0.0))
-		c.playlist = PackedStringArray(d.playlist)
-		music_cues.append(c)
+		c.playlist = PackedStringArray((d.playlist as Array).filter(func(id: String) -> bool: return tracks.has(id)))
+		if not c.playlist.is_empty():
+			music_cues.append(c)
 	for i in DECKS:
 		var deck := Deck.new()
 		deck.player = AudioStreamPlayer.new()

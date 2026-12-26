@@ -8,31 +8,40 @@ const FILE := "user://settings.json"
 const VERSION := 1
 
 ## page, label, default, then either `of` (names to choose from) or min, max, step and unit. A bool is On or Off.
+## Names, ranges and what a new player starts with are the Systems page's (Notion, section 6). `waits`: the ticket that makes
+## it do something. Until then it has no row, because a setting that does nothing is not shown; its id and value are kept.
 const ALL := {
 	"preset": {"page": "Picture", "label": "Graphics", "default": "auto", "of": {"auto": "Automatic", "performance": "Performance", "balanced": "Balanced", "quality": "Quality, 30 frames"}},
-	"fov": {"page": "Picture", "label": "Field of view", "default": 70, "min": 55, "max": 95, "step": 5, "unit": "°"},
-	"brightness": {"page": "Picture", "label": "Brightness", "default": 100, "min": 70, "max": 140, "step": 5, "unit": "%"},
-	"shake": {"page": "Picture", "label": "Camera shake", "default": 100, "min": 0, "max": 100, "step": 25, "unit": "%"},
-	"show_speed": {"page": "Picture", "label": "Show frame rate", "default": false},
-	"hud_scale": {"page": "Screen", "label": "Text and HUD size", "default": 100, "min": 80, "max": 140, "step": 10, "unit": "%"},
-	"safe_area": {"page": "Screen", "label": "Edge of the television", "default": 5, "min": 0, "max": 10, "step": 1, "unit": "%"},
-	"subtitles": {"page": "Screen", "label": "Subtitles", "default": true},
-	"look_speed": {"page": "Controller", "label": "Camera speed", "default": 100, "min": 30, "max": 250, "step": 10, "unit": "%"},
-	"aim_speed": {"page": "Controller", "label": "Camera speed while aiming or blocking", "default": 60, "min": 20, "max": 120, "step": 10, "unit": "%"},
-	"invert_y": {"page": "Controller", "label": "Invert up and down", "default": false},
-	"invert_x": {"page": "Controller", "label": "Invert left and right", "default": false},
-	"dead_left": {"page": "Controller", "label": "Left stick dead zone", "default": 15, "min": 0, "max": 40, "step": 1, "unit": "%"},
-	"dead_right": {"page": "Controller", "label": "Right stick dead zone", "default": 12, "min": 0, "max": 40, "step": 1, "unit": "%"},
+	"fov": {"page": "Picture", "label": "Field of view", "default": 70, "min": 60, "max": 100, "step": 1, "unit": "°"},
+	"brightness": {"page": "Picture", "label": "Brightness", "default": 100, "min": 60, "max": 150, "step": 5, "unit": "%"},
+	"shake": {"page": "Picture", "label": "Camera shake", "default": 100, "min": 0, "max": 100, "step": 10, "unit": "%"},
+	"show_speed": {"page": "Picture", "label": "Show frame times", "default": false},
+	"hud_scale": {"page": "Interface", "label": "HUD and text size", "default": 100, "min": 80, "max": 140, "step": 5, "unit": "%"},
+	"safe_area": {"page": "Interface", "label": "Screen edges", "default": 5, "min": 0, "max": 10, "step": 1, "unit": "%"},
+	"subtitles": {"page": "Interface", "label": "Subtitles", "default": true, "waits": "GB-GODOT-20"},
+	"look_speed": {"page": "Controller", "label": "Look speed", "default": 100, "min": 20, "max": 220, "step": 10, "unit": "%"},
+	"aim_speed": {"page": "Controller", "label": "Aim speed", "default": 60, "min": 20, "max": 150, "step": 10, "unit": "%"},
+	"look_curve": {"page": "Controller", "label": "Look curve", "default": "even", "of": {"even": "Even", "fine": "Finer near the middle", "finest": "Finest near the middle"}},
+	"invert_y": {"page": "Controller", "label": "Turn look over, up and down", "default": false},
+	"invert_x": {"page": "Controller", "label": "Turn look over, left and right", "default": false},
+	"dead_left": {"page": "Controller", "label": "Left stick dead zone", "default": 15, "min": 0, "max": 45, "step": 1, "unit": "%"},
+	"dead_right": {"page": "Controller", "label": "Right stick dead zone", "default": 12, "min": 0, "max": 45, "step": 1, "unit": "%"},
+	"trigger_point": {"page": "Controller", "label": "Trigger point", "default": 35, "min": 10, "max": 90, "step": 5, "unit": "%"},
+	"swap_sticks": {"page": "Controller", "label": "Swap sticks", "default": false},
+	"hold_sprint": {"page": "Controller", "label": "Hold to sprint", "default": false},
 	"vibration": {"page": "Controller", "label": "Vibration", "default": 100, "min": 0, "max": 100, "step": 10, "unit": "%"},
-	"vol_master": {"page": "Sound", "label": "Everything", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
-	"vol_music": {"page": "Sound", "label": "Music", "default": 80, "min": 0, "max": 100, "step": 5, "unit": "%"},
-	"vol_effects": {"page": "Sound", "label": "Effects", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
-	"vol_ambience": {"page": "Sound", "label": "Surroundings", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
-	"vol_speech": {"page": "Sound", "label": "Voices of the realm", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
-	"voice_chat": {"page": "Sound", "label": "Voice chat", "default": false},
-	"vol_chat": {"page": "Sound", "label": "Other players' voices", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
+	"vol_master": {"page": "Sound", "label": "All sound", "default": 80, "min": 0, "max": 100, "step": 5, "unit": "%"},
+	"vol_music": {"page": "Sound", "label": "Music", "default": 60, "min": 0, "max": 100, "step": 5, "unit": "%"},
+	"vol_ambience": {"page": "Sound", "label": "The world around you", "default": 80, "min": 0, "max": 100, "step": 5, "unit": "%"},
+	"vol_effects": {"page": "Sound", "label": "Effects", "default": 90, "min": 0, "max": 100, "step": 5, "unit": "%"},
+	"vol_speech": {"page": "Sound", "label": "Voices", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%"},
+	"text_chat": {"page": "Play together", "label": "Text chat", "default": true},
+	"voice_chat": {"page": "Play together", "label": "Voice chat", "default": false, "waits": "GB-GODOT-84"},
+	"vol_chat": {"page": "Play together", "label": "Other players' voices", "default": 100, "min": 0, "max": 100, "step": 5, "unit": "%", "waits": "GB-GODOT-84"},
 }
-const PAGES := ["Picture", "Screen", "Controller", "Sound"]
+## Which of the game's volumes (Sound) each of ours is.
+const LOUD: Dictionary[String, String] = {"vol_master": "master", "vol_music": "music", "vol_ambience": "ambience", "vol_effects": "sfx", "vol_speech": "voice", "vol_chat": "chat"}
+const PAGES := ["Controller", "Picture", "Interface", "Sound", "Play together"]
 
 ## What each preset asks of the renderer. The picture's scale moves between `low` and `high` to hold the frame rate.
 const PRESETS := {
@@ -63,6 +72,11 @@ func _ready() -> void:
 
 func value(id: String) -> Variant:
 	return _values.get(id, ALL[id].default)
+
+
+## The settings a page has a row for.
+static func shown(page: String) -> Array:
+	return ALL.keys().filter(func(id: String) -> bool: return ALL[id].page == page and not ALL[id].has("waits"))
 
 
 ## A percentage as 0..1 (or more).
@@ -158,7 +172,8 @@ func read() -> void:
 				_values[id] = v
 	if kept.get("buttons") is Dictionary:
 		for a: String in kept.buttons:
-			buttons[a] = int(kept.buttons[a])
+			if kept.buttons[a] is int or kept.buttons[a] is float:
+				buttons[a] = int(kept.buttons[a])
 
 
 func write() -> void:
@@ -196,6 +211,14 @@ func _apply(id: String) -> void:
 	match id:
 		"preset": apply_picture()
 		"hud_scale": get_window().content_scale_factor = part("hud_scale")
+	if LOUD.has(id):
+		Sound.set_volume(LOUD[id], part(id))
+
+
+## The game begins: from here on it is as loud as the player has set it.
+func apply_sound() -> void:
+	for id in LOUD:
+		Sound.set_volume(LOUD[id], part(id))
 
 
 func _notification(what: int) -> void:

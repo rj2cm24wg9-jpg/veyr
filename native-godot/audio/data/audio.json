@@ -23,6 +23,27 @@
      "rate": 1,
      "spread": 0.06
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/swing_light_own_1.ogg",
+       0.12428
+      ],
+      [
+       "synth/swing_light_own_2.ogg",
+       0.16201
+      ],
+      [
+       "synth/swing_light_own_3.ogg",
+       0.10822
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "swing_heavy": {
@@ -45,6 +66,27 @@
      "gain": 0.6,
      "rate": 1,
      "spread": 0.06
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/swing_heavy_own_1.ogg",
+       0.32071
+      ],
+      [
+       "synth/swing_heavy_own_2.ogg",
+       0.32137
+      ],
+      [
+       "synth/swing_heavy_own_3.ogg",
+       0.2984
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
     }
    ]
   },
@@ -288,6 +330,27 @@
      "rate": 1,
      "spread": 0
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/hurt_own_1.ogg",
+       0.85718
+      ],
+      [
+       "synth/hurt_own_2.ogg",
+       0.90029
+      ],
+      [
+       "synth/hurt_own_3.ogg",
+       0.76629
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "block": {
@@ -349,6 +412,27 @@
      "rate": 1,
      "spread": 0
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/crit_own_1.ogg",
+       0.95907
+      ],
+      [
+       "synth/crit_own_2.ogg",
+       0.98859
+      ],
+      [
+       "synth/crit_own_3.ogg",
+       0.91114
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "parry": {
@@ -371,6 +455,27 @@
      "gain": 0.75,
      "rate": 1,
      "spread": 0.04
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/parry_own_1.ogg",
+       0.88726
+      ],
+      [
+       "synth/parry_own_2.ogg",
+       0.86887
+      ],
+      [
+       "synth/parry_own_3.ogg",
+       0.91766
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
     }
    ]
   },
@@ -395,6 +500,27 @@
      "rate": 1,
      "spread": 0.06
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/dodge_own_1.ogg",
+       0.10397
+      ],
+      [
+       "synth/dodge_own_2.ogg",
+       0.12628
+      ],
+      [
+       "synth/dodge_own_3.ogg",
+       0.10929
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "death": {
@@ -415,6 +541,27 @@
       ]
      ],
      "gain": 0.8,
+     "rate": 1,
+     "spread": 0
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/death_own_1.ogg",
+       0.76084
+      ],
+      [
+       "synth/death_own_2.ogg",
+       0.7761
+      ],
+      [
+       "synth/death_own_3.ogg",
+       0.77295
+      ]
+     ],
+     "gain": 1,
      "rate": 1,
      "spread": 0
     }
@@ -440,6 +587,27 @@
      "gain": 0.65,
      "rate": 1,
      "spread": 0.03
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/ember_own_1.ogg",
+       0.54868
+      ],
+      [
+       "synth/ember_own_2.ogg",
+       0.54294
+      ],
+      [
+       "synth/ember_own_3.ogg",
+       0.54523
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
     }
    ]
   },
@@ -496,6 +664,27 @@
       [
        "synth/thud.ogg",
        0.47114
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/thud_own_1.ogg",
+       0.99684
+      ],
+      [
+       "synth/thud_own_2.ogg",
+       0.94204
+      ],
+      [
+       "synth/thud_own_3.ogg",
+       0.93143
       ]
      ],
      "gain": 1,
@@ -765,6 +954,27 @@
      "rate": 1,
      "spread": 0.1
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/gather_fibre_own_1.ogg",
+       0.17401
+      ],
+      [
+       "synth/gather_fibre_own_2.ogg",
+       0.18587
+      ],
+      [
+       "synth/gather_fibre_own_3.ogg",
+       0.1577
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "gather_iron": {
@@ -1012,6 +1222,54 @@
      "rate": 0.9,
      "spread": 0.08
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "sfx/chop_1.ogg",
+       0.7465
+      ],
+      [
+       "sfx/chop_2.ogg",
+       1.445
+      ],
+      [
+       "sfx/chop_3.ogg",
+       1.0249
+      ],
+      [
+       "sfx/chop_4.ogg",
+       1.1344
+      ],
+      [
+       "sfx/chop_5.ogg",
+       0.7974
+      ]
+     ],
+     "gain": 0.57,
+     "rate": 0.82,
+     "spread": 0.06
+    },
+    {
+     "files": [
+      [
+       "synth/spent_wood_own_1.ogg",
+       0.22469
+      ],
+      [
+       "synth/spent_wood_own_2.ogg",
+       0.24595
+      ],
+      [
+       "synth/spent_wood_own_3.ogg",
+       0.23536
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "spent_fibre": {
@@ -1034,6 +1292,27 @@
      "gain": 0.57,
      "rate": 0.82,
      "spread": 0.06
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/spent_fibre_own_1.ogg",
+       0.14917
+      ],
+      [
+       "synth/spent_fibre_own_2.ogg",
+       0.13763
+      ],
+      [
+       "synth/spent_fibre_own_3.ogg",
+       0.13767
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
     }
    ]
   },
@@ -1098,6 +1377,54 @@
       [
        "synth/spent_iron_3.ogg",
        0.0629
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "sfx/mine_1.ogg",
+       0.9698
+      ],
+      [
+       "sfx/mine_2.ogg",
+       0.7589
+      ],
+      [
+       "sfx/mine_3.ogg",
+       0.9211
+      ],
+      [
+       "sfx/mine_4.ogg",
+       1.3558
+      ],
+      [
+       "sfx/mine_5.ogg",
+       1.088
+      ]
+     ],
+     "gain": 0.589,
+     "rate": 0.705,
+     "spread": 0.06
+    },
+    {
+     "files": [
+      [
+       "synth/spent_iron_own_1.ogg",
+       0.20135
+      ],
+      [
+       "synth/spent_iron_own_2.ogg",
+       0.18212
+      ],
+      [
+       "synth/spent_iron_own_3.ogg",
+       0.1918
       ]
      ],
      "gain": 1,
@@ -1173,6 +1500,54 @@
      "rate": 1,
      "spread": 0
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "sfx/mine_1.ogg",
+       0.9698
+      ],
+      [
+       "sfx/mine_2.ogg",
+       0.7589
+      ],
+      [
+       "sfx/mine_3.ogg",
+       0.9211
+      ],
+      [
+       "sfx/mine_4.ogg",
+       1.3558
+      ],
+      [
+       "sfx/mine_5.ogg",
+       1.088
+      ]
+     ],
+     "gain": 0.57,
+     "rate": 0.771,
+     "spread": 0.06
+    },
+    {
+     "files": [
+      [
+       "synth/spent_copper_own_1.ogg",
+       0.18798
+      ],
+      [
+       "synth/spent_copper_own_2.ogg",
+       0.18622
+      ],
+      [
+       "synth/spent_copper_own_3.ogg",
+       0.17483
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "spent_flint": {
@@ -1242,6 +1617,54 @@
      "rate": 1,
      "spread": 0
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "sfx/mine_1.ogg",
+       0.9698
+      ],
+      [
+       "sfx/mine_2.ogg",
+       0.7589
+      ],
+      [
+       "sfx/mine_3.ogg",
+       0.9211
+      ],
+      [
+       "sfx/mine_4.ogg",
+       1.3558
+      ],
+      [
+       "sfx/mine_5.ogg",
+       1.088
+      ]
+     ],
+     "gain": 0.532,
+     "rate": 0.918,
+     "spread": 0.06
+    },
+    {
+     "files": [
+      [
+       "synth/spent_flint_own_1.ogg",
+       0.18895
+      ],
+      [
+       "synth/spent_flint_own_2.ogg",
+       0.2209
+      ],
+      [
+       "synth/spent_flint_own_3.ogg",
+       0.20287
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "spent_rock": {
@@ -1292,6 +1715,54 @@
      "rate": 1.25,
      "spread": 0.08
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "sfx/mine_1.ogg",
+       0.9698
+      ],
+      [
+       "sfx/mine_2.ogg",
+       0.7589
+      ],
+      [
+       "sfx/mine_3.ogg",
+       0.9211
+      ],
+      [
+       "sfx/mine_4.ogg",
+       1.3558
+      ],
+      [
+       "sfx/mine_5.ogg",
+       1.088
+      ]
+     ],
+     "gain": 0.57,
+     "rate": 0.82,
+     "spread": 0.06
+    },
+    {
+     "files": [
+      [
+       "synth/spent_rock_own_1.ogg",
+       0.14111
+      ],
+      [
+       "synth/spent_rock_own_2.ogg",
+       0.14513
+      ],
+      [
+       "synth/spent_rock_own_3.ogg",
+       0.15555
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "pickup": {
@@ -1315,6 +1786,27 @@
      "rate": 1,
      "spread": 0.06
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/pickup_own_1.ogg",
+       0.20963
+      ],
+      [
+       "synth/pickup_own_2.ogg",
+       0.21172
+      ],
+      [
+       "synth/pickup_own_3.ogg",
+       0.21807
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "craft": {
@@ -1337,6 +1829,27 @@
      "gain": 0.55,
      "rate": 1,
      "spread": 0.03
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/craft_own_1.ogg",
+       0.21017
+      ],
+      [
+       "synth/craft_own_2.ogg",
+       0.20634
+      ],
+      [
+       "synth/craft_own_3.ogg",
+       0.20821
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
     }
    ]
   },
@@ -1411,6 +1924,27 @@
      "rate": 1,
      "spread": 0
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/reward_own_1.ogg",
+       0.65181
+      ],
+      [
+       "synth/reward_own_2.ogg",
+       0.65181
+      ],
+      [
+       "synth/reward_own_3.ogg",
+       0.65181
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "quest": {
@@ -1431,6 +1965,27 @@
       ]
      ],
      "gain": 0.45,
+     "rate": 1,
+     "spread": 0
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/quest_own_1.ogg",
+       0.16975
+      ],
+      [
+       "synth/quest_own_2.ogg",
+       0.16975
+      ],
+      [
+       "synth/quest_own_3.ogg",
+       0.16975
+      ]
+     ],
+     "gain": 1,
      "rate": 1,
      "spread": 0
     }
@@ -1476,6 +2031,27 @@
      "rate": 1,
      "spread": 0
     }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/gate_own_1.ogg",
+       0.9458
+      ],
+      [
+       "synth/gate_own_2.ogg",
+       0.9458
+      ],
+      [
+       "synth/gate_own_3.ogg",
+       0.9458
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
    ]
   },
   "growl": {
@@ -1498,6 +2074,27 @@
      "gain": 0.55,
      "rate": 1,
      "spread": 0.12
+    }
+   ],
+   "own": [
+    {
+     "files": [
+      [
+       "synth/growl_own_1.ogg",
+       0.14995
+      ],
+      [
+       "synth/growl_own_2.ogg",
+       0.15535
+      ],
+      [
+       "synth/growl_own_3.ogg",
+       0.16697
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
     }
    ]
   },
@@ -4291,6 +4888,18 @@
   "fire": [
    "amb/fire.ogg",
    0.23901
+  ],
+  "rain_noise": [
+   "amb/rain_noise.ogg",
+   2.61266
+  ],
+  "water_noise": [
+   "amb/water_noise.ogg",
+   1.19437
+  ],
+  "leaf_noise": [
+   "amb/leaf_noise.ogg",
+   1.71494
   ]
  },
  "zones": {

@@ -2,6 +2,8 @@
 
 #include "host.h"
 
+#include "errors.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -177,6 +179,7 @@ static void on_window_thread(F &&p_do) {
 static HANDLE suspend_done = nullptr; // Automatic reset.
 static HANDLE in_use = nullptr; // Manual reset; set except while suspended.
 static std::atomic<bool> engine_runs = false;
+static std::atomic<bool> was_played = false; // It showed its pictures before it stopped.
 
 // What the engine may call. No exception may pass the border.
 
@@ -243,6 +246,7 @@ static void host_running() {
 	safely([&] {
 		journal::line("Running.", false);
 		journal::ok();
+		was_played = true;
 	});
 }
 static void host_fatal(const char *p_why) {
@@ -283,6 +287,9 @@ static Report report_of_last_start() {
 		report.summary = "It stopped while " + (last.stage.empty() ? std::string("opening the app") : last.stage) + ". Your saves are not touched. Press A to try again; if it stops at the same place, turn on simpler graphics with X.";
 		if (!last.why.empty()) {
 			report.details.push_back(last.why);
+		}
+		for (const std::string &error : errors_in(last.log, 4)) { // Before the crash: the crash is often only what they led to.
+			report.details.push_back("! " + error);
 		}
 		if (!last.crash.empty()) {
 			report.details.push_back("It crashed. The details are for whoever repairs it:");
@@ -399,13 +406,9 @@ static DWORD WINAPI engine_thread(void *) {
 				journal::fatal("The game engine stopped with number " + std::to_string(code) + ".");
 			}
 			Report report;
-			report.title = "Veyrmarch could not start";
+			report.title = was_played ? "Veyrmarch had to stop" : "Veyrmarch could not start";
 			report.summary = journal::why();
-			for (const std::string &line : journal::tail(400)) {
-				if (line.rfind("! ", 0) == 0 && report.details.size() < 14) {
-					report.details.push_back(line.substr(2));
-				}
-			}
+			report.details = errors_in(journal::tail(400), 14);
 			add_memory_advice(report);
 			report.can_start = false; // An engine starts once in a process.
 			show_report(report);

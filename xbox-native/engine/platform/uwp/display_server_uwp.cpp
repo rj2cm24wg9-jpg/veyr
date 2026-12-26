@@ -251,7 +251,7 @@ void DisplayServerUWP::process_events() {
 			} break;
 			case VEYR_EVENT_SUSPEND: {
 				RenderingServer::get_singleton()->sync(); // Nothing of ours is on its way to the graphics card any more.
-				os->suspend(rendering_device);
+				os->suspend();
 			} break;
 			case VEYR_EVENT_CLOSE: {
 				os->want_close();
@@ -311,7 +311,10 @@ bool DisplayServerUWP::has_feature(DisplayServerEnums::Feature p_feature) const 
 
 void DisplayServerUWP::_read_display(bool p_tell) {
 	host->display(&display);
-	const Size2i now(MAX(display.window_width, 1), MAX(display.window_height, 1));
+	// On a console never more than this, whatever the window says: the picture is stretched over the television. Another game drew at 3840 x 2160,
+	// used more of the card's memory than it was given, and stood still.
+	const Size2i most = host->device == VEYR_DEVICE_PC ? Size2i(3840, 2160) : Size2i(1920, 1080);
+	const Size2i now(CLAMP(display.window_width, 1, most.x), CLAMP(display.window_height, 1, most.y));
 	if (now == size) {
 		return;
 	}
@@ -372,7 +375,7 @@ DisplayServerUWP::DisplayServerUWP(const String &p_rendering_driver, DisplayServ
 	KeyMappingWindows::initialize();
 	native_menu = memnew(NativeMenu);
 	_read_display(false);
-	print_line(vformat("Window %d x %d, screen %d x %d at %f Hz.", display.window_width, display.window_height, display.screen_width, display.screen_height, display.refresh));
+	print_line(vformat("Window %d x %d, picture %d x %d, screen %d x %d at %f Hz.", display.window_width, display.window_height, size.x, size.y, display.screen_width, display.screen_height, display.refresh));
 
 	ERR_FAIL_COND_MSG(p_rendering_driver != "d3d12", "Only Direct3D 12 runs here, not " + p_rendering_driver + ".");
 

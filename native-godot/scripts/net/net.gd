@@ -1,901 +1,907 @@
 extends Node
-## Autoload. Playing together: up to four in the host's world. The host's `Realm` decides everything for everyone; a guest
-## asks it over a line and is sent what changed. Each machine moves its own hero, and one machine in each land moves the
-## foes there (the host where it stands, elsewhere whoever holds the realm's lease). Friends are `Friend`s among
-## `Fighter.all`. Other parts of the game add their own events with `tell` and `heard`, and what a land's runner must show
-## every moment with `showing`.
+## Autoload. Playing together: opening our world to friends, joining theirs, who is here, what they write, and a record of
+## what the network did. It knows nothing of heroes and foes: `Coop` does, and speaks through `send` and `got`.
+##
+## One console hosts and the others connect to it directly over ENet (UDP). No server, account or paid service takes part, so
+## the consoles must be able to reach each other: the same home network. Friends only: a guest is trusted with their own hero.
 
-## A friend came, left, or is being looked for again.
-signal friends_changed
-## Something a friend's machine told: see `tell`.
-signal heard(what: String, args: Dictionary, from: String)
-## A line of talk. `mine` when we said it.
-signal talked(who: String, text: String, mine: bool)
-## "" | "opening" | "open" | "calling" | "playing" | "searching" (the host cannot be heard; we keep calling)
-signal state_changed(to: String)
-## Our hero lies wounded and a friend may pull them up: seconds left, and who kneels by them. 0 when it is over.
-signal bleeding(left: float, helper: String)
+signal changed
+## Our world is open, or we stand in a friend's.
+signal entered
+## It is over; `why` is for the player, "" when it was their own choice.
+signal closed(why: String)
+signal joined(id: int)
+signal parted(id: int)
+## A friend's machine says something: the host hears its guests, a guest hears the host (id 1).
+signal got(from: int, what: StringName, data: Variant)
+signal heard(who: String, text: String)
+signal said(text: String)
+## Host: somebody new wants to come in, and waits for `answer`.
+signal knocked(id: int, who: String)
 
-const VERSION := 1
+enum { ALONE, HOST, JOINING, GUEST }
+
+## Raise this whenever what is sent changes: two different versions must refuse each other, not misread each other.
+const PROTO := 2
+## An Xbox app may not use ports 57344 to 65535, and fixed ones belong between 1025 and 49151.
+const PORT := 28765
+const FIND_PORT := 28766
 const SEATS := 4
-const QUIET := 6000          ## ms without a word before a friend is taken out of the land
-const GIVE_UP := 60000       ## ms a guest looks for a lost host, and a host keeps a lost guest's seat warm
-const ASK_TIME := 12000      ## ms a guest waits for one answer
-const HOME_CARE := 45.0      ## seconds between two copies of a guest's hero sent home
-const MAX_TEXT := 160
-## What no guest may ask, whoever they are: the world and its characters are the host's to make and end.
-const NOT_FOR_GUESTS: Array[String] = ["register", "create_world", "create_character", "delete_character", "delete_world", "leave_world", "kick",
-	"join", "enter", "rename_world"]
+const NAME_MAX := 18
+## A world's code, as the web game's server makes them: no letter or number that reads like another.
+const CODE := 6
+const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const TEXT_MAX := 120
+const FILE := "user://net.cfg"
+const HELLO_TIME := 6.0
+const JOIN_TIME := 5.0
+const AGAIN := 3.0
+## How long a lost connection is tried again: a router needs most of a minute to start.
+const PATIENCE := 60.0
+## How long the seat of somebody whose connection dropped is kept, and they come back to it unasked.
+const SEAT_KEPT := 40.0
+## How long the host may take to say yes or no.
+const ANSWER := 60.0
+## How long a world is looked for by its code.
+const SEEK := 7.0
+const SAME_VERSION := "Both consoles need the same version of the game."
+const FULL := "That world already has four players."
+const HOST_GONE := "The host has gone. Your character is safe."
+## What a guest may write: so many lines at once, then one each so many seconds.
+const LINES := 5.0
+const LINE_EVERY := 1.6
+const REPORT := 60.0
+const OLD_LINES := 40
 
-class Peer:
-	var cid := ""
-	var ch := ""
-	var name := ""
-	var look: Dictionary = {}
-	var line: Line
-	var who := ""
-	var at := 0          ## when last heard
-	var welcomed := 0
-	var zone := ""
-	var seen := 0        ## the revision of the realm it was last sent
-	var home := 0.0
-	var friend: Friend
-	var worn: Dictionary = {}
-	var asks := 0.0
-	var gone := false
+var state := ALONE
+## Everybody here by network id, the host as 1: {name, seat}.
+var roster: Dictionary = {}
+var my_name := "Wanderer"
+var last_address := ""
+## The code of our own world. It stays the same until a new journey begins.
+var code := ""
+## Host: who waits at the door, by network id: {name, key, seconds}.
+var asking: Dictionary = {}
+var port := PORT
+var find_port := FIND_PORT
+var finder: NetFinder
+## The last lines written, {who, text}; `who` is "" for news.
+var lines: Array[Dictionary] = []
+var journal := PackedStringArray()
+var file := FILE
+## Ours. Tests pretend to be another version.
+var proto := PROTO
 
-var state := ""
-var role := ""
-var cid := ""
-var problem := ""
-var peers: Dictionary[String, Peer] = {}
-## Characters whose talk and voice we do not want.
-var muted: Dictionary[String, bool] = {}
-## name -> [Callable() -> Variant, Callable(Variant)]: what the runner of a land sends along with its foes, and what
-## the others do with it.
-var showing: Dictionary[String, Array] = {}
-## Our own journey, kept safe while its hero is away.
-var home: Realm
-
-var _seal: Seal
-var _lines: Array[Line] = []
-var _host := ""
-var _home_slot := 0
-var _home_player := ""
-var _home_hero := ""
-var _home_came := false
-var _take_over := 0
+var _enet: ENetMultiplayerPeer
+var _id := 1
 var _clock := 0.0
-var _since := 0.0
-var _views := 0.0
-var _n := 0
-var _answers: Dictionary[int, Dictionary] = {}
-var _heard_host := 0
-var _called := 0
-var _code := ""
-var _address := ""
-var _runner := ""
-var _runs := true
-var _lease := 0
-var _worn_sent := ""
-var _down := 0.0
-var _down_look := 0.0
-var _hero: Hero
+var _lost := -1.0 ## seconds since the connection was lost, or -1
+var _key := "" ## tells the host that whoever knocks is the one it still believes to be here
+var _keys: Dictionary = {} ## host: id -> theirs
+var _kept: Dictionary = {} ## host: key -> {seat, left} of those whose connection dropped
+var _seeking := "" ## the code of the world we look for
+var _asked := false ## the host has been asked about us, and has not answered yet
+var _realm := "" ## the last world we shared, for while the connection is down
+var _their_code := ""
+var _again := 0.0
+var _waiting: Dictionary = {} ## host: connected, not yet let in -> seconds
+var _purse: Dictionary = {} ## host: id -> {left, at}
+var _since_report := 0.0
+var _sent := 0
+var _received := 0
+var _wake := ALONE
+var _sought := false
+var _host_id := ""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	Game.leaving.connect(_on_leaving)
-	Land.arrived.connect(func(_zone: String) -> void: _new_land())
-	set_process(false)
+	_key = "%08x%08x" % [randi(), randi()]
+	read()
+	# guests speak only to the host, who passes on what the others should know
+	(multiplayer as SceneMultiplayer).server_relay = false
+	multiplayer.peer_connected.connect(_on_connected)
+	multiplayer.peer_disconnected.connect(_on_gone)
+	multiplayer.connected_to_server.connect(_on_reached)
+	multiplayer.connection_failed.connect(_on_failed)
+	multiplayer.server_disconnected.connect(_on_lost)
+	finder = NetFinder.new()
+	add_child(finder)
 
 
-func active() -> bool:
-	return role != ""
+func is_host() -> bool:
+	return state == HOST
 
 
-## Whether we move this land's foes.
-func runs() -> bool:
-	return _runs
+## The network went away under our open world, and it has not opened again yet.
+func shut() -> bool:
+	return state == HOST and _lost >= 0.0
 
 
-## The machine that moves a land's foes, "" when it is ours or nobody's.
-func runner_of(zone: String) -> String:
-	return "" if _runs or zone != Land.zone else _runner
+func is_guest() -> bool:
+	return state == GUEST
 
 
-func code() -> String:
-	return _code
+## Others are in this world with us, so its time cannot stop.
+func shared() -> bool:
+	return state == GUEST or roster.size() > 1
 
 
-func _set(to: String) -> void:
-	if state != to:
-		state = to
-		state_changed.emit(to)
+func me() -> int:
+	return _id
 
 
-# ------------------------------------------------------------------ letting friends in
+## The world we share: its host's. In the web game a world is named so until its maker gives it another name.
+func realm() -> String:
+	if roster.has(1):
+		_realm = named(name_of(1))
+	return _realm
 
-## Opens our world. The code to give friends is `code()`. "" or what went wrong.
-func open_door() -> String:
-	if active():
-		return ""
-	if Game.realm == null or not Game.playing():
-		return "Open a journey first"
-	role = "host"
-	cid = Game.session
-	_code = Game.world["code"]
-	_seal = Seal.new(_code)
-	_lines = [HomeLine.open_door(_seal.topic)]
-	var far := FarLine.on(_seal.topic)
-	if far:
-		_lines.append(far)
-	for l in _lines:
-		_listen(l)
-	if _lines.all(func(l: Line) -> bool: return l.state not in ["", "up"]):
-		problem = _lines[0].state
-		_shut()
-		return problem
-	Game.open_door = true
-	set_process(true)
-	_set("open")
+
+static func named(host: String) -> String:
+	return "%s's Realm" % host
+
+
+## The code friends can join the world we are in with.
+func world_code() -> String:
+	return code if state == HOST else _their_code
+
+
+func name_of(id: int) -> String:
+	return str(roster.get(id, {}).get("name", "Somebody"))
+
+
+# ------------------------------------------------------------------ opening and joining
+
+## Opens our world. "" or what is wrong, in words for the player.
+func open() -> String:
+	if state != ALONE:
+		return "You are already playing together."
+	if code == "":
+		new_code()
+	_host_id = "%08x%08x" % [randi(), randi()]
+	if not _open_door():
+		return "The world could not be opened: this console would not give the game its network port."
+	state = HOST
+	_id = 1
+	_lost = -1.0
+	roster = {1: {"name": my_name, "seat": 0}}
+	changed.emit()
+	entered.emit()
 	return ""
 
 
-func shut_door() -> void:
-	if role != "host":
-		return
-	for p: Peer in peers.values():
-		_send_home(p)
-		_say(p, {"k": "e", "w": "shut", "a": {}}, true)
-		_let_go(p)
-	_shut()
+func _open_door() -> bool:
+	finder.stop()
+	_enet = ENetMultiplayerPeer.new()
+	# one place more than there are seats, so that a fifth player is told why and not left to wait
+	var err := _enet.create_server(port, SEATS)
+	if err != OK:
+		note("could not open UDP port %d: %s" % [port, error_string(err)])
+		_enet = null
+		return false
+	multiplayer.multiplayer_peer = _enet
+	for key: String in _kept:
+		_kept[key].left = SEAT_KEPT
+	finder.answer = func() -> Dictionary:
+		return {"id": _host_id, "name": my_name, "players": roster.size(), "max": SEATS, "port": port, "proto": proto, "code": code}
+	err = finder.listen()
+	note("opened as \"%s\", code %s, on %s, UDP port %d; %s" % [my_name, code, ", ".join(addresses()), port,
+		"answering searches on %d" % find_port if err == OK else "searches will not find it (port %d: %s)" % [find_port, error_string(err)]])
+	return true
 
 
-## The host sends a guest away.
-func send_away(who: String) -> void:
-	var p: Peer = peers.get(who)
-	if role != "host" or p == null:
-		return
-	_say(p, {"k": "shut", "why": "The host has closed the door"}, true)
-	_let_go(p)
+## Joins the world at an address, "192.168.1.20" or "192.168.1.20:28765". "" or what is wrong.
+func join(address: String) -> String:
+	if state != ALONE:
+		return "You are already playing together."
+	var where := parse(address)
+	if where.is_empty():
+		return "That is not an address. It looks like 192.168.1.20."
+	last_address = address.strip_edges()
+	write()
+	_lost = -1.0
+	return _reach()
 
 
-func _let_go(p: Peer) -> void:
-	if role == "host" and Game.realm:
-		Game.realm.ask(p.ch, "leave")
-	_drop(p)
-	peers.erase(p.cid)
-	friends_changed.emit()
+## Joins the world with this code, wherever on the network it is. "" or what is wrong.
+func join_code(typed: String) -> String:
+	if state != ALONE:
+		return "You are already playing together."
+	var wanted := plain_code(typed)
+	if wanted.length() != CODE:
+		return "A world code is six letters and numbers."
+	if not finder.looking() and finder.look() != OK:
+		return "This console could not start a connection. Is it on the network?"
+	_seeking = wanted
+	_lost = -1.0
+	_again = 0.0
+	_clock = 0.0
+	state = JOINING
+	note("looking for the world %s" % wanted)
+	changed.emit()
+	return ""
 
 
-func _drop(p: Peer) -> void:
-	if p.friend:
-		Near.drop("raise_" + p.cid)
-		p.friend.queue_free()
-		p.friend = null
-
-
-# ------------------------------------------------------------------ going to a friend
-
-## Takes the hero of one of our journeys to a friend's world. "" once we stand in it, or what went wrong. Awaited.
-func join(slot: int, code_: String, address := "") -> String:
-	if active() or Game.playing():
-		return "Leave this journey first"
-	var clean := ""
-	for c in code_.to_upper():
-		if c >= "0" and c <= "9" or c >= "A" and c <= "Z":
-			clean += c
-	if clean.length() < 4:
-		return "That code is too short"
-	var read := Game.peek(slot)
-	if read.has("error"):
-		return read["error"]
-	home = read["realm"]
-	_home_slot = slot
-	_home_player = read["player"]
-	var ours := home.export_character(read["hero"])
-	_home_hero = read["hero"]
-	role = "guest"
-	problem = ""
-	cid = Crypto.new().generate_random_bytes(16).hex_encode()
-	_code = clean
-	_address = address
-	_seal = Seal.new(clean)
-	set_process(true)
-	_set("calling")
-	_call_lines()
-	var until := Time.get_ticks_msec() + 15000
-	while role == "guest" and state == "calling" and Time.get_ticks_msec() < until:
-		if Time.get_ticks_msec() - _called > 1000:
-			_called = Time.get_ticks_msec()
-			_shout({"k": "hello", "v": VERSION, "player": _home_player, "hero": ours})
-		await get_tree().process_frame
-	if state == "playing":
-		return ""
-	if problem == "":
-		problem = "No open world answered to that code"
-	var said := problem
-	_shut()
-	return said
-
-
-func _call_lines() -> void:
-	for l in _lines:
-		l.close()
-	_lines = [HomeLine.call_host(_seal.topic, _address)]
-	if _address == "":
-		var far := FarLine.on(_seal.topic)
-		if far:
-			_lines.append(far)
-	for l in _lines:
-		_listen(l)
-
-
-## Back to the title from a friend's world: our hero comes home first.
-func go_home() -> void:
-	if role != "guest":
-		return
-	if state == "playing":
-		await Game.beat()
-		_home_came = false
-		tell("bye", {}, _host)
-		var until := Time.get_ticks_msec() + 3000
-		while not _home_came and role == "guest" and Time.get_ticks_msec() < until:
-			await get_tree().process_frame
-	if role == "guest":
-		Game.leave()
-
-
-func _on_leaving() -> void:
-	if role == "host":
-		shut_door()
-	elif role == "guest" and state != "calling":
-		if not _home_came:
-			tell("bye", {}, _host)
-		_shut()
-
-
-func _shut() -> void:
-	for p: Peer in peers.values():
-		_drop(p)
-	peers.clear()
-	for l in _lines:
-		l.close()
-	_lines.clear()
-	for n: int in _answers:
-		_answers[n]["r"] = {"error": "The line to your friend is gone"}
-	role = ""
-	_host = ""
-	_runner = ""
-	_runs = true
-	_worn_sent = ""
-	_down = 0.0
-	home = null
-	Game.open_door = false
-	Game.carrier = Callable()
-	Foes.run(true)
-	set_process(false)
-	_set("")
-	friends_changed.emit()
-
-
-# ------------------------------------------------------------------ messages
-
-func _listen(l: Line) -> void:
-	l.heard.connect(func(who: String, data: PackedByteArray) -> void: _receive(l, who, data))
-	l.lost.connect(func(who: String) -> void:
-		for p: Peer in peers.values():
-			if p.line == l and p.who == who:
-				p.at = mini(p.at, Time.get_ticks_msec() - QUIET))
-
-
-## Tells the others something: `to` is a machine, or "" for everyone. Quick things that are soon told again go unsure.
-func tell(what: String, args: Dictionary, to := "", sure := true) -> void:
-	if role == "":
-		return
-	var msg := {"k": "e", "w": what, "a": args, "c": cid}
-	if to:
-		msg["to"] = to
-	_route(msg, sure, "")
-
-
-## Sends to everyone it is for. A guest gives it to the host, who passes it on where the line itself does not.
-func _route(msg: Dictionary, sure: bool, from: String) -> void:
-	var to: String = msg.get("to", "")
-	var data := _seal.close(msg)
-	if role == "guest":
-		var h: Peer = peers.get(_host)
-		if h:
-			h.line.send(h.who, data, sure)
-		return
-	var came: Peer = peers.get(from)
-	var said: Dictionary = {}
-	for p: Peer in peers.values():
-		if p.cid == from or to != "" and p.cid != to or came and came.line == p.line and p.line.shared:
-			continue
-		if p.line.shared:
-			if said.has(p.line):
-				continue
-			said[p.line] = true
-		p.line.send(p.who, data, sure)
-
-
-func _say(p: Peer, msg: Dictionary, sure: bool) -> void:
-	msg["c"] = cid
-	msg["to"] = p.cid
-	p.line.send(p.who, _seal.close(msg), sure)
-
-
-## Before we know who is there.
-func _shout(msg: Dictionary) -> void:
-	msg["c"] = cid
-	var data := _seal.close(msg)
-	for l in _lines:
-		if l.state == "up":
-			l.send("", data, true)
-
-
-func _receive(l: Line, who: String, data: PackedByteArray) -> void:
-	if _seal == null:
-		return
-	var m := _seal.open(data)
-	if m.is_empty() or not m.get("c") is String or m["c"] == cid:
-		return
-	var from: String = m["c"]
-	var p: Peer = peers.get(from)
-	if role == "host" and m.get("k") == "hello":
-		_welcome(l, who, from, m)
-		return
-	if role == "guest" and p == null and m.get("k") == "welcome" and m.get("to") == cid and (_host == "" or state == "searching"):
-		_arrive(l, who, from, m)
-		return
-	if role == "guest" and m.get("k") == "no" and m.get("to") == cid and state == "calling":
-		problem = str(m.get("why", "The host said no"))
-		_set("refused")
-		return
-	if p == null or p.line != l or not l.shared and role == "host" and p.who != who:
-		# on a home line a guest hears its friends only through the host
-		if role != "guest" or p == null:
-			return
-	p.at = Time.get_ticks_msec()
-	if role == "guest" and l == peers[_host].line and (not l.shared or from == _host):
-		_heard_host = p.at
-	var to: String = m.get("to", "")
-	if role == "host" and m.get("k") in ["s", "e", "v"] and to != cid:
-		_route(m, m["k"] == "e", from)
-	if to != "" and to != cid:
-		return
-	match m.get("k"):
-		"s":
-			_see(p, m)
-		"e":
-			if m.get("w") is String and m.get("a") is Dictionary:
-				_event(m["w"], m["a"], p)
-		"ask":
-			if role == "host":
-				_answer(p, m)
-		"a", "view", "hero", "who":
-			if from == _host:
-				_from_host(m)
-
-
-# ------------------------------------------------------------------ the host's side
-
-func _welcome(l: Line, who: String, from: String, m: Dictionary) -> void:
-	var refuse := func(why: String) -> void:
-		l.send(who, _seal.close({"k": "no", "c": cid, "to": from, "why": why}), true)
-	if m.get("v") != VERSION:
-		refuse.call("Your friend's game is a different version: both need the latest")
-		return
-	var again: Peer = peers.get(from)
-	if again and not again.gone and not m.get("again", false):
-		return # it shouts more than once, and on every line it has
-	if m.get("again", false) and again and again.line == l and again.who == who and Time.get_ticks_msec() - again.welcomed < 1500:
-		return
-	if again == null and peers.size() >= SEATS - 1:
-		refuse.call("Four players are already in that world")
-		return
-	var realm := Game.realm
-	var ch: String = again.ch if again else ""
-	if again == null:
-		if not m.get("player") is String or m["player"] == Game.player or not m.get("hero") is Dictionary:
-			refuse.call("That hero already belongs to this world")
-			return
-		ch = realm.adopt_character(m["hero"], m["player"])
-		if ch == "":
-			refuse.call("That hero could not be let in")
-			return
-		for p: Peer in peers.values():
-			if p.ch == ch:
-				_let_go(p) # the same hero on a new line: the old one is dead
-				break
-	var r := realm.ask(ch, "join", {"code": _code})
-	if r.has("error"):
-		refuse.call(r["error"])
-		return
-	var p := again if again else Peer.new()
-	p.cid = from
-	p.ch = ch
-	p.name = r["character"]["name"]
-	p.look = r["character"]["look"] if r["character"].get("look") is Dictionary else {}
-	p.line = l
-	p.who = who
-	p.at = Time.get_ticks_msec()
-	p.welcomed = p.at
-	p.gone = false
-	p.seen = realm.revision
-	peers[from] = p
-	_say(p, {"k": "welcome", "r": r, "view": realm.member_view(ch), "who": _roll()}, true)
-	_send_roll()
-	_make_friend(p)
-	_worn_sent = ""
-	Game.sync()
-	Game.say(p.name + (" is back" if again else " has joined you"))
-	friends_changed.emit()
-
-
-func _roll() -> Array:
-	var out: Array = [{"c": cid, "ch": Game.hero, "name": Game.sheet["name"], "look": Game.sheet.get("look", {}), "host": true}]
-	for p: Peer in peers.values():
-		out.append({"c": p.cid, "ch": p.ch, "name": p.name, "look": p.look})
+## What was typed, as a code is written.
+static func plain_code(typed: String) -> String:
+	var out := ""
+	for c in typed.to_upper():
+		if c >= "A" and c <= "Z" or c >= "0" and c <= "9":
+			out += c
 	return out
 
 
-func _send_roll() -> void:
-	for p: Peer in peers.values():
-		_say(p, {"k": "who", "who": _roll()}, true)
+## A code nobody has used: another journey is another world.
+func new_code() -> void:
+	code = ""
+	for i in CODE:
+		code += CODE_LETTERS[randi() % CODE_LETTERS.length()]
+	write()
 
 
-func _answer(p: Peer, m: Dictionary) -> void:
-	var rule: Variant = m.get("r")
-	var args: Variant = m.get("a")
-	if not rule is String or not args is Dictionary or not m.get("n") is int:
+## What we are waiting for while we join, for the player.
+func waiting_for() -> String:
+	if _seeking:
+		return "Looking for that world..."
+	return "Waiting for the host to let you in..." if _asked else "Knocking at %s..." % last_address
+
+
+## {host, port}, or {} if it is no IPv4 address.
+func parse(address: String) -> Dictionary:
+	var parts := address.strip_edges().split(":")
+	if parts.size() > 2 or not parts[0].is_valid_ip_address() or parts[0].contains(":"):
+		return {}
+	if parts.size() == 2 and (not parts[1].is_valid_int() or int(parts[1]) < 1 or int(parts[1]) > 65535):
+		return {}
+	return {"host": parts[0], "port": int(parts[1]) if parts.size() == 2 else port}
+
+
+func _reach() -> String:
+	finder.stop()
+	_seeking = ""
+	_asked = false
+	var where := parse(last_address)
+	_drop()
+	_enet = ENetMultiplayerPeer.new()
+	var err := _enet.create_client(where.host, where.port)
+	_clock = 0.0
+	_again = 0.0
+	if err != OK:
+		note("could not start a connection to %s: %s" % [last_address, error_string(err)])
+		_enet = null
+		state = ALONE
+		changed.emit()
+		return "This console could not start a connection. Is it on the network?"
+	multiplayer.multiplayer_peer = _enet
+	state = JOINING
+	note("knocking at %s:%d" % [where.host, where.port])
+	changed.emit()
+	return ""
+
+
+## Leaves, or closes our world. `why` goes to the player only when it was not their own doing.
+func leave(why := "") -> void:
+	if state == ALONE:
 		return
-	p.asks += 1.0
-	var r: Dictionary
-	if rule in NOT_FOR_GUESTS or p.asks > 90.0:
-		r = {"error": "The host does not allow that"}
+	note("left%s" % (": " + why if why else ""))
+	_farewell("closed")
+	_over(why)
+
+
+## Host: a friend is asked to go.
+func send_away(id: int) -> void:
+	if state == HOST and id != 1 and roster.has(id):
+		note("sent %s (%d) away" % [name_of(id), id])
+		_turn_down(id, "The host has asked you to leave.")
+		_out(id)
+
+
+## Host: lets in whoever knocked, or not.
+func answer(id: int, yes: bool) -> void:
+	if state != HOST or not asking.has(id):
+		return
+	var a: Dictionary = asking[id]
+	asking.erase(id)
+	note("%s (%d) is %s" % [a.name, id, "let in" if yes else "refused"])
+	if not yes:
+		_turn_down(id, "%s did not let you in." % my_name)
+	elif roster.size() + _kept.size() >= SEATS:
+		_turn_down(id, FULL)
 	else:
-		r = Game.realm.ask(p.ch, rule, args)
-	var view := Game.realm.member_view(p.ch, p.seen)
-	p.seen = Game.realm.revision
-	_say(p, {"k": "a", "n": m["n"], "r": r, "view": view}, true)
-	Game.sync()
+		_let_in(id, a.name, a.key)
+	changed.emit()
 
 
-func _tend(dt: float) -> void:
-	var now := Time.get_ticks_msec()
-	_views += dt
-	var look := _views >= 0.1
-	if look:
-		_views = 0.0
-	for p: Peer in peers.values():
-		p.asks = maxf(0.0, p.asks - dt * 30.0)
-		if now - p.at > QUIET:
-			if not p.gone:
-				p.gone = true
-				Game.realm.ask(p.ch, "leave")
-				_drop(p)
-				Game.say(p.name + " cannot be heard")
-				friends_changed.emit()
-			elif now - p.at > GIVE_UP:
-				_let_go(p)
-				_send_roll()
-			continue
-		if look and Game.realm.revision != p.seen:
-			var view := Game.realm.member_view(p.ch, p.seen)
-			p.seen = Game.realm.revision
-			if view.size() > 2:
-				_say(p, {"k": "view", "view": view}, true)
-		p.home += dt
-		if p.home > HOME_CARE:
-			_send_home(p)
+func _over(why: String) -> void:
+	_drop()
+	finder.stop()
+	state = ALONE
+	roster = {}
+	_lost = -1.0
+	_again = 0.0
+	_waiting.clear()
+	_purse.clear()
+	_keys.clear()
+	_kept.clear()
+	asking.clear()
+	_seeking = ""
+	_asked = false
+	lines.clear()
+	closed.emit(why)
+	changed.emit()
+	if why:
+		said.emit(why)
 
 
-## A guest's hero as it is now, for its own console to keep.
-func _send_home(p: Peer) -> void:
-	p.home = 0.0
-	_say(p, {"k": "hero", "hero": Game.realm.export_character(p.ch)}, true)
+func _drop() -> void:
+	if _enet:
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+		_enet.close()
+		_enet = null
 
 
-# ------------------------------------------------------------------ the guest's side
-
-func _arrive(l: Line, who: String, from: String, m: Dictionary) -> void:
-	if not m.get("r") is Dictionary or not m.get("view") is Dictionary:
+## Tells everybody that we go. The word needs a frame or two of its own on the other side: come together with the end of
+## the connection it is never read, and a friend would knock for a minute at a world that was closed on purpose.
+func _farewell(how: String) -> void:
+	if not _enet or _enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
-	var back := state == "searching"
-	_host = from
-	var h := Peer.new()
-	h.cid = from
-	h.line = l
-	h.who = who
-	h.at = Time.get_ticks_msec()
-	_heard_host = h.at
-	peers = {from: h}
-	for other in _lines:
-		if other != l:
-			other.close()
-	_lines = [l]
-	Game.carrier = _ask_host
-	var r: Dictionary = m["r"]
-	Game.hero = r["character"]["id"]
-	Game.player = _home_player
-	if back:
-		Game.session = r["session"]
-		Game.take(m["view"])
-		_take_roll(m.get("who", []))
-		_set("playing")
-		_worn_sent = ""
-		Game.say("Together again")
+	if state == HOST:
+		for id in multiplayer.get_peers():
+			_bye.rpc_id(id, how)
+	else:
+		_bye.rpc_id(1, how)
+	_enet.host.flush()
+	OS.delay_msec(60)
+
+
+# ------------------------------------------------------------------ the door
+
+func _on_connected(id: int) -> void:
+	if state != HOST:
 		return
-	await Game.admit(r)
-	if role != "guest":
+	var p := _enet.get_peer(id)
+	p.set_timeout(32, 4000, 9000)
+	_waiting[id] = 0.0
+	note("somebody knocks from %s (%d)" % [p.get_remote_address(), id])
+
+
+func _on_reached() -> void:
+	note("reached the host, saying hello")
+	_enet.get_peer(1).set_timeout(32, 4000, 9000)
+	_hello.rpc_id(1, {"proto": proto, "name": my_name, "key": _key})
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _hello(d: Dictionary) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if state != HOST or not _waiting.has(id):
 		return
-	Game.take(m["view"])
-	_take_roll(m.get("who", []))
-	_worn_sent = ""
-	_set("playing")
-	Game.entered.emit()
-
-
-func _ask_host(rule: String, args: Dictionary) -> Dictionary:
-	_n += 1
-	var n := _n
-	var h: Peer = peers.get(_host)
-	if h == null:
-		return {"error": "Looking for your friend…"}
-	_answers[n] = {}
-	_say(h, {"k": "ask", "n": n, "r": rule, "a": args}, true)
-	var until := Time.get_ticks_msec() + ASK_TIME
-	while _answers[n].is_empty() and Time.get_ticks_msec() < until:
-		await get_tree().process_frame
-	var r: Dictionary = _answers[n].get("r", {"error": "Your friend's console did not answer"})
-	_answers.erase(n)
-	return r
-
-
-func _from_host(m: Dictionary) -> void:
-	match m["k"]:
-		"a":
-			if m.get("view") is Dictionary:
-				Game.take(m["view"])
-			if _answers.has(m.get("n")) and m.get("r") is Dictionary:
-				_answers[m["n"]] = {"r": m["r"]}
-		"view":
-			if m.get("view") is Dictionary:
-				Game.take(m["view"])
-		"who":
-			_take_roll(m.get("who", []))
-		"hero":
-			_keep_home(m.get("hero"))
-
-
-## Our hero as the host has it goes into our own journey, so that nothing won is lost if the line goes.
-func _keep_home(hero: Variant) -> void:
-	if home == null or not hero is Dictionary or not hero.get("character") is Dictionary:
+	_waiting.erase(id)
+	if not d.get("proto") is int or d.proto != proto:
+		note("turned %d away: their version is %s, ours %d" % [id, d.proto if d.get("proto") is int else "unknown", proto])
+		_turn_down(id, SAME_VERSION)
 		return
-	var id: String = hero.get("id", "")
-	if not home.characters.has(id):
+	# back before we noticed that they were gone: the one we still see is only what is left of them
+	var key := str(d.get("key", "")).left(40)
+	var old: Variant = _keys.find_key(key) if key else null
+	if old != null:
+		note("%s (%d) knocks again as %d" % [name_of(old), old, id])
+		_enet.disconnect_peer(old)
+		_drop_out(old, false)
+	# a seat kept for somebody else is not free, but one who has a seat here is not kept from it either
+	if roster.size() + _kept.size() - int(_kept.has(key)) >= SEATS:
+		note("turned %d away: full" % id)
+		_turn_down(id, FULL)
 		return
-	# two consoles' clocks need not agree; what comes home is always the later
-	hero["character"]["updated_at"] = maxi(int(home.characters[id]["updated_at"]) + 1, int(hero["character"].get("updated_at", 0)))
-	_home_came = true
-	if home.adopt_character(hero, _home_player) == id:
-		Game.store(home, _home_slot)
-
-
-func _take_roll(list: Variant) -> void:
-	if not list is Array:
+	var who := clean(str(d.get("name", "")), NAME_MAX)
+	who = who if who else "Wanderer"
+	if _kept.has(key):
+		_let_in(id, who, key)
 		return
-	var here: Dictionary = {}
-	for e: Variant in list:
-		if not e is Dictionary or not e.get("c") is String or e["c"] == cid:
-			continue
-		here[e["c"]] = true
-		var p: Peer = peers.get(e["c"])
-		if p == null:
-			p = Peer.new()
-			p.cid = e["c"]
-			p.line = peers[_host].line
-			p.who = peers[_host].who
-			p.at = Time.get_ticks_msec()
-			peers[p.cid] = p
-		p.ch = str(e.get("ch", ""))
-		p.name = str(e.get("name", "")).left(24)
-		p.look = e["look"] if e.get("look") is Dictionary else {}
-		_make_friend(p)
-	for id: String in peers.keys():
-		if not here.has(id):
-			_drop(peers[id])
-			peers.erase(id)
-	friends_changed.emit()
+	# the same console knocks again: the one that knocked before has gone
+	for other: int in asking.keys():
+		if key and asking[other].key == key:
+			asking.erase(other)
+	asking[id] = {"name": who, "key": key, "seconds": 0.0}
+	note("%s (%d) wants to join" % [who, id])
+	_wait.rpc_id(id)
+	knocked.emit(id, who)
+	changed.emit()
 
 
-func _seek() -> void:
-	var now := Time.get_ticks_msec()
-	if state == "playing" and now - _heard_host > QUIET:
-		_set("searching")
-		Game.say("Your friend's world cannot be heard. Calling…")
-		for p: Peer in peers.values():
-			_drop(p)
-		_called = 0
-	if state != "searching":
+func _let_in(id: int, who: String, key: String) -> void:
+	var taken := roster.values().map(func(r: Dictionary) -> int: return r.seat)
+	var seat := 1
+	if _kept.has(key):
+		seat = _kept[key].seat
+		_kept.erase(key)
+	for k: String in _kept:
+		taken.append(_kept[k].seat)
+	while taken.has(seat):
+		seat = seat % (SEATS - 1) + 1
+	roster[id] = {"name": _free_name(who), "seat": seat}
+	_keys[id] = key
+	note("%s came in (%d, seat %d)" % [name_of(id), id, seat])
+	_welcome.rpc_id(id, roster, code)
+	_tell_roster()
+	joined.emit(id)
+	changed.emit()
+	_news("%s joined the world." % name_of(id))
+
+
+## The host is being asked: no hurry on our side.
+@rpc("authority", "call_remote", "reliable")
+func _wait() -> void:
+	if state == JOINING:
+		_asked = true
+		note("the host is being asked")
+		changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _welcome(r: Dictionary, its_code: String) -> void:
+	if state != JOINING:
 		return
-	if now - _heard_host > GIVE_UP:
-		problem = "The line to your friend was lost. Your hero is home with what they carried when last heard."
-		Game.leave()
-		Game.say(problem)
+	state = GUEST
+	_asked = false
+	_id = multiplayer.get_unique_id()
+	_lost = -1.0
+	_their_code = plain_code(its_code).left(CODE)
+	roster = r
+	note("let in by %s as %d after %.1f s; here: %s" % [name_of(1), me(), _clock, ", ".join(roster.values().map(func(x: Dictionary) -> String: return x.name))])
+	changed.emit()
+	entered.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _who(r: Dictionary) -> void:
+	if state != GUEST:
 		return
-	if now - _called > 2000:
-		if (now - _heard_host) % 10000 < 2100 or _lines.all(func(l: Line) -> bool: return l.state not in ["", "up"]):
-			_call_lines()
-		_called = now
-		peers.erase(_host)
-		_shout({"k": "hello", "v": VERSION, "again": true, "player": _home_player, "hero": home.export_character(_home_hero)})
+	var was := roster
+	roster = r
+	for id: int in was:
+		if not r.has(id):
+			parted.emit(id)
+	for id: int in r:
+		if not was.has(id):
+			joined.emit(id)
+	changed.emit()
 
 
-# ------------------------------------------------------------------ heroes
+@rpc("authority", "call_remote", "reliable")
+func _refused(why: String) -> void:
+	if state in [JOINING, GUEST]:
+		note("refused: " + why)
+		_over(why)
 
-func _make_friend(p: Peer) -> void:
-	if p.friend or Stage.now == null or p.ch == "":
+
+@rpc("any_peer", "call_remote", "reliable")
+func _bye(how: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if state == HOST:
+		note("%s (%d) says goodbye (%s)" % [name_of(id), id, "aside" if how == "aside" else "left"])
+		if how != "aside":
+			_out(id) # of their own will: no seat is kept
+	elif state in [GUEST, JOINING] and id == 1:
+		if how == "aside":
+			note("the host has put the game aside")
+			_lost = maxf(_lost, 0.0) # we were at the door at least, and knock again
+			_retry()
+		else:
+			note("the host closed the world")
+			_over(HOST_GONE)
+
+
+## A reason first, and then the door: it closes once the other console has said that the reason arrived.
+func _turn_down(id: int, why: String) -> void:
+	_refused.rpc_id(id, why)
+	_enet.get_peer(id).peer_disconnect_later()
+
+
+func _on_gone(id: int) -> void:
+	if state != HOST:
 		return
-	p.friend = Friend.new()
-	p.friend.setup(p.cid, p.ch, p.name, p.look)
-	Stage.now.add_child(p.friend)
-	if p.worn:
-		p.friend.wears(p.worn)
-	Near.put("raise_" + p.cid, Vector3.ZERO, func() -> String:
-		return "Pull %s up" % p.name if p.friend and p.friend.downed and p.friend.visible else "", _raise.bind(p), 2.4, 5.0, p.friend)
+	_waiting.erase(id)
+	if asking.erase(id):
+		changed.emit()
+	_drop_out(id)
 
 
-func _new_land() -> void:
-	if not active():
+## Their connection is gone, but they may be back: their seat waits a while.
+func _drop_out(id: int, told := true) -> void:
+	if roster.has(id) and _keys.get(id, ""):
+		_kept[_keys[id]] = {"seat": roster[id].seat, "left": SEAT_KEPT}
+	_out(id, told)
+
+
+## Host: it is our own door that goes, and everybody may come back to where they were.
+func _keep_seats() -> void:
+	asking.clear()
+	for id: int in _keys:
+		if _keys[id] and roster.has(id):
+			_kept[_keys[id]] = {"seat": roster[id].seat, "left": SEAT_KEPT}
+
+
+## Nothing more is sent to whoever is out, though their connection may take a moment longer to end.
+func _out(id: int, told := true) -> void:
+	_purse.erase(id)
+	_keys.erase(id)
+	if roster.has(id):
+		var who := name_of(id)
+		roster.erase(id)
+		note("%s (%d) is gone" % [who, id])
+		_tell_roster()
+		parted.emit(id)
+		changed.emit()
+		if told:
+			_news("%s left the world." % who)
+
+
+func _on_failed() -> void:
+	if state == JOINING:
+		note("no answer from %s" % last_address)
+		_retry()
+
+
+func _on_lost() -> void:
+	if state in [GUEST, JOINING]:
+		note("the connection to the host is lost")
+		_retry()
+	elif state == HOST:
+		# a send that fails (the router restarts, the cable is out) ends the whole door, and nobody else is told
+		note("the network went away under our open world")
+		_keep_seats()
+		_alone(HOST)
+		_waiting.clear()
+		_drop()
+		finder.stop()
+		_lost = 0.0
+		_again = AGAIN
+		changed.emit()
+		said.emit("The network went away. Your world opens again when it is back.")
+
+
+## A dropped connection is tried again for a while; a first knock that nobody answers is not.
+func _retry() -> void:
+	var was_in := state == GUEST or _lost >= 0.0
+	_alone(JOINING)
+	_drop()
+	if not was_in:
+		_over(HOST_GONE if _asked else "No world answered at %s. Is it open, and are both consoles on the same network?" % last_address)
 		return
-	_lease = 0
-	_worn_sent = ""
-	_runner = ""
-	# until we know better we watch; the host takes a land over from a friend who is in it, as its foes stand
-	var met := peers.values().any(func(p: Peer) -> bool: return p.zone == Land.zone and not p.gone)
-	_take_over = Time.get_ticks_msec() + 700
-	_set_runs(role == "host" and not met)
-	for p: Peer in peers.values():
-		_make_friend(p)
-		if p.friend:
-			# the land clears what X can do
-			var f := p.friend
-			p.friend = null
-			f.queue_free()
-			_make_friend(p)
+	if _lost > PATIENCE:
+		_over(HOST_GONE)
+		return
+	if _lost < 0.0:
+		_lost = 0.0
+		said.emit("The connection was lost. Trying again.")
+	_again = AGAIN
+	note("knocking again in %d s; lost for %d s" % [AGAIN, _lost])
+	changed.emit()
 
 
-func _set_runs(ours: bool) -> void:
-	_runs = ours
-	Foes.run(ours)
+## The others are gone. Whoever hears of it already finds us without them.
+func _alone(now: int) -> void:
+	var others := roster.keys().filter(func(id: int) -> bool: return id != _id)
+	state = now
+	roster = {1: roster[1]} if now == HOST else {}
+	_purse.clear()
+	_keys.clear()
+	for id: int in others:
+		parted.emit(id)
 
 
 func _process(dt: float) -> void:
 	_clock += dt
-	for l in _lines.duplicate():
-		l.poll()
-	if role == "":
-		return
-	if role == "guest":
-		_seek()
-		if state != "playing":
+	if _lost >= 0.0:
+		_lost += dt
+	if state == JOINING:
+		if _again > 0.0:
+			_again -= dt
+			if _again <= 0.0 and _reach() != "":
+				_over(HOST_GONE)
+		elif _seeking:
+			_look_for_code()
+		elif _clock > (ANSWER + JOIN_TIME if _asked else JOIN_TIME):
+			_on_failed()
+	elif state == HOST and _lost >= 0.0:
+		_again -= dt
+		if _again <= 0.0:
+			_again = AGAIN
+			if _open_door():
+				_lost = -1.0
+				_again = 0.0
+				said.emit("Your world is open again.")
+				changed.emit()
+			elif _lost > PATIENCE:
+				_over("The network went away, and your world is closed.")
+	elif state == HOST:
+		for id: int in _waiting.keys():
+			_waiting[id] += dt
+			if _waiting[id] > HELLO_TIME:
+				note("%d never said hello" % id)
+				_waiting.erase(id)
+				_enet.disconnect_peer(id)
+		for id: int in asking.keys():
+			asking[id].seconds += dt
+			if asking[id].seconds > ANSWER:
+				answer(id, false)
+		for key: String in _kept.keys():
+			_kept[key].left -= dt
+			if _kept[key].left <= 0.0:
+				_kept.erase(key)
+	if shared():
+		_since_report += dt
+		if _since_report > REPORT:
+			_since_report = 0.0
+			for l in links():
+				note(l)
+
+
+## Whoever answers our search with the code we were given is where we knock.
+func _look_for_code() -> void:
+	for w: Dictionary in finder.worlds.values():
+		if w.code == _seeking:
+			if w.proto != proto:
+				_over(SAME_VERSION)
+				return
+			last_address = "%s:%d" % [w.address, w.port]
+			write()
+			if _reach() != "":
+				_over("This console could not start a connection. Is it on the network?")
 			return
+	if _clock > SEEK:
+		note("nobody answers to %s" % _seeking)
+		_over("No world has that code.")
+
+
+func _tell_roster() -> void:
+	for id: int in roster:
+		if id != 1:
+			_who.rpc_id(id, roster)
+
+
+func _free_name(wanted: String) -> String:
+	var plain := clean(wanted, NAME_MAX)
+	if plain == "":
+		plain = "Wanderer"
+	var names := roster.values().map(func(r: Dictionary) -> String: return str(r.name).to_lower())
+	var out := plain
+	var n := 2
+	while names.has(out.to_lower()):
+		out = "%s %d" % [plain.left(NAME_MAX - 2), n]
+		n += 1
+	return out
+
+
+# ------------------------------------------------------------------ what the game sends
+
+## To everybody (the host), to one friend (the host, with `to`), or to the host (a guest). `quick` may be lost, and what
+## comes late is dropped: for things that are sent again a moment later.
+func send(what: StringName, data: Variant, to := 0, quick := false) -> void:
+	if state == GUEST:
+		_one(1, what, data, quick)
+	elif state == HOST:
+		for id: int in roster:
+			if id != 1 and (to == 0 or to == id):
+				_one(id, what, data, quick)
+
+
+func _one(id: int, what: StringName, data: Variant, quick: bool) -> void:
+	if not _enet or _enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return # gone a moment ago, and not told of it yet
+	_sent += 1
+	if quick:
+		_quick.rpc_id(id, what, data)
 	else:
-		_tend(dt)
-		if not _runs and Time.get_ticks_msec() > _take_over:
-			_set_runs(true)
-	var hero := Fighter.mine as Hero
-	if hero != _hero:
-		_hero = hero
-		if hero:
-			hero.fell.connect(func(_killer: String) -> void: _go_down(hero))
-	if hero == null or Land.travelling:
-		return
-	for p: Peer in peers.values():
-		if p.friend == null and not p.gone:
-			_make_friend(p)
-	_since += dt
-	var rate := 15.0
-	for l in _lines:
-		rate = minf(rate, l.rates[clampi(peers.size(), 0, 3)])
-	if _since >= 1.0 / rate:
-		_since = 0.0
-		_send_state(hero)
-	if role == "guest":
-		_ask_lease()
-	if hero.downed:
-		_bleed(hero, dt)
+		_sure.rpc_id(id, what, data)
 
 
-func _send_state(hero: Hero) -> void:
-	if peers.is_empty():
-		return
-	var at := hero.global_position
-	var msg := {"k": "s", "c": cid, "s": [snappedf(_clock, 0.001), Land.zone, snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), snappedf(hero.yaw, 0.01),
-		snappedf(hero.velocity.x, 0.01), snappedf(hero.velocity.y, 0.01), hero.action, snappedf(hero.dur, 0.01), hero.acts,
-		hero.blocking, hero.dead, hero.downed, hero.riding, roundf(Game.hp), hero.max_hp, hero.combat > 0.0]}
-	var worn := hero.worn_looks()
-	var text := str(worn)
-	var sure := false
-	if text != _worn_sent:
-		_worn_sent = text
-		msg["wo"] = worn
-		sure = true
-	if _runs:
-		var w := {"z": Land.zone, "m": Foes.snaps()}
-		for name_: String in showing:
-			var v: Variant = (showing[name_][0] as Callable).call()
-			if v != null:
-				w[name_] = v
-		msg["w"] = w
-	_route(msg, sure, "")
+## On the same channel as the door, so nothing sent to a guest overtakes their welcome.
+@rpc("any_peer", "call_remote", "reliable")
+func _sure(what: StringName, data: Variant) -> void:
+	_take(what, data)
 
 
-func _see(p: Peer, m: Dictionary) -> void:
-	if m.get("s") is Array and m["s"].size() > 1:
-		p.zone = str(m["s"][1])
-		if p.friend:
-			p.friend.hear(m["s"])
-	if m.get("wo") is Dictionary:
-		p.worn = m["wo"]
-		if p.friend:
-			p.friend.wears(p.worn)
-	var w: Variant = m.get("w")
-	if w is Dictionary and w.get("z") == Land.zone and not _runs and not Land.travelling and (_runner == "" or _runner == p.cid):
-		if w.get("m") is Array:
-			Foes.show_snaps(w["m"])
-		for name_: String in showing:
-			if w.has(name_):
-				(showing[name_][1] as Callable).call(w[name_])
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _quick(what: StringName, data: Variant) -> void:
+	_take(what, data)
 
 
-## A guest in a land the host is not in may be the one to move its foes: the realm says who.
-func _ask_lease() -> void:
-	var now := Time.get_ticks_msec()
-	if now < _lease:
-		return
-	_lease = now + 1000
-	var zone := Land.zone
-	var r := await Game.ask("claim_runner", {"cid": Game.session, "zone": zone})
-	if zone != Land.zone or r.has("error") or role != "guest":
-		return
-	var held: Variant = r.get("lease")
-	var ch: String = held["ch"] if held is Dictionary else ""
-	_runner = ""
-	for p: Peer in peers.values():
-		if p.ch == ch:
-			_runner = p.cid
-	if r.get("granted", false) != _runs:
-		_set_runs(r.get("granted", false))
-	_lease = now + (2000 if _runs else 1000)
+func _take(what: StringName, data: Variant) -> void:
+	var from := multiplayer.get_remote_sender_id()
+	# nobody is listened to before they are let in
+	if state == HOST and roster.has(from) or state == GUEST and from == 1:
+		_received += 1
+		got.emit(from, what, data)
 
 
-# ------------------------------------------------------------------ what happens between us
+# ------------------------------------------------------------------ chat
 
-func _event(what: String, a: Dictionary, p: Peer) -> void:
-	var hero := Fighter.mine as Hero
-	match what:
-		"hurt":
-			if hero:
-				var at := Vector3(float(a.get("x", 0.0)), hero.global_position.y, float(a.get("z", 0.0)))
-				hero.hurt(clampf(float(a.get("d", 0.0)), 0.0, 80.0), at, {"knock": float(a.get("kn", 1.0)), "parryable": bool(a.get("pa", false)),
-					"unblockable": bool(a.get("ub", false)), "source": _target(str(a.get("m", ""))), "src": str(a.get("src", ""))})
-		"hit":
-			var f := Foes.by_key(str(a.get("m", "")))
-			if f and _runs and p.friend:
-				var b := Blow.of(clampi(int(a.get("d", 0)), 0, 400), Vector3(float(a.get("x", 0.0)), f.global_position.y, float(a.get("z", 0.0))), p.ch, bool(a.get("hv", false)), bool(a.get("f", false)))
-				b.hard = bool(a.get("hd", false))
-				b.family = str(a.get("fam", ""))
-				f.take(b)
-		"reel":
-			var f := Foes.by_key(str(a.get("m", "")))
-			if f and _runs:
-				f.stagger(clampf(float(a.get("t", 1.0)), 0.0, 2.0))
-		"kill":
-			Foes.fallen(str(a.get("m", "")))
-		"talk":
-			if not muted.has(p.ch):
-				talked.emit(p.name, str(a.get("t", "")).left(MAX_TEXT).strip_escapes(), false)
-		"bye":
-			if role == "host":
-				_send_home(p)
-				Game.say(p.name + " has gone home")
-				_let_go(p)
-				_send_roll()
-		"shut":
-			if role == "guest" and p.cid == _host:
-				problem = str(a.get("why", "Your friend has closed their world"))
-				Game.leave()
-				Game.say(problem)
-		_:
-			heard.emit(what, a, p.cid)
-
-
-static func _target(key: String) -> Target:
-	if key:
-		for t in Target.all:
-			if t.key == key:
-				return t
-	return null
-
-
-## Says something to everyone in the world.
-func talk(text: String) -> void:
-	text = text.strip_edges().strip_escapes().left(MAX_TEXT)
-	if text == "" or not active():
-		return
-	tell("talk", {"t": text})
-	talked.emit(str(Game.sheet.get("name", "")), text, true)
-
-
-func mute(ch: String, on: bool) -> void:
-	if on:
-		muted[ch] = true
+## Writes to everybody here. "" or why not. Our own line shows when the host has passed it on.
+func write_line(text: String) -> String:
+	text = clean(text, TEXT_MAX)
+	if text == "":
+		return ""
+	if not Settings.value("text_chat"):
+		return "Text chat is off. Settings, Play together turns it on."
+	if not shared():
+		return "Nobody is here to read that."
+	if state == HOST:
+		_spread(1, text)
 	else:
-		muted.erase(ch)
+		_line.rpc_id(1, text)
+	return ""
 
 
-# ------------------------------------------------------------------ wounded, and pulled up
-
-## With friends about, a hero who falls lies wounded for a while before they are lost.
-func _go_down(hero: Hero) -> void:
-	if not active() or peers.is_empty():
+@rpc("any_peer", "call_remote", "reliable")
+func _line(text: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	text = clean(text, TEXT_MAX)
+	if state != HOST or not roster.has(id) or text == "":
 		return
-	await Game.beat()
-	var r := await Game.ask("down", {"x": Zones.world_x(Land.zone, hero.global_position.x), "z": hero.global_position.z})
-	if r.get("ok", false) and hero.dead:
-		_down = float(r.get("bleed", r.get("bleed_left", 20.0)))
-		_down_look = 0.0
-		hero.downed = true
-		bleeding.emit(_down, "")
+	var now := Time.get_ticks_msec() / 1000.0
+	var p: Dictionary = _purse.get_or_add(id, {"left": LINES, "at": now})
+	p.left = minf(LINES, p.left + (now - p.at) / LINE_EVERY)
+	p.at = now
+	if p.left < 1.0:
+		_told.rpc_id(id, "", "You write too fast. That line was not sent.")
+		return
+	p.left -= 1.0
+	_spread(id, text)
 
 
-func _bleed(hero: Hero, dt: float) -> void:
-	_down -= dt
-	_down_look -= dt
-	if _down_look > 0.0:
-		return
-	_down_look = 1.0
-	var r := await Game.ask("down_status")
-	if not is_instance_valid(hero) or not hero.downed:
-		return
-	match r.get("state", ""):
-		"revived":
-			hero.raise_up(float(r.get("hp_frac", 0.3)), float(r.get("iframe", 1.5)))
-			bleeding.emit(0.0, "")
-			for p: Peer in peers.values():
-				if p.ch == r.get("by"):
-					Game.say(p.name + " pulls you to your feet.")
-		"down":
-			_down = float(r["bleed_left"])
-			var helper := ""
-			for p: Peer in peers.values():
-				if p.ch == r.get("rescuer"):
-					helper = p.name
-			bleeding.emit(_down, helper)
-		"bled_out", "up":
-			hero.downed = false
-			bleeding.emit(0.0, "")
+func _spread(from: int, text: String) -> void:
+	var who := name_of(from)
+	for id: int in roster:
+		if id != 1:
+			_told.rpc_id(id, who, text)
+	_hear(who, text)
 
 
-## Kneel by a friend until they stand.
-func _raise(p: Peer) -> void:
-	var hero := Fighter.mine as Hero
-	if hero == null or p.friend == null or not p.friend.downed:
+@rpc("authority", "call_remote", "reliable")
+func _told(who: String, text: String) -> void:
+	if state == GUEST:
+		_hear(clean(who, NAME_MAX), clean(text, TEXT_MAX))
+
+
+func _news(text: String) -> void:
+	for id: int in roster:
+		if id != 1:
+			_told.rpc_id(id, "", text)
+	_hear("", text)
+
+
+func _hear(who: String, text: String) -> void:
+	if who and not Settings.value("text_chat"):
 		return
-	await Game.beat()
-	var r := await Game.ask("revive_start", {"target": p.ch})
-	if not r.get("ok", false):
-		Game.say({"cooldown": "You pulled them up a moment ago", "busy": "Another friend is with them", "pool": "No strength is left for that in this fight"}.get(r.get("why", ""), "Not now"))
-		return
-	hero.work_at("gather", float(r["need"]) + 0.15, func() -> void:
-		await Game.beat()
-		var done := await Game.ask("revive_finish", {"target": p.ch})
-		if done.get("ok", false) and p.friend:
-			Fx.burst(24, p.friend.global_position + Vector3.UP, 3.0, Color("ffd28a"), 1.0, 0.2, 2.0, -0.5)
-			Sound.bell(0.12, 523.0, p.friend.global_position)
-			Game.say("You pull " + p.name + " to their feet."), 0.99)
+	lines.append({"who": who, "text": text})
+	if lines.size() > OLD_LINES:
+		lines.pop_front()
+	heard.emit(who, text)
+
+
+## One line of plain text: nothing that breaks a line, turns it round or is not to be seen.
+static func clean(text: String, most: int) -> String:
+	var out := ""
+	for c in text.left(most * 4):
+		var u := c.unicode_at(0)
+		if u < 32 or u >= 0x7f and u < 0xa0 or u == 0xad or u >= 0x200b and u <= 0x200f or u >= 0x2028 and u <= 0x202e or u >= 0x2060 and u <= 0x206f or u == 0xfeff:
+			c = " "
+		if c != " " or not out.ends_with(" "):
+			out += c
+	return out.strip_edges().left(most).strip_edges()
+
+
+# ------------------------------------------------------------------ what happened
+
+## A line in the record: on the television under Connection details, and in the console's start.log.
+func note(text: String) -> void:
+	var line := "%s %s" % [Time.get_time_string_from_system(), text.left(240)]
+	print("net: ", line)
+	journal.append(line)
+	if journal.size() > 60:
+		journal.remove_at(0)
+
+
+## How each connection does.
+func links() -> PackedStringArray:
+	var out := PackedStringArray()
+	if _enet and _enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		for id in multiplayer.get_peers():
+			var p := _enet.get_peer(id)
+			if p:
+				out.append("%s at %s: answers in %d ms, %.1f%% lost" % [name_of(id), p.get_remote_address(), p.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME),
+					100.0 * p.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS) / ENetPacketPeer.PACKET_LOSS_SCALE])
+		out.append("messages: %d sent, %d received" % [_sent, _received])
+	return out
+
+
+## Everything worth reading aloud when two consoles cannot find each other.
+func report() -> PackedStringArray:
+	var mine := addresses()
+	var out := PackedStringArray([
+		"%s. Version %d, %s." % [["Alone", "Open to friends", "Joining", "In a friend's world"][state], proto, OS.get_model_name()],
+		"This console: %s" % (", ".join(mine) if mine else "no network address"),
+		"Ports: UDP %d to play, %d to search" % [port, find_port],
+	])
+	out.append_array(links())
+	out.append("")
+	for i in range(journal.size() - 1, maxi(-1, journal.size() - 13), -1):
+		out.append(journal[i])
+	return out
+
+
+## Our IPv4 addresses on home networks.
+static func addresses() -> Array[String]:
+	var out: Array[String] = []
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
+			out.append(a)
+	# a home router hands out 192.168 far more often than anything else
+	out.sort_custom(func(x: String, y: String) -> bool: return x.begins_with("192.168.") and not y.begins_with("192.168."))
+	return out
+
+
+# ------------------------------------------------------------------ kept, and put aside
+
+func read() -> void:
+	var kept := ConfigFile.new()
+	if kept.load(file) == OK:
+		var n := clean(str(kept.get_value("net", "name", "")), NAME_MAX)
+		my_name = n if n else my_name
+		last_address = str(kept.get_value("net", "address", ""))
+		code = plain_code(str(kept.get_value("net", "code", "")))
+		if code.length() != CODE:
+			code = ""
+
+
+func write() -> void:
+	var kept := ConfigFile.new()
+	kept.set_value("net", "name", my_name)
+	kept.set_value("net", "address", last_address)
+	kept.set_value("net", "code", code)
+	kept.save(file)
+
+
+func rename(to: String) -> void:
+	to = clean(to, NAME_MAX)
+	if to:
+		my_name = to
+		write()
+		changed.emit()
+
+
+## The console takes the sockets away from a game that is put aside, so they are given back in good order and opened again.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		if _seeking or state == JOINING and _lost < 0.0:
+			leave() # not in anywhere yet, so there is nothing to come back to
+		_wake = state
+		_sought = finder.looking()
+		if state != ALONE:
+			note("put aside")
+			_farewell("aside")
+			_keep_seats()
+			_alone(ALONE)
+			_drop()
+		finder.stop()
+	elif what == NOTIFICATION_APPLICATION_RESUMED and _wake == ALONE:
+		if _sought:
+			finder.look()
+		_sought = false
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		note("back")
+		var was := _wake
+		_wake = ALONE
+		if was == HOST:
+			var wrong := open()
+			if wrong:
+				_over(wrong)
+		else:
+			_lost = 0.0
+			if _reach() != "":
+				_over(HOST_GONE)
+	elif what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE] and state != ALONE:
+		_farewell("closed")

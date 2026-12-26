@@ -212,6 +212,61 @@ func test_memory_held() -> void:
 	check(mb > 1.0 and mb < 60.0, "preloaded sound %.1f MB" % mb)
 
 
+## The Xbox package goes without every recording that AUDIO_ASSET_CREDITS.md does not name as free: those wait for the owner's
+## word on their licence. Whoever adds a recording must credit it there or hold it back in export_presets.cfg.
+func test_the_package_goes_without_held_recordings() -> void:
+	var free := _found("(?m)^\\| `audio/([\\w/-]+)` \\(\\.opus", _read("../../AUDIO_ASSET_CREDITS.md"))
+	check(free.size() > 30, "found the free recordings (%d)" % free.size())
+	var preset := ConfigFile.new()
+	same(preset.load("res://export_presets.cfg"), OK, "the export preset")
+	var out: PackedStringArray = str(preset.get_value("preset.0", "exclude_filter")).split(",")
+	var held := PackedStringArray()
+	for dir in ["sfx", "music", "amb", "synth", "themes"]:
+		for f in DirAccess.get_files_at("res://audio/" + dir):
+			if f.get_extension() != "ogg":
+				continue
+			var file: String = dir.path_join(f)
+			var ours: bool = dir in ["synth", "themes"] or (dir == "amb" and not f.begins_with("amb_"))
+			var waits := not ours and not free.has(file.get_basename())
+			var left_out := Array(out).any(func(pattern: String) -> bool: return ("audio/" + file).matchn(pattern.strip_edges()))
+			same(left_out, waits, "held back from the package: " + file)
+			if waits:
+				held.append(file)
+	check(held.size() > 50, "found the held recordings (%d)" % held.size())
+	# and the game is whole without them
+	var bank := Sound.Bank.new(held)
+	same(bank.cues.size(), Sound.bank.cues.size(), "cues without them")
+	for id: StringName in bank.cues:
+		for l in bank.cues[id].layers:
+			check(not l.streams.is_empty(), "cue %s has a take without them" % id)
+			for s: AudioStreamOggVorbis in l.streams:
+				check(not held.has(s.resource_path.trim_prefix("res://audio/")), "cue %s plays a held recording" % id)
+	var music := Sound.Soundtrack.new()
+	add_child(music)
+	music.setup(bank.data.music, bank.there)
+	same(music.tracks.size(), 3, "free pieces of music")
+	check(music.update(0.1, "title", false, "", 0.0, true), "the title plays the game's own theme")
+	music.update(0.1, "play", true, "grave_king", 1.0, true)
+	same(music.track, "cc0_sinister_boss_appears", "the Grave King's music")
+	music.stop_all()
+	music.free()
+	var beds := Sound.Ambience.new()
+	add_child(beds)
+	beds.ear = Sound.ear
+	beds.setup(bank)
+	beds.live = true
+	beds.sky_rain = 1.0
+	beds.water = 1.0
+	beds.play = Sound.play
+	for i in 90:
+		beds.update(1.0 / 30.0)
+	for i in beds.BEDS.size():
+		check(beds.level[i] == 0.0 or bank.beds.has(beds.BEDS[i]), "bed %s sounds without its recording" % beds.BEDS[i])
+	check(beds.level[beds.RAIN_NOISE] > 0.05 and beds.level[beds.WATER_NOISE] > 0.1, "rain and water are heard without theirs")
+	beds.stop_all()
+	beds.free()
+
+
 # ---------------------------------------------------------------- the pool
 
 func test_pool_limits_and_priorities() -> void:

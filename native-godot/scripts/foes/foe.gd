@@ -124,11 +124,6 @@ func take(b: Blow) -> int:
 		d = roundi(d * float(def["fireWeak"]))
 	if kind == "horse" and state == RECOVER:
 		d = roundi(d * 1.35)
-	if puppet:
-		# its own machine takes the blow; here it is only shown
-		Net.tell("hit", {"m": key, "d": b.damage, "x": b.from.x, "z": b.from.z, "hv": b.heavy, "hd": b.hard, "f": b.fire, "fam": b.family}, Net.runner_of(Land.zone))
-		_show_blow(b, false)
-		return d
 	if b.by != "":
 		_struck_by[b.by] = true
 	var to := Vector2(b.from.x, b.from.z) - flat()
@@ -194,8 +189,6 @@ func _show_blow(b: Blow, guarded: bool) -> void:
 func stagger(seconds: float) -> void:
 	if not alive:
 		return
-	if puppet:
-		Net.tell("reel", {"m": key, "t": seconds}, Net.runner_of(Land.zone))
 	state = STAGGER
 	t = seconds * float(def.get("reel", 1.0))
 	_drop_mark()
@@ -288,10 +281,8 @@ func step(dt: float, pack: Array[Foe]) -> void:
 		_lie(dt)
 		return
 	if puppet:
-		var before := global_position
 		global_position = global_position.lerp(net_at, 1.0 - exp(-12.0 * dt))
 		yaw = lerp_angle(yaw, net_yaw, 1.0 - exp(-12.0 * dt))
-		speed = lerpf(speed, before.distance_to(global_position) / maxf(dt, 0.001), minf(1.0, dt * 8.0))
 		t -= dt
 		_show_mark()
 		return
@@ -712,51 +703,6 @@ func _lie(dt: float) -> void:
 			if f.global_position.distance_to(Vector3(home.x, f.global_position.y, home.y)) < 45.0:
 				return
 		reset()
-
-
-# ------------------------------------------------------------------ on another machine
-
-## What others need to draw it: [key, kind, x, z, yaw, state, hp, attack, time left, aim x, aim z].
-func snap() -> Array:
-	return [key, kind, snappedf(global_position.x, 0.01), snappedf(global_position.z, 0.01), snappedf(yaw, 0.01), state, roundi(hp),
-		attacks.find(atk) if atk else -1, snappedf(maxf(0.0, t), 0.01), snappedf(aim.x, 0.01), snappedf(aim.y, 0.01)]
-
-
-func show_snap(s: Array) -> void:
-	var at := Vector2(s[2], s[3])
-	if not at.is_finite() or int(s[5]) < IDLE or int(s[5]) > RETURN:
-		return
-	var was := state
-	var now := int(s[5])
-	hp = minf(max_hp, float(s[6]))
-	net_at = Vector3(at.x, Land.floor_at(at.x, at.y, global_position.y), at.y)
-	net_yaw = float(s[4])
-	if now == DEAD:
-		if alive:
-			die()
-		return
-	if not alive:
-		reset()
-		global_position = net_at
-	elif flat().distance_to(at) > 10.0:
-		global_position = net_at
-	state = now
-	t = float(s[8])
-	aim = Vector2(s[9], s[10])
-	atk = attacks[int(s[7])] if int(s[7]) >= 0 and int(s[7]) < attacks.size() else {}
-	if atk:
-		_last = atk["name"]
-	roused = now != IDLE
-	lurking = kind in LURKERS and now == IDLE
-	if now != TELL:
-		_drop_mark()
-	if was == TELL and now == ACTIVE and atk:
-		Sound.swing(float(atk["dmg"]) > 14.0, global_position)
-		if atk.get("ground", false):
-			var here := Vector3(aim.x, net_at.y, aim.y) if atk.get("target", false) else net_at
-			Fx.ring(here, atk["size"], Color("c8a0ff") if atk.get("target", false) else Color("ffcf90"))
-		elif _last in ["arrow", "web", "spit"]:
-			Foes.shot(global_position + Vector3(0, height * 0.7, 0), Vector3(aim.x, Land.floor_at(aim.x, aim.y) + 0.3, aim.y), _last)
 
 
 # ------------------------------------------------------------------ being seen

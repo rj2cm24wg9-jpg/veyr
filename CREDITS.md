@@ -50,8 +50,55 @@ Model created with Meshy – CC BY 4.0 License
 
 Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Meshy's Terms, not per-file proof (`Docs/art/RIGHTS_MESHY_21.md`). Source URL and author per file: unknown.
 
-- shared_player_archer_a.glb — the player hero (local player and remote players): Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
+- shared_player_archer_a.glb — the body a player is given when the five people (below) cannot be loaded; until 24 Dec 2026 every player's body: Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
 - shared_npc_anim_talk.glb — derived; gestures authored in-house in Blender 5.3 from the archer's Idle_11. Clips-only Talk donor used to retarget gestures onto Meshy NPCs, on the same CC-BY-4.0 Meshy library-plus-Terms basis as the archer.
+
+## The five playable people — MakeHuman and its community
+
+Hallam, Edric, Aldric, Corin and Isolde: `web/public/models/shared_player_{hallam,edric,aldric,corin,isolde}_a.glb` and the `_lod1.glb`
+beside each. Shaped, dressed and cut into sections for Veyrmarch by `tools/asset-pipeline/characters/build_people.py`.
+Every part, with its evidence and what was changed: `Docs/art/RIGHTS_PEOPLE.md`.
+
+| Part | Maker | Licence |
+| --- | --- | --- |
+| Bodies, faces, joints and weights; eyes, brows, lashes and hair of all five; the skins of Hallam, Edric and Aldric | MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier), https://static.makehumancommunity.org | CC0 1.0. Not required by the licence; credited anyway |
+| The skins of Corin and Isolde | MargaretToigo, packs `skins02` and `skins01` of the MakeHuman community | CC0 by the pack's index; the files themselves say nothing |
+| Tunic, trousers and boots of all five; Aldric's beard and moustache | Rehman Polanski, packs `suits02` and `bodyparts05` of the MakeHuman community | **Open.** The pack's index and the `.mhclo` file say CC0; the `.obj` file of the same part says AGPL3. The author has not been asked; the owner decides |
+| Edric's beard, the stubble, Aldric's scars | Made for Veyrmarch | Own work |
+
+## The nine suits of armour — Mint (CC0 1.0)
+
+Not required by the licence; credited anyway. **AI-generated figures**, released by their maker, Mint, under CC0 1.0 Universal.
+`web/public/models/shared_armour_*_a.glb` and the `_lod1.glb` beside each: cut out of the figures, fitted to the five people and
+recoloured by `tools/asset-pipeline/characters/fit_armour.py`. The gloves and the linings are the surface of the MakeHuman base mesh
+(CC0, above), painted for Veyrmarch. Evidence: `Docs/art/RIGHTS_PEOPLE.md`.
+
+| Suit | Figures, at https://mint.gg/free-3d-models/ plus the name |
+| --- | --- |
+| `shared_armour_leather_a` | [elf-archer-character](https://mint.gg/free-3d-models/elf-archer-character) |
+| `shared_armour_iron_a` | [medieval-town-guard](https://mint.gg/free-3d-models/medieval-town-guard), [female-knight-in-armor](https://mint.gg/free-3d-models/female-knight-in-armor) |
+| `shared_armour_steel_a` | [female-knight-in-armor](https://mint.gg/free-3d-models/female-knight-in-armor), [medieval-knight-armor](https://mint.gg/free-3d-models/medieval-knight-armor) |
+| `shared_armour_hound_a` | [hooded-rogue-assassin](https://mint.gg/free-3d-models/hooded-rogue-assassin), [vampire-hunter](https://mint.gg/free-3d-models/vampire-hunter), [female-elf-warrior](https://mint.gg/free-3d-models/female-elf-warrior) |
+| `shared_armour_grave_a` | [armored-skeleton-knight](https://mint.gg/free-3d-models/armored-skeleton-knight), [medieval-knight-armor](https://mint.gg/free-3d-models/medieval-knight-armor) |
+| `shared_armour_bk_a` | [black-armored-knight](https://mint.gg/free-3d-models/black-armored-knight), [medieval-knight-armor](https://mint.gg/free-3d-models/medieval-knight-armor) |
+| `shared_armour_bronze_a` | [female-fantasy-warrior](https://mint.gg/free-3d-models/female-fantasy-warrior), [viking-warrior-character](https://mint.gg/free-3d-models/viking-warrior-character) |
+| `shared_armour_silver_a` | [valkyrie-warrior](https://mint.gg/free-3d-models/valkyrie-warrior), [female-elf-warrior](https://mint.gg/free-3d-models/female-elf-warrior), [medieval-knight-armor](https://mint.gg/free-3d-models/medieval-knight-armor) |
+| `shared_armour_gilded_a` | [fantasy-paladin-character](https://mint.gg/free-3d-models/fantasy-paladin-character) |
+
+## Five shields — Mint and Poly Haven (CC0 1.0)
+
+Not required by the licence; credited anyway. Mint's are **AI-generated models**. Repainted, given a grip that fits a fist and
+simplified by `tools/asset-pipeline/characters/shields.mjs`; the wood on the back of each is that of Poly Haven's kite.
+
+| File in `web/public/models` | Model | Held as |
+| --- | --- | --- |
+| `shared_shield_heater_iron.glb` | [Knight Heater Shield](https://mint.gg/free-3d-models/knight-heater-shield), Mint | `arm_iron_shield` |
+| `shared_shield_kite_steel.glb` | [Norman Kite Shield](https://mint.gg/free-3d-models/norman-kite-shield), Mint | `arm_steel_kite` |
+| `shared_shield_kite_silver.glb` | [Kite Shield](https://polyhaven.com/a/kite_shield), Ulan Cabanilla, Poly Haven | `arm_home_silver_shield` |
+| `shared_shield_round_oak.glb` | [Round Wooden Viking Shield](https://mint.gg/free-3d-models/round-wooden-viking-shield), Mint | `arm_oak_shield` |
+| `shared_shield_buckler_oak.glb` | [Steel Round Buckler](https://mint.gg/free-3d-models/steel-round-buckler), Mint | `arm_home_buckler` |
+
+The Grave Iron Ward (`shared_shield_ward_grave.glb`, `arm_gi_shield`) is the project's own, built by `tools/asset-pipeline/characters/ward.py`.
 
 ## 3D models — Meshy (CC BY 4.0) — WORLD-ENV-01
 
@@ -218,7 +265,7 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 | --- | --- |
 | `web/public/models/shared_weapon_sword_longsword.glb` | Iron Sword, held by the player |
 | `web/public/models/shared_weapon_mace_dragon.glb` | Iron Mace, held by the player (handle straightened in Blender 5.3.0) |
-| `web/public/models/shared_weapon_spear_stonetipped.glb` | Iron Spear, held by the player |
+| `web/public/models/shared_weapon_spear_stonetipped.glb` | Not shown at present (was the Iron Spear until 25 December 2026; the model is a stone pick) |
 | `web/public/models/shared_weapon_sword_oathblade_rusted.glb` | Steel Sword, held/stowed by the player |
 | `web/public/models/shared_tool_axe_hatchet_ironfang.glb` | Iron Axe, held/stowed by the player (grip straightened in Blender 5.3.0) |
 | `web/public/models/shared_tool_pickaxe_copperfang.glb` | Fangbreaker Pickaxe, held/stowed by the player |
@@ -232,3 +279,28 @@ is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/conve
 ## Software — qrcode-generator (MIT)
 
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.
+
+## 3D models in the native Godot game
+
+Every model, its maker, licence, source and changes: `native-godot/data/models.json`. `Models.credits()` gives the same lines for the Credits page in the game's menu.
+
+Model created with Meshy – CC BY 4.0 License
+
+- `native-godot/art/gather/over_prop_limb_a.glb`: Moss Covered Fallen Log, Meshy Community. Changes: 3,543 to 1,400 triangles, scaled to 2.1 m, pictures 2048 to 1024 px. Basis: owner's library-plus-Terms policy decision of 11 Dec 2026, not per-file proof (`Docs/art/evidence/meshy-licence-decision-2026-12-11.md`). Source URL and author: unknown.
+- `native-godot/art/people/tanic.glb`: Tanic, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/penn.glb`: The Weary Peasant, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/corrin.glb`: The Jovial Craftsman, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/edda.glb`: Village Maiden, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/wren.glb`: Forest Apprentice, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/fire.glb`: Fire Pit, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/hide.glb`: Common Dwelling Tent, Meshy library (author unknown). Changed for Veyrmarch.
+
+Not required by the licence (CC0 1.0); credited anyway:
+
+- `native-godot/art/gather/over_rock_flint_a.glb`: [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, Poly Haven.
+- `native-godot/art/gather/over_plant_nettle_a.glb`: [Nettle Plant](https://polyhaven.com/a/nettle_plant) by Rob Tuytel and Rico Cilliers, Poly Haven.
+- `native-godot/art/people/mabry.glb`: Medieval Peasant Woman by Mint.
+- `native-godot/art/people/mara.glb`: Female Welder by Mint.
+- `native-godot/art/people/bramble.glb`: Medieval Town Guard by Mint.
+- `native-godot/art/people/sera.glb`: Elf Archer Character by Mint.
+- `native-godot/art/places/stone.glb`: Namaqualand Boulder 03 by Greg Zaal and Rico Cilliers, Poly Haven.

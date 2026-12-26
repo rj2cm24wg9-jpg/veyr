@@ -68,7 +68,7 @@ static func build(f: DigField, origin: Vector3i, span: int) -> Dictionary:
 					c[0] + c[2] + c[4] + c[6] - c[1] - c[3] - c[5] - c[7],
 					c[0] + c[1] + c[4] + c[5] - c[2] - c[3] - c[6] - c[7],
 					c[0] + c[1] + c[2] + c[3] - c[4] - c[5] - c[6] - c[7]).normalized())
-				colors.append(_paint(f, p, c))
+				colors.append(f.paint(p, c))
 	var axes: Array[Vector3i] = [Vector3i(1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, 0, 1)]
 	var step: Array[int] = [1, w * w, w]
 	# an edge that crosses the surface always has a vertex in its own cell, so only those cells have faces to draw
@@ -86,19 +86,3 @@ static func build(f: DigField, origin: Vector3i, span: int) -> Dictionary:
 			else:
 				indices.append_array([ids[i], ids[i - u], ids[i - u - v], ids[i], ids[i - u - v], ids[i - v]])
 	return {"vertices": verts, "normals": normals, "colors": colors, "indices": indices}
-
-
-static func _paint(f: DigField, p: Vector3i, c: PackedInt32Array) -> Color:
-	var sum := Color(0, 0, 0)
-	var n := 0
-	for k in 8:
-		if c[k] >= DigField.SURFACE:
-			sum += COLORS[f.material[f.index(p + CORNERS[k])]]
-			n += 1
-	sum = sum / n
-	# a little unevenness in the brush, the same every time the chunk is drawn
-	var tone := 0.88 + 0.24 * float(absi(hash(p)) % 1000) / 1000.0
-	# the sky's light does not follow a tunnel in: rock under the first surface goes toward soot
-	var deep := f.tops[clampi(p.x, 0, f.size.x - 1) + f.size.x * clampi(p.z, 0, f.size.z - 1)] - p.y
-	tone *= lerpf(1.0, 0.34, smoothstep(2.0, 9.0, deep))
-	return Color(sum.r * tone, sum.g * tone, sum.b * tone)

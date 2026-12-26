@@ -338,18 +338,11 @@ func _drop_lease(m: Dictionary) -> void:
 	_put_member(m, "run_until", null)
 
 
-## Whether the machine that holds this realm stands in a zone itself: then it runs that zone, without asking.
-func _host_runs(zone: String) -> bool:
-	if host == "":
-		return false
-	var h := _member_of(host)
-	return not h.is_empty() and _online(h) and h["zone"] == zone
-
-
-## Who runs a zone's foes now, or null: the host where it stands, elsewhere whoever holds the lease.
+## Who runs a zone's foes now, or null: the host for every zone, when the realm has one.
 func _lease_of(zone: String) -> Variant:
-	if _host_runs(zone):
-		return {"zone": zone, "cid": _member_of(host)["session"], "ch": host, "ms": LEASE_MS}
+	if host != "":
+		var h := _member_of(host)
+		return null if h.is_empty() else {"zone": zone, "cid": h["session"], "ch": host, "ms": LEASE_MS}
 	var held: Dictionary = {}
 	for m: Dictionary in members.values():
 		if _is_here(m) and m["run_zone"] == zone and m["run_until"] > _now and (held.is_empty() or m["run_until"] > held["run_until"]):
@@ -367,7 +360,7 @@ func _rule_claim_runner(a: Dictionary) -> Dictionary:
 	var m := _my_member()
 	if m.is_empty():
 		return {}
-	if _host_runs(zone):
+	if host != "":
 		return {"granted": _me["id"] == host, "lease": _lease_of(zone)}
 	if m["session"] != null and cid != m["session"] and _is_uuid(cid):
 		return {"granted": false, "why": "session", "lease": _lease_of(zone)}

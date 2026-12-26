@@ -401,7 +401,7 @@ func _embers_fly(ash: Console, bea: Console, g: int) -> void:
 	ok(seen, "and the host sees it fly")
 	same(who(ash.see(), "Bea").tag, "Fighting", "and who is at it")
 	var s := until(ash, "it burns a foe from nine metres", func(d: Dictionary) -> bool: return foe(d, g).hp < had)
-	same(had - s.foes[g].hp, 14.0, "as hard as an ember")
+	same(had - s.foes[g].hp, 14.0 * SliceFoe.FIRE, "as hard as an ember is on a great foe")
 	bea.ask(["forge", &"burn", [g, 14]])
 	OS.delay_msec(200)
 	same(ash.see().foes[g].hp, s.foes[g].hp, "and only once")
@@ -411,7 +411,7 @@ func _embers_fly(ash: Console, bea: Console, g: int) -> void:
 	bea.ask(["throw_ember"])
 	OS.delay_msec(650)
 	ok(bea.ask(["throw_ember"]), "a second one while the first may still be flying")
-	s = until(ash, "both burn", func(d: Dictionary) -> bool: return is_equal_approx(had - foe(d, g).hp, 28.0))
+	s = until(ash, "both burn", func(d: Dictionary) -> bool: return is_equal_approx(had - foe(d, g).hp, 28.0 * SliceFoe.FIRE))
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 	bea.ask(["heal"])
 

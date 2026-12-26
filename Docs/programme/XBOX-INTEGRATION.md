@@ -1,162 +1,129 @@
-# Xbox integration: merge order, conflict map, PR text
+# Godot for Xbox: what goes into main, and in which order
 
-Snapshot of 25 Dec 2026, main at `9b6b446e`, last branch push seen 13:51 UTC. Nothing here has been merged,
-deployed or opened as a pull request by this lane. Branches were still moving: compare heads first.
-No real Xbox has run any of it.
+**Godot is the main game, Xbox first. The web game is backup and reference (Charlie, 25 December 2026).** This page is kept by the
+integration lane: the order, the conflicts, the checks. That lane changes no game file, and it has merged and packaged nothing.
 
-## Do this first
+Measured 26 December 2026, 06:10 UTC, with main at `1d9553fa3`. Branches move: compare the heads before relying on a line.
 
-**Merge the controller branch (`upbeat-darwin`) before any more hint lines that name a button.** It swaps two
-buttons (View = backpack, D-pad up = equipment) and moves `isWork` to `input/padWork.ts`. Grok hint branches
-written against the old layout make 8 unit tests fail once both are in, and any that reach main first make
-PR B fail until its tests are updated.
+## In short
 
-## Branches and heads
+- **Main's `godot` check has been red since 03:08 UTC.** Step 1 makes it green.
+- **Main's own package, 0.2.33.0, must not be installed.** The shipping check refuses it: a game started the normal way has no music,
+  wind or fire, and main does not yet try the start on which the console lost its graphics card. Steps 2 and 3 are the cures.
+- **Steps 1 to 4 are ready.** In our checks two games join and play together with them, as they do with 0.2.18.0. Step 5 makes playing
+  together better, and waits for the heroes' new clothes.
+- **Nobody is named to put pieces into main.** `CLAUDE.md` gives it to lane 6, and since 26 December lane 6's session has multiplayer only.
+  It waits for Charlie's word.
 
-| Track | Branch | Head | Against the rest |
-| --- | --- | --- | --- |
-| Shell + pipeline | `claude/eager-ritchie-ur8szf` | `1b1f3c23` | clean |
-| Shell test bridge | `claude/xbox-dev-shell` | `9b063c02` | clean (first commit already inside eager-ritchie) |
-| Validation | `claude/affectionate-dirac-55qgkx` | `12cd851c` | clean |
-| Guides | `claude/focused-ptolemy-ohwatr` | `785102dd` | clean |
-| Controller | `claude/upbeat-darwin-ydseuf` | `c91b6f86` | clean |
-| Building + crafting | `claude/dreamy-rubin-87rm8a` | `8914bffb` | clean |
-| Dialogue + audio cues | `claude/friendly-bohr-p29tqq` | `76ac76f6` | clean |
-| TV HUD | `claude/sharp-brahmagupta-o9cao9` | `5f13d58f` | 1 trivial conflict |
-| Auth + saves | `claude/tender-bell-dq359w` | `77015279` | clean |
-| Offline + assets | `claude/focused-hamilton-yx8hu0` | `8fcfadc9` | clean |
-| Edge fallback QA | `claude/wonderful-noether-9f0a2n` | `b29f75d8` | **conflicts** |
-| Multiplayer, voice, diagnostics | `claude/sharp-fermat-gjchrd` | `ade081f1` | **conflicts** |
-| Performance | none seen | | |
-| Hint lines | 19 `grok/xbox-*-guide` | [#286](https://github.com/rj2cm24wg9-jpg/veyr/pull/286) merged, [#287](https://github.com/rj2cm24wg9-jpg/veyr/pull/287) (osk) open | 2 conflict |
+## The order
 
-Xbox mode itself ([#283](https://github.com/rj2cm24wg9-jpg/veyr/pull/283)) is already on main.
+One piece at a time, each on main as it is then, and the next one only when `godot` is green on that very commit.
 
-## Merge order (never more than two feature PRs open; #88 stays held)
+| | Piece | Branch, `claude/` | Commit | What the player gets | State |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Map: names four new web files | `inspiring-carson-3zu971` | `c416cd441` | Nothing: main is green again | **Ready** |
+| 2 | Sound | `great-heisenberg-2wyst2` | `30702cf20` | Hearthfen is heard in a game started the normal way, birds and rain too | **Ready** |
+| 3 | Crash fixes | `sleepy-gates-05ck02` | `e6b49fb89` | The light stays when the console refuses an effect; 2560 x 1440 on a Series X | **Ready** |
+| 4 | Caves | `sharp-ritchie-gqzoaf` | `cab853c23` | Nothing yet: no way in from the running game | **Ready** |
+| | **Package 1** | | | **The first one to try on both consoles** | |
+| 5 | Playing together, and the heroes | `sharp-archimedes-g0u5b1` | `01e75d7db` | The host is asked before anybody comes in; a friend never stands still for seconds; the five people in their armour | **Waits for the clothes** |
+| 6 | A test of HUD and menus | `godot-hud-joined-17982312583544` | `d8e8f5829` | Nothing: a test | With step 5, which it holds |
+| 7 | Speed | `amazing-mendel-9nl1rm` | `49d21030a` | No stop when a friend comes in or goes; digging does not make frames late | After step 5: it holds the clothes too |
+| | **Package 2** | | | | |
+| 8 | Hearthfen's look | `vibrant-mayer-bxok4k` | `fa2abfc97` | The web game's village house for house, its ground, trees, sky and hours | Ready **without its `web/` part** |
+| 9 | Hearthfen's land | `loving-bohr-rwn9zy` | `b64bd8812` | The web game's hills, rivers, roads and castle front | **Not ready:** it breaks the caves |
 
-**PR A, the package.** `web/scripts/xbox.mjs` is the only file it touches under `web/`.
+- What the player gets is in each lane's own words. None of it has been seen on a console.
+- Step 3's own package, 0.2.38.0, is main with the crash fixes. All its eleven jobs pass, but it lacks step 2, so it is silent too.
+- Step 8 holds none of the clothes, so it need not wait for step 5. It brings ten new shaders, and a console can refuse a shader. So it comes
+  after package 1 has been seen on a console: then we know what a fault belongs to.
 
-```sh
-git switch -c xbox/package origin/main
-git merge --no-ff origin/claude/eager-ritchie-ur8szf
-git merge --no-ff origin/claude/xbox-dev-shell
-git merge --no-ff origin/claude/affectionate-dirac-55qgkx
-git merge --no-ff origin/claude/focused-ptolemy-ohwatr
-```
+## What was tried
 
-**PR B, the game** (after A: `--bridge 1` reads `xbox/Veyrmarch/Bridge/bridge.js`). In this order:
-`upbeat-darwin`, `dreamy-rubin`, `friendly-bohr`, `sharp-brahmagupta`, `tender-bell`, `focused-hamilton`,
-then the fixes below.
+Every join was made on a local copy, with nothing pushed. "Whole suite" is `native-godot/tests/run.sh`. The map check and the table
+check pass on every one of them.
 
-**Then, each rebased by its own lane onto B:**
-
-| Branch | Conflicts with | Files |
+| Join | Conflicts | Whole suite |
 | --- | --- | --- |
-| `wonderful-noether` | `upbeat-darwin` | `ui/PadLayer.tsx` |
-| `wonderful-noether` | `tender-bell` | `net/solo.ts`, `ui/Online.tsx` |
-| `sharp-fermat` | `tender-bell` | `main.tsx` |
-| `grok/xbox-homestead-pad-guide` | `dreamy-rubin` | `ui/Homestead.tsx` |
-| `grok/xbox-padlayer-guide` | `upbeat-darwin` | `ui/PadLayer.tsx` (move its text into `input/padPrompts.ts`) |
+| main, steps 1 to 4 | none | passes: 10,480 checks |
+| main, steps 1 to 4 and 8 | 1 file | passes: 33,760 checks |
+| main, steps 1 to 7 | 3 files | passes: 11,398 checks |
+| main, steps 1 to 8 | 5 files | passes: 34,678 checks |
+| main, steps 1 to 7 and 9 | 3 files, none of them step 9's | **fails** in four parts |
 
-The other hint branches merge cleanly and can go through the queue one at a time after B.
+**Why step 9 fails, although nothing conflicts:** `cave_land.gd:43` reads `LIMIT`, which the land no longer has (`BOUNDS` took its place),
+and `tests/caves/open_land.gd:5` makes a `BOUNDS` of its own, which the land now has already. Steps 7 and 9 also disturb each other: in 4 of
+12 runs the hero did not sink into the hole they had just dug (`test_way_out_of_a_pit`), and in none of 8 with either step alone. With
+step 8 the land conflicts in `hearthfen.gd`, `terrain_stream.gd` and `models.json`.
 
-### Fixes PR B needs
+**Three reds come by chance, on main's code too.** Look here before anybody looks for a fault in their own piece:
 
-1. `web/src/App.tsx`: keep both imports, `PadHotbar` and `padText`.
-2. `web/scripts/xbox-build.mjs`: its backpack steps press `Up`, which is now Equipment. Press `View` in the
-   `await press("Up"); await until(() => has(".vm-item")...` lines (three at this head). Tested on the earlier
-   head, which had one: 3 failures became 11/11.
-3. `web/src/ui/xbox.css`: delete the television `.vm-bossline` block, `.vm-talk-wrap { padding-bottom }` and
-   `.vm-talk p { font-size }`. The dialogue branch now styles these; with both, a boss line gets a plate inside
-   a plate. Keep the `.vm-toast` offset.
-4. `Docs/xbox/controller.md`: D-pad up = Equipment, View = Backpack.
-   `Docs/programme/XBOX-BUILD-CRAFT.md` should not say the button map is unchanged.
-5. Only for hint branches that are in by then: in `firstLoopPadGuide`, `mealPadGuide`, `padGuideLine` and
-   `padGlyphGuide` tests, read `isWork` from `input/padWork.ts` and expect the new View / D-pad up names.
-   These edit expected values to match a deliberate remap; no check is removed.
+| Red | Why | Cure |
+| --- | --- | --- |
+| "resources still in use at exit" | The game closed before the mixer had let go of a sound | Step 2 |
+| "and the tunnel can be walked", limit 4.0 m | The clock runs ahead of the threads that draw the rock: 4.1 to 6.0 m on main in eight runs | Step 4 |
+| "and the host's word agrees", `net_tests` | On a slow machine the host refuses one swing and gives the guest its rock again. The game then says `mended`, and the test waits for `same`. Seen on two of 39 runs on GitHub | None yet: the multiplayer lane's |
 
-## Paused branches (measured on an earlier, smaller tree; expect no fewer)
+## The conflicts, and how they were settled
 
-| Branch | Conflicts |
-| --- | --- |
-| `claude/sharp-ritchie-gqzoaf` (mining) | `App.tsx`, `input/pad.ts`, `pad.test.ts`, `padPlay.ts`, `ui/PadLayer.tsx`, `scripts/xbox.mjs` |
-| `claude/great-heisenberg-2wyst2` (voice) | `App.tsx`, `game/Game.ts`, `styles.css` |
-| `claude/vibrant-mayer-bxok4k` (graphics) | `App.tsx`, `CREDITS.md` |
-| `claude/busy-bohr-4zvn3y` (character) | none textual |
+- `migration.jsonl`, steps 1 and 5: only the text `gap` of the row `settings-pad`. The map's session is moving its sentence to the row
+  `settings-pages`; after that it joins by itself.
+- `migration.jsonl`, steps 1 and 8: `diff` in six rows. Keep step 8's list, which leaves out what it has put right, and step 1's
+  `"notes": "silent"` on what stays.
+- `tests/heard/heard.gd`, steps 2 and 5, in `test_menus_and_volumes`: keep the sound lane's line about what a slider is heard by, and
+  the multiplayer lane's volumes of 0.4 and 0.5.
+- `CHANGELOG.md`, `ASSETS.md` and `Docs/art/ASSET_REGISTER.csv`: keep both sides' lines. The heading 0.2.29.0 in step 5 names a package that
+  was never finished: give it the number of the package that is really built.
 
-## Test results
+## Held
 
-**Current heads**, everything except `wonderful-noether`, `sharp-fermat` and the two conflicting hint branches:
+- **The heroes' tunic, trousers and boots, and Aldric's beard** ("Hold those clothes", Charlie, 26 December). They are baked into
+  `native-godot/art/heroes`, which comes with steps 5, 6 and 7 and is not on main. Every push to main builds a package, so step 5 goes in
+  only with the replacement, which the character lane is making. Packages built from those branches hold them, 0.2.24.0, 0.2.35.0 and
+  0.2.37.0 among them: not for installing.
+- **61 recordings**, until their licence is confirmed. They are left out of the package on main and in every join above.
+- **Packages 0.2.7.0 and 0.2.8.0** crash at the start and still lie in Drive's folder "Ready to Install", beside the good 0.2.18.0. Never
+  install them. Our tools may not move them: only Charlie can.
+- **The `web/` part of step 8**: 23 foe bodies for the web game, 48 source files. It is web work, so it needs Charlie's word.
 
-- Types, build, bundle (Game 330.87 kB gzip), asset gate, seed (no diff): pass.
-- `node --test xbox/test/*.mjs xbox/validate/*.test.mjs`: 274 pass.
-- `npm test`: 8,814 pass, **8 fail**, 1 skipped. All 8 are fix 5. After the path and label edits, 3 expected
-  strings in the four files still showed the old names (that targeted run: 19 pass, 3 fail).
-  They were not edited further or re-run.
-- **No browser checks on these heads.**
+## Shared files to watch
 
-**Earlier heads** (about 12:50 UTC: controller `8844e145`, building `a29e11f1`, dialogue `7b866fb3`, HUD
-`5f13d58f`, auth `9e279e9b`, six hint branches), Chromium, software renderer, simulated controller:
+- **Two sessions work on `loving-bohr-rwn9zy`.** One of them is writing the next part of the running game there, from a local copy that
+  already holds step 5: pushing it brings the held clothes onto that branch.
+- That part rewrites `main.gd` and takes `player.gd` out of the running game. Step 5 changes both. It goes in after step 5.
+- `hearthfen.gd`: steps 8 and 9. `terrain_stream.gd`: steps 7, 8 and 9. `sound.gd`: step 2 and the subtitles.
 
-- `npm test` with fixes 3 and the glyph test applied: 8,724 pass, 0 fail, 1 skipped.
-- `xbox.mjs` through the shell bridge (start, play, bag, places, save): all pass. One stall step failed once
-  and passed on a second run.
-- `xbox-build.mjs` 11/11 with fix 2; `mp/xbox-link.mjs` 9/9.
-- `tv-hud.mjs` at 720p, 1080p, 1440p, 4K: passes; one talk check failed once and passed on re-runs.
-- Boss plate fix: confirmed from computed styles, not from a picture.
+## Not in the order yet
 
-The repo's Playwright expects a newer Chromium than the cloud image has; these runs set
-`PLAYWRIGHT=/opt/node22/lib/node_modules/playwright/index.mjs`.
+- **Subtitles**, `friendly-bohr-p29tqq` at `3251764e8`: eight Godot files, after step 5, joined by row in `migration.jsonl`. Its 24 web
+  files stay out.
+- **The two-console check**, `eager-ritchie-ur8szf` at `9c4693b1d`: only `.github/workflows/xbox-two-consoles.yml` and
+  `xbox-native/tests/two_consoles*`. The rest of the branch is the browser app, and conflicts in `.gitignore`.
+- **`intelligent-feynman-qapok4`: never merge.** It does not compile. Take files from it by name.
 
-## PR A description
+## Before a piece goes in
 
-**Title:** Xbox Developer Mode package: shell, build workflow, package checks, guides
+- [ ] Its head is the one in the table. If it moved, join and test again.
+- [ ] On the joined copy the whole suite, `migration.mjs --check` and `export_data.mjs --check` pass.
+- [ ] `git ls-tree -r --name-only <commit> native-godot/art/heroes` lists nothing, or the replaced clothes.
+- [ ] Its rows in `migration.jsonl` and its lines under **Next** in the changelog are there.
+- [ ] Afterwards: both `godot` jobs are green on main's new commit, and only then the next piece.
 
-## What changed
-A small Xbox app (`xbox/`) that opens the live game full screen and hands the console's controllers to it,
-a free `xbox` workflow that builds and signs the package, a package and console-report checker, and
-install, troubleshooting and release guides. The web game players run is unchanged.
+## Before a package goes onto the consoles
 
-## Backlog tasks
-Xbox first package.
+- [ ] Built from main by `xbox-native`, every job green, the seven console-like starts of step 3 among them.
+- [ ] The pipeline's `xbox-two-consoles` check is green, "may it ship" included: an old journey opens, two games join, nothing held is
+      inside.
+- [ ] The way back is ready: the last good files under a number just above the new one. An older number is refused, and uninstalling
+      deletes the journey.
+- [ ] **Both consoles get the same package**, and Charlie has said that it may go to Drive.
 
-## How it was checked
-`node --test xbox/test/*.mjs xbox/validate/*.test.mjs`. The `xbox` workflow last passed at `8165b2c2`: it built,
-signed, installed and started the package on Windows and read its renderer report. **The workflow has changed
-since, in commits marked `[skip ci]`: it must pass on this pull request before merge.** **Not run on a console.**
+## The web game
 
-## Saves and database
-- [x] No save field renamed or removed
-- [x] No change to `web/server/schema.sql`
-
-## Release
-The package is downloaded from the workflow run. The workflow's push filter names
-`claude/eager-ritchie-ur8szf`; drop it after the merge.
-
-## PR B description
-
-**Title:** Xbox in play: controller buttons, building and crafting, subtitles, TV layout, phone-to-TV code, updates
-
-## What changed
-View opens the backpack and D-pad up the equipment (a saved remap that would clash keeps the old pair).
-Build mode says what is short; Y sets quantity and the hotbar. Spoken lines and sound cues are readable.
-The television layout holds from 720p to 4K, and touch buttons hide while a controller is in use. A character
-can be fetched from a phone with a short code. The game shows when an update is ready and what works offline.
-
-The player key crosses a public realtime channel only encrypted (ECDH + AES-GCM), after both screens show the
-same four digits and the sender confirms. Nothing is stored and there is no server change for it.
-
-## Backlog tasks
-Xbox controller, HUD, dialogue, building, sign-in and updates.
-
-## How it was checked
-Fill in from a fresh run on the pull request's own head (see "Test results"). Simulated controller and software
-renderer only: **no real Xbox or phone, no frame-rate measurement.**
-
-## Saves and database
-- [ ] No save field renamed or removed (confirm on the final head; the save-health work touches `net/solo.ts`)
-- [x] No change to `web/server/schema.sql` (no branch listed above touches `web/server/` or any SQL file)
-
-## Release
-Game code and the service worker change, so copy `Docs/ops/RELEASE_CHECKLIST.md` here. The merge queue deploys
-`veyrmarch` and verifies it live.
+- **A web change that adds a source file under `web/src` must name it in `native-godot/migration.jsonl`.** Four did not, which is why main
+  is red. 89 of the 110 `grok/` branches still open would do it again. The queue that merges them does not look at `godot`.
+- [#296](https://github.com/rj2cm24wg9-jpg/veyr/pull/296), voice, draft: it works in a browser page only, not in the Xbox app. Both its
+  `godot` jobs are red. [#88](https://github.com/rj2cm24wg9-jpg/veyr/pull/88): held, never merged.
+- `npc-rig-04` and `npc-rig-05`, bodies for Ivo and Wenna: held. In the Godot game they change two table fields that no script reads.
+- The other web branches of 25 December are there to be read when the same thing is made in Godot, not to be merged.
+- The old browser app on a Series X: `XBOX-AFTER-289.md`.

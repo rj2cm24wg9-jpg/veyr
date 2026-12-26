@@ -1,6 +1,6 @@
 # Two Xboxes: what is ready, what is not, and how we know
 
-Readiness session, 26 December 2026, 11:45 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
+Readiness session, 26 December 2026, 12:00 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
 `Docs/programme/XBOX-INTEGRATION.md`, what is held in `Docs/programme/XBOX-BUNDLE.md`, the acceptance in `xbox/docs/ACCEPT_GODOT.md`, the texts for
 Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joined).
 
@@ -12,9 +12,10 @@ Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joine
 | SHA-256 | `0eaf9d694b32faf66212367a9d112275c193cc5fdce51f1efbace0da1c255545` (computed here again from the CI file: the same) |
 | Accepted | By the validation session. `xbox-two-consoles` run 51939858527 passed whole: may it ship, two packages playing together on Windows, update over 0.2.18.0, way back |
 | In it | Sound, crash fixes, controller fix. Not in it: the save fix, the co-op digging fix, caves, chat, "down, not dead" |
-| Next | 0.2.54.0 from `main` at `aee494a9d`, run 51941547443, all its jobs green: also the save fix and the co-op digging fix. 63,390,297 bytes, SHA-256 `356f6ef7f7a3aa8c5cff0c7069b4c12b554013afcb9a4da9be212c29372df4b0`. **Not accepted yet:** it replaces 0.2.51.0 only when the validation session says so |
+| Next | 0.2.54.0 from `main` at `aee494a9d`, run 51941547443, all its jobs green: also the save fix and the co-op digging fix. 63,390,297 bytes, SHA-256 `356f6ef7f7a3aa8c5cff0c7069b4c12b554013afcb9a4da9be212c29372df4b0`. **Not accepted yet:** it replaces 0.2.51.0 only when the validation session says so. After it comes the package of `a6a594aad` (the caves), run 51942353610, still waiting for a machine |
 
-**No build is confirmed to have started on a real Xbox.** Both consoles take the same package.
+**No build is confirmed to have started on a real Xbox.** **Both consoles take the same package.** 0.2.51.0 and the version with the caves join each other without a word
+(both are `PROTO` 1). That plays well in the village both ways (16 checks each), but only one of them has the caves; digging there in such a mix was not tried.
 
 ## What stands between Charlie and the evening
 
@@ -35,10 +36,11 @@ Whole games in processes of their own on one Linux machine, with a simulated net
 | `1a765b4f7`, package 0.2.51.0 | 21 network cases: 18 pass, 3 fail one check only for "down, not dead", which `main` does not have. 8 Cookie and camp cases: 5 pass, 3 fail for V3 below | GitHub `godot` #77 green |
 | `7f5fd35f9`, with the save fix | The same 21: the same, and one goodbye of eight lost on the poor network (D1) | GitHub `godot` #83 green |
 | `aee494a9d`, with the co-op digging fix too | The same 21 and 8: as `1a765b4f7` | 10,176 checks, 0 failed here; GitHub `godot` #96 green |
+| `a6a594aad`, with the caves too | The same 21 and 8: as `7f5fd35f9`, with 2 of 8 goodbyes lost on the poor network (D1) | GitHub `godot` #107 green |
 
 The merges since 0.2.18.0 brought no new two-console fault that we could find.
 
-The save fix, on that last game: 2 visits and 3 crashes while playing (17 checks each), a 0.2.18.0 journey opened (5), and damaged files: whatever is cut
+The save fix, on `aee494a9d`: 2 visits and 3 crashes while playing (17 checks each), a 0.2.18.0 journey opened (5), and damaged files: whatever is cut
 off, empty or overwritten falls back to the older copy and says so.
 
 Earlier the same day, on `21fb6a4a8`: ten minutes of play, 43 checks, 0 failed, no growing memory. After a break they are together again by themselves, mostly
@@ -47,7 +49,7 @@ Earlier the same day, on `21fb6a4a8`: ten minutes of play, 43 checks, 0 failed, 
 
 ## Faults found
 
-None is a reason to hold back a package. "Both" means `main` up to `aee494a9d` with 0.2.18.0, and the multiplayer branch. `multiplayer.patch` and `menus.patch` fit the multiplayer branch, not `main`; `camp.patch` fits both. `known` failed for each fault marked * on the
+None is a reason to hold back a package. "Both" means `main` up to `a6a594aad` with 0.2.18.0, and the multiplayer branch. `multiplayer.patch` and `menus.patch` fit the multiplayer branch, not `main`; `camp.patch` fits both. `known` failed for each fault marked * on the
 unchanged multiplayer branch and passed with the suggested change; the whole test suite, 12 Cookie and camp cases and 14 falling cases pass with all changes in.
 
 | | What the player notices | Where | Owner | Suggestion |

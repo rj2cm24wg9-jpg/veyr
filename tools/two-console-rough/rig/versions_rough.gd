@@ -22,7 +22,7 @@ var _old_folder := OLD
 
 
 func _init() -> void:
-	scene = "res://tests/rough/versions_rough.tscn"
+	rough_scene = "res://tests/rough/versions_rough.tscn"
 
 
 func _ready() -> void:
@@ -55,7 +55,7 @@ func launch(name_: String, old := false, more: Array = [], folder := "") -> Cons
 		_sweep(c.folder)
 	var log_file := ProjectSettings.globalize_path("user://versions_%d_%s_%d.log" % [OS.get_process_id(), name_, _logs.size()])
 	_logs["%s%s %d" % [name_, " (old game)" if old else "", _logs.size()]] = log_file
-	var args := ["--headless", "--log-file", log_file, "--path", _old_folder if old else ProjectSettings.globalize_path("res://"), "res://tests/net/net_tests.tscn" if old else scene, "--",
+	var args := ["--headless", "--log-file", log_file, "--path", _old_folder if old else ProjectSettings.globalize_path("res://"), "res://tests/net/net_tests.tscn" if old else rough_scene, "--",
 		"console", "name=" + name_, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()]
 	args.append_array(more)
 	c.pid = OS.create_process(OS.get_executable_path(), args, false)

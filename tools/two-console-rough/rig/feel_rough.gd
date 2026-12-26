@@ -300,7 +300,7 @@ class Feel:
 
 
 func _init() -> void:
-	scene = "res://tests/rough/feel_rough.tscn"
+	rough_scene = "res://tests/rough/feel_rough.tscn"
 
 
 func _ready() -> void:

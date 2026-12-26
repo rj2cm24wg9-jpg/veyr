@@ -22,7 +22,7 @@ var bea: Console
 
 
 func _init() -> void:
-	scene = "res://tests/rough/fallen_rough.tscn"
+	rough_scene = "res://tests/rough/fallen_rough.tscn"
 
 
 func _rough(args: Dictionary) -> void:

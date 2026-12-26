@@ -11,7 +11,7 @@ game="$(cd "$1" && pwd)" || exit 2
 set_="$2"; shift 2
 patches=(); for p in "$@"; do patches+=("$(realpath "$p")"); done
 out="${OUT:-$(mktemp -d)}"; mkdir -p "$out/logs"; copy="$out/game"
-rm -rf "$copy"; cp -a "$game" "$copy"; mkdir -p "$copy/tests/rough"; cp "$here"/rig/* "$copy/tests/rough/"
+rm -rf "$copy" "$out"/logs/*.txt; cp -a "$game" "$copy"; mkdir -p "$copy/tests/rough"; cp "$here"/rig/* "$copy/tests/rough/"
 cd "$copy" || exit 2
 # a game from before the host was asked who may come in
 grep -q "^func let_in" tests/net/net_tests.gd || cat "$here/before_asking/rough_base.add" >> tests/rough/rough_base.gd

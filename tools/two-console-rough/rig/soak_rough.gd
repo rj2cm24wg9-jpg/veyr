@@ -16,7 +16,7 @@ const NETS := {
 
 
 func _ready() -> void:
-	scene = "res://tests/rough/soak_rough.tscn"
+	rough_scene = "res://tests/rough/soak_rough.tscn"
 	for a in OS.get_cmdline_user_args():
 		if a == "console":
 			var args := {}

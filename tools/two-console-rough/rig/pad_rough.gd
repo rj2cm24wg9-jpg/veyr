@@ -403,7 +403,7 @@ func _ready() -> void:
 		add_child(c)
 		c.begin(args)
 		return
-	scene = "res://tests/rough/pad_rough.tscn"
+	rough_scene = "res://tests/rough/pad_rough.tscn"
 	net.at = "0.0.0.0"
 	super()
 
@@ -420,7 +420,7 @@ func consoles(names: Array, more: Array = [], fresh := true, host := "", shots :
 		if fresh:
 			_sweep(c.folder)
 			DirAccess.remove_absolute(c.folder + ".json")
-		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), scene, "--",
+		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), rough_scene, "--",
 			"console", "name=" + n, "folder=" + c.folder, "port=%d" % (_port if n == (host if host else names[0]) else _port + 10 * (1 + names.find(n))), "find=%d" % (_port + 1), "line=%d" % _server.get_local_port(), "door=%d" % door] + more
 		if shots and n == names[0]:
 			args = ["--resolution", "1920x1080"] + args.slice(1) + ["shots=" + shots]

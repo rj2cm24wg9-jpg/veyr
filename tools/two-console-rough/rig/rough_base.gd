@@ -3,7 +3,7 @@ extends "res://tests/net/net_tests.gd"
 ## Whole games in processes of their own, as in net_tests, with a faulty network between the host and everybody else.
 ## A test extends this and gives `_rough()`.
 
-var scene := "res://tests/rough/rough_tests.tscn"
+var rough_scene := "res://tests/rough/rough_tests.tscn"
 var net := RoughNet.new()
 var door := 0 ## where guests knock, on the rough side
 
@@ -47,7 +47,7 @@ func start(names: Array) -> Array[Console]:
 		c.name = n
 		c.folder = "user://rough_%d_%s" % [OS.get_process_id(), n]
 		_sweep(c.folder)
-		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), scene, "--",
+		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), rough_scene, "--",
 			"console", "name=" + n, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()]
 		c.pid = OS.create_process(OS.get_executable_path(), args, false)
 		var end := Time.get_ticks_msec() + 60000

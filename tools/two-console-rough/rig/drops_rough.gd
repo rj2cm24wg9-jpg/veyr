@@ -105,7 +105,7 @@ var _began := 0.0
 
 
 func _ready() -> void:
-	scene = "res://tests/rough/drops_rough.tscn"
+	rough_scene = "res://tests/rough/drops_rough.tscn"
 	for a in OS.get_cmdline_user_args():
 		if a == "console":
 			var args := {}
@@ -424,7 +424,7 @@ func start_again(name_: String) -> Console:
 	var c := Console.new()
 	c.name = name_
 	c.folder = folder
-	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), scene, "--",
+	var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), rough_scene, "--",
 		"console", "name=" + name_, "folder=" + folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()]
 	c.pid = OS.create_process(OS.get_executable_path(), args, false)
 	var end := Time.get_ticks_msec() + 60000

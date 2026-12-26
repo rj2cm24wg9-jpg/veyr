@@ -26,7 +26,7 @@ nothing of package 2 is put into Drive.
 4. (Read at `6a901f0e`: `Docs/art/RIGHTS_PEOPLE.md` and `PersonLook.CREDITS` say all of it.) The character session says in writing that the skins of Corin and Isolde are cleared, that the old clothes and beard are gone, and that the maker
    of every garment is named in the game. Charlie: no skins whose files state no licence.
 5. The two-console run on Windows is green for this package: playing together, the update over 0.2.51.0 with the journey kept, "may it ship"
-   (run 51948524966).
+   (run 51949967446).
 6. The texts name the version that update was really tried from (`"TRIED OVER=..."`). The pipeline session tries the final package 2 over 0.2.51.0; its
    earlier run 51944154428, for 0.2.58.0, goes over 0.2.18.0 only.
 7. The texts are filled in by the tool with exit 0, with `--after 0.2.51.0`, and read once as a whole.

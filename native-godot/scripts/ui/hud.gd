@@ -676,7 +676,7 @@ func open(which: String) -> void:
 						_light(r), s.def)
 				var row_ := MenuFocus.buttons(_list)[r]
 				row_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-				row_.focus_entered.connect(func() -> void: _item.tell(s, player.bag.stacks, player.bag.bar()))
+				row_.focus_entered.connect(func() -> void: _item.tell(s, player.bag.stacks, player.bag.bar(), "hunger" in player))
 				row_.focus_entered.connect(_draw_legend, CONNECT_DEFERRED)
 				row_.gui_input.connect(_along_the_bar.bind(r))
 			if player.bag.stacks.is_empty():

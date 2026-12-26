@@ -68,7 +68,8 @@ func _init() -> void:
 
 
 ## `s` is one of `items`, the bag's own stacks; `bar` is what stands on the hotbar.
-func tell(s: Dictionary, items: Array, bar: Array) -> void:
+## `hungers`: the hero can hunger, so what a food fills is worth telling.
+func tell(s: Dictionary, items: Array, bar: Array, hungers := false) -> void:
 	var d := GameData.item(s.def)
 	_picture.texture = ItemIcon.of(s.def)
 	_put(_name, Inventory.name_of(s))
@@ -89,6 +90,9 @@ func tell(s: Dictionary, items: Array, bar: Array) -> void:
 	_put(_does, "\n".join([Inventory.mod(s).get("text", ""), d.get("passive", "")].filter(func(t: Variant) -> bool: return t != "")))
 	var whole: Dictionary = GameData.table("set_bonus").get(d.get("set", ""), {})
 	_put(_set, "Set: %s, %d pieces. %s" % [whole.name, whole.pieces, whole.text] if whole else "")
+	var food: Dictionary = GameData.table("hunger").hunger.FOODS.get(s.def, {}) if hungers else {}
+	if food:
+		_put(_set, "Food: fills hunger by %d%s" % [int(food.nourish), " (raw: cook it for far more)" if food.kind in ["raw", "gathered"] else ""])
 	_put(_about, GameData.table("item_descriptions").get(s.def, ""))
 	var at := bar.find(s.def)
 	_put(_where, "Hotbar, place %d" % (at + 1) if at >= 0 else ("Not on the hotbar" if Inventory.for_bar(d) else "Only weapons, tools and consumables go on the hotbar."))

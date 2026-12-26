@@ -3,7 +3,11 @@ extends MenuPage
 ## What is worn in the eight slots with the hero's numbers (the Equipment tab of web/src/App.tsx), and for one slot everything
 ## carried that goes there, better or worse. As in the web game, a thing is changed for another and never just taken off.
 
-const SLOTS := [["main", "Main"], ["off", "Off"], ["head", "Head"], ["chest", "Chest"], ["hands", "Hands"], ["legs", "Legs"], ["feet", "Feet"], ["trinket", "Trinket"]]
+## The slot, its name, and the picture that stands there faintly while it is empty (SLOT_GHOST in web/src/App.tsx).
+const SLOTS := [["main", "Main", "wpn_fists"], ["off", "Off", "arm_oak_shield"], ["head", "Head", "arm_leather_head"],
+	["chest", "Chest", "arm_leather_chest"], ["hands", "Hands", "arm_leather_hands"], ["legs", "Legs", "arm_leather_legs"],
+	["feet", "Feet", "arm_leather_feet"], ["trinket", "Trinket", "trk_home_amethyst_ring"]]
+const FAINT := Color(1, 1, 1, 0.25)
 
 var player: Player
 ## The slot being looked into, or -1 for all of them.
@@ -82,14 +86,21 @@ func _worn() -> void:
 	for i in SLOTS.size():
 		var on := player.bag.stacks.filter(func(s: Dictionary) -> bool: return s.equipped and GameData.item(s.def).get("slot", "") == SLOTS[i][0])
 		var none := "Fists" if SLOTS[i][0] == "main" else "Empty"
-		add_child(row(SLOTS[i][1], none if on.is_empty() else Inventory.name_of(on[0]), Ui.DUST if on.is_empty() else Ui.BONE, _look_into.bind(i)))
+		var b := row(SLOTS[i][1], none if on.is_empty() else Inventory.name_of(on[0]), Ui.DUST if on.is_empty() else Ui.BONE, _look_into.bind(i))
+		ItemIcon.on(b, SLOTS[i][2] if on.is_empty() else on[0].def)
+		if on.is_empty() and SLOTS[i][0] != "main": # bare fists are what is in hand, not nothing
+			for how: String in ["normal", "focus", "hover", "pressed", "hover_pressed"]:
+				b.add_theme_color_override("icon_%s_color" % how, FAINT)
+		add_child(b)
 
 
 func numbers() -> String:
 	var p := player.progress
 	var hand: Dictionary = player.bag.equipped("main")
-	return "Level %d     Health %d/%d     Stamina %d/%d\nDamage %d     Defence %d     Carry weight %d/%d     Crowns %d" % [
-		p.level(), ceili(player.hp), p.max_hp(), ceili(player.stamina), p.max_stamina(),
+	# only a hero who can hunger has a figure to show
+	var food := "     Food %d/%d" % [roundi(player.get("hunger")), int(GameData.table("hunger").hunger.HUNGER_MAX)] if "hunger" in player else ""
+	return "Level %d     Health %d/%d     Stamina %d/%d%s\nDamage %d     Defence %d     Carry weight %d/%d     Crowns %d" % [
+		p.level(), ceili(player.hp), p.max_hp(), ceili(player.stamina), p.max_stamina(), food,
 		int((hand if hand else GameData.item("wpn_fists")).get("damage", 0)), GearMath.defence(player.bag.stacks),
 		player.bag.load_used(), GameData.load_limit, p.crowns]
 
@@ -108,6 +119,7 @@ func _choices() -> void:
 			b.text += "\n" + str(than.text)
 		if Inventory.mod(s):
 			b.text += "\n" + str(Inventory.mod(s).text)
+		ItemIcon.on(b, s.def)
 		add_child(b)
 
 

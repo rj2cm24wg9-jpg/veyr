@@ -1,0 +1,5 @@
+{
+"pad":{"PAD_DEFAULTS":{"look":100,"aim":60,"deadLeft":18,"deadRight":18,"invertX":false,"invertY":false,"edgeRun":false,"aimAssist":true,"vibration":true},"PAD_RANGES":{"look":[20,220],"aim":[20,150],"deadLeft":[5,45],"deadRight":[5,45]},"PAD_NAMES":["A","B","X","Y","LB","RB","LT","RT","View","Menu","L3","R3","D-pad up","D-pad down","D-pad left","D-pad right"],"LB":4,"SHIFT":100},
+"PadGlyph":{"FACE":["a","b","x","y"],"ARROWS":{"12":"M12 5l4 5H8z","13":"M12 19l4-5H8z","14":"M5 12l5-4v8z","15":"M19 12l-5-4v8z"}},
+"padMenu":{"FIRST":[".vm-osk-key","[data-pad-first]",".vm-item",".vm-reply",".vm-craft-pick",".vm-card .primary",".primary","[aria-pressed=true]"],"MARK":"data-pad-focus","NO_BACK":".vm-dead, .vm-title, .vm-platform","ROOTS":[".vm-title",".vm-creator",".earth-panel",".vm-talk-wrap",".vm-panel-screen",".vm-home-modal",".vm-reward",".vm-dead",".vm-platform",".vm-osk",".vm-qr"],"SHOWN":".vm-item[aria-pressed=true], .vm-craft-pick[aria-pressed=true]","STOPS":"button:not(:disabled), input:not(:disabled):not([type=file]), select:not(:disabled), summary, [role=button][tabindex='0']"}
+}

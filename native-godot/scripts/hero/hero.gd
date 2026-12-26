@@ -1061,7 +1061,7 @@ func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
 	Fx.number("−%d" % int(d), chest, "hurt")
 	Sound.play(&"hurt", global_position)
 	Fx.flash(Color("8a1010"), minf(0.35, 0.12 + d * 0.01))
-	Fx.shake_by(0.18 + d * 0.01)
+	Fx.shake_by(minf(1.0, 0.18 + d * 0.01))
 	_knock -= to.normalized() * float(how.get("knock", 1.0)) * 4.0
 	if action in ["", "charge", "gather"]:
 		start("hurt", 0.35)

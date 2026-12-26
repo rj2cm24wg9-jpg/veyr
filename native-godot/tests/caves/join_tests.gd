@@ -206,6 +206,10 @@ func follow(line: PackedVector3Array, through := false) -> float:
 				look_along(to.normalized() + Vector3.UP * up)
 				await swing()
 			dug += 3
+			if stuck > 1: # that did not help: a lip of rock overhead, which a head meets and none of those three does
+				look_along(Vector3(to.x, 0, to.z).normalized() + Vector3.UP)
+				await swing()
+				dug += 1
 		elif stuck > 5:
 			break
 	hero.set_first_person(false)

@@ -187,7 +187,9 @@ func test_the_toys() -> void:
 	check(m.coop.foes.values().has(b.friends_here[0]), "and whom a friend's console is told of")
 	b.take_hit(999999, m.player.global_position)
 	await frames(2)
-	same(get_tree().get_nodes_in_group("foes").size(), before - 1, "they fall with him")
+	# Bram stands up in his grove at once
+	var left := get_tree().get_nodes_in_group("foes").filter(func(f: SliceFoe) -> bool: return f.boss_id != "bram")
+	same(left.size(), before - 1, "they fall with him")
 	check(m.player.progress.flags.has("cookie"), "and he is down")
 	await stop(m)
 

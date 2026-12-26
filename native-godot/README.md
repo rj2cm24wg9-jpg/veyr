@@ -109,13 +109,13 @@ Played by controller events in `tests/story/story_tests.tscn`. The people and pl
 | --- | --- |
 | Digging | A 32 x 20 x 32 m density field at half-metre points, rounded rock, redrawn a chunk at a time. Pick tiers and ore drops are the live game's. You can tunnel in, and climb out. |
 | The hills | Past the village floor the land is streamed: `wilds_shape.gd` says what it is, `terrain_stream.gd` draws it in squares of 32 m and up and keeps colliders near the hero. Detail follows the preset, and `detail_governor.gd` lowers it if frames stay late. Times: `tests/world/world_tests.tscn`. |
-| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping moves, timings and three phases (`scripts/combat/cookie_foe.gd` on `boss_foe.gd`; not yet: his extra hurt from fire, and the heavy blow from behind). The ember flies and burns. No heavy attack or beam. |
-| Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Only Cookie has a fight.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
+| Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping moves, timings and three phases (`scripts/combat/cookie_foe.gd` on `boss_foe.gd`; not yet: his extra hurt from fire, and the heavy blow from behind). **Bram** waits at the ruined shrine once Cookie has fallen, with his maul runs, charge, leap, roots and goblins in three phases (`scripts/combat/bram.gd`; not yet: his poise, for want of a heavy blow). The ember flies and burns. No heavy attack or beam. |
+| Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Cookie and Bram have their fights; the other three do not yet.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
 | The Second Bell | Chapter one's beats, words and ids. It opens and closes no boss, as in the live game. |
 | Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
-| Sound | The village, its hero, friends, goblins and Cookie are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
+| Sound | The village, its hero, friends, goblins, Cookie and Bram are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
 | Multiplayer | Two to four consoles on one home network share a world: heroes, foes, bosses, the ember, the hill and written messages. How it works, the two-console test and its limits: `TOGETHER.md`. Not yet tried on real consoles. |
 | Touch controls | None in this scene. |
 

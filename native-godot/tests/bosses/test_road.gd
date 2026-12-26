@@ -19,12 +19,23 @@ func test_from_cookie_to_the_next() -> void:
 	same(p.progress.crowns - had, 80, "and his crowns")
 	same(p.progress.next_boss(), "bram", "Bram is next")
 	var card := m._road()
-	check(card.title.contains("Bram"), "and the card says so: %s" % card.title)
+	same(card, Main.ROADS.bram, "and the card says so")
 	if Main.BUILT.has("bram"):
-		check(m.boss is BossFoe and m.boss.boss_id == "bram", "he waits")
-		check(m.world.places.has("bram") and m.lair("bram").distance_to(GameData.from_web(40, 114) + Vector3(0, m.lair("bram").y, 0)) < 0.5, "at the old stones")
+		check(m.boss is Bram and m.boss.boss_id == "bram", "he waits")
+		check(m.world.places.has("bram") and m.lair("bram").distance_to(GameData.from_web(40, 114) + Vector3(0, m.lair("bram").y, 0)) < 0.5, "at the ruined shrine")
+		var stood := m.boss.global_position
+		check(stood.distance_to(m.lair("bram")) < 4.0, "beside its altar")
 		await frames(120)
-		check(m.boss.global_position.distance_to(m.lair("bram")) < 1.5, "and stays there while nobody is near: %s" % m.boss.global_position)
+		check(m.boss.global_position.distance_to(stood) < 0.5, "and stays there while nobody is near: %s" % m.boss.global_position)
+		p.global_position = m.lair("bram") + Vector3(0, 0.3, 6)
+		await frames(2)
+		m.boss.take_hit(999999, p.global_position)
+		check(m.boss.alive(), "nobody strikes him while he kneels or speaks")
+		for i in 400:
+			if (m.boss as Bram).now > Bram.INTRO:
+				break
+			p.hp = 100.0
+			await frames(1)
 		m.boss.take_hit(999999, p.global_position)
 		await frames(3)
 		check(p.progress.flags.has("bram") and p.bag.count_of("wpn_bram_maul") == 1, "his maul and his flag")

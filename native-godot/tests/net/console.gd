@@ -66,6 +66,8 @@ func see() -> Dictionary:
 	for n: int in main.coop.foes:
 		var f: SliceFoe = main.coop.foes[n]
 		foes[n] = {"kind": f.kind, "pos": f.global_position, "hp": f.hp, "max": f.max_hp, "state": f.state, "puppet": f.puppet, "target": f.target.get("who") if f.target is Friend else "me"}
+		if f is Bram:
+			foes[n].merge({"now": f.now, "phase": f.phase, "centre": f.centre, "roots": f._roots.size()})
 	return {
 		"state": Net.state, "roster": Net.roster.values().map(func(r: Dictionary) -> String: return r.name), "id": Net.me(),
 		"worlds": Net.finder.worlds.values(), "pos": p.global_position, "hp": p.hp, "xp": p.progress.xp, "flags": p.progress.flags,
@@ -126,6 +128,16 @@ func walk(on: bool) -> void:
 func swap() -> String:
 	main.player.swap()
 	return main.player.bag.equipped("main").id
+
+
+## Takes this in hand, and tells what was there.
+func take_up(id: String) -> String:
+	var bag := main.player.bag
+	var was: String = bag.equipped("main").id
+	for i in bag.stacks.size():
+		if bag.stacks[i].def == id:
+			bag.equip(i)
+	return was
 
 
 func strike() -> void:
@@ -190,6 +202,19 @@ func opened_by_parry(n: int) -> bool:
 
 func fell_foe(n: int) -> void:
 	(main.coop.foes[n] as SliceFoe).take_hit(100000, Vector3.ZERO)
+
+
+func hurt_foe(n: int, much: int) -> void:
+	(main.coop.foes[n] as SliceFoe).take_hit(much, Vector3.ZERO)
+
+
+## Bram's roots are due.
+func press(n: int) -> void:
+	(main.coop.foes[n] as Bram)._pressed = 99.0
+
+
+func glade() -> Vector3:
+	return main.world.glade
 
 
 ## Autosaves as the game does, and reads back what is on the disk: {rock, pos, xp}.

@@ -20,6 +20,8 @@ var spawn: Vector3
 var ring: Vector3
 ## Where the bosses who do not wait in the ring are, by id.
 var places: Dictionary[String, Vector3] = {}
+## The ruined shrine in the Giant Forest, where Bram waits.
+var glade: Vector3
 var digging: Vector3
 var lid: Vector3
 var lookout: Vector3
@@ -64,6 +66,9 @@ func _ready() -> void:
 	_ring()
 	wilds = TerrainStream.new()
 	add_child(wilds)
+	glade = Vector3(WildsShape.GLADE.x, 0, WildsShape.GLADE.y)
+	glade.y = wilds.shape.height(glade.x, glade.z)
+	places["bram"] = glade
 	_lookout()
 	Still.join(self)
 

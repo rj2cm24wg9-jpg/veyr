@@ -24,10 +24,10 @@ const NOT_YET := {
 	"zone builder": {"path": "res://scripts/world/zone_scene.gd", "ticket": "GB-GODOT-10", "lane": 1},
 }
 ## The bosses that have a fight here. The rest keep their place in the order.
-const BUILT := {"cookie": "cookie"}
+const BUILT := {"cookie": "cookie", "bram": "bram"}
 ## The step card for the way to each of them after the first.
 const ROADS := {
-	"bram": {"title": "Bram, Warden of the Giant Forest", "where": "At the old stones, over the hills past Cookie's ring"},
+	"bram": {"title": "Find the Warden of the Giant Forest", "where": "At the ruined shrine, north of Hearthfen"},
 }
 const AUTOSAVE := 60.0
 const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
@@ -475,6 +475,8 @@ func _call_foes() -> void:
 
 
 func _on_fell(f: SliceFoe) -> void:
+	if f.boss_id == "" and f.kind == "called":
+		return
 	if f.boss_id == "":
 		player.progress.gain(int(GameData.foes[f.kind].xp))
 		story.fell(f)

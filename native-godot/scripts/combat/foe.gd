@@ -1,7 +1,7 @@
 class_name SliceFoe
 extends CharacterBody3D
 ## One fighter with one honest blow: it closes in, shows the blow for `tell` seconds, strikes where it was aiming, then
-## stands open. Goblins and Cookie both run on this; only their numbers and shape differ.
+## stands open. Goblins and Cookie both run on this; only their numbers and shape differ. Bram (bram.gd) has moves of his own.
 
 signal fell(foe: SliceFoe)
 ## A puppet was struck: its host has to say what that did.
@@ -37,7 +37,13 @@ var _mark: MeshInstance3D
 
 static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") -> SliceFoe:
 	var own := "res://scripts/combat/%s_foe.gd" % p_boss
-	var f: SliceFoe = (load(own) as GDScript).new() if p_boss and ResourceLoader.exists(own) else SliceFoe.new()
+	var f: SliceFoe
+	if p_kind == "bram":
+		f = Bram.new()
+	elif p_boss and ResourceLoader.exists(own):
+		f = (load(own) as GDScript).new()
+	else:
+		f = SliceFoe.new()
 	f.kind = p_kind
 	f.boss_id = p_boss
 	f.target = p_target
@@ -64,7 +70,7 @@ func _ready() -> void:
 	add_child(shape)
 	_body = Node3D.new()
 	add_child(_body)
-	_draw_body()
+	_build()
 	# where the blow will fall, on the ground
 	_mark = MeshInstance3D.new()
 	_mark.mesh = _fan(float(_hit.size), float(_hit.half))
@@ -251,7 +257,7 @@ func _enter(s: int) -> void:
 	_landed = false
 
 
-func _draw_body() -> void:
+func _build() -> void:
 	match kind:
 		"cookie":
 			_cookie()

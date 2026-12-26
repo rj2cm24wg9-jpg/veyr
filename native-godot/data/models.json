@@ -192,6 +192,30 @@
 		"lane": 4
 	},
 	{
+		"file": "res://art/bosses/bram_bark.glb",
+		"name": "Forest Guardian Armor",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T104053.525281513Z-11-Meshy_AI_Forest_Guardian_Armor_20261117_texture.glb, 18WbFSWpiF8eFiHFrpodQruAyqMmkRMwE (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "15,767 to 6,998 triangles, cut into chest, two shoulders and skirt, fitted to the body under it, coloured down to old bark and moss, picture 1024 (tools/bosses/bram.py)",
+		"kind": "set",
+		"triangles": 6998,
+		"used": "the bark that Bram, Warden of the Giant Forest, has grown into; the man in it is The Weary Peasant, as Old Penn is",
+		"lane": 2
+	},
+	{
+		"file": "res://art/bosses/bram_maul.glb",
+		"name": "Petrified Root Cudgel, 3D Fantasy Weapons Pack 2",
+		"maker": "Polyy.AI",
+		"licence": "CC0-1.0",
+		"source": "web/public/models/shared_weapon_maul_thorn.glb (polyyai.itch.io/3d-fantasy-weapons-pack-2)",
+		"changes": "the live game's thorn maul as it is, unpacked, its picture 512 beside it",
+		"kind": "weapon",
+		"triangles": 1470,
+		"used": "Bram's thorn maul, in his hands",
+		"lane": 2
+	},
+	{
 		"file": "res://art/caves/spider.glb",
 		"name": "Fantasy Creatures: spider",
 		"maker": "Daniel Gruginski (algumacoisaqq)",

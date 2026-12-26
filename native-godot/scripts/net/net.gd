@@ -20,7 +20,7 @@ signal said(text: String)
 enum { ALONE, HOST, JOINING, GUEST }
 
 ## Raise this whenever what is sent changes: two different versions must refuse each other, not misread each other.
-const PROTO := 1
+const PROTO := 4 # 2 and 3 are in use on branches still to be joined
 ## An Xbox app may not use ports 57344 to 65535, and fixed ones belong between 1025 and 49151.
 const PORT := 28765
 const FIND_PORT := 28766

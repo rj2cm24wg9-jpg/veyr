@@ -487,6 +487,9 @@ func _from_host(what: StringName, data: Variant) -> void:
 		&"blow":
 			if _list(data, [TYPE_INT, TYPE_INT, TYPE_VECTOR3]) and main.player.take_hit(maxi(0, data[1]), data[2]) == "parry":
 				Net.send(&"parry", data[0])
+		&"roots":
+			if _list(data, [TYPE_INT, TYPE_VECTOR3]) and foes.get(data[0]) is Bram and (data[1] as Vector3).is_finite():
+				(foes[data[0]] as Bram).roots(data[1])
 		&"dig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				main.world.site.dig_for_friend(data[0], data[1], data[2])

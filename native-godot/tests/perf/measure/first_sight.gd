@@ -56,7 +56,7 @@ func _ready() -> void:
 		_event("page: " + page, [["screen", page]], 3)
 	_event("no page", [["screen", ""], ["stand", see.home, Vector3.FORWARD]], 5)
 	_event("our own armour", [["put_on", "arm_iron_chest"], ["put_on", "arm_leather_legs"], ["put_on", "arm_iron_head"], ["put_on", "arm_iron_shield"]], 12)
-	_event("a blow that hurts", [["hurt"]], 8)
+	_event("a blow that hurts", [["bleed"]], 8)
 	_event("a death, and waking", [["die"]], 24)
 	for c: Far in [_host, _guest]:
 		c.line.stream_peer.disconnect_from_host()

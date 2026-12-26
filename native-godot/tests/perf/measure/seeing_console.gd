@@ -65,6 +65,6 @@ func watch_friend() -> void:
 	stand(main.player.home + Vector3(1.4, 0, 3.0), Vector3.FORWARD)
 
 
-func hurt() -> void:
+func bleed() -> void:
 	main.player.hp = main.player.progress.max_hp()
 	main.player.take_hit(12, main.player.global_position + Vector3.FORWARD)

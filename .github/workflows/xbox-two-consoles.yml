@@ -39,7 +39,6 @@ jobs:
       run_commit: ${{ steps.it.outputs.run_commit }}
       from: ${{ steps.it.outputs.from }}
       from_commit: ${{ steps.it.outputs.from_commit }}
-      only: ${{ steps.it.outputs.only }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -50,7 +49,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FINISHED: ${{ github.event.workflow_run.id }}
         run: |
-          echo "only=$(jq -r '.only // ""' xbox-native/tests/two_consoles.json)" >> "$GITHUB_OUTPUT" # "starts": nothing but those
           for which in run from; do
             id=$(jq -er ".$which" xbox-native/tests/two_consoles.json)
             if [ $which = run ] && [ -n "$FINISHED" ]; then id=$FINISHED; fi
@@ -63,7 +61,6 @@ jobs:
   play:
     name: "play together: ${{ matrix.which == 'run' && 'the package' || 'the one it replaces' }}${{ matrix.round > 1 && format(', round {0}', matrix.round) || '' }}${{ matrix.graphics && ', as on an Xbox One' || '' }}"
     needs: which
-    if: needs.which.outputs.only == ''
     runs-on: windows-2025
     timeout-minutes: 45
     strategy:
@@ -109,36 +106,9 @@ jobs:
         if: always()
         with: { name: "two-consoles-${{ matrix.which }}-${{ matrix.round }}", path: proof }
 
-  starts:
-    name: "many starts: ${{ matrix.name }}"
-    needs: which
-    runs-on: windows-2025
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix: # a crash in a letter's outline came once in five games (0.2.87.0, 26 December 2026)
-        include:
-          - { name: "as on an Xbox One, 1", graphics: --rendering-method gl_compatibility }
-          - { name: "as on an Xbox One, 2", graphics: --rendering-method gl_compatibility }
-          - { name: "as on an Xbox One, 3", graphics: --rendering-method gl_compatibility }
-          - { name: "Direct3D 12, 1", graphics: "" }
-          - { name: "Direct3D 12, 2", graphics: "" }
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { persist-credentials: false, sparse-checkout: xbox-native/tests }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: Veyrmarch_xbox, path: ship, run-id: "${{ needs.which.outputs.run }}", github-token: "${{ github.token }}" }
-      - name: starts
-        shell: powershell
-        run: xbox-native\tests\two_consoles_starts.ps1 -Folder ship -Graphics '${{ matrix.graphics }}'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with: { name: "starts-${{ matrix.name }}", path: proof }
-
   tour:
     name: "as on an Xbox One: ${{ matrix.name }}"
     needs: which
-    if: needs.which.outputs.only == ''
     runs-on: windows-2025
     timeout-minutes: 45
     strategy:
@@ -167,7 +137,6 @@ jobs:
   update:
     name: update and way back
     needs: which
-    if: needs.which.outputs.only == ''
     runs-on: windows-2022 # where packages are made: one is made here too
     timeout-minutes: 45
     steps:
@@ -196,7 +165,6 @@ jobs:
   ship:
     name: may it ship
     needs: which
-    if: needs.which.outputs.only == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

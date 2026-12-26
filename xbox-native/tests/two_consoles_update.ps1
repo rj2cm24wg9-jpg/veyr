@@ -40,7 +40,15 @@ function Play([string]$Name) {
     if ($found.It.HasExited) { Get-Content "$state\logs\start.log" | Out-Host; throw "$Name closed while it started." }
     (Get-Content "$state\logs\start.log" -ErrorAction SilentlyContinue) -match '  Running[.]$'
   } "$Name did not come up" 300
-  Start-Sleep 4
+  # that is after the first few pictures; the heavy ones may still come. Drawn without a graphics card they hold the game for half
+  # a minute, longer than it has for its save when it is put aside. So wait until none has been late for ten seconds
+  $calm = @{ Since = Get-Date; Seen = '' }
+  Wait-For {
+    if ($found.It.HasExited) { Get-Content "$state\logs\start.log" | Out-Host; throw "$Name closed behind its title." }
+    $late = @((Get-Content "$state\logs\start.log") -match 'The graphics card has (not )?answered')
+    if ("$late" -ne $calm.Seen) { $calm.Seen = "$late"; $calm.Since = Get-Date }
+    ($late.Count -eq 0 -or $late[-1] -notmatch 'has not answered') -and ((Get-Date) - $calm.Since).TotalSeconds -gt 10
+  } "$Name never came to rest" 300 | Out-Null
   [Plm]::Suspend($app.PackageFullName)
   Wait-For { Frozen $found.It } 'it was put aside, but not frozen' | Out-Null
   [Plm]::End($app.PackageFullName)

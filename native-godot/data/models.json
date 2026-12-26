@@ -1,5 +1,17 @@
 [
 	{
+		"file": "res://art/gather/over_prop_limb_a.glb",
+		"name": "Moss Covered Fallen Log",
+		"maker": "Meshy Community",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T120716.195920338Z-46-Meshy_AI_Moss_Covered_Fallen_Log_20260807_texture.glb, 1kidaeCNDMaImPpoH0OoF5bU6FlIHoo_U (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "3,543 to 1,400 triangles, 2.1 m long, pictures 2048 to 1024, glow and metal maps left out (tools/models/gather.py)",
+		"kind": "prop",
+		"triangles": 1400,
+		"used": "every fallen limb that gives wood",
+		"lane": 1
+	},
+	{
 		"file": "res://art/world/village.glb",
 		"name": "Hearthfen, its houses and yards",
 		"maker": "Veyrmarch",
@@ -34,18 +46,6 @@
 		"triangles": 13278,
 		"used": "what lies and grows between the trees",
 		"lane": 5
-	},
-	{
-		"file": "res://art/gather/over_prop_limb_a.glb",
-		"name": "Moss Covered Fallen Log",
-		"maker": "Meshy Community",
-		"licence": "CC-BY-4.0",
-		"source": "Drive: browser-download-20261208T120716.195920338Z-46-Meshy_AI_Moss_Covered_Fallen_Log_20260807_texture.glb, 1kidaeCNDMaImPpoH0OoF5bU6FlIHoo_U (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
-		"changes": "3,543 to 1,400 triangles, 2.1 m long, pictures 2048 to 1024, glow and metal maps left out (tools/models/gather.py)",
-		"kind": "prop",
-		"triangles": 1400,
-		"used": "every fallen limb that gives wood",
-		"lane": 1
 	},
 	{
 		"file": "res://art/gather/over_rock_flint_a.glb",

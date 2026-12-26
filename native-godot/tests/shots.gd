@@ -15,11 +15,11 @@ func _ready() -> void:
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
 	m.world.wilds.governed = false # frame times on a machine without a graphics card say nothing
-	var p := m.player
+	var p: VillageHero = m.player
 	p.controls = false
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
 	# the far trees come in over the first seconds: count when they are all there
-	p.global_position = Vector3(-1.5, 0.1, 23)
+	p.set_down(Vector3(-1.5, 0, 23), PI)
 	await get_tree().process_frame
 	if not m.world.wilds.is_settled:
 		await m.world.wilds.settled
@@ -38,13 +38,12 @@ func _ready() -> void:
 	for v: Array in [["6_forest", Vector2(5, 48), Vector2(-3, 64)], ["7_kingsbridge", Vector2(62, 1), Vector2(82, 0)], ["14_creek", Vector2(9, 40), Vector2(4, 47)], ["10_green_gate", Vector2(92, 2), Vector2(106, 0)],
 			["11_cookies_hill", Vector2(-2, 146), Vector2(0, 165)], ["12_farms", Vector2(36, 9), Vector2(60, 27)], ["13_look_back", Vector2(3, 38), Vector2(0, 0)]]:
 		var at := m.world.ground(v[1]) + Vector3(0, 0.1, 0)
-		p.global_position = at
+		p.set_down(at, 0.0)
 		await get_tree().process_frame
 		if not m.world.wilds.is_settled:
 			await m.world.wilds.settled
 		await _take(folder, v[0], p, at, (m.world.ground(v[2]) - at) * Vector3(1, 0, 1))
-	p.global_position = m.world.ring + Vector3(0.6, 0.1, 5.5)
-	p.face(Vector3.FORWARD)
+	p.set_down((m.world.ring + Vector3(0.6, 0, 5.5)) * Vector3(1, 0, 1), PI)
 	while m.boss.state != SliceFoe.TELL:
 		await get_tree().physics_frame
 	await _take(folder, "4_cookie", p, p.global_position, Vector3.FORWARD, 6)
@@ -66,8 +65,9 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _take(folder: String, name_: String, p: Player, at: Vector3, way: Vector3, settle := 24) -> void:
-	p.global_position = at
+func _take(folder: String, name_: String, p: VillageHero, at: Vector3, way: Vector3, settle := 24) -> void:
+	if at != p.global_position:
+		p.set_down(at, 0.0)
 	p.face(way)
 	# Only the last frames are drawn, which here is most of the time saved. It needs --fixed-fps, and must go if the game
 	# ever has particles that live on the graphics card.

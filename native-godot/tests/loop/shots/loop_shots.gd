@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the first loop, step by step, for a person to look at. Needs a screen (or xvfb); software drawing will do:
-##   godot --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder
+##   godot --fixed-fps 60 --path native-godot res://tests/loop/shots/loop_shots.tscn -- /absolute/folder
 
 var _folder := ""
 
@@ -12,7 +12,7 @@ func _ready() -> void:
 	_folder = OS.get_cmdline_user_args()[0]
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
-	var p := m.player
+	var p: VillageHero = m.player
 	var w := m.world
 	await _take("1_wake", p, w.spawn, w.board - w.spawn, 20)
 	await _take("2_board_near", p, w.board + Vector3(-1.2, 0, 2.4), Vector3(0.6, 0, -1))
@@ -28,11 +28,11 @@ func _ready() -> void:
 	await _take("6_way_to_flint", p, GameData.from_web(1, 28), Vector3(0, 0, -1))
 	await _take("7_flint", p, flint + Vector3(0.6, 0, 1.9), Vector3(-0.3, 0, -1))
 	m._near().act.call()
-	await _take("8_flint_taken", p, p.global_position, Vector3(-0.3, 0, -1), 3)
-	p.bag.add("mat_flint", 1)
+	await _take("8_flint_taken", p, p.global_position, Vector3(-0.3, 0, -1), 40)
+	JourneyAid.give("mat_flint", 1)
 	var wood: Vector3 = w.nodes.filter(func(n: GatherNode) -> bool: return n.item == "mat_wood")[0].global_position
 	await _take("9_wood", p, wood + Vector3(0.6, 0, 1.9), Vector3(-0.3, 0, -1))
-	p.bag.add("mat_wood", 1)
+	JourneyAid.give("mat_wood", 1)
 	await _take("10_make", p, p.global_position, Vector3(-0.3, 0, -1))
 	m.show_screen("craft")
 	await _take("11_craft", p, p.global_position, Vector3(-0.3, 0, -1))
@@ -43,8 +43,7 @@ func _ready() -> void:
 		m._next_line()
 	await _take("13_paid", p, p.global_position, Vector3(1, 0, -0.5))
 	var goblin := w.foe_spots[0]
-	p.global_position = goblin + Vector3(0, 0.1, 9)
-	p.face(Vector3.FORWARD)
+	p.set_down((goblin + Vector3(0, 0, 9)) * Vector3(1, 0, 1), PI)
 	for i in 3:
 		await get_tree().physics_frame
 	p.cast_ember()
@@ -52,8 +51,9 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _take(name_: String, p: Player, at: Vector3, way: Vector3, settle := 6) -> void:
-	p.global_position = Vector3(at.x, maxf(at.y, 0.05), at.z)
+func _take(name_: String, p: VillageHero, at: Vector3, way: Vector3, settle := 6) -> void:
+	if at != p.global_position:
+		p.set_down(at * Vector3(1, 0, 1), 0.0)
 	p.face(way)
 	for i in settle:
 		await get_tree().process_frame

@@ -805,6 +805,20 @@ func _in_swing(t: Target, reach: float, arc: float) -> bool:
 	return d <= t.radius + 0.4 or absf(angle_difference(yaw, atan2(to.x, to.y))) <= arc
 
 
+## The most that one blow of a hero of this level can do with a weapon: its family's hardest swing, critical, in an opening,
+## with the best that a set, a Mark and the smith add. Another console's blow is held against it (net/coop.gd). Whoever makes
+## blows harder in _land_swing does it here too; Talents are missing, for nobody can learn one yet (GB-GODOT-03).
+static func heaviest(weapon: Dictionary, level: int) -> int:
+	var family: String = weapon.get("family", "")
+	var hardest := 1.6 * float(Moves.of(family, "heavy")["mul"])
+	for slot: String in ["light1", "light2", "light3"]: # after a parry
+		hardest = maxf(hardest, (2.0 if family == "sword" else 1.6) * float(Moves.of(family, slot)["mul"]))
+	var levels: Array = GameData.rows("levels")
+	var power := float(levels[clampi(level, 1, levels.size()) - 1]["power"])
+	return ceili(float(weapon["damage"]) * power * hardest * 1.08 * CRIT * (2.0 if family == "dagger" else 1.25) \
+		* (2.0 if weapon["id"] == "wpn_smacko" else 1.0) * 1.15 * 1.2 * 1.18)
+
+
 ## One blow of ours on a target, with all that weapons and the realm make of it.
 func _strike(t: Target, dmg: int, heavy: bool, fire: bool) -> int:
 	if t is Foe:

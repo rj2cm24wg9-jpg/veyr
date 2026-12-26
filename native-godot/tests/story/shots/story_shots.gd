@@ -15,10 +15,9 @@ func _ready() -> void:
 	_only = OS.get_cmdline_user_args().slice(1)
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
-	var p := m.player
-	p.bag.add("wpn_stone_knife")
-	p.progress.finish_first_loop()
-	p.progress.gain(200)
+	var p: VillageHero = m.player
+	JourneyAid.past_tanic()
+	JourneyAid.learn(200)
 	await get_tree().create_timer(0.5).timeout
 	m.hud.hush(true)
 	var penn: Vector3 = m.story.people.penn.global_position
@@ -30,7 +29,7 @@ func _ready() -> void:
 		m.story._take_up("q_mara"))
 	await _take("square", m, GameData.from_web(1, -9), Vector3(0, 0, -1))
 	await _take("fibre", m, GameData.from_web(-6.5, 28.6), Vector3(0.1, 0, -1), func() -> void: m.story.follow("q_penn"))
-	await _take("give", m, penn + Vector3(1.6, 0, 1.8), Vector3(-0.8, 0, -1), func() -> void: p.bag.add("mat_fibre", 4))
+	await _take("give", m, penn + Vector3(1.6, 0, 1.8), Vector3(-0.8, 0, -1), func() -> void: JourneyAid.give("mat_fibre", 4))
 	await _take("paid", m, penn + Vector3(1.6, 0, 1.8), Vector3(-0.8, 0, -1), func() -> void:
 		m.story._after("q_penn", QuestBook.pass_step(p.progress, p.bag, "q_penn", Vector2.ZERO, "penn")))
 	await _take("journal", m, penn + Vector3(1.6, 0, 1.8), Vector3(-0.8, 0, -1), func() -> void:
@@ -42,7 +41,9 @@ func _ready() -> void:
 	await _take("hearth", m, GameData.from_web(-31.5, 55), Vector3(0.35, 0, -1))
 	await _take("bridge", m, GameData.from_web(71, -5), Vector3(-1, 0, -0.45))
 	await _take("shrine", m, GameData.from_web(27, 111), Vector3(-1, 0, -0.35), Callable(), 40)
-	p.progress.quests.q_first_hearth.done = true
+	var quests: Dictionary = Game.sheet.quests.duplicate(true)
+	quests.q_first_hearth.done = true
+	JourneyAid.remember("quests", quests)
 	QuestBook.take_up(p.progress, "q_stilt_camp")
 	await _take("camp", m, GameData.from_web(-41, 87), Vector3(0.05, 0, -1), Callable(), 40)
 	get_tree().quit()
@@ -50,14 +51,13 @@ func _ready() -> void:
 
 func _take(name_: String, m: Main, at: Vector3, way: Vector3, then := Callable(), settle := 6) -> void:
 	if then.is_valid() and _only and not name_ in _only:
-		m.player.global_position = at
+		m.set_down(at * Vector3(1, 0, 1), 0.0)
 		await get_tree().process_frame
 		then.call()
 	if _only and not name_ in _only:
 		return
-	var p := m.player
-	p.global_position = m.story.places.ground(Vector2(-at.x, -at.z)) + Vector3(0, 0.1, 0)
-	p.face(way)
+	m.set_down(at * Vector3(1, 0, 1), 0.0)
+	m.player.face(way)
 	for i in settle:
 		await get_tree().process_frame
 	if then.is_valid():

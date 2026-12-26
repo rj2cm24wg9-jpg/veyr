@@ -12,7 +12,7 @@ const FOE_REPORT := 8
 ## Slack for what a guest saw a moment late.
 const HIT_SLACK := 3.0
 const DIG_SLACK := 5.0
-const HIT_REST := 0.3
+const HIT_REST := 0.2 ## seconds: the quickest swing there is takes 0.31, and the way here a little more or less
 ## Swings may arrive together after a hiccup, but not more than an arm can make.
 const DIGS := 25.0
 const DIGS_A_SECOND := 3.0
@@ -400,9 +400,7 @@ func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
 		return
 	_hits[key] = now
 	# no harder than this weapon in the hands of a hero of their level, which their health tells
-	var level := clampi(roundi((f.max_hp - 100.0) / 9.0), 0, GameData.level_xp.size())
-	var most := CombatRules.strike(w.damage, false, 1.0 + 0.03 * level)
-	foe.take_hit(clampi(n, 1, most), f.trail.last)
+	foe.take_hit(clampi(n, 1, VillageHero.heaviest(w, 1 + roundi((f.max_hp - 100.0) / 9.0))), f.trail.last)
 
 
 ## A friend threw their ember: once in the time it takes to throw one.

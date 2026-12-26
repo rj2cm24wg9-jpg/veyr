@@ -12,15 +12,14 @@ func _ready() -> void:
 		Settings.put("preset", args[1])
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
-	var p := m.player
+	var p: VillageHero = m.player
 	p.controls = false
 	var eye := Camera3D.new()
 	eye.fov = 45
 	add_child(eye)
 	for item: String in ["mat_wood", "mat_flint", "mat_fibre"]:
 		var n: GatherNode = m.world.nodes.filter(func(g: GatherNode) -> bool: return g.item == item)[0]
-		p.global_position = n.global_position + Vector3(0.4, 0.1, 2.4)
-		p.face(Vector3.FORWARD)
+		p.set_down((n.global_position + Vector3(0.4, 0, 2.4)) * Vector3(1, 0, 1), PI)
 		p.camera.make_current()
 		await _take(args[0], item + "_played")
 		eye.global_position = n.global_position + Vector3(1.6, 1.3, 1.9)

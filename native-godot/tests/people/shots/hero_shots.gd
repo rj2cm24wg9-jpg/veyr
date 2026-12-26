@@ -17,7 +17,7 @@ func _ready() -> void:
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(_main)
 	add_child(_cam)
-	var p := _main.player
+	var p: VillageHero = _main.player
 	p.controls = false
 	RenderingServer.render_loop_enabled = false
 	for i in 3:
@@ -29,20 +29,18 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _shoot(p: Player, s: Dictionary, folder: String) -> void:
+func _shoot(p: VillageHero, s: Dictionary, folder: String) -> void:
 	if s.has("who"):
 		p.figure.be({"who": s["who"]})
 	if s.has("wear"):
-		p.bag.stacks.clear()
+		JourneyAid.empty()
 		for id: String in s["wear"]:
-			p.bag.add(id, 1)
-			p.bag.equip(p.bag.stacks.size() - 1)
+			JourneyAid.give(id, 1)
+			JourneyAid.wear(id)
 	if s.has("at"):
-		p.global_position = Vector3(s["at"][0], 0.3, s["at"][1])
-		p.velocity = Vector3.ZERO
+		p.set_down(Vector3(s["at"][0], 0, s["at"][1]), p.yaw)
 	if s.has("face"):
 		p.face(Vector3(s["face"][0], 0, s["face"][1]))
-		p.body.rotation.y = p.yaw.rotation.y
 	p.set_first_person(s.get("first", false))
 	while not p.figure.ready_to_show():
 		await get_tree().process_frame
@@ -61,11 +59,11 @@ func _shoot(p: Player, s: Dictionary, folder: String) -> void:
 		"dodge": p.dodge()
 		"gather": p.reach_down()
 		"hurt": p.take_hit(3, p.global_position + p.forward() * 2.0)
-		"fall": p.take_hit(9999, p.global_position + p.forward() * 2.0)
+		"fall": p.take_hit(roundi(p.max_hp) + 50, p.global_position + p.forward() * 2.0)
 	await _pass(float(s.get("wait", 0.0)))
 	if s.has("cam"):
 		var c: Dictionary = s["cam"]
-		var turn := p.body.global_rotation.y + deg_to_rad(float(c.get("yaw", 0.0)))
+		var turn := p.yaw + PI + deg_to_rad(float(c.get("yaw", 0.0)))
 		var far := float(c.get("dist", 3.0))
 		_cam.fov = float(c.get("fov", 40.0))
 		_cam.global_position = p.global_position + Vector3(sin(turn) * far, float(c.get("eye", 1.5)), cos(turn) * far)

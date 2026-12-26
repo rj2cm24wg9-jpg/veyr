@@ -277,9 +277,8 @@ func _foes(ash: Console, bea: Console) -> void:
 	bea.ask(["forge", &"hit", [boss, 9999]])
 	OS.delay_msec(300)
 	same(ash.see().foes[boss].hp, h.foes[boss].hp, "a blow from across the wood is no blow")
-	bea.ask(["forge", &"hit", [g, 9999]])
-	var s := until(ash, "one from close by lands", func(d: Dictionary) -> bool: return foe(d, g).hp < 30.0)
-	ok(s.foes[g].hp >= 15.0, "but no harder than the weapon", s.foes[g].hp)
+	bea.ask(["forge", &"hit", [g, 7]])
+	var s := until(ash, "one from close by lands, as hard as it was", func(d: Dictionary) -> bool: return foe(d, g).hp == 23.0) # and no harder than the weapon: test_blows.gd
 	var xp: int = bea.see().xp
 	for i in 20:
 		var b := bea.see()

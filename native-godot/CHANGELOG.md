@@ -28,16 +28,31 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   first made knife.
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
-- **Sound:** Hearthfen is heard. Steps change with the ground; swings, shields, wounds and the pick in the rock sound from where
-  they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, and her music box runs down
-  as she does. Wind, birds, the forge, the bell with no rope, three knocks from under the hill, and music for a calm and for a fight.
+- **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
+  rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
+  key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,
+  the picks and the three knocks from under the hill, and music for a calm and for a fight.
+- **Sound:** in a game started the normal way most of the village stayed silent (0.2.29.0). It is heard now.
 - **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
 - **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. It follows the
   Subtitles setting.
 - **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
-- **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
-  free recordings play in their place.
+- **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. Free recordings play in their
+  place, chosen to sound like them: birds and wind are heard again, and swings, wounds, parries, the anvil and the quest horn are
+  real sounds instead of made ones. Crickets, rain and the stream are ready for the night, the weather and the river.
+- **Picture:** on a Series X the game is drawn at 2560 x 1440 again, as in the web game.
+- **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
+- **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
+- **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
 - **Speed:** the picture's size and detail follow the console's own frame time.
+- **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
+  again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
+  only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
+- **The Xbox menu:** the press that closes it no longer dodges or chooses in the game, and a direction held as it opens no longer
+  runs on through the page. Not proven on a console yet.
+- **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
+  healing, and step the hotbar as well.
+- **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
 
 ## 0.2.9.0 and before
 

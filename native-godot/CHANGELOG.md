@@ -4,7 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
-Both consoles need this version: it does not play together with 0.2.29.0 or older.
+Both consoles need this version: it does not play together with any earlier package. Going back to an earlier package opens the journey as
+that package left it: what was earned since is kept, but only this version and later ones read it.
 
 - **The hero** in Hearthfen is the browser game's now. RT strikes a one-two-three that grows harder, held it winds up a heavy blow, and
   each weapon has its own reach and speed. A blow met at the last moment opens the foe for a riposte, a stab in the back counts more,

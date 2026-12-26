@@ -16,6 +16,9 @@ const BANDS := [[0.4, 0.0], [0.5, 1.0], [0.64, 1.0], [0.76, 0.0]]
 const SIDES := 40
 
 static var _shape: ArrayMesh
+## The first ring's paint, kept: when nobody uses a paint any more the graphics card's program for it goes too, and the
+## next friend to come would hold the picture still while it is made again.
+static var _kept: StandardMaterial3D
 
 var _paint := StandardMaterial3D.new()
 
@@ -32,6 +35,8 @@ func _init() -> void:
 	_paint.vertex_color_use_as_albedo = true
 	_paint.disable_receive_shadows = true
 	material_override = _paint
+	if _kept == null:
+		_kept = _paint
 
 
 ## `far`: metres from the eye. `up`: 1 when they have just been helped up, sinking to 0.

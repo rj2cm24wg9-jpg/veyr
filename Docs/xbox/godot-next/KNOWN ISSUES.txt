@@ -14,7 +14,7 @@ LIMITS OF THIS KIND OF PACKAGE
 - Developer Mode only. It cannot go to a retail console.
 [1440]- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, also on a 4K television. The console stretches it.
 [not 1440]- The picture is at most 1920 x 1080, also on a 4K television. The console stretches it.
-- Playing together: the same home network only, and the same version on every console. No Xbox Live invites, party, gamertags or play over the internet.
+- Playing together: made for one home network, with the same version on every console. Two homes only with a port opened by hand on the host's router; not proven on an Xbox. No Xbox Live invites, party or gamertags.
 [network]- 0.2.18.0 and this version cannot play together.
 [not settings]- Nobody is asked when a friend comes in: whoever on your home network finds your open world can join it. Menu, Play together, Close my world ends that.
 - No voice chat. The package asks for no microphone.

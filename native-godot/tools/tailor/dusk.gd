@@ -191,7 +191,17 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 			var radial:Vector3=u*sin(a)*row[1]+v*cos(a)*row[2]
 			var p:Vector3=row[0]+pleat*radial
 			fit.at.append(p)
-			skin.normal.append(radial.normalized())
+			var normal:=radial.normalized()
+			if part==10 and fold>0:
+				# The ripple travels around an elliptical section. Use its
+				# tangent so the weave catches light along the actual ribs.
+				var tangent:Vector3=u*cos(a)*row[1]-v*sin(a)*row[2]
+				tangent=tangent*pleat-radial*(6.0*fold*sin(6*a+.17*j))
+				var lower:Array=rows[maxi(0,j-1)]
+				var upper:Array=rows[mini(rows.size()-1,j+1)]
+				var rise:Vector3=upper[0]-lower[0]+u*sin(a)*(upper[1]-lower[1])+v*cos(a)*(upper[2]-lower[2])
+				normal=normal.lerp(tangent.cross(rise).normalized(),.78).normalized()
+			skin.normal.append(normal)
 			skin.uv.append(pigment_uv(ring[1],float(i)/n,float(j%2)))
 			skin.bones.append_array([row[3],row[4],0,0])
 			skin.weights.append_array([1.0-row[5],row[5],0.0,0.0])
@@ -336,12 +346,25 @@ func embroidery(row:int,edge:int) -> int:
 	if edge==9-row and row<5: return 5
 	return 10+shade
 
-# Seven fitted rows. The hem swings with the rear skirt joint and the yoke
-# follows the spine. The stepped inlay is worked into the same surface.
+# Ease the fabric out past the back of the baldric, then gather it at
+# the yoke. Shape and normals use the same grid across all embroidery UVs.
+func drape(row:Array,h:int) -> Vector3:
+	var x:float=(h-8)/8.0
+	var y:float=row[0]+maxf(0,1.12-row[0])*hem(x)
+	var gather:=smoothstep(1.18,1.48,y)
+	var wave:=cos(x*PI*4+.35*sin(y*6.0)*(1.0-x*x))
+	var z:float=-row[2]+x*x*.078+lerpf(.016,.003,gather)*wave
+	return Vector3(x*row[1]*bulk,y*scale_factor,z*bulk)
+
 func fall() -> void:
 	var rows:=[[.792,.228,.277,53,0,.22],[.816,.233,.275,53,0,.25],
-		[.853,.238,.271,53,0,.28],[1.104,.225,.201,0,9,.62],
-		[1.284,.233,.202,10,11,.38],[1.406,.252,.215,11,31,.03],[1.496,.259,.184,11,31,.06]]
+		[.853,.238,.271,53,0,.28],[1.104,.225,.236,0,9,.62],
+		[1.284,.233,.246,10,11,.38],[1.406,.252,.252,11,31,.03],[1.468,.259,.229,11,31,.06]]
+	var grid:Array[PackedVector3Array]=[]
+	for row:Array in rows:
+		var line:=PackedVector3Array()
+		for h in 17: line.append(drape(row,h))
+		grid.append(line)
 	for j in rows.size()-1:
 		for i in 16:
 			var edge:=mini(i,15-i)
@@ -350,12 +373,10 @@ func fall() -> void:
 			for k in [j,j+1]:
 				var r:Array=rows[k]
 				for h in [i,i+1]:
-					var x:float=(h-8)/8.0
-					var dz:=.014*cos(x*PI*4)
-					var z:float=-r[2]+x*x*.084+dz
-					var y:float=r[0]+maxf(0,1.12-r[0])*hem(x)
-					fit.at.append(Vector3(x*r[1]*bulk,y*scale_factor,z*bulk))
-					skin.normal.append(Vector3(x*.6-.48*sin(x*PI*4),0,-1).normalized())
+					var across:=grid[k][mini(h+1,16)]-grid[k][maxi(0,h-1)]
+					var up:=grid[mini(k+1,rows.size()-1)][h]-grid[maxi(0,k-1)][h]
+					fit.at.append(grid[k][h])
+					skin.normal.append(up.cross(across).normalized())
 					skin.uv.append(pigment_uv(pigment,h-i,k-j))
 					skin.bones.append_array([r[3],r[4],0,0])
 					skin.weights.append_array([1.0-r[5],r[5],0,0])

@@ -24,6 +24,8 @@ const LOST := 45.0 ## nobody is near enough to see it walk home
 ## Where each of them lives, by id: main says it, on a guest's console as well.
 static var homes: Dictionary[String, Vector3] = {}
 
+## His own, as Bram's: what else rolls near him, and how often, depends on how busy the machine is.
+var dice := RandomNumberGenerator.new()
 ## name -> {how, tell, lock (the part of the tell in which it still turns), turn, r (reach), half, time, dmg, rest, and
 ## where it has them: speed, every, open (seconds it is dizzy after), high, then (the move that follows at once)}
 var moves: Dictionary = {}
@@ -55,6 +57,7 @@ var _was := [IDLE, "", 1]
 
 func _ready() -> void:
 	super()
+	dice.randomize()
 	_post = homes.get(boss_id, global_position)
 	tree_exiting.connect(_unmark_all)
 
@@ -305,7 +308,7 @@ func open_up(seconds: float) -> void:
 
 
 func _recover(seconds: float) -> void:
-	_cool = (seconds + float(PAUSE[phase]) + randf() * 0.4) * float(_tune().get("pace", 1.0))
+	_cool = (seconds + float(PAUSE[phase]) + dice.randf() * 0.4) * float(_tune().get("pace", 1.0))
 	_rest = minf(0.3, _cool)
 	_enter(RECOVER)
 
@@ -477,7 +480,7 @@ func standing() -> Array[SliceFoe]:
 ## Asks for `n` more, round the edge of its ground.
 func call_up(kind_: String, n: int, off := 0.0) -> void:
 	for i in n:
-		var a := randf() * TAU
+		var a := dice.randf() * TAU
 		var at := _post + Vector3(cos(a), 0, sin(a)) * (off if off > 0.0 else arena - 0.5)
 		at.y = _ground(at) + 0.1
 		Fx.burst(16, at + Vector3(0, 0.5, 0), 3.0, Color("d8c8a8"), 0.7, 0.2, 2.0)

@@ -108,7 +108,13 @@ void ok() {
 
 void back() {
 	std::lock_guard lock(mutex);
+	if (current_stage == STAGE_REPORT) {
+		return; // Leaving from that page is no failure, also after a pause.
+	}
 	is_left = false;
+	if (current_stage != STAGE_PLAYING) {
+		is_ok = false; // It still has to come to its first pictures.
+	}
 	save();
 }
 

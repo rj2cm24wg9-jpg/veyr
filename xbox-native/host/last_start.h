@@ -44,6 +44,9 @@ inline LastStart read_record(const std::string &p_text) {
 	last.version = record_value(p_text, "version");
 	last.stage = record_value(p_text, "stage");
 	last.why = record_value(p_text, "why");
+	if (last.ok && last.stage == "opening the first screen" && record_value(p_text, "left", "-") == "-") {
+		last.stage = STAGE_PLAYING; // Earlier packages had no stage for play.
+	}
 	return last;
 }
 
@@ -57,19 +60,27 @@ inline Report report_of_last_start(const LastStart &p_last, const std::string &p
 	if (p_last.crash.empty() && p_last.ok && p_last.left) {
 		report.title = "Veyrmarch " + p_version;
 		report.summary = "Everything is ready.";
-		report.details.push_back(p_last.known ? "The last start worked." : "There is no record of an earlier start.");
+		if (!p_last.known) {
+			report.details.push_back("There is no record of an earlier start.");
+		} else if (p_last.stage == STAGE_PLAYING) {
+			report.details.push_back("The last start worked.");
+		} else {
+			report.details.push_back("The last start was left while " + p_last.stage + ".");
+			if (p_last.stage == STAGE_REPORT) {
+				report.details.push_back("If there was a crash before it, it is kept in logs\\crash-1.txt.");
+			}
+		}
 		return report;
 	}
-	// In earlier packages the stage stayed at "opening the first screen" in play.
-	if (p_last.stage == STAGE_PLAYING || (p_last.ok && p_last.stage == "opening the first screen")) {
+	if (p_last.stage == STAGE_PLAYING) {
 		report.title = "Veyrmarch closed while you played";
 		report.summary = "What was saved last is still there. Press A to start the game; if it closes again, turn on simpler graphics with X.";
 	} else {
 		report.title = "The last start did not finish";
 		report.summary = "It stopped while " + (p_last.stage.empty() ? std::string("opening the app") : p_last.stage) + ". Your saves are not touched. Press A to try again; if it stops at the same place, turn on simpler graphics with X.";
 	}
-	if (!p_last.version.empty() && p_last.version != p_version) {
-		report.details.push_back("That was version " + p_last.version + "; this is " + p_version + ".");
+	if (!p_last.version.empty() && p_last.version != p_version) { // What helped against it there need not here.
+		report.summary = "That was version " + p_last.version + ", before this one was installed. What was saved last is still there. Press A to start " + p_version + ".";
 	}
 	if (!p_last.why.empty()) {
 		report.details.push_back(p_last.why);

@@ -30,14 +30,14 @@ int main() {
 	check("and it says that it closed in play", report.title == "Veyrmarch closed while you played", report.title);
 	check("with the crash and the errors before it", has(report, "code=C0000005") && has(report, "engine+1A2B3C") && has(report, "! ERROR: a"));
 	check("and nothing of a start that worked", !has(report, "worked") && report.summary.find("ready") == std::string::npos, report.summary);
-	check("and of no other version", !has(report, "That was version"));
+	check("and of no other version", report.summary.find("version") == std::string::npos, report.summary);
 
 	// The same from a package that did not write down yet how it was left.
 	last = read_record("version=0.2.18.0\nok=1\nstage=opening the first screen\nwhy=\n");
 	last.crash = crash;
 	report = report_of_last_start(last, "0.2.41.0");
 	check("a crash of the package before opens it as well", went_wrong(last) && report.title == "Veyrmarch closed while you played", report.title);
-	check("and it says which version that was", has(report, "That was version 0.2.18.0"));
+	check("and it says that this is another version now", report.summary.find("That was version 0.2.18.0") == 0 && report.summary.find("start 0.2.41.0") != std::string::npos, report.summary);
 	last.crash.clear();
 	check("of a package before, nothing is said that it did not write", !went_wrong(last) && has(report_of_last_start(last, "0.2.41.0"), "The last start worked."));
 
@@ -60,8 +60,8 @@ int main() {
 	check("but the report does not call it a good end", report.title == "Veyrmarch closed while you played" && has(report, "without a crash report") && !has(report, "worked"), report.title);
 
 	// Put aside while it was loading, taken up again, and gone.
-	last = read_record("version=0.2.41.0\nok=1\nstage=loading the title screen\nwhy=\nleft=0\n");
-	check("gone while it was loading, after a pause", !went_wrong(last) && report_of_last_start(last, "0.2.41.0").title == "The last start did not finish");
+	last = read_record("version=0.2.41.0\nok=0\nstage=loading the title screen\nwhy=\nleft=0\n");
+	check("gone while it was loading, after a pause", went_wrong(last) && report_of_last_start(last, "0.2.41.0").title == "The last start did not finish");
 	last.crash = crash;
 	check("a crash there opens it", went_wrong(last) && report_of_last_start(last, "0.2.41.0").title == "The last start did not finish");
 
@@ -69,6 +69,17 @@ int main() {
 	last = read_record("version=0.2.41.0\nok=1\nstage=playing\nwhy=\nleft=1\n");
 	report = report_of_last_start(last, "0.2.42.0");
 	check("put away as usual", !went_wrong(last) && report.title == "Veyrmarch 0.2.42.0" && report.details == std::vector<std::string>{ "The last start worked." }, report.title);
+	last = read_record("version=0.2.41.0\nok=1\nstage=loading the title screen\nwhy=\nleft=1\n");
+	report = report_of_last_start(last, "0.2.41.0");
+	check("put away while it was loading: not called a start that worked", !went_wrong(last) && !has(report, "worked") && has(report, "left while loading the title screen"));
+	last = read_record("version=0.2.41.0\nok=1\nstage=showing the report\nwhy=\nleft=1\n");
+	report = report_of_last_start(last, "0.2.41.0");
+	check("left from the report: says where the crash before it is", !went_wrong(last) && !has(report, "worked") && has(report, "crash-1.txt"));
+	last = read_record("version=0.2.41.0\nok=1\nstage=opening the first screen\nwhy=\nleft=0\n");
+	last.crash = crash;
+	check("a crash at the first screen is not called play", report_of_last_start(last, "0.2.41.0").title == "The last start did not finish");
+	last = read_record("version=0.2.18.0\nok=1\nstage=opening the first screen\nwhy=\n");
+	check("in earlier packages it is", last.stage == STAGE_PLAYING);
 	last = read_record("");
 	report = report_of_last_start(last, "0.2.41.0");
 	check("the first start of all", !went_wrong(last) && !last.known && !has(report, "worked"), report.details.empty() ? "" : report.details[0]);

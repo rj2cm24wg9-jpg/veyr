@@ -5,7 +5,7 @@ Looked at on 26 Dec 2026, 13:55 GMT. Lane 6 merges and packages; the Drive relea
 | | State |
 | --- | --- |
 | Candidate | `claude/sleepy-gates-05ck02` `974752bb7`. Holds all of main `3acbf4a96` |
-| Signed build | `xbox-native` run 80 (it would be 0.2.80.0) was still running. Run 76, on the older `23d40922c`, was green |
+| Signed build | `xbox-native` run 80, 51956468080, is green on it (0.2.80.0). Not yet tried on Windows or checked by this branch |
 
 Still needed:
 

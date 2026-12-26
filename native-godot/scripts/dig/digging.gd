@@ -66,6 +66,23 @@ func _gates() -> void:
 	land.of_land().shut = shut
 
 
+## What X would do here (Main._near).
+func near(here: Vector3) -> Dictionary:
+	var best: OreSeam = null
+	for s in site.seams:
+		if s.left > 0 and here.distance_to(s.global_position) < (OreSeam.REACH if best == null else here.distance_to(best.global_position)):
+			best = s
+	if best == null:
+		return {}
+	return {"label": best.words(main.player), "act": func() -> void:
+		var hero := main.player
+		if OreSeam.pick_tier(hero) < best.tier:
+			hero.said.emit(best.refusal())
+			Sound.play(&"deny")
+		elif hero.reach_down():
+			hero.mine(best.global_position + Vector3.UP, Vector3.ZERO)}
+
+
 func _on_mined(r: Dictionary, where: Vector3) -> void:
 	if not site.in_land(where):
 		return

@@ -168,7 +168,7 @@ func _rounds() -> void:
 
 func _air() -> void:
 	var at := hero.global_position
-	if main.world == null: # the deep, on its own
+	if main.world == null or MineShape.holds(at): # the deep, on its own
 		Sound.ambience("mine", Game.hour, {"precip": 0.0, "wind": 0.0}, true)
 		return
 	Sound.ambience("over", Game.hour, null, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
@@ -188,7 +188,7 @@ func _covered(at: Vector3) -> bool:
 
 ## What is underfoot, by the shapes that hearthfen.gd draws.
 static func ground(world: Hearthfen, at: Vector3) -> String:
-	if world == null:
+	if world == null or MineShape.holds(at):
 		return "stone"
 	var site := world.site
 	var p := site.to_local(at)

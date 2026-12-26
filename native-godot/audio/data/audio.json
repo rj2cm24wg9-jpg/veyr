@@ -4349,6 +4349,52 @@
     }
    ]
   },
+  "scales_iron": {
+   "bus": "Effects",
+   "pri": 7,
+   "limit": 1,
+   "positional": true,
+   "layers": [
+    {
+     "files": [
+      [
+       "synth/scales_iron.ogg",
+       0.16139
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
+   ]
+  },
+  "scales_count": {
+   "bus": "Effects",
+   "pri": 7,
+   "limit": 1,
+   "positional": true,
+   "layers": [
+    {
+     "files": [
+      [
+       "synth/scales_count_1.ogg",
+       0.16582
+      ],
+      [
+       "synth/scales_count_2.ogg",
+       0.16582
+      ],
+      [
+       "synth/scales_count_3.ogg",
+       0.16582
+      ]
+     ],
+     "gain": 1,
+     "rate": 1,
+     "spread": 0
+    }
+   ]
+  },
   "thunder": {
    "bus": "Ambience",
    "pri": 7,
@@ -5636,6 +5682,14 @@
    [
     "world/rimeTrail.ts",
     "[262, 392, 523, 784, 1175, 1568].forEach((f, i) => audio.tone(f, 2.6 - i * 0.2, \"sine\", 0.06 - i * 0.007, { delay: i * 0.3, attack: 0.05 }));"
+   ],
+   [
+    "world/seam-ride.ts",
+    "seat.audio?.tone(196, 0.3, \"triangle\", 0.12, { attack: 0.002 });"
+   ],
+   [
+    "world/seam-ride.ts",
+    "[587, 740, 880, 1175].forEach((f, i) => seat.audio?.tone(f, 0.5, \"triangle\", 0.1, { delay: 0.18 + i * 0.11, attack: 0.004 }));"
    ],
    [
     "world/warmHollow.ts",

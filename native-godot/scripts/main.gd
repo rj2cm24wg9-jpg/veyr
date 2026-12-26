@@ -5,6 +5,7 @@ extends Node3D
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
 const SYSTEMS: Array[String] = [
+	"res://scripts/mine/lanternvein.gd",
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
 ]
@@ -215,6 +216,8 @@ func _print() -> int:
 
 func snapshot() -> Dictionary:
 	var d := {"player": player.to_data(), "dig": world.site.field.to_data()}
+	if systems.has("lanternvein"):
+		d.mine = systems.lanternvein.to_data()
 	if player.hp <= 0.0: # kept as if they had woken in the village already
 		d.player.hp = player.progress.max_hp()
 		d.player.pos = [player.home.x, player.home.y, player.home.z]
@@ -223,6 +226,8 @@ func snapshot() -> Dictionary:
 
 func restore(d: Dictionary) -> void:
 	player.from_data(SaveGame.part(d, "player", {}))
+	if systems.has("lanternvein"):
+		systems.lanternvein.from_data(SaveGame.part(d, "mine", {}))
 	if not world.site.load_data(SaveGame.part(d, "dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
 		player.global_position = player.home
@@ -525,6 +530,8 @@ func _begin_again() -> void:
 	player.give_starter(TO_BE_MADE)
 	player.revive()
 	world.site.load_data({})
+	if systems.has("lanternvein"):
+		systems.lanternvein.from_data({})
 	for n in world.nodes:
 		n.renew()
 	_lines.clear()
@@ -567,6 +574,9 @@ func _road() -> Dictionary:
 ## Puts the mark over the place the step is about; for things to gather, over the nearest that still has some.
 func _point() -> void:
 	_since_mark = 0.0
+	if MineShape.holds(player.global_position): # every other place is a long way over their head
+		hud.mark(null)
+		return
 	if not story.card().is_empty():
 		hud.mark(story.place())
 		return

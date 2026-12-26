@@ -250,5 +250,29 @@
 		"triangles": 1150,
 		"used": "what grows in the caves",
 		"lane": 3
+	},
+	{
+		"file": "res://art/places/ore_seam.glb",
+		"name": "Ore seams: a boulder and a pillar with eight lumps of ore",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/world/seam-meshes.ts (web/tools/asset-pipeline/ore_seam.py)",
+		"changes": "written out as a model (tools/models/seams.mjs)",
+		"kind": "set",
+		"triangles": 360,
+		"used": "the ore that stands in the open land",
+		"lane": 3
+	},
+	{
+		"file": "res://art/mine/tub.glb",
+		"name": "Spoil tub, rails, buffer stop, tip and halt board of the Lanternvein",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/world/seam-tub-mesh.ts, seam-line.ts, seam-halts.ts (web/tools/asset-pipeline/ore_tub.py)",
+		"changes": "written out as a model (tools/models/tub.mjs)",
+		"kind": "set",
+		"triangles": 1108,
+		"used": "the rail line in the Lanternvein Mine",
+		"lane": 3
 	}
 ]

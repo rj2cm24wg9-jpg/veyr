@@ -6,6 +6,15 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **The Lanternvein Mine** can be entered. An old adit stands beside the copper hill, at the end of the quarry road: X takes you down.
+  All 87 metres of it are there, from the Lantern Room to the Dangerous Depths, with its seams, lamps, crystals, the Still Water and
+  the hollow the miners never found. Mind the loose roof at the bottom.
+- **Break the seams** with your pick. Your stone pick opens stone, copper and tin; the boards along the rails show which pick opens
+  what further down, and how many minutes until a worked-out seam is back.
+- **The spoil tub** rolls up beside the seam you work and takes the waste. The fifth load fills it, and it runs off and tips itself.
+- **Ride it:** X by the tub, facing the way you want to go. Push the left stick along the rails to drive on, aside to step off.
+- **Weigh your haul:** ridden back up to the Lantern Room, X weighs what you broke: what it is worth, and how far you are from your next
+  pick. The haul is kept in your save.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.

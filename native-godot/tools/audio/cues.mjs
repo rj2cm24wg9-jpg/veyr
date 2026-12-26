@@ -138,6 +138,8 @@ export const CUES = [
 	{ id: "tub_tip", tub: "tip", bus: "Effects", pri: 6, limit: 1 },
 	{ id: "tub_frame", tub: "frame", bus: "Effects", pri: 6, limit: 1 },
 	{ id: "tub_land", tub: "land", bus: "Effects", pri: 5, limit: 2 },
+	own("scales_iron", [["world/seam-ride.ts", 'tone(196, 0.3, "triangle"']], (a) => a.tone(196, 0.3, "triangle", 0.12, { attack: 0.002 }), { pri: 7, limit: 1 }),
+	own("scales_count", [["world/seam-ride.ts", "[587, 740, 880, 1175]"]], (a) => [587, 740, 880, 1175].forEach((f, i) => a.tone(f, 0.5, "triangle", 0.1, { delay: 0.18 + i * 0.11, attack: 0.004 })), { pri: 7, limit: 1 }),
 
 	// ------------------------------------------------------------ the sky and far voices
 	{ id: "thunder", nature: "thunder", bus: "Ambience", pri: 7, limit: 2 },

@@ -453,9 +453,10 @@ func _on_fell(f: SliceFoe) -> void:
 
 func _on_died() -> void:
 	_lines.clear()
-	hud.say("You fell. %s\nYou wake in Hearthfen. Nothing lost: gear, crowns, XP and quests stay with you." % (
-			"Felled by %s." % player.felled_by if player.felled_by else "The forest keeps what it takes. Not you. Not yet."), 7.0)
+	hud.say("You fell. %s" % (
+			"Felled by %s." % player.felled_by if player.felled_by else "The forest keeps what it takes. Not you. Not yet."), 2.5)
 	await get_tree().create_timer(2.5).timeout
+	hud.say("You wake in Hearthfen. Nothing lost.", 5.0)
 	if player.hp <= 0.0: # or something else has woken them since
 		player.revive()
 

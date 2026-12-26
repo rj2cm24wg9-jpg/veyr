@@ -12,6 +12,11 @@ func said(m: Main) -> Array[String]:
 	return out
 
 
+func shown(m: Main, words: String) -> bool:
+	return m.hud.find_children("*", "Label", true, false).any(func(l: Label) -> bool:
+		return l.is_visible_in_tree() and l.text.contains(words))
+
+
 func test_a_blow_reddens_the_edges_for_half_a_second() -> void:
 	var m := await start()
 	check(not edge(m).visible, "nothing before a blow")
@@ -71,11 +76,9 @@ func test_told_what_felled_them() -> void:
 		m.player.hp = 1.0
 		m.player.take_hit(50, m.player.global_position + Vector3.FORWARD, blow[0])
 		await frames(2)
-		var seen := m.hud.find_children("*", "Label", true, false).any(func(l: Label) -> bool:
-			return l.is_visible_in_tree() and l.text.contains(blow[1]) and l.text.contains("Nothing lost"))
-		check(seen, "said: " + blow[1])
+		check(shown(m, "You fell.") and shown(m, blow[1]), "said: " + blow[1])
 		await frames(170)
-		check(m.player.hp == m.player.progress.max_hp(), "and up again")
+		check(m.player.hp == m.player.progress.max_hp() and shown(m, "You wake in Hearthfen. Nothing lost."), "and up again, and told so")
 	await stop(m)
 
 

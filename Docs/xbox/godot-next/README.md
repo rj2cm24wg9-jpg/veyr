@@ -17,7 +17,7 @@ started on an Xbox; Charlie's word on this one is awaited.
 ## Package 2: the list before it goes to Drive
 
 It holds the save fix, the co-op fix, the cave, the captions and the new hero clothes, and with them lane 6's menus, the host who is asked and the
-friend who can be pulled up (`main` at `6a901f0e`, **0.2.61.0**, xbox-native run 51943408572 of that very commit; 0.2.68.0 from the same commit goes to nobody). It cannot play together with 0.2.51.0: both consoles change at once. Until every line is true, 0.2.51.0 stays the one to install and
+friend who can be pulled up (`main` at `6a901f0e`, **0.2.61.0**, xbox-native run 51943408572 of that very commit; in Drive since 12:58 UTC on 26 December with its way back 0.2.61.1, but for the two .msix, which Charlie adds by hand; 0.2.68.0 from the same commit goes to nobody). It cannot play together with 0.2.51.0: both consoles change at once. Until every line is true, 0.2.51.0 stays the one to install and
 nothing of package 2 is put into Drive.
 
 1. All five pieces are in `main`, and one xbox-native run built `main`'s very commit with every job green.

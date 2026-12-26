@@ -4,7 +4,7 @@ render_mode cull_disabled, alpha_to_coverage;
 #include "common.gdshaderinc"
 
 uniform sampler2D base : source_color, filter_linear_mipmap_anisotropic, repeat_disable; // grey strands, alpha
-uniform vec3 tint[11]; // PersonLook.tints
+uniform vec3 tint[7]; // PersonLook.tints
 
 varying vec4 kind; // x loose edge, y lower lash
 varying vec3 dye;

@@ -42,7 +42,7 @@ async function pack(level, dst, whole) {
     const pos = get("POSITION"), nor = get("NORMAL"), uv = get("TEXCOORD_0"), sec = get("_SECTION"), n = pos.length / 3; let index = Uint32Array.from(prim.getIndices().getArray());
     if (mesh.getName() === "hair") hairUv = { uv: uv.slice(), sec: sec.slice(), index };
     const at = new Float32Array(n * 5); for (let i = 0; i < n; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
-    if (mesh.getName() === "body") tuck(pos, nor, sec, index, (name) => joint(root, name), level);
+    if (mesh.getName() === "body") tuck(pos, nor, sec, index, (name) => joint(root, name), level, whole);
     if (kind === "armour") index = shorn(pos, index);
     // the light helm's few triangles would cut across the round of the skull
     if (kind === "armour" && level) for (let i = 0; i < n; i++) if (Math.round(sec[i]) === 0) for (let c = 0; c < 3; c++) pos[i * 3 + c] += nor[i * 3 + c] * 0.005;
@@ -120,7 +120,7 @@ function joint(root, name) { const at = [0, 0, 0]; for (let n = root.listNodes()
  * sleeves, trousers under the shirt and in the boots.
  * The light version, whose few triangles follow neither shape closely, sinks deeper and at once.
  */
-function tuck(pos, nor, sec, index, joint, level) {
+function tuck(pos, nor, sec, index, joint, level, whole) {
   const at = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const key = (i) => at(i).map((x) => Math.round(x * 5000)).join();
   const rim = (lo, hi) => {
@@ -164,6 +164,8 @@ function tuck(pos, nor, sec, index, joint, level) {
     for (const p of arm) move(p, (level ? -0.013 : -0.008) * step((inside(p) - 0.002) / (level ? 0.012 : 0.02)));
     for (const p of sleeve) if (dot([0, 1, 2].map((c) => nor[p.i * 3 + c]), p.out) < -0.3) move(p, (level ? 0.003 : 0.002) * step(inside(p) / 0.006));
   }
+  // the outfits come here with every layer in its place (outfits.py), and that section holds the shirts under them as well as belts
+  if (whole) return;
   // the belt lies over the shirt, and the light shirt a little looser over the shoulders
   for (let i = 0; i < pos.length / 3; i++) {
     const s = Math.round(sec[i]), by = s === 13 ? 0.007 : level && (s === 10 || s === 11) ? 0.006 * Math.max(0, Math.min(1, (pos[i * 3 + 1] - ny + 0.3) / 0.12)) : 0;

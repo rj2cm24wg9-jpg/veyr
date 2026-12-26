@@ -122,6 +122,7 @@ func _hold(dt: float) -> void:
 
 ## The same by the frame's length alone. Scripts that are late are not the picture's fault.
 func _feel(dt: float, budget: float, p: Dictionary) -> void:
+	dt = minf(dt, 0.1) # one long hitch is not a second of being late
 	var late_ := _frame > budget * LATE and _scripts + _physics < budget * 0.5
 	_high = _high + dt if late_ else 0.0
 	_low = _low + dt if _frame < budget * LATE else 0.0

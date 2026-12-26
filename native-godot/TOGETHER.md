@@ -36,6 +36,7 @@ it off, both ways.
 - **The host's console decides** foes, their health, and the rock. Its boss order counts. Each console moves its own hero, and
   alone says whether a blow was dodged, parried or taken.
 - **You keep what you earn** in a friend's world: experience, crowns, ore, story. A boss you have already beaten pays only once.
+  A guest is paid for a boss they struck, or stood close to within the last minute; the host always.
 - **Your own hill and the place you stood are put by** while you visit and are there when you come back. Nothing of the friend's
   world is written into your save.
 - Flint, wood and Tanic's words are each console's own.
@@ -84,7 +85,7 @@ About half an hour. Write down pass or fail for each step; at the first fail, re
 8. Go to the goblins together. Both hit the same one. Expect: it falls once, both get the
    experience. Goblins have no health bar, and those that fell come back only when the host's game is started again.
 9. B: let a goblin hit. Expect: only B loses health, and A sees B's health drop. B: dodge one, parry one. Expect: no loss.
-10. Cookie together. Expect: more health than alone, the fall and the reward on both.
+10. Cookie together, and each of you strikes him. Expect: more health than alone, the fall and the reward on both.
 
 **Fall and help**
 

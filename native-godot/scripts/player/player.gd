@@ -37,6 +37,7 @@ var blocking := false
 var block_time := 0.0
 var lock_on: SliceFoe
 var home := Vector3.ZERO
+var lowest := -20.0 ## whoever is under this has fallen out of the world and wakes at home; Digging opens the land under it
 
 var _pitch := -0.18
 var _swing := 0.0
@@ -189,7 +190,7 @@ func _physics_process(dt: float) -> void:
 	if live and is_on_floor() and is_on_wall() and want.length() > 0.3:
 		_climb(want.normalized())
 	move_and_slide()
-	if global_position.y < -20.0:
+	if global_position.y < lowest:
 		global_position = home
 		velocity = Vector3.ZERO
 	_attack(live, dt)
@@ -247,17 +248,18 @@ func _attack(live: bool, dt: float) -> void:
 			_landed = false
 
 
-## The moment a swing lands: rock if a pick is held and rock is what it points at, otherwise whatever is in the arc.
+## The moment a swing lands: whoever is in its arc, and if nobody is and a pick is held, the rock it points at.
 func strike() -> void:
-	if holding_pick():
-		var hit := rock_ahead()
-		if not hit.is_empty():
-			mine(hit.position, hit.normal)
-			return
 	var w := _weapon()
+	var met := false
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
 			f.take_hit(CombatRules.strike(w.damage, false, progress.power()), global_position)
+			met = true
+	if holding_pick() and not met:
+		var hit := rock_ahead()
+		if not hit.is_empty():
+			mine(hit.position, hit.normal)
 
 
 func rock_ahead() -> Dictionary:

@@ -15,10 +15,14 @@ shows it in the game.
 | Nettles that give fibre | `art/gather/over_plant_nettle_a.glb`, 2,938 triangles | Drive: "Nettle Plant", Rob Tuytel and Rico Cilliers, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
 | Hearthfen's ten people | `art/people/` 9 bodies, 4,062 to 10,000 triangles | Drive and the web game: 5 by Meshy, 4 by Mint; rigged and given clips in Blender (`tools/people`) | CC BY 4.0, credited in the game; CC0 1.0 | From Drive. The four by Mint stand in Mint's own free library (github.com/mintdotgg/free-3d-models, `catalog.json`), which Mint releases under CC0 (mint.gg/3d-model-licenses) |
 | The stilt camp's fire and shelters, the shrine and hearth stones, Penn's hives | `art/places/` 4, 382 to 2,600 triangles | Drive: Meshy (2), Poly Haven (1); the project's own (1); finished in Blender (`tools/places`) | CC BY 4.0, credited in the game; CC0 1.0; the project's own | From Drive |
+| The caves' spiders and bats | `art/caves/spider.glb`, `bat.glb`, 5,012 and 5,080 triangles, 7 and 6 clips | Drive: "Fantasy Creatures" by Daniel Gruginski (algumacoisaqq), the live game's own; finished in Blender (`tools/models/caves.py`) | CC0 1.0 | From Drive |
+| The caves' hoards and lamps | `art/caves/chest.glb`, `lantern.glb`, 1,505 and 624 triangles | Drive: "Woodland Overgrown Chest" and "Rustic Lantern", Meshy Community; the chest cut into box and lid in Blender | CC BY 4.0, credited in the game | From Drive |
+| Crystals, glow-caps, stalagmites, stalactites, columns, rubble | `art/caves/cave_kit.glb`, 10 shapes, 1,150 triangles | the live game's own cave kit, made in Blender (`web/scripts/cave01/make_cave_kit.py`) | the project's own | Drive's crystal clusters are 6 to 43 MB each and one colour; these ten are tinted for each cave and drawn by the dozen |
+| Rune stones, the ore wall's boulders | `art/places/stone.glb` (above) and nuggets in `scripts/dig/` | Drive: Poly Haven, as above | CC0 1.0 | From Drive. No rune stone was found there |
 | Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
 | Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
-| Hills, trees, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
+| Hills, trees, the copper hill, the ground and its caves, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
 ## Pictures and letters
 

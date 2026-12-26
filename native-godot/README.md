@@ -123,7 +123,7 @@ the stilt camp; whoever fights the camp from afar has found it; and the world do
 | Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping peck's timing. The ember flies and burns. No heavy attack or beam. |
 | Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Only Cookie has a fight.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
 | The Second Bell | Chapter one, played through by the live game's rules (`scripts/story/second_bell.gd`; its walk is compared step by step in `tests/story/test_second_bell.gd`). It opens and closes no boss, as in the live game. |
-| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
+| Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage), several at a time; no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
 | Sound | The village, its hero, friends, goblins and Cookie are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |

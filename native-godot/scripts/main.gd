@@ -103,7 +103,7 @@ func _ready() -> void:
 	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
-	hud.crafted.connect(_on_crafted)
+	hud.crafted.connect(_craft)
 	hud.story = story
 	player.progress.changed.connect(_objective)
 	player.progress.changed.connect(_note_step)
@@ -364,6 +364,13 @@ func _gather(n: GatherNode) -> void:
 	Pad.rumble(0.1, 0.25, 0.08)
 	if n.item == "mat_copper":
 		second_bell.struck(Vector2(-n.position.x, -n.position.z))
+
+
+## So many of one thing. The page stays for the next.
+func _craft(r: Dictionary, times: int) -> void:
+	for i in times:
+		_on_crafted(r)
+	show_screen("craft")
 
 
 func _on_crafted(r: Dictionary) -> void:

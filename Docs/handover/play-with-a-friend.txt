@@ -1,0 +1,33 @@
+VEYRMARCH: PLAYING TOGETHER ON TWO XBOXES
+
+On both consoles: install the SAME package version, start the game, and reach Hearthfen.
+Give each player a name: Menu, Play together, Your name.
+
+A. SAME HOME (the normal way, nothing to set up)
+1. Both consoles on the same router. Not a guest network. Cable is best.
+2. Host: Menu, Play together, Open my world. The page shows a code of six letters and numbers.
+3. Friend: Menu, Play together. Within about ten seconds the host's world shows in the list. Choose it.
+   Not there? Enter world code, and type the host's code.
+4. The friend waits until the host lets you in. Host: a card says who wants to join.
+   Press Menu, then choose "Let ... in".
+5. Neither the list nor the code works? Host: Play together, Advanced, read out this console's address.
+   Friend: Play together, Advanced, Join by address, type it.
+
+B. TWO HOMES (only the host changes anything)
+1. Host: open your world as in A2. Under Advanced, note the console's address, for example 192.168.1.20.
+2. In the host's router: reserve that address for the Xbox, then forward port 28765, UDP only, to it.
+   Forward nothing else. Never forward the Device Portal.
+3. Look up the internet address in the router (often "WAN" or "Internet" address), and look at a "what is my IP" page on
+   the same network. If the two differ, the provider shares one address between homes and this way will not work.
+4. Send that address to your friend privately. Friend: Play together, Advanced, Join by address, type it.
+   The list and the code only work inside one home.
+5. Host: let your friend in, as in A4. While the port is open a stranger who finds it can ask to join too. Nobody comes in
+   unless you say so: choose "Not now" for anybody you are not expecting.
+6. Afterwards: host chooses Close my world, then takes the forward out of the router.
+
+IF THE CONNECTION DROPS
+Wait: the game tries again by itself for about a minute. After that, join again as before.
+The host may read "Your world is open again." while the network is still away. That line comes too early; ignore it.
+If the host's router was restarted, look at the address again: it may have changed.
+
+Both ways were played between two copies of the game on a computer with pretend networks. Neither has been proven on an Xbox yet.

@@ -3,7 +3,7 @@
 **Godot is the main game, Xbox first. The web game is backup and reference (Charlie, 25 December 2026).** The integration lane keeps this
 page: the order, the conflicts, the checks. It changes no game file, and it has merged and packaged nothing.
 
-Measured 26 December 2026, 11:21 UTC, with main at `1a765b4f7`. Branches move: compare the heads before relying on a line.
+Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: compare the heads before relying on a line.
 
 ## Today: a package for two consoles
 
@@ -11,6 +11,10 @@ Measured 26 December 2026, 11:21 UTC, with main at `1a765b4f7`. Branches move: c
   (`sleepy-gates-05ck02`), one piece at a time, stopping at the first failure. Everybody else only checks, and pushes nothing to main.
 - **Steps 1 to 4 are in main** (`1a765b4f7`). **The caves are on hold:** their lane is checking whether a player can dig too low in Mosshollow and not
   get out. If they are not cleared in time, package 1 goes without them.
+- **Newest order, 11:19 UTC, as the merging session reports it.** Package 1 is 0.2.51.0, main at `1a765b4f7`, steps 1 to 4. Package 2: 4b, 4c,
+  the caves, the captions, then step 6 with the clothes. Package 3: 5b, 7, 5e, 8, then what else is finished.
+- **Package 2 was tried in that order:** 14,428 checks, one failed, a test, put right below. With 5b at `77800232c` on top: 15,233 checks; the
+  two parts that failed pass after the repair.
 - **Charlie's decision for package 1 (26 December, 11:15 UTC):** steps 4b, 4c and the captions go in; the caves only if they are cleared in
   time, else into package 2; no Hearthfen loop. Joined on `1a765b4f7` without the caves, the whole suite passes: 10,832 checks, 0 failed.
   With the caves at `59f9b769c`: 11,150 checks, 0 failed.
@@ -38,7 +42,7 @@ other sessions before; the table is the order.
 | 4c | Digging for two | `inspiring-carson-3zu971` | `878032678`, only this commit | On a slow network the host no longer refuses a guest's swing, blow or ember | **Goes into package 1 (Charlie)**: joins and passes, and it holds the cure for `_rock`. The merging session decides |
 | 7a | Quest panel, on main | `godot-quest-panels-main` | `c0f517f7b` | What to do now grows faint after twelve seconds; a finished quest no longer covers the hero | **Optional:** it joins after the four and passes |
 | | **Package 1** | | | **The first one to try on both consoles**, once the last of these is in main | |
-| 6 | Playing together, and the heroes | `sharp-archimedes-g0u5b1`, then `busy-bohr-4zvn3y` | `bb63735ae`, then `c6a478336` | The host is asked before anybody comes in; a friend helps a fallen hero up; an arrow to the friend; the five people in their armour | **Ready to be joined:** one commit, below |
+| 6 | Playing together, and the heroes | `sharp-archimedes-g0u5b1`, then `busy-bohr-4zvn3y` | `bb63735ae`, then `6bb409aed` (tested: `c6a478336`) | The host is asked before anybody comes in; a friend helps a fallen hero up; an arrow to the friend; the five people in their armour | **Ready to be joined:** its lane makes the join on its own branch, below |
 | 7 | Quest panels, the rest | `godot-hud-joined-17982312583544` | `86f23d146` | The same, on step 6 | With step 6 where 7a is in already, else after it |
 | 8 | Speed | `amazing-mendel-9nl1rm` | `f20e2510b` | No stop when a friend comes in or goes; digging does not make frames late | After step 6. Its lane has moved on to `0e36f83c3`, not joined here yet |
 | 5b | Hearthfen's core loop | `wonderful-lovelace-l2b32g` | `47fa3f135` | Eleven people walk the web game's rounds and talk in its words; five quests; X goes to what the hero looks at | Tested here at `47fa3f135`. Its lane has moved on to `4f59b59c0`, with The Second Bell, copper rocks and the well: not joined here yet. Not for package 1 |
@@ -117,7 +121,9 @@ One commit on main, after package 1. The parts were tested by the character lane
 5. With step 4b in: `save_game.gd` is step 4b's file whole. `main.gd` keeps both sides in three places, with `AUTOSAVE` 45, `SAVE_AGAIN` 15 and
    `SAVE_REST` 10. The web game saves every 60 seconds, Notion says 45 (Systems Design 8.1), and Notion wins.
 6. With step 4c in: `coop.gd` is step 6's side, twice. It holds the same cure.
-7. With step 7a in: `hud.gd` and `step_card.gd` are step 7's files, and its two tests come along.
+7. With the captions in: `settings.gd` is step 6's list, with the row `captions` in place of `subtitles`, page "Interface".
+   `tests/audio/test_sound_words.gd` resets `Settings.ALL.captions.page`, not "Screen".
+8. With step 7a in: `hud.gd` and `step_card.gd` are step 7's files, and its two tests come along.
 
 ## Held
 

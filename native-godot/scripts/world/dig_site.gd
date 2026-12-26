@@ -87,13 +87,12 @@ var _spent: Array[Job] = [] ## done with, but the worker threads have yet to see
 var _pictures: Array[Job] = [] ## still to hand over
 var _solid: Array[Job] = [] ## colliders the same
 var _chunks: Dictionary = {}
-var _paint := StandardMaterial3D.new()
+var _paint := ShaderMaterial.new()
 
 
 func _init() -> void:
-	_paint.vertex_color_use_as_albedo = true
-	_paint.vertex_color_is_srgb = true
-	_paint.roughness = 0.95
+	_paint.shader = load("res://shaders/deep_rock.gdshader") # strokes of stone, or a tunnel is one blur
+	_paint.set_shader_parameter("cut", 1.0)
 	# the field's own ground level is this node's y = 0
 	position.y = -field.ground * DigField.CELL
 	# a menu that stops the world must not leave half a hill behind it

@@ -119,6 +119,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
   with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
 - **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
+- **Ore in the caves:** the web game's own deposits stand in its caves, copper, dusk quartz and amethyst in Moss Hollow. Each asks for
+  its pick, comes apart as it is worked, pays when it breaks and grows back. Those that glow light the rock round them.
 - **Laying stone:** LB and D-pad down sets a stone from the bag where you look, in a cave, a tunnel or a hole you dug: a step, a wall,
   a hole filled again. Hold it for more. The pick takes it out again and you have your stone back. Nothing goes on top of the grass,
   over a hoard or on somebody's feet, and a friend sees it too.

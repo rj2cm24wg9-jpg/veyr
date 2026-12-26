@@ -314,7 +314,7 @@ func wall(l: CaveNet.Live) -> void:
 ## Every hoard and rune stone of a cave: found once, with what the live game puts in it.
 ## The ore in the open: where the web game has it, worked by its rule, by swing or by X, and it grows back.
 func seams() -> void:
-	var all: Array = site.seams
+	var all: Array = site.seams.filter(func(s: OreSeam) -> bool: return not s.id.begins_with("seam_cave_"))
 	ok("thirteen seams stand in the open land", all.size() == 13, all.size())
 	var trees := 0
 	for s: OreSeam in all:

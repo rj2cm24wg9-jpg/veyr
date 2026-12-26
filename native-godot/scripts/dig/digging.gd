@@ -97,7 +97,7 @@ func near(here: Vector3) -> Dictionary:
 	for s in site.seams:
 		if s.left > 0 and here.distance_to(s.global_position) < (OreSeam.REACH if best == null else here.distance_to(best.global_position)):
 			best = s
-	if best == null:
+	if best == null or (main.systems.has("caves") and main.systems["caves"].is_nearer(here, best.global_position)):
 		return {}
 	return {"label": best.words(main.player), "act": func() -> void:
 		var hero := main.player

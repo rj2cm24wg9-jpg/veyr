@@ -305,3 +305,16 @@ func test_he_can_be_beaten() -> void:
 		check(seen.has(moment), "moment %d was seen" % moment)
 	print("  Bram took %d from a hero with Cookie's blade" % took)
 	await stop(m)
+
+
+func test_the_maul_is_in_his_hand() -> void:
+	var m := await _to_bram()
+	var b := m.boss.find_children("*", "BramBody", true, false)[0] as BramBody
+	var maul := b._maul.get_child(0) as MeshInstance3D
+	for hold: Array in [BramBody.CARRY, BramBody.BRACE, BramBody.REEL, BramBody.KNEEL] + BramBody.LIFT + BramBody.LAND:
+		for i in 60:
+			b.live(1.0 / 60.0, 0.0, hold, 20.0)
+		var hand := b._bones.global_transform * b._bones.get_bone_global_pose(b._id["handslot.r"]).origin
+		var on := maul.global_transform.affine_inverse() * hand # the handle is the model's lowest third
+		check(on.y > 0.02 and on.y < 0.3 and Vector2(on.x, on.z).length() < 0.06, "his fist is round the handle: %s" % on)
+	await stop(m)

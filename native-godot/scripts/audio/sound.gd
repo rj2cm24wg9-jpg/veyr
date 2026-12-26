@@ -87,6 +87,9 @@ var _reverbs: Array[AudioEffectReverb] = []
 var _sends: Array[float] = []
 var _bells: Array[StringName] = []
 var _drips: Array[StringName] = []
+## What was sounding when the console put the game aside, and whether it still is aside.
+var _held: Array[Node] = []
+var _aside := false
 ## The engine frees what a sound was playing with one frame after its volume changes, trusting the mixer to be done with it
 ## (audio_server.cpp, _cleanup_lists). At 60 frames a second it is; a test runs a frame in under a millisecond and now and
 ## then comes first, which crashes the mixer. So a run with no screen lets the mixer finish once a frame.
@@ -145,6 +148,40 @@ func _exit_tree() -> void:
 	pool.release()
 	Fetch.tidy(true)
 	OS.delay_msec(60)
+
+
+## The console stops the game's thread before it stops the mixer, which would play on over the home screen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_put_aside()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_take_up()
+
+
+## As the web game does for a hidden page (player.ts hold(), voice.ts): music and the beds wait where they are, and a cry or
+## a line half said is not finished when the player comes back.
+func _put_aside() -> void:
+	if _aside or beds == null:
+		return
+	_aside = true
+	set_process(false)
+	silence()
+	for part: Node in [soundtrack, themes, beds]:
+		for p in part.get_children():
+			# not what was parked already: that keeps waiting afterwards
+			if (p is AudioStreamPlayer or p is AudioStreamPlayer3D) and p.playing and not p.stream_paused:
+				p.stream_paused = true
+				_held.append(p)
+
+
+func _take_up() -> void:
+	if not _aside:
+		return
+	_aside = false
+	for p in _held:
+		p.stream_paused = false
+	_held.clear()
+	set_process(true)
 
 
 func _process(delta: float) -> void:

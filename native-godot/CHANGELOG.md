@@ -30,6 +30,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
   free recordings play in their place.
+- **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
+  without a button press. A cry or a line half said is not finished on return.
 - **Speed:** the picture's size and detail follow the console's own frame time.
 
 ## 0.2.9.0 and before

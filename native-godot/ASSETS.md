@@ -10,17 +10,17 @@ shows it in the game.
 
 | What | Name and place | Source | Licence | Why this and not a model from Drive |
 | --- | --- | --- | --- | --- |
+| Hearthfen: houses, bell, forge, market, board, lamps, fences, palisade | `art/world/village.glb`, 66,686 triangles | the web game's own builders, run by `tools/look` | the project's own | It is the same village. Of the Drive models looked at (smithy, bakery, tower, stable, carts, workbench, anvil, grindstone, lantern) none is a thing the web game has at that place, or it is cruder close by; anvil, lantern, crates and cart are still to be compared in the game |
+| Trees | `art/world/trees.glb`, 17 shapes in 3 steps, 61,312 triangles | the web game's own growers, run by `tools/look` | the project's own | The web game's trees: leaves in sprays, real limbs. Drive's one tree over 10 MB ("Solitary Pine") was not opened |
+| Bushes, boulders, logs, stumps, ferns, flowers, mushrooms | `art/world/floor.glb`, 13,278 triangles | as the trees | the project's own | As the trees |
 | Fallen limbs that give wood | `art/gather/over_prop_limb_a.glb`, 1,400 triangles | Drive: "Moss Covered Fallen Log", Meshy Community; finished in Blender (`tools/models/gather.py`) | CC BY 4.0, credited in the game | From Drive |
 | Flint | `art/gather/over_rock_flint_a.glb`, 2,520 triangles | Drive: "Rock 09", Jenelle van Heerden, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
 | Nettles that give fibre | `art/gather/over_plant_nettle_a.glb`, 2,938 triangles | Drive: "Nettle Plant", Rob Tuytel and Rico Cilliers, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
 | Hearthfen's ten people | `art/people/` 9 bodies, 4,062 to 10,000 triangles | Drive and the web game: 5 by Meshy, 4 by Mint; rigged and given clips in Blender (`tools/people`) | CC BY 4.0, credited in the game; CC0 1.0 | From Drive. The four by Mint stand in Mint's own free library (github.com/mintdotgg/free-3d-models, `catalog.json`), which Mint releases under CC0 (mint.gg/3d-model-licenses) |
 | The stilt camp's fire and shelters, the shrine and hearth stones, Penn's hives | `art/places/` 4, 382 to 2,600 triangles | Drive: Meshy (2), Poly Haven (1); the project's own (1); finished in Blender (`tools/places`) | CC BY 4.0, credited in the game; CC0 1.0; the project's own | From Drive |
-| Hearthfen: houses, bell, forge, market, board, lamps, fences, palisade | `art/world/village.glb`, 66,686 triangles | the web game's own builders, run by `tools/look` | the project's own | It is the same village. Of the Drive models looked at (smithy, bakery, tower, stable, carts, workbench, anvil, grindstone, lantern) none is a thing the web game has at that place, or it is cruder close by; anvil, lantern, crates and cart are still to be compared in the game |
 | The bridge, huts on stilts, the ring of stones, the cairn | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
 | Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
-| Trees | `art/world/trees.glb`, 17 shapes in 3 steps, 61,312 triangles | the web game's own growers, run by `tools/look` | the project's own | The web game's trees: leaves in sprays, real limbs. Drive's one tree over 10 MB ("Solitary Pine") was not opened |
-| Bushes, boulders, logs, stumps, ferns, flowers, mushrooms | `art/world/floor.glb`, 13,278 triangles | as the trees | the project's own | As the trees |
 | Hills, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
 ## Pictures and letters

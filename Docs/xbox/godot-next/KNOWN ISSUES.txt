@@ -4,6 +4,7 @@ KNOWN ISSUES IN {VERSION}
 
 NOT PROVEN
 - No version of the Godot game is known to run on a console. 0.2.7.0 lost the graphics card at its start (0x887a0005). The likely cause has been out since 0.2.9.0. This version also avoids what stopped two other Godot games on a real Xbox. A stand-in graphics driver with the same manners starts and plays it. Only a real start settles it.
+- 0.2.61.0 did not start on a real Xbox on 26 December: the console offers shader model 5.1, and the game asked for 6.0 or newer. "Simpler graphics" on that version's report page was on and did not help. The stand-in driver of our tests claimed 6.4, so no test could see it.
 - Frame rate, load time, how the controller feels: not measured on a console.
 - Two consoles: tested as separate games over real network connections on one computer, never on two consoles.
 - Updating over {TRIED OVER}, whose certificate differs: works on Windows, and the journey is kept. Not tried on a console, and not over any other version.

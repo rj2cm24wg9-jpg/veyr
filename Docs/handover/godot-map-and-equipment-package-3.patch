@@ -1,0 +1,984 @@
+From e6f9af79d09705b5edfe3cab0d55c9bd1c824feb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:26:09 +0000
+Subject: [PATCH] The map and the equipment page open from the controller
+ (Godot, Xbox first)
+
+D-pad right opens the map: the web game's painted land, dark where the hero has not walked yet, with the hero, the next
+goal, people met and friends on it. View opens the equipment page: eight places, what fits each, and whether it is better or worse than
+what is worn. What has been walked is saved in a new field; older saves load as before.
+
+Not there yet: travel between shrines, marks for shops and cave mouths, pictures of the items.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01NwBG5hSeUts3U8ZtRtTTck
+---
+ native-godot/CHANGELOG.md                     |   4 +
+ native-godot/migration.jsonl                  |  10 +-
+ native-godot/scripts/core/progress.gd         |  12 +-
+ native-godot/scripts/main.gd                  |  41 +++-
+ native-godot/scripts/ui/gear_math.gd          |  68 ++++++
+ native-godot/scripts/ui/gear_math.gd.uid      |   1 +
+ native-godot/scripts/ui/hud.gd                |  24 +-
+ native-godot/scripts/ui/menu_page.gd          |  42 ++++
+ native-godot/scripts/ui/menu_page.gd.uid      |   1 +
+ .../scripts/ui/screens/gear_screen.gd         | 113 +++++++++
+ .../scripts/ui/screens/gear_screen.gd.uid     |   1 +
+ native-godot/scripts/ui/screens/map_screen.gd | 224 ++++++++++++++++++
+ .../scripts/ui/screens/map_screen.gd.uid      |   1 +
+ native-godot/scripts/world/survey.gd          |  56 +++++
+ native-godot/scripts/world/survey.gd.uid      |   1 +
+ .../tests/controller/test_pad_pages.gd        |  96 ++++++++
+ .../tests/controller/test_pad_pages.gd.uid    |   1 +
+ 17 files changed, 686 insertions(+), 10 deletions(-)
+ create mode 100644 native-godot/scripts/ui/gear_math.gd
+ create mode 100644 native-godot/scripts/ui/gear_math.gd.uid
+ create mode 100644 native-godot/scripts/ui/menu_page.gd
+ create mode 100644 native-godot/scripts/ui/menu_page.gd.uid
+ create mode 100644 native-godot/scripts/ui/screens/gear_screen.gd
+ create mode 100644 native-godot/scripts/ui/screens/gear_screen.gd.uid
+ create mode 100644 native-godot/scripts/ui/screens/map_screen.gd
+ create mode 100644 native-godot/scripts/ui/screens/map_screen.gd.uid
+ create mode 100644 native-godot/scripts/world/survey.gd
+ create mode 100644 native-godot/scripts/world/survey.gd.uid
+ create mode 100644 native-godot/tests/controller/test_pad_pages.gd
+ create mode 100644 native-godot/tests/controller/test_pad_pages.gd.uid
+
+diff --git a/native-godot/CHANGELOG.md b/native-godot/CHANGELOG.md
+index a0d29cfbd..952998adb 100644
+--- a/native-godot/CHANGELOG.md
++++ b/native-godot/CHANGELOG.md
+@@ -6,6 +6,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
+ 
+ Both consoles need this version: it does not play together with 0.2.29.0 or older.
+ 
++- **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
++  marked Better, Worse or Same with the reason, and press A to put it on.
++- **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.
++  It marks you, your objective, the people you have come near and your friends. There are no shrines to travel between yet.
+ - **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning
+   look across the ring, and tin toys that he rings for. At the end he climbs his music box, toys fall where you stand, and he throws
+   himself down at you. Every blow is drawn on the ground first; when he is dizzy, strike. Leave the ring and he starts over. Friends in
+diff --git a/native-godot/migration.jsonl b/native-godot/migration.jsonl
+index 06c72558f..ffbed04bc 100644
+--- a/native-godot/migration.jsonl
++++ b/native-godot/migration.jsonl
+@@ -89,9 +89,9 @@
+ {"id":"game.travel.gates","area":"game_ts","lane":4,"state":"partial","route":"adapt","size":"S","kind":"logic","what":"Shut roads: chapter two in shared realms, the Green Gate behind three seals, the castle asks for an edge in hand (Game.ts:4833-4906)","gap":"Rule only in trunk.","web":["game/Game.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/rules/realm_quest.gd","symbol":"_rule_travel"},{"tree":"half","file":"native-godot/scripts/world/travel.gd","symbol":"func enter"}]}
+ {"id":"game.travel.green_gate","area":"game_ts","lane":4,"state":"missing","route":"adapt","size":"S","kind":"logic","what":"The Green Gate opens in 3.5 s when you come within 15 m with the seals; everybody sees it (Game.ts:4948-4957, 7196-7218, 7687)","gap":"No gate opening scene.","web":["game/Game.ts"]}
+ {"id":"game.travel.shrines","area":"game_ts","lane":1,"state":"partial","route":"adapt","size":"S","kind":"logic","what":"Shrines: found on the way, rest for health, become the waking place (Game.ts:4642-4673)","gap":"Rule only in trunk.","web":["game/Game.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/rules/realm_quest.gd","symbol":"_rule_shrine_rest"},{"tree":"half","file":"native-godot/scripts/world/travel.gd","symbol":"func to_shrine"}]}
+-{"id":"game.travel.map","area":"game_ts","lane":6,"state":"half-only","route":"adapt","size":"M","kind":"ui","what":"Map of the lands with shrines to travel to, quests and places seen (Game.ts:4675-4753)","gap":"Trunk says the map is not ready yet.","web":["game/Game.ts"],"godot":[{"tree":"half","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func _go"}],"ticket":"GB-GODOT-01"}
++{"id":"game.travel.map","area":"game_ts","lane":6,"state":"partial","route":"adapt","size":"M","kind":"ui","what":"Map of the lands with shrines to travel to, quests and places seen (Game.ts:4675-4753)","gap":"No shrines to travel to and no list of them: the running game has no shrines yet.","web":["game/Game.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func _paint"},{"tree":"trunk","file":"native-godot/scripts/main.gd","symbol":"func chart"}],"ticket":"GB-GODOT-01","test":"native-godot/tests/controller/test_pad_pages.gd"}
+ {"id":"game.travel.zone_stream","area":"game_ts","lane":1,"state":"partial","route":"engine","size":"M","kind":"engine","what":"Lands near a door load ahead; one left alone for 120 s is dropped from memory (Game.ts:2606-2766, 3420-3528)","gap":"Needs the zone builder.","why":"ResourceLoader threaded loading","web":["game/Game.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/world/land.gd","symbol":"func fetch"}],"ticket":"GB-GODOT-10"}
+-{"id":"game.travel.survey","area":"game_ts","lane":6,"state":"half-only","route":"adapt","size":"S","kind":"logic","what":"Ground walked is remembered and lights up the map (Game.ts:9008-9010)","gap":"The running game keeps no memory of the ground walked and has no map to light up.","web":["game/Game.ts"],"godot":[{"tree":"half","file":"native-godot/scripts/world/survey.gd","symbol":"static func walk"}]}
++{"id":"game.travel.survey","area":"game_ts","lane":6,"state":"works","route":"adapt","size":"S","kind":"logic","what":"Ground walked is remembered and lights up the map (Game.ts:9008-9010)","gap":"","web":["game/Game.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/world/survey.gd","symbol":"static func walk"},{"tree":"trunk","file":"native-godot/scripts/core/progress.gd","symbol":"func walked"}],"test":"native-godot/tests/controller/test_pad_pages.gd","wired":"native-godot/scripts/main.gd: _process"}
+ {"id":"game.travel.nursery","area":"game_ts","lane":4,"state":"missing","route":"rewrite","size":"L","kind":"logic","what":"Castle inside: nursery door opens when the horse is dead; marked floor tiles hurt for 12 (Game.ts:4937-4947, 7248-7280)","gap":"No castle interior, trap tiles or door in Godot.","why":"Bound to the web dungeon mesh","web":["game/Game.ts"]}
+ {"id":"game.talk.open","area":"game_ts","lane":4,"state":"partial","route":"adapt","size":"M","kind":"logic","what":"Talk: lines, choices, conditions, effects of a choice, trade at the end (Game.ts:4386-4487)","gap":"Running talk is a line of words with one yes; graphs with choices are in the half.","web":["game/Game.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/main.gd","symbol":"func _talk"},{"tree":"half","file":"native-godot/scripts/npc/talk.gd","symbol":"func talk_to"},{"tree":"trunk","file":"native-godot/scripts/story/story.gd","symbol":"func _speak"}],"test":"tests/loop/loop_tests.gd test_nothing_said_over_tanic_loses_his_words"}
+ {"id":"game.talk.npc","area":"game_ts","lane":4,"state":"partial","route":"adapt","size":"M","kind":"logic","what":"Whom you talk to: quest business first, news of fallen bosses, trophy remarks, small talk by day and night (Game.ts:4489-4626)","gap":"All eleven of Hearthfen talk, in the live order: a quest waiting on them, a quest to offer, news, their lines. Missing: remarks, rumours, conversations with answers, everybody outside Hearthfen. Alone, the live game stands still while somebody talks; here it runs on, and walking off breaks the talk.","web":["game/Game.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/story/story.gd","symbol":"func _small_talk"},{"tree":"half","file":"native-godot/scripts/npc/talk.gd","symbol":"func _news"}],"test":"tests/story/story_tests.gd","wired":"scripts/main.gd:_in_reach asks story.in_reach(); scripts/story/story.gd:_speak, scripts/main.gd:_tanic"}
+@@ -241,7 +241,7 @@
+ {"id":"disciplines_techniques","area":"rules_people","lane":2,"state":"partial","route":"adapt","size":"L","kind":"logic","what":"Four fighting disciplines, eight techniques, six focus slots, and the bow ladder","gap":"scripts/main.gd NOT_YET names scripts/hero/techniques.gd, a file that exists in no tree. Growth holds the numbers only. The Archer discipline is closed in the web too (data/disciplines.ts:34).","web":["game/data/disciplines.ts","game/systems/techniques.ts","game/data/archery.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/hero/growth.gd","symbol":"const TECH_KEYS"},{"tree":"trunk","file":"native-godot/data/techniques.json","symbol":"{"},{"tree":"trunk","file":"native-godot/data/disciplines.json","symbol":"{"},{"tree":"trunk","file":"native-godot/data/archery.json","symbol":"{"}],"ticket":"GB-GODOT-45","plain":["game/data/disciplines.ts#technique","game/data/disciplines.ts#focusSlots","game/data/disciplines.ts#markOf","game/data/disciplines.ts#techniqueOpen","game/data/disciplines.ts#techniqueNeeds","game/data/disciplines.ts#openTechniques","game/data/disciplines.ts#cleanFocus","game/data/disciplines.ts#toggleFocus","game/data/disciplines.ts#disciplinesView","game/data/archery.ts#isBow","game/data/archery.ts#bowRecipe","game/data/archery.ts#nextBow","game/data/archery.ts#bowRank"]}
+ {"id":"marks","area":"rules_people","lane":4,"state":"partial","route":"tool","size":"M","kind":"logic","what":"Thirteen Marks earned by doing, their ranks and bonuses, and Maker's Hands","gap":"Trunk's Realm port is only opened by tests/journey/journey.gd; scripts/main.gd never calls Game.begin or Game.open. Progress.marks in the slice is a plain list holding only 'ember'. No Marks screen.","web":["game/data/marks.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/rules/realm_bag.gd","symbol":"func mark_rank"},{"tree":"trunk","file":"native-godot/scripts/hero/growth.gd","symbol":"func _read_marks"},{"tree":"trunk","file":"native-godot/data/marks.json","symbol":"{"},{"tree":"trunk","file":"native-godot/scripts/core/progress.gd","symbol":"func mark"}],"diff":[{"web":"game/Game.ts:6200 a heal is raised by Maker's Hands","godot":"trunk native-godot/scripts/player/player.gd:382 adds the item's heal and nothing else","notes":"silent"}],"plain":["game/data/marks.ts#sum","game/data/marks.ts#bosses","game/data/marks.ts#srcCount","game/data/marks.ts#readRealmMarks","game/data/marks.ts#zoneToNote","game/data/marks.ts#realmCodex","game/data/marks.ts#progressPayload","game/data/marks.ts#markRank","game/data/marks.ts#makerPct","game/data/marks.ts#makerHeal","game/data/marks.ts#makerReconcile","game/data/marks.ts#markBoon","game/data/marks.ts#markBonuses","game/data/marks.ts#markVs","game/data/marks.ts#marksView"]}
+ {"id":"codex","area":"rules_people","lane":4,"state":"partial","route":"adapt","size":"M","kind":"logic","what":"Beast book, 26 deeds, 13 tips and which copy of a save is newer","gap":"The slice counts kills and nothing shows them. No codex screen in any tree. loadCodex, saveCodex and primeCodex use browser storage and are not needed. nextTip changes the set it is given.","web":["game/data/codex.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/rules/realm_home.gd","symbol":"func _rule_codex_save"},{"tree":"trunk","file":"native-godot/data/codex.json","symbol":"{"},{"tree":"trunk","file":"native-godot/scripts/core/game.gd","symbol":"func deed"},{"tree":"trunk","file":"native-godot/scripts/core/progress.gd","symbol":"func count_kill"}],"plain":["game/data/codex.ts#freshCodex","game/data/codex.ts#sum","game/data/codex.ts#parse","game/data/codex.ts#newerCodex"]}
+-{"id":"chart_and_survey","area":"rules_people","lane":6,"state":"half-only","route":"tool","size":"M","kind":"logic","what":"The map picture and the fog that lifts as you walk","gap":"Trunk has no map (main.gd NOT_YET 'map').","web":["game/data/chart.ts","game/data/discovery.ts"],"godot":[{"tree":"half","file":"native-godot/scripts/world/survey.gd","symbol":"static func walk"},{"tree":"half","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func _list_marks"},{"tree":"half","file":"native-godot/scripts/world/travel.gd","symbol":"func seen"}],"test":"half tests/world/test_travel.gd: map kept; half tests/ui/test_ui.gd: map agrees with the eyes","ticket":"GB-GODOT-01","plain":["game/data/chart.ts#chartOf","game/data/chart.ts#chartPoint","game/data/discovery.ts#decodeSurvey","game/data/discovery.ts#encodeSurvey","game/data/discovery.ts#cellRevealed","game/data/discovery.ts#axisCell","game/data/discovery.ts#pointRevealed","game/data/discovery.ts#exploredPercent","game/data/discovery.ts#revealSurvey"]}
++{"id":"chart_and_survey","area":"rules_people","lane":6,"state":"partial","route":"tool","size":"M","kind":"logic","what":"The map picture and the fog that lifts as you walk","gap":"Marks for shrines, shops, ways on, places and cave mouths, and what lies in other lands.","web":["game/data/chart.ts","game/data/discovery.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/world/survey.gd","symbol":"static func walk"},{"tree":"trunk","file":"native-godot/scripts/main.gd","symbol":"func chart"},{"tree":"trunk","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func spot"}],"test":"native-godot/tests/controller/test_pad_pages.gd","ticket":"GB-GODOT-01","plain":["game/data/chart.ts#chartOf","game/data/chart.ts#chartPoint","game/data/discovery.ts#decodeSurvey","game/data/discovery.ts#encodeSurvey","game/data/discovery.ts#cellRevealed","game/data/discovery.ts#axisCell","game/data/discovery.ts#pointRevealed","game/data/discovery.ts#exploredPercent","game/data/discovery.ts#revealSurvey"]}
+ {"id":"explore_bounties","area":"rules_people","lane":4,"state":"half-only","route":"adapt","size":"M","kind":"logic","what":"Things to find, lore stones and three bounties on the noticeboard","gap":"The table data/explore.json is unread in trunk. Half pays through the 'gather' rule with drops, which Realm's _rule_gather refuses as no node is named. Half picks the same ids with the same hash.","web":["game/data/explore.ts"],"godot":[{"tree":"half","file":"native-godot/scripts/npc/wayside.gd","symbol":"func read_board"},{"tree":"half","file":"native-godot/scripts/world/travel.gd","symbol":"func _find"},{"tree":"trunk","file":"native-godot/data/explore.json","symbol":"{"}],"test":"half tests/npc/test_people.gd: bounty board and cart","plain":["game/data/explore.ts#pickBounties"]}
+ {"id":"death_and_wake","area":"rules_people","lane":3,"state":"partial","route":"tool","size":"S","kind":"logic","what":"Where you wake after falling, who killed you, and the recall home","gap":"Half's travel.gd leans on world_rules.gd (absent class LocalRealm). The slice has one wake place; no shrine, bed or recall, no killer's name.","web":["game/data/death.ts","game/data/home.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/player/player.gd","symbol":"func revive"},{"tree":"trunk","file":"native-godot/scripts/rules/realm_boss.gd","symbol":"func _rule_died"},{"tree":"trunk","file":"native-godot/scripts/rules/realm_home.gd","symbol":"func _rule_homestead_wake"},{"tree":"half","file":"native-godot/scripts/world/travel.gd","symbol":"func wake_place"}],"wired":"scripts/main.gd:_on_died","test":"half tests/world/test_travel.gd: wake at the last shrine","plain":["game/data/death.ts#resolveWakeTarget","game/data/death.ts#resolveKillerName","game/data/death.ts#buriedProgress","game/data/home.ts#mayRecall"]}
+ {"id":"naming_graves","area":"rules_people","lane":4,"state":"missing","route":"adapt","size":"S","kind":"logic","what":"Paying to name the six blank graves, and the reward for all six","gap":"Only the converted table data/naming.json is in trunk; nothing reads it.","web":["game/data/naming.ts"],"plain":["game/data/naming.ts#canName","game/data/naming.ts#laid","game/data/naming.ts#namesLeft","game/data/naming.ts#graveLabel"]}
+@@ -455,12 +455,12 @@
+ {"id":"crowns-row","area":"screens","lane":6,"state":"works","route":"reuse","size":"S","kind":"ui","what":"Purse on the HUD (App.tsx:736 Crowns).","gap":"Shown for 6 seconds after a change, and again while the bag, crafting or journal is open (hud.gd:38).","web":["App.tsx"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/hud.gd","symbol":"func _draw_worth"}],"wired":"scripts/ui/hud.gd:_ready through the progress changed signal","test":"native-godot/tests/loop/loop_tests.gd (pay)"}
+ {"id":"bag-page","area":"screens","lane":6,"state":"partial","route":"adapt","size":"L","kind":"ui","what":"Bag: 20 places in a grid with pictures, the chosen thing beside it, eat, use, wear, put on the hotbar, enchant, hunger, load of 40, Home Stone when alone. Tabs Backpack, Craft, Equipment, Skills, Journal, Map (App.tsx:1073).","gap":"The trunk bag is a list of names with counts and A to equip. No pictures, no words about the thing, no eating, dropping, moving or hotbar choice. The half has the 7 + 20 icon grid, X to move, Y to drop after a question, use and wear, and the load. Still missing after that: enchants, Home Stone, choosing the hotbar. A television needs LB and RB between the tabs, which the trunk does not have.","web":["App.tsx","ui/packGrid.tsx","ui/bagItemLabel.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/hud.gd","symbol":"func open"},{"tree":"half","file":"native-godot/scripts/ui/screens/bag_screen.gd","symbol":"func on_menu"}],"wired":"scripts/main.gd:_on_action","test":"native-godot/tests/controller/controller_tests.gd (opened, moved through and closed by controller; an empty bag offers only Back); half native-godot/tests/ui/test_ui.gd","plain":["ui/bagItemLabel.ts#bagItemLabel"]}
+ {"id":"bag-categories","area":"screens","lane":6,"state":"half-only","route":"tool","size":"S","kind":"data","what":"The eight kinds the bag can be narrowed to, and which 21 things count as resources.","gap":"Not in any trunk script; the converted copy in data/ui_rules.json is read by nobody. The half list agrees with the web and sits on LT and RT.","web":["ui/bagCategory.ts"],"godot":[{"tree":"half","file":"native-godot/scripts/ui/screens/bag_screen.gd","symbol":"const KINDS"}],"test":"half native-godot/tests/ui/test_ui.gd (bag)","plain":["ui/bagCategory.ts#bagCategory","ui/bagCategory.ts#inBagCategory"]}
+-{"id":"gear-page","area":"screens","lane":6,"state":"partial","route":"adapt","size":"M","kind":"ui","what":"Equipment page: eight slots, what is worn, Better, Worse or Same against it, defence and set bonus.","gap":"In the trunk the button is mapped and answers \"is not in the native prototype yet\" (main.gd:11 NOT_YET; SYSTEMS at main.gd:7 is empty, so no half screen is loaded). The half page works by controller. Its pick comparison leaves out every copy of the same pick where the web leaves out only the one chosen.","web":["App.tsx","ui/GearCompare.tsx","ui/gearCompare.ts","ui/gearToneLabel.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/main.gd","symbol":"func _on_action"},{"tree":"half","file":"native-godot/scripts/ui/screens/gear_screen.gd","symbol":"const SLOTS"},{"tree":"half","file":"native-godot/scripts/ui/gear_math.gd","symbol":"static func compare"}],"test":"half native-godot/tests/ui/test_ui.gd (gear compares with what is worn)","ticket":"GB-GODOT-01","diff":[{"web":"web/src/ui/GearCompare.tsx:13 leaves out the chosen uid only","godot":"half native-godot/scripts/ui/gear_math.gd:40 leaves out every item with the same id","notes":"silent"}],"plain":["ui/gearCompare.ts#isPick","ui/gearCompare.ts#against","ui/gearCompare.ts#pickAgainst","ui/gearCompare.ts#gearCompare","ui/gearToneLabel.ts#gearToneLabel"]}
++{"id":"gear-page","area":"screens","lane":6,"state":"partial","route":"adapt","size":"M","kind":"ui","what":"Equipment page: eight slots, what is worn, Better, Worse or Same against it, defence and set bonus.","gap":"Set bonus, food and experience are not on it, and items have no pictures.","web":["App.tsx","ui/GearCompare.tsx","ui/gearCompare.ts","ui/gearToneLabel.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/screens/gear_screen.gd","symbol":"const SLOTS"},{"tree":"trunk","file":"native-godot/scripts/ui/gear_math.gd","symbol":"static func compare"}],"test":"native-godot/tests/controller/test_pad_pages.gd","ticket":"GB-GODOT-01","plain":["ui/gearCompare.ts#isPick","ui/gearCompare.ts#against","ui/gearCompare.ts#pickAgainst","ui/gearCompare.ts#gearCompare","ui/gearToneLabel.ts#gearToneLabel"]}
+ {"id":"skills-page","area":"screens","lane":4,"state":"missing","route":"adapt","size":"M","kind":"ui","what":"Skills page: disciplines with their levels, talents to choose, boons.","gap":"No tree has a page for it, so a talent point could not be spent. Needs rows for the controller and a question before a choice that cannot be taken back.","web":["App.tsx"]}
+ {"id":"craft-page","area":"screens","lane":3,"state":"partial","route":"adapt","size":"L","kind":"ui","what":"Crafting: eight kinds, how many to make, better stations, what is needed with have and need, a bar to the level that unlocks it, Wear it straight away, how many recipes are undiscovered.","gap":"What can be made by hand works as the web's card does: how many to make, what is ready or missing with the shortest first and where to gather it, no room for more, Equip for what is carried, the page stays open. Differences: A crafts and left and right count, as the notes say (the web has X and Y). At a bench it lists what the bench makes, says what is locked and why, and betters the station. Missing: kinds, pictures, the bar to the level that unlocks a recipe, the undiscovered count. The half has every station and the reason in one word.","web":["ui/Crafting.tsx","ui/craftCategory.ts","ui/craftDetailLabel.ts","ui/craftLockProgress.ts","ui/craftMissing.ts","ui/craftPadGuide.ts","ui/craftQtyLabel.ts","ui/needChip.ts","ui/useMedia.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/craft_page.gd","symbol":"class_name CraftPage"},{"tree":"half","file":"native-godot/scripts/ui/screens/craft_screen.gd","symbol":"func _state"}],"wired":"scripts/ui/hud.gd:open","test":"native-godot/tests/craft/test_craft_page.gd; native-godot/tests/loop/loop_tests.gd (making the first edge); half native-godot/tests/ui/test_ui.gd (craft says what is missing); native-godot/tests/build/test_building.gd","plain":["ui/craftCategory.ts#craftCategory","ui/craftCategory.ts#craftableTimes","ui/craftCategory.ts#craftLockNote","ui/craftDetailLabel.ts#craftDetailLabel","ui/craftLockProgress.ts#craftLockFraction","ui/craftLockProgress.ts#craftLockPercent","ui/craftLockProgress.ts#craftLockLabel","ui/craftLockProgress.ts#craftLockProgress","ui/craftMissing.ts#craftMissing","ui/craftQtyLabel.ts#craftQtyLabel","ui/needChip.ts#needChip","ui/Crafting.tsx#nameOf","ui/Crafting.tsx#costLabel","ui/craftPadGuide.ts#craftPadGuide"]}
+ {"id":"material-hints","area":"screens","lane":3,"state":"partial","route":"tool","size":"M","kind":"logic","what":"Says where to get a missing material: which land, which tool, which seam, foe, shop or recipe; what the next pick opens; how far to a level.","gap":"The crafting page says in which land a hand-gathered material grows (the first branch of the web's materialHint). Missing: that a stall sells it too (no trading yet), tools, seams, foes, stations, what the next pick opens and how far to a level.","web":["ui/materialHint.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/craft_page.gd","symbol":"func grows"}],"wired":"scripts/ui/craft_page.gd:_draw_card","test":"native-godot/tests/craft/test_craft_page.gd","plain":["ui/materialHint.ts#earliest","ui/materialHint.ts#at","ui/materialHint.ts#land","ui/materialHint.ts#axeFor","ui/materialHint.ts#withTool","ui/materialHint.ts#needsItself","ui/materialHint.ts#nearest","ui/materialHint.ts#seamPick","ui/materialHint.ts#work","ui/materialHint.ts#dug","ui/materialHint.ts#hunts","ui/materialHint.ts#named","ui/materialHint.ts#otherwise","ui/materialHint.ts#sold","ui/materialHint.ts#materialHint","ui/materialHint.ts#stationHint","ui/materialHint.ts#homesteadHint","ui/materialHint.ts#toolKind","ui/materialHint.ts#aan","ui/materialHint.ts#nextStep","ui/materialHint.ts#levelHint","ui/materialHint.ts#prey","ui/materialHint.ts#levelProgress","ui/materialHint.ts#ownedNote"]}
+ {"id":"shop-page","area":"screens","lane":4,"state":"half-only","route":"adapt","size":"M","kind":"ui","what":"Shop: buy, sell one or all, prices, what is too dear and why (App.tsx:1318).","gap":"Nobody in the trunk trades. The half panel buys and sells 1 to 20 at a time, compares with what is worn and pays 0.3 of the value rounded down, as the web does. No \"sell all\".","web":["App.tsx","ui/shopBuyLabel.ts"],"godot":[{"tree":"half","file":"native-godot/scripts/npc/shop_panel.gd","symbol":"class_name ShopPanel"}],"plain":["ui/shopBuyLabel.ts#shopBuyLabel"]}
+-{"id":"world-map","area":"screens","lane":6,"state":"partial","route":"adapt","size":"L","kind":"ui","what":"Painted map with fog over what has not been seen, pins kept 36 px apart, a legend, percent explored, a journal of caves and a list of lands.","gap":"In the trunk the button answers \"is not in the native prototype yet\". The half paints the land from its own ground with marks, metres, zoom on the triggers and the right stick to move. Missing in both: fog, percent explored, lands and caves pages. East is on the left on the half map, matching its world.","web":["ui/PaintedMap.tsx","ui/mapPaint.ts","ui/exploredProgress.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/main.gd","symbol":"func _on_action"},{"tree":"half","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func _paint"}],"test":"half native-godot/tests/ui/test_ui.gd (map agrees with the land; map at a shrine)","ticket":"GB-GODOT-01","plain":["ui/PaintedMap.tsx#layOut","ui/mapPaint.ts#paletteOf","ui/mapPaint.ts#mapPoint","ui/mapPaint.ts#seedOf","ui/exploredProgress.ts#exploredProgress","ui/exploredProgress.ts#unseenCaveLabel"]}
++{"id":"world-map","area":"screens","lane":6,"state":"partial","route":"adapt","size":"L","kind":"ui","what":"Painted map with fog over what has not been seen, pins kept 36 px apart, a legend, percent explored, a journal of caves and a list of lands.","gap":"Shrines, shops, ways on and cave mouths have no marks; no dashed footpaths; the pages of caves and lands are missing. Marks keep 20 apart, not 36, on the smaller picture. East is on the right as on the web's map, though the hero walking north has it on the left, in both games.","web":["ui/PaintedMap.tsx","ui/mapPaint.ts","ui/exploredProgress.ts"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func _paint"},{"tree":"trunk","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func pins"}],"test":"native-godot/tests/controller/test_pad_pages.gd","ticket":"GB-GODOT-01","plain":["ui/PaintedMap.tsx#layOut","ui/mapPaint.ts#paletteOf","ui/mapPaint.ts#mapPoint","ui/mapPaint.ts#seedOf","ui/exploredProgress.ts#exploredProgress","ui/exploredProgress.ts#unseenCaveLabel"]}
+ {"id":"shrine-travel","area":"screens","lane":4,"state":"half-only","route":"adapt","size":"S","kind":"ui","what":"Travel between lit shrines from a list (App.tsx:1393 TravelMap).","gap":"The trunk has no travel. In the half the same map page offers it when opened at a shrine.","web":["App.tsx"],"godot":[{"tree":"half","file":"native-godot/scripts/ui/screens/map_screen.gd","symbol":"func _go"}],"test":"half native-godot/tests/ui/test_ui.gd (map at a shrine)"}
+ {"id":"cave-sketches","area":"screens","lane":5,"state":"missing","route":"adapt","size":"S","kind":"asset","what":"Six ink drawings of cave places in the map journal: glowcaps, rimefall, warmhollow, stilledfall, farlanding, lastshare.","gap":"No tree has them. They are SVG shapes; Godot reads SVG files as pictures, so they can be written out as files.","web":["ui/CaveSketch.tsx","ui/CaveSketch.css"]}
+ {"id":"journal-page","area":"screens","lane":4,"state":"partial","route":"adapt","size":"L","kind":"ui","what":"Journal of eight tabs: quests, marks, places, bestiary, bounties, disciplines, talents, deeds (App.tsx:1451).","gap":"The trunk has the quests taken with the one to follow, the Second Bell entries and the bosses, one list. The half has Now, quests, Second Bell and bosses. Neither has marks, places, bestiary, bounties, disciplines, talents or deeds. Tabs belong on LB and RB.","web":["App.tsx"],"godot":[{"tree":"trunk","file":"native-godot/scripts/ui/hud.gd","symbol":"func _follow_row"},{"tree":"half","file":"native-godot/scripts/ui/screens/journal_screen.gd","symbol":"func open"}],"wired":"scripts/main.gd:_on_action","test":"native-godot/tests/story/story_tests.gd (test_the_journal_chooses_what_to_follow)","diff":[{"web":"no such row","godot":"trunk scripts/ui/hud.gd:532 a row of its own for the main road: \"Cookie, and what comes after him\"","notes":"silent"}]}
+diff --git a/native-godot/scripts/core/progress.gd b/native-godot/scripts/core/progress.gd
+index d1d73b2a2..702c13fbe 100644
+--- a/native-godot/scripts/core/progress.gd
++++ b/native-godot/scripts/core/progress.gd
+@@ -20,6 +20,8 @@ var quests: Dictionary = {}
+ var follow := ""
+ var kills: Dictionary = {}
+ var owed: Dictionary = {}
++## The ground walked in each land, as the web game keeps it: zone -> hex (see Survey).
++var survey: Dictionary = {}
+ 
+ 
+ func level() -> int:
+@@ -133,9 +135,16 @@ func journal() -> Array[Dictionary]:
+ 	return out
+ 
+ 
++## Lifts the fog from the map round a place, in the web game's coordinates.
++func walked(zone: String, x: float, z: float) -> void:
++	var seen := Survey.read(survey.get(zone, ""))
++	if Survey.walk(seen, GameData.table("zones")[zone].bounds, x, z):
++		survey[zone] = Survey.write(seen)
++
++
+ func to_data() -> Dictionary:
+ 	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate(), "marks": marks.duplicate(),
+-		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate()}
++		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate(), "survey": survey.duplicate()}
+ 
+ 
+ func from_data(d: Dictionary) -> void:
+@@ -150,6 +159,7 @@ func from_data(d: Dictionary) -> void:
+ 	kills = _read(d.get("kills"), _whole)
+ 	owed = _read(d.get("owed"), _whole)
+ 	follow = SaveGame.part(d, "follow", "")
++	survey = _read(d.get("survey"), func(s: Variant) -> Variant: return s if s is String else null)
+ 	changed.emit()
+ 
+ 
+diff --git a/native-godot/scripts/main.gd b/native-godot/scripts/main.gd
+index dd5366694..91ff1fc27 100644
+--- a/native-godot/scripts/main.gd
++++ b/native-godot/scripts/main.gd
+@@ -16,8 +16,6 @@ const SYSTEMS: Array[String] = [
+ const NOT_YET := {
+ 	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
+ 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
+-	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
+-	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
+ 	"ember magic": {"path": "res://scripts/hero/ember.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd throws it"},
+ 	"techniques": {"path": "res://scripts/hero/techniques.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd holds the first ones"},
+ 	"foe spawner": {"path": "res://scripts/foes/spawner.gd", "ticket": "GB-GODOT-12", "lane": 2, "until": "foes/foes.gd puts them in their places"},
+@@ -38,6 +36,8 @@ const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
+ const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
+ const TALK_REACH := 2.4
+ const GATHER_REACH := 2.2
++## The land all of this stands in, by the web game's name.
++const ZONE := "over"
+ ## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
+ const GATHER_MOST := 10
+ 
+@@ -65,6 +65,7 @@ var home := Home.new()
+ var _since_save := 0.0
+ ## What somebody is still saying, whose place it is said from, and what happens when it has all been heard.
+ var _lines: Array[String] = []
++var _since_mark := 0.0 ## seconds since the map was told where the hero is
+ var _speaker := ""
+ var _spoken_at := Vector3.ZERO
+ var _then := Callable()
+@@ -112,6 +113,7 @@ func _ready() -> void:
+ 	hud.crafted.connect(_craft)
+ 	hud.story = story
+ 	hud.home = home
++	hud.chart = chart
+ 	player.progress.changed.connect(_objective)
+ 	player.progress.changed.connect(_note_step)
+ 	player.bag.changed.connect(_objective)
+@@ -174,6 +176,10 @@ func _process(dt: float) -> void:
+ 		break_off() # walked off in the middle: nothing was agreed
+ 	elif not _lines.is_empty() and hud.quiet():
+ 		_say_line() # something else was said over it
++	_since_mark += dt
++	if _since_mark > 0.5:
++		_since_mark = 0.0
++		player.progress.walked(ZONE, -here.x, -here.z)
+ 	_point()
+ 	var near := _near()
+ 	hud.prompt(near.get("label", ""))
+@@ -276,7 +282,7 @@ func _on_action(a: String, down: bool) -> void:
+ 		show_screen("together")
+ 	elif systems.has("builder") and (systems["builder"] as Builder).takes(a):
+ 		pass
+-	elif a in ["bag", "craft", "journal", "pause"]:
++	elif a in ["bag", "craft", "gear", "journal", "map", "pause"]:
+ 		show_screen(a)
+ 	elif a == "talk":
+ 		if player.controls: # the Enter that sent a line must not open the page again
+@@ -650,6 +656,35 @@ func _point() -> void:
+ 	hud.mark(at)
+ 
+ 
++## What the map shows: ourselves, where the step on the card is, the people on ground we have walked, and friends.
++func chart() -> Dictionary:
++	var p := player.progress
++	p.walked(ZONE, -player.global_position.x, -player.global_position.z)
++	var marks: Array[Dictionary] = []
++	var put := func(k: String, label: String, at: Vector3) -> void: marks.append({"k": k, "label": label, "x": -at.x, "z": -at.z})
++	put.call("me", "", player.global_position)
++	marks[0].yaw = _on_chart(player.forward())
++	_point()
++	if hud.goal() != null:
++		put.call("goal", str(_next().get("title", "")), hud.goal())
++	var seen := Survey.read(p.survey.get(ZONE, ""))
++	var folk: Array = [["tanic", world.tanic], ["edda", world.wife]]
++	for v: Villager in story.people.values():
++		folk.append([v.id, v.global_position])
++	for f: Array in folk:
++		if Survey.seen(seen, GameData.table("zones")[ZONE].bounds, -f[1].x, -f[1].z):
++			put.call("npc", "The miner's wife" if f[0] == "edda" else str(GameData.npc(f[0]).name), f[1])
++	for f: Friend in coop.friends.values():
++		if f.live():
++			put.call("ally", f.who, f.global_position)
++	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks}
++
++
++## Which way the arrow points on a map with the web game's east on the right.
++static func _on_chart(way: Vector3) -> float:
++	return atan2(-way.x, -way.z)
++
++
+ ## In the world of a friend who has beaten him nobody stands in the ring.
+ func _cookie_here() -> bool:
+ 	return _waits("cookie")
+diff --git a/native-godot/scripts/ui/gear_math.gd b/native-godot/scripts/ui/gear_math.gd
+new file mode 100644
+index 000000000..edf37f4d4
+--- /dev/null
++++ b/native-godot/scripts/ui/gear_math.gd
+@@ -0,0 +1,68 @@
++class_name GearMath
++## How one piece of gear stands against what is worn, in the shipping game's words (web/src/ui/gearCompare.ts), and what
++## all of it keeps off.
++
++
++## {"tone": "up", "down" or "same", "text": ...}, or {} for what is not worn, and for the very piece already on.
++static func compare(id: String, items: Array) -> Dictionary:
++	var d := GameData.item(id)
++	if d.is_empty() or d.slot == "none" or not d.kind in ["armour", "weapon"]:
++		return {}
++	if str(d.moveset).contains("pick"):
++		return _pick(d, items)
++	var worn: Dictionary = {}
++	for s: Dictionary in items:
++		if s.equipped and GameData.item(s.def).get("slot", "") == d.slot:
++			worn = GameData.item(s.def)
++	if worn.get("id", "") == id:
++		return {}
++	if d.kind == "weapon":
++		var hand := worn if not worn.is_empty() else GameData.item("wpn_fists")
++		return _against(int(d.damage), int(hand.get("damage", 0)), "damage", str(hand.get("name", "")))
++	return _against(int(d.defence), int(worn.get("defence", 0)), "shield defence" if d.slot == "off" else "defence", str(worn.get("name", "")))
++
++
++static func _against(value: int, from: int, stat: String, name_: String) -> Dictionary:
++	var gain := value - from
++	var over := " your " + name_ if name_ else " an empty slot"
++	if gain > 0:
++		return {"tone": "up", "text": "+%d %s over%s" % [gain, stat, over]}
++	if gain < 0:
++		return {"tone": "down", "text": "%d %s against%s" % [gain, stat, over]}
++	return {"tone": "same", "text": "Same %s as%s" % [stat, over]}
++
++
++## A pick is judged by the rock it opens, against the best pick carried.
++static func _pick(d: Dictionary, items: Array) -> Dictionary:
++	var best: Dictionary = {}
++	for s: Dictionary in items:
++		var o := GameData.item(s.def)
++		if str(o.get("moveset", "")).contains("pick") and int(o.tier) > int(best.get("tier", -1)):
++			best = o
++	var from := int(best.get("tier", 0))
++	if int(d.tier) > from:
++		var opened: Array[String] = []
++		for o: Dictionary in GameData.ores.values():
++			var name_ := str(GameData.item(o.item).get("name", ""))
++			if int(o.tier) > from and int(o.tier) <= int(d.tier) and not name_ in opened:
++				opened.append(name_)
++		if not opened.is_empty():
++			return {"tone": "up", "text": "Lets you mine " + ", ".join(opened)}
++	if best.is_empty():
++		return {"tone": "up", "text": "Your first pick"}
++	if int(d.tier) < int(best.tier):
++		return {"tone": "down", "text": "Opens less rock than your " + str(best.name)}
++	return {"tone": "same", "text": "Opens the same rock as your " + str(best.name)}
++
++
++static func tone(t: String) -> Color:
++	return {"up": Ui.BETTER, "down": Ui.WORSE}.get(t, Ui.DUST)
++
++
++static func defence(items: Array) -> int:
++	var n := 0
++	for s: Dictionary in items:
++		var d := GameData.item(s.def)
++		if s.equipped and d.get("kind", "") == "armour" and d.get("slot", "") != "off":
++			n += int(d.defence)
++	return n
+diff --git a/native-godot/scripts/ui/gear_math.gd.uid b/native-godot/scripts/ui/gear_math.gd.uid
+new file mode 100644
+index 000000000..628dab294
+--- /dev/null
++++ b/native-godot/scripts/ui/gear_math.gd.uid
+@@ -0,0 +1 @@
++uid://ctlavp4jqyr8g
+diff --git a/native-godot/scripts/ui/hud.gd b/native-godot/scripts/ui/hud.gd
+index 30631a14f..8fe638a1e 100644
+--- a/native-godot/scripts/ui/hud.gd
++++ b/native-godot/scripts/ui/hud.gd
+@@ -29,6 +29,8 @@ const CHAT_ABOVE := 120.0
+ const AT_ONCE := 1000 ## letters of a long page made in one frame: the first of them more than fill it
+ 
+ var player: Player
++## What the map is to show (Main.chart).
++var chart: Callable
+ var story: Story ## null where there is nobody to talk to
+ var screen := ""
+ ## The screen this one was opened from.
+@@ -366,6 +368,8 @@ func page_takes(a: String) -> bool:
+ 	for c in _list.get_children():
+ 		if c is TogetherPage:
+ 			return (c as TogetherPage).takes(a)
++		if c is MenuPage:
++			return (c as MenuPage).takes(a)
+ 	return false
+ 
+ 
+@@ -500,6 +504,11 @@ func mark(at: Variant) -> void:
+ 	_mark.at = at
+ 
+ 
++## Where that mark is, or null.
++func goal() -> Variant:
++	return _mark.at
++
++
+ ## Something finished: what it was, what it paid, what is next.
+ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
+ 	for c in _banner_rows.get_children():
+@@ -704,6 +713,17 @@ func open(which: String) -> void:
+ 				_shade.color.a = 0.0 if Settings.PAGES[options.page] == "Picture" else 0.55)
+ 			options.told.connect(func(text: String) -> void: say(text, 6.0))
+ 			_list.add_child(options)
++		"gear", "map":
++			var page: MenuPage = GearScreen.make(player) if which == "gear" else MapScreen.make(chart, Vector2(_list_room.x, _list_room.y - LEGEND))
++			page.turned.connect(func() -> void:
++				_title.text = page.title()
++				_scroll.scroll_vertical = 0
++				_draw_legend())
++			page.drawn.connect(func(anew: bool) -> void:
++				_scroll.follow_focus = not anew
++				_bring = 0 if anew else 3)
++			_title.text = page.title()
++			_list.add_child(page)
+ 		"together", "talk":
+ 			var page := TogetherPage.make("main" if which == "together" else "talk", Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
+ 			page.at_door = which == "together" and from == "" and not Net.asking.is_empty()
+@@ -717,7 +737,7 @@ func open(which: String) -> void:
+ 				_scroll.follow_focus = not anew
+ 				_bring = 3)
+ 			_list.add_child(page)
+-	if not which in ["options", "together", "talk", "craft", "chest"]:
++	if not which in ["options", "together", "talk", "craft", "chest", "gear", "map"]:
+ 		var rows := MenuFocus.buttons(_list)
+ 		MenuFocus.chain(rows, which == "pause")
+ 		if not rows.is_empty():
+@@ -766,6 +786,8 @@ func _draw_legend() -> void:
+ 			says = (c as CraftPage).hints()
+ 		elif c is ChestPage:
+ 			says = (c as ChestPage).hints()
++		elif c is MenuPage:
++			says = (c as MenuPage).hints()
+ 	# a button and its word stay together when there are too many for one line
+ 	for s: Array in says:
+ 		var pair := HBoxContainer.new()
+diff --git a/native-godot/scripts/ui/menu_page.gd b/native-godot/scripts/ui/menu_page.gd
+new file mode 100644
+index 000000000..d969bed59
+--- /dev/null
++++ b/native-godot/scripts/ui/menu_page.gd
+@@ -0,0 +1,42 @@
++class_name MenuPage
++extends VBoxContainer
++## A screen with rows and buttons of its own, shown in the HUD's panel.
++
++## Another view, with another title or other buttons.
++signal turned
++## It is being drawn anew (true), and stands again with a row lit (false).
++signal drawn(anew: bool)
++
++
++func title() -> String:
++	return ""
++
++
++## The buttons at the foot of the panel: [joypad button, key, word].
++func hints() -> Array:
++	return [[0, "Enter", "Choose"], [1, "Escape", "Back"]]
++
++
++## True if the button meant something in here.
++func takes(_a: String) -> bool:
++	return false
++
++
++## A row with words on the left and a smaller answer on the right.
++static func row(words: String, answer: String, color: Color, act: Callable) -> Button:
++	var b := Button.new()
++	b.text = words
++	b.custom_minimum_size.y = 46
++	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
++	b.clip_text = true
++	b.pressed.connect(act)
++	if answer:
++		var l := Label.new()
++		l.text = answer
++		l.add_theme_color_override("font_color", color)
++		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
++		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
++		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++		l.offset_right = -14
++		b.add_child(l)
++	return b
+diff --git a/native-godot/scripts/ui/menu_page.gd.uid b/native-godot/scripts/ui/menu_page.gd.uid
+new file mode 100644
+index 000000000..e9910ec94
+--- /dev/null
++++ b/native-godot/scripts/ui/menu_page.gd.uid
+@@ -0,0 +1 @@
++uid://c42r4ilymb7k
+diff --git a/native-godot/scripts/ui/screens/gear_screen.gd b/native-godot/scripts/ui/screens/gear_screen.gd
+new file mode 100644
+index 000000000..76bfc8471
+--- /dev/null
++++ b/native-godot/scripts/ui/screens/gear_screen.gd
+@@ -0,0 +1,113 @@
++class_name GearScreen
++extends MenuPage
++## What is worn in the eight slots with the hero's numbers (the Equipment tab of web/src/App.tsx), and for one slot everything
++## carried that goes there, better or worse. As in the web game, a thing is changed for another and never just taken off.
++
++const SLOTS := [["main", "Main"], ["off", "Off"], ["head", "Head"], ["chest", "Chest"], ["hands", "Hands"], ["legs", "Legs"], ["feet", "Feet"], ["trinket", "Trinket"]]
++
++var player: Player
++## The slot being looked into, or -1 for all of them.
++var slot := -1
++
++
++static func make(who: Player) -> GearScreen:
++	var s := GearScreen.new()
++	s.player = who
++	return s
++
++
++func _ready() -> void:
++	add_theme_constant_override("separation", 6)
++	size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	_show(0)
++
++
++func title() -> String:
++	return "Equipment" if slot < 0 else "Equipment: " + SLOTS[slot][1]
++
++
++func hints() -> Array:
++	return super() if slot < 0 or not _fits().is_empty() else [[1, "Escape", "Back"]]
++
++
++func takes(a: String) -> bool:
++	if slot >= 0 and (a == "dodge" or a == "pause" and not Pad.using_pad): # B, or Esc
++		_look_into(-1)
++		return true
++	return false
++
++
++func _look_into(which: int) -> void:
++	var from := slot
++	slot = which
++	_show(maxi(0, from) if which < 0 else 0)
++	turned.emit()
++
++
++func _wear(at: int) -> void:
++	player.bag.equip(at)
++	_look_into(-1)
++
++
++## Where in the bag the things for this slot are.
++func _fits() -> Array[int]:
++	var out: Array[int] = []
++	for i in player.bag.stacks.size():
++		if GameData.item(player.bag.stacks[i].def).get("slot", "none") == SLOTS[slot][0]:
++			out.append(i)
++	return out
++
++
++func _show(lit: int) -> void:
++	drawn.emit(true)
++	for c in get_children():
++		remove_child(c)
++		c.queue_free()
++	if slot < 0:
++		_worn()
++	else:
++		_choices()
++	var rows := MenuFocus.buttons(self)
++	MenuFocus.chain(rows)
++	if not rows.is_empty():
++		rows[clampi(lit, 0, rows.size() - 1)].grab_focus()
++	drawn.emit(false)
++
++
++func _worn() -> void:
++	_text(numbers())
++	for i in SLOTS.size():
++		var d := player.bag.equipped(SLOTS[i][0])
++		var none := "Fists" if SLOTS[i][0] == "main" else "Empty"
++		add_child(row(SLOTS[i][1], str(d.get("name", none)), Ui.DUST if d.is_empty() else Ui.BONE, _look_into.bind(i)))
++
++
++func numbers() -> String:
++	var p := player.progress
++	var hand: Dictionary = player.bag.equipped("main")
++	return "Level %d     Health %d/%d     Stamina %d/%d\nDamage %d     Defence %d     Carry weight %d/%d     Crowns %d" % [
++		p.level(), ceili(player.hp), p.max_hp(), ceili(player.stamina), p.max_stamina(),
++		int((hand if hand else GameData.item("wpn_fists")).get("damage", 0)), GearMath.defence(player.bag.stacks),
++		player.bag.load_used(), GameData.load_limit, p.crowns]
++
++
++func _choices() -> void:
++	var fits := _fits()
++	if fits.is_empty():
++		_text("Nothing you carry goes here.")
++	for i in fits:
++		var s: Dictionary = player.bag.stacks[i]
++		# against everything but itself: a second pick of the same kind opens the same rock
++		var than := GearMath.compare(s.def, player.bag.stacks.filter(func(o: Dictionary) -> bool: return not is_same(o, s)))
++		var b := row(str(GameData.item(s.def).name), "Worn" if s.equipped else {"up": "Better", "down": "Worse"}.get(than.get("tone", ""), "Same"),
++			Ui.GOLD if s.equipped else {"up": Ui.BETTER, "down": Ui.WORSE}.get(than.get("tone", ""), Ui.DUST), _wear.bind(i))
++		if not s.equipped and than:
++			b.text += "\n" + str(than.text)
++		add_child(b)
++
++
++func _text(text: String) -> void:
++	var l := Label.new()
++	l.text = text
++	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	add_child(l)
+diff --git a/native-godot/scripts/ui/screens/gear_screen.gd.uid b/native-godot/scripts/ui/screens/gear_screen.gd.uid
+new file mode 100644
+index 000000000..44a94e797
+--- /dev/null
++++ b/native-godot/scripts/ui/screens/gear_screen.gd.uid
+@@ -0,0 +1 @@
++uid://b87qkrxiy5yh1
+diff --git a/native-godot/scripts/ui/screens/map_screen.gd b/native-godot/scripts/ui/screens/map_screen.gd
+new file mode 100644
+index 000000000..eb4f75605
+--- /dev/null
++++ b/native-godot/scripts/ui/screens/map_screen.gd
+@@ -0,0 +1,224 @@
++class_name MapScreen
++extends MenuPage
++## The painted map of the land we are in (web/src/ui/PaintedMap.tsx, mapPaint.ts): fog over what has not been walked, a mark for
++## everybody and everything known, and what the lit mark is. North is up and east on the right, as on the web game's.
++
++const PAPER := Color("d6b684")
++const FOG := Color("b89a6e")
++const INK := Color("51422c")
++const EDGE := Color("76513b")
++const PALETTE := {"over": ["67754a", "8a8c51", "52786e", "b38248"]}
++const KINDS := {"me": "You", "goal": "Objective", "npc": "Person", "ally": "Companion"}
++const COLORS := {"me": Color("2b1d18"), "goal": Color("a3271f"), "npc": Color("3d5a34"), "ally": Color("2c4f86")}
++const APART := 20.0 ## how far one mark keeps from another
++const AGAIN := 0.5
++
++## Main says what is to be seen: () -> {zone, survey, marks: [{k, label, x, z, yaw}]} in the web game's coordinates, ourselves first.
++var chart: Callable
++
++var _room := Vector2(600, 400)
++var _now: Dictionary
++var _ids: Array[String] = []
++var _field := Control.new()
++var _list := VBoxContainer.new()
++var _said := Label.new()
++var _caption := Label.new()
++var _wash: GradientTexture2D
++var _fog: ImageTexture
++var _fogged := ""
++var _lit := 0
++var _clock := 0.0
++
++
++static func make(chart_: Callable, room: Vector2) -> MapScreen:
++	var s := MapScreen.new()
++	s.chart = chart_
++	s._room = room
++	return s
++
++
++func title() -> String:
++	return "Map"
++
++
++func hints() -> Array:
++	return [[12, "Up", ""], [13, "Down", "Look at"], [1, "Escape", "Back"]]
++
++
++func _ready() -> void:
++	custom_minimum_size.y = _room.y
++	size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	add_theme_constant_override("separation", 6)
++	add_child(_caption)
++	var both := HBoxContainer.new()
++	both.size_flags_vertical = Control.SIZE_EXPAND_FILL
++	both.add_theme_constant_override("separation", 12)
++	add_child(both)
++	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	_field.clip_contents = true
++	_field.draw.connect(_paint)
++	both.add_child(_field)
++	var scroll := ScrollContainer.new()
++	scroll.custom_minimum_size.x = _room.x * 0.34
++	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
++	scroll.follow_focus = true
++	both.add_child(scroll)
++	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	scroll.add_child(_list)
++	# two lines are kept for it, so that nothing moves as the marks are gone through
++	_said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	_said.max_lines_visible = 2
++	_said.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
++	_said.custom_minimum_size.y = 2.0 * _said.get_line_height() + 4.0
++	add_child(_said)
++	var ink := Gradient.new()
++	ink.offsets = [0.12, 0.66, 1.0]
++	ink.colors = [Color.WHITE, Color(1, 1, 1, 0.47), Color(1, 1, 1, 0)]
++	_wash = GradientTexture2D.new()
++	_wash.gradient = ink
++	_wash.fill = GradientTexture2D.FILL_RADIAL
++	_wash.fill_from = Vector2(0.5, 0.5)
++	_wash.fill_to = Vector2(1.0, 0.5)
++	drawn.emit(true) # it fits the panel: only the list in it is ever scrolled
++	_look()
++
++
++## Friends walk on while we look.
++func _process(dt: float) -> void:
++	_clock += dt
++	if _clock > AGAIN:
++		_clock = 0.0
++		_look()
++
++
++func _look() -> void:
++	_now = chart.call()
++	var ids: Array[String] = []
++	for m: Dictionary in _now.marks:
++		ids.append("%s:%s" % [m.k, m.label])
++	if ids != _ids:
++		var was := _ids[_lit] if _lit < _ids.size() else ""
++		_ids = ids
++		for c in _list.get_children():
++			_list.remove_child(c)
++			c.queue_free()
++		for i in ids.size():
++			var m: Dictionary = _now.marks[i]
++			var b := row(KINDS[m.k] if m.k in ["me", "goal"] else m.label, "", Color.WHITE, _choose.bind(i))
++			b.focus_entered.connect(_choose.bind(i))
++			_list.add_child(b)
++		var rows := MenuFocus.buttons(_list)
++		MenuFocus.chain(rows)
++		rows[maxi(0, ids.find(was))].grab_focus()
++	if _fogged != _now.survey or _fog == null:
++		_fogged = _now.survey
++		_lift()
++	_caption.text = "%s     %d%% explored" % [GameData.table("zones")[_now.zone].name, Survey.percent(Survey.read(_now.survey))]
++	_field.queue_redraw()
++
++
++func _choose(i: int) -> void:
++	_lit = i
++	var m: Dictionary = _now.marks[i]
++	_said.text = "Your position" if m.k == "me" else "%s: %s" % [KINDS[m.k], m.label]
++	_field.queue_redraw()
++
++
++## One soft dot of paper for each cell that has not been walked.
++func _lift() -> void:
++	var seen := Survey.read(_fogged)
++	var img := Image.create_empty(Survey.SIZE, Survey.SIZE, false, Image.FORMAT_RGBA8)
++	for z in Survey.SIZE:
++		for x in Survey.SIZE:
++			var i := z * Survey.SIZE + x
++			img.set_pixel(x, Survey.SIZE - 1 - z, Color(FOG, 0.0 if seen[i >> 3] & (1 << (i & 7)) else 0.96))
++	_fog = ImageTexture.create_from_image(img)
++
++
++## Where the land lies in the frame.
++func _land() -> Rect2:
++	var b: Dictionary = GameData.table("zones")[_now.zone].bounds
++	var wide := Vector2(b.maxX - b.minX, b.maxZ - b.minZ)
++	var k := minf((_field.size.x - 24.0) / wide.x, (_field.size.y - 24.0) / wide.y)
++	return Rect2(_field.size * 0.5 - wide * k * 0.5, wide * k)
++
++
++func spot(x: float, z: float) -> Vector2:
++	var b: Dictionary = GameData.table("zones")[_now.zone].bounds
++	var on := _land()
++	return on.position + Vector2(clampf((x - b.minX) / (b.maxX - b.minX), 0.0, 1.0), clampf((b.maxZ - z) / (b.maxZ - b.minZ), 0.0, 1.0)) * on.size
++
++
++## Marks that would cover one another step aside, the more important ones last.
++func pins() -> Array[Vector2]:
++	var out: Array[Vector2] = []
++	var inside := Rect2(Vector2.ZERO, _field.size).grow(-14.0)
++	for m: Dictionary in _now.marks:
++		var at := spot(m.x, m.z)
++		var to := at
++		var n := 0
++		while n < 64 and (n > 0 and not inside.has_point(to) or out.any(func(p: Vector2) -> bool: return p.distance_to(to) < APART)):
++			n += 1
++			to = at + Vector2.from_angle(n * 2.4) * 8.0 * sqrt(n)
++		out.append(to)
++	return out
++
++
++func _paint() -> void:
++	_field.draw_rect(Rect2(Vector2.ZERO, _field.size), PAPER)
++	var on := _land()
++	var r := RandomNumberGenerator.new()
++	r.seed = hash(_now.zone)
++	var colors: Array = PALETTE.get(_now.zone, PALETTE.over)
++	for i in 42:
++		var at := on.position + Vector2(r.randf(), r.randf()) * on.size
++		var half := Vector2(0.11 + r.randf() * 0.28, 0.07 + r.randf() * 0.28) * on.size
++		_field.draw_set_transform(at, (r.randf() - 0.5) * 1.7)
++		_field.draw_texture_rect(_wash, Rect2(-half, half * 2.0), false, Color(Color(colors[i % colors.size()]), 0.24 + r.randf() * 0.34))
++	_field.draw_set_transform(Vector2.ZERO)
++	for i in 26:
++		var mid := on.position + Vector2(r.randf(), r.randf()) * on.size
++		var a := minf(on.size.x, on.size.y) * (0.04 + r.randf() * 0.12)
++		var ring := PackedVector2Array()
++		for j in 21:
++			var t := j / 20.0 * TAU
++			var far := a * (1.0 + 0.17 * sin(3.0 * t + i) + 0.1 * cos(5.0 * t + i))
++			ring.append(mid + Vector2(cos(t), sin(t) * 0.56) * far)
++		_field.draw_polyline(ring, Color(INK, 0.26), 1.0, true)
++	_field.draw_texture_rect(_fog, on, false)
++	# the paper outside the land, over whatever ran past its edge
++	for side: Rect2 in [Rect2(0, 0, _field.size.x, on.position.y), Rect2(0, on.end.y, _field.size.x, _field.size.y - on.end.y),
++			Rect2(0, 0, on.position.x, _field.size.y), Rect2(on.end.x, 0, _field.size.x - on.end.x, _field.size.y)]:
++		_field.draw_rect(side, PAPER)
++	_field.draw_rect(Rect2(Vector2.ZERO, _field.size).grow(-5.0), EDGE, false, 1.0)
++	_field.draw_string(Ui.BOLD, Vector2(_field.size.x - 30, 30), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, Ui.BODY, EDGE)
++	var at := pins()
++	for i in range(at.size() - 1, -1, -1):
++		var home := spot(_now.marks[i].x, _now.marks[i].z)
++		if home != at[i]:
++			_field.draw_line(home, at[i], Color(INK, 0.6), 1.0, true)
++	for i in range(at.size() - 1, -1, -1):
++		if i != _lit:
++			_pin(_now.marks[i], at[i], false)
++	if _lit < at.size():
++		_pin(_now.marks[_lit], at[_lit], true)
++
++
++## Told apart by shape as well as by colour.
++func _pin(m: Dictionary, at: Vector2, lit: bool) -> void:
++	var big := 1.4 if lit else 1.0
++	if lit:
++		_field.draw_circle(at, 15.0, Color(Ui.GOLD, 0.9))
++		_field.draw_arc(at, 15.0, 0.0, TAU, 32, INK, 1.5, true)
++	var shape: PackedVector2Array
++	match m.k:
++		"me": shape = [Vector2(0, -9), Vector2(6, 7), Vector2(0, 4), Vector2(-6, 7)]
++		"goal": shape = [Vector2(0, -8), Vector2(7, 0), Vector2(0, 8), Vector2(-7, 0)]
++		"ally": shape = [Vector2(-6, -6), Vector2(6, -6), Vector2(6, 6), Vector2(-6, 6)]
++		_:
++			for i in 12:
++				shape.append(Vector2.from_angle(i * TAU / 12.0) * 5.5)
++	shape = Transform2D(m.get("yaw", 0.0), Vector2.ONE * big, 0.0, at) * shape
++	_field.draw_colored_polygon(shape, COLORS[m.k])
++	shape.append(shape[0])
++	_field.draw_polyline(shape, Color("fff4d4"), 1.5, true)
+diff --git a/native-godot/scripts/ui/screens/map_screen.gd.uid b/native-godot/scripts/ui/screens/map_screen.gd.uid
+new file mode 100644
+index 000000000..06d66dfcb
+--- /dev/null
++++ b/native-godot/scripts/ui/screens/map_screen.gd.uid
+@@ -0,0 +1 @@
++uid://dh07ux0na6rve
+diff --git a/native-godot/scripts/world/survey.gd b/native-godot/scripts/world/survey.gd
+new file mode 100644
+index 000000000..91fdf20dc
+--- /dev/null
++++ b/native-godot/scripts/world/survey.gd
+@@ -0,0 +1,56 @@
++class_name Survey
++## The map walked so far: 32 by 32 cells for each land, kept as hex, bit for bit as web/src/game/data/discovery.ts.
++
++const SIZE := 32
++const NEAR := 26.0
++
++
++static func read(hex: String) -> PackedByteArray:
++	if hex.length() == SIZE * SIZE / 4 and hex.is_valid_hex_number():
++		return hex.hex_decode()
++	var b := PackedByteArray()
++	b.resize(SIZE * SIZE / 8)
++	return b
++
++
++static func write(b: PackedByteArray) -> String:
++	return b.hex_encode()
++
++
++static func _cell(v: float, lo: float, hi: float) -> int:
++	return clampi(floori((v - lo) * SIZE / (hi - lo)), 0, SIZE - 1)
++
++
++static func seen(b: PackedByteArray, land: Dictionary, x: float, z: float) -> bool:
++	if x < land.minX or x > land.maxX or z < land.minZ or z > land.maxZ:
++		return false
++	var i := _cell(z, land.minZ, land.maxZ) * SIZE + _cell(x, land.minX, land.maxX)
++	return b[i >> 3] & (1 << (i & 7)) != 0
++
++
++## Opens the cells round a place. True if any was new.
++static func walk(b: PackedByteArray, land: Dictionary, px: float, pz: float) -> bool:
++	var x := clampf(px, land.minX, land.maxX)
++	var z := clampf(pz, land.minZ, land.maxZ)
++	var dx: float = (land.maxX - land.minX) / SIZE
++	var dz: float = (land.maxZ - land.minZ) / SIZE
++	var own := Vector2i(_cell(x, land.minX, land.maxX), _cell(z, land.minZ, land.maxZ))
++	var more := false
++	for row in range(_cell(z - NEAR, land.minZ, land.maxZ), _cell(z + NEAR, land.minZ, land.maxZ) + 1):
++		for col in range(_cell(x - NEAR, land.minX, land.maxX), _cell(x + NEAR, land.minX, land.maxX) + 1):
++			var i := row * SIZE + col
++			if b[i >> 3] & (1 << (i & 7)):
++				continue
++			var off := Vector2(land.minX + (col + 0.5) * dx - x, land.minZ + (row + 0.5) * dz - z)
++			if Vector2i(col, row) != own and off.length_squared() > NEAR * NEAR:
++				continue
++			b[i >> 3] |= 1 << (i & 7)
++			more = true
++	return more
++
++
++static func percent(b: PackedByteArray) -> int:
++	var n := 0
++	for i in SIZE * SIZE:
++		n += (b[i >> 3] >> (i & 7)) & 1
++	return n * 100 / (SIZE * SIZE)
+diff --git a/native-godot/scripts/world/survey.gd.uid b/native-godot/scripts/world/survey.gd.uid
+new file mode 100644
+index 000000000..12c8d4c63
+--- /dev/null
++++ b/native-godot/scripts/world/survey.gd.uid
+@@ -0,0 +1 @@
++uid://57c0ifffsxm4
+diff --git a/native-godot/tests/controller/test_pad_pages.gd b/native-godot/tests/controller/test_pad_pages.gd
+new file mode 100644
+index 000000000..07d0c80a0
+--- /dev/null
++++ b/native-godot/tests/controller/test_pad_pages.gd
+@@ -0,0 +1,96 @@
++extends "res://tests/controller/pad_suite.gd"
++## The equipment page and the map, with nothing but a controller.
++
++
++func press_once(button: int) -> void:
++	press(button, true)
++	await frames(3)
++	press(button, false)
++	await frames(3)
++
++
++func lit() -> Button:
++	return get_viewport().gui_get_focus_owner() as Button
++
++
++func test_a_better_blade_is_put_on() -> void:
++	var m := await start()
++	m.player.bag.from_data([{"def": "wpn_stone_knife", "count": 1, "equipped": true}, {"def": "wpn_iron_sword", "count": 1}])
++	await press_once(JOY_BUTTON_BACK)
++	same([m.hud.screen, m.player.controls], ["gear", false], "View opens the equipment page, and the hero stands still")
++	check(lit() != null and lit().text == "Main", "the first slot is lit")
++	for i in GearScreen.SLOTS.size():
++		same(lit().text, GearScreen.SLOTS[i][1], "down goes through the slots")
++		await press_once(JOY_BUTTON_DPAD_DOWN)
++	same(lit().text, "Main", "and round again")
++	await press_once(JOY_BUTTON_A)
++	check(lit().text.begins_with(GameData.item("wpn_stone_knife").name), "what fits the slot, " + lit().text)
++	await press_once(JOY_BUTTON_DPAD_DOWN)
++	check(lit().text.contains("damage over your"), "how it compares is said: " + lit().text)
++	await press_once(JOY_BUTTON_A)
++	same(m.player.bag.equipped("main").id, "wpn_iron_sword", "A puts it on")
++	same([m.hud.screen, lit().text], ["gear", "Main"], "and the slots are back, the same one lit")
++	await press_once(JOY_BUTTON_DPAD_DOWN)
++	await press_once(JOY_BUTTON_A)
++	check(m.hud.screen == "gear" and lit() == null, "an empty slot with nothing for it says so")
++	await press_once(JOY_BUTTON_B)
++	same(lit().text, "Off", "B goes one back")
++	await press_once(JOY_BUTTON_B)
++	same([m.hud.screen, m.player.controls], ["", true], "and then to the game")
++	await stop(m)
++
++
++func test_the_map_shows_what_is_known() -> void:
++	var m := await start()
++	await press_once(JOY_BUTTON_DPAD_RIGHT)
++	same(m.hud.screen, "map", "D-pad right opens the map")
++	var page: MapScreen = m.hud._list.find_children("*", "MapScreen", true, false)[0]
++	var kinds: Array = page._now.marks.map(func(d: Dictionary) -> String: return d.k)
++	same(kinds.slice(0, 2), ["me", "goal"], "ourselves first, then where to go")
++	check(kinds.has("npc"), "and the people near by")
++	same(lit().text, "You", "ourselves are lit")
++	await press_once(JOY_BUTTON_DPAD_DOWN)
++	check(page._said.text.begins_with("Objective: ") and page._lit == 1, "the next mark says what it is: " + page._said.text)
++	var at := page.pins()
++	for i in at.size():
++		check(Rect2(Vector2.ZERO, page._field.size).has_point(at[i]), "%s is on the paper" % page._ids[i])
++	var board := page.spot(Hearthfen.BOARD_AT.x, Hearthfen.BOARD_AT.y)
++	check(page.spot(Hearthfen.BOARD_AT.x, 100).y < board.y and page.spot(100, Hearthfen.BOARD_AT.y).x > board.x, "north is up and east on the right, as on the web game's")
++	await press_once(JOY_BUTTON_DPAD_RIGHT)
++	same(m.hud.screen, "", "the button that opened it closes it")
++	await stop(m)
++
++
++func test_the_fog_lifts_where_the_hero_walks_and_is_kept() -> void:
++	var m := await start()
++	m.chart()
++	var p := m.player.progress
++	var before := Survey.percent(Survey.read(p.survey[Main.ZONE]))
++	check(before > 0 and before < 10, "a new journey knows the ground it stands on: %d%%" % before)
++	m.player.global_position = m.world.ring + Vector3(0, 0.2, 0)
++	await frames(45)
++	check(Survey.percent(Survey.read(p.survey[Main.ZONE])) > before, "and more once it has gone somewhere")
++	var again := Progress.new()
++	again.from_data(JSON.parse_string(JSON.stringify(p.to_data())))
++	same(again.survey, p.survey, "it is saved")
++	again.from_data({"xp": 5})
++	same(again.survey, {}, "a save from before the map still opens")
++	await stop(m)
++
++
++func test_both_fit_at_every_size() -> void:
++	var m := await start()
++	for size: int in [80, 100, 140]:
++		Settings.put("hud_scale", size)
++		for which: String in ["gear", "map"]:
++			m.show_screen(which)
++			await frames(6)
++			var view := get_viewport().get_visible_rect()
++			check(view.encloses(m.hud._panel.get_global_rect()), "%s at %d%% stays on the screen" % [which, size])
++			if which == "map":
++				check(m.hud._list.get_combined_minimum_size().y <= m.hud._scroll.size.y + 1.0, "the map at %d%% needs no scrolling" % size)
++			m.show_screen("")
++			await frames(3)
++	Settings.reset("Screen")
++	Settings.reset("Interface")
++	await stop(m)
+diff --git a/native-godot/tests/controller/test_pad_pages.gd.uid b/native-godot/tests/controller/test_pad_pages.gd.uid
+new file mode 100644
+index 000000000..25719cfc2
+--- /dev/null
++++ b/native-godot/tests/controller/test_pad_pages.gd.uid
+@@ -0,0 +1 @@
++uid://ccvs6th4biohu
+-- 
+2.43.0
+

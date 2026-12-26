@@ -18,6 +18,7 @@ func after_tanic(xp := 80) -> Main:
 ## Puts the hero in front of somebody, wherever they have walked to, and on another side when a neighbour stands nearer.
 func before(m: Main, id: String) -> void:
 	var v: Villager = m.story.people[id]
+	_others_walk(m, id, false)
 	for i in 6:
 		m.player.global_position = v.global_position + Vector3(0, 0.1, 1.6 if i == 0 else 1.2).rotated(Vector3.UP, i * 2.1)
 		m.player.velocity = Vector3.ZERO

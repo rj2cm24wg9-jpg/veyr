@@ -5,6 +5,7 @@ extends Node3D
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
 const SYSTEMS: Array[String] = [
+	"res://scripts/story/second_bell.gd",
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
 	"res://scripts/story/second_bell.gd",
@@ -166,7 +167,7 @@ func _process(dt: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and coop and story:
 		save()
 
 
@@ -186,12 +187,16 @@ func _saved(err: Error) -> Error:
 
 
 func snapshot() -> Dictionary:
-	return coop.own({"player": player.to_data(), "dig": world.site.field.to_data()})
+	var d := {"player": player.to_data(), "dig": world.site.field.to_data()}
+	if player.hp <= 0.0: # kept as if they had woken in the village already
+		d.player.hp = player.progress.max_hp()
+		d.player.pos = [player.home.x, player.home.y, player.home.z]
+	return coop.own(d)
 
 
 func restore(d: Dictionary) -> void:
-	player.from_data(d.get("player", {}))
-	if not world.site.load_data(d.get("dig", {})):
+	player.from_data(SaveGame.part(d, "player", {}))
+	if not world.site.load_data(SaveGame.part(d, "dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
 		player.global_position = player.home
 		hud.say("The hill has filled in since you were last here.")
@@ -481,6 +486,8 @@ func _begin_again() -> void:
 	second_bell.begin()
 	_objective()
 	hud.say("A new journey. The last one is set aside in the saves folder.")
+	if saving:
+		save()
 
 
 func _objective() -> void:

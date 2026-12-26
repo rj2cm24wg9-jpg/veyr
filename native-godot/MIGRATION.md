@@ -15,6 +15,8 @@ node native-godot/tools/migration.mjs differs mining       # where Godot is not 
 node native-godot/tools/migration.mjs plan                 # every ticket of the roadmap: how far, whose, after which
 node native-godot/tools/migration.mjs plan 10              # one ticket as a checklist
 node native-godot/tools/migration.mjs plan mining          # all a lane has left to bring over, ticket by ticket
+node native-godot/tools/migration.mjs waits                # Godot branches that are not in main yet, and what each brings
+node native-godot/tools/migration.mjs unmerged chest       # web work the live game never had: by word, by lane, or all of it
 node native-godot/tools/migration.mjs counts               # how far it is
 node native-godot/tools/migration.mjs --check              # is the map still true? Runs on every push
 node native-godot/tools/migration.mjs join                 # a merge stopped at migration.jsonl: takes both sides' changes
@@ -31,6 +33,9 @@ is `GB-GODOT-10` there: a planning number, the tracker stays the one list of wor
   Those are part of the same game too: they need a ticket, or Charlie's word to leave them out.
 - **how its 3D is made**, if it needs a shape: a finished model from Charlie's Drive or from the web game, named; Blender; or code,
   with the reason. The best result decides, and Drive is looked through first. Register what you use in `ASSETS.md`.
+- **what already stands on a branch.** `waits` names the Godot branches that are not in `main` yet, each read at one commit, and how
+  far each row is there. `find`, `plan` and `differs` say it beside the row: look there before you begin. Whoever puts a branch into
+  `main` puts its rows right in the same go and takes its line out of the plan, or tells the migration lane the facts.
 
 In which order the branches go into `main` is not here: the integration session keeps that.
 
@@ -44,12 +49,11 @@ In which order the branches go into `main` is not here: the integration session 
 | `web`, `godot` | Where it is on both sides. `trunk` is this tree, `half` the branch `claude/intelligent-feynman-qapok4`, `lane3` the branch `claude/sharp-ritchie-gqzoaf` |
 | `wired`, `test` | Who calls it in the running game, and what proves it. A row may only say `works` with both |
 | `diff` | Where the two are not the same, or where Godot has something nobody asked for. `notes` is what the design notes in Notion say of it: `silent` or `as web`, and the web's value stands; anything else is a value of their own. `by` says who wanted Godot's way. "For Charlie to confirm" stands on a draft page only: leave it as it is, and do not build more on it |
-| `unmerged` | Work on the web game for this row that never went into `main`: branch, commit, files. Look there before writing it again |
 | `plain` | Functions of the web game that touch neither screen nor engine: these can be converted and compared by tool |
 
 **A change is finished when its rows are.** Put a number right: delete its `diff` entry. Decided otherwise: add `"by"` with who, when
-and where it stands. Something new that differs: write it down here the same day, with its `notes`. Built and wired: `state`, `godot`, `wired`, `test`. The check fails when a row that says `works` points at
-something that is gone, or a web file is in no row.
+and where it stands. Something new that differs: write it down here the same day, with its `notes`. Built and wired: `state`,
+`godot`, `wired`, `test`. The check fails when a row that says `works` points at something that is gone, or a web file is in no row.
 
 ## What to know before touching anything
 
@@ -91,19 +95,19 @@ Measured in Godot 4.8 and Node 22. Everything not listed gave the same answer in
 | `[1].includes(1)`, the list from JSON | true | `[1.0].has(1)` is false | `int()` on the way in |
 | 0.1 in a position | 0.1 | 0.10000000149 | `is_equal_approx` |
 
-## Web work that is not on `main`
+## Web work that the live game never had
 
-It stays in these commits and is not lost. Bring it straight to Godot, not to the web game first. A lane that merges `main` keeps
-`main`'s `web/` from then on (`git checkout origin/main -- web`, and take out what only its branch added); the commit below still
-has its own.
+Some 350 branches hold work on the web game that never went into its `main`. What of it is worth knowing stands in
+`migration_plan.jsonl`, one line for each find: what a player would get, branch, commit and files, whose it would be, and what is to
+become of it. `migration.mjs unmerged` lists it, and `find` names it beside the row it belongs to.
 
-| Commit | On | Holds |
-| --- | --- | --- |
-| `46d53b2b5` | `claude/busy-bohr-4zvn3y` | People, armour and hands: 83 files. `tools/heroes/` there reads its models and moves for Godot |
-| `e415701af` | `claude/vibrant-mayer-bxok4k` | Graphics and foes' bodies: 110 files |
-| `2fa10e314` | `claude/sharp-ritchie-gqzoaf` | Digging anywhere in the starter land: 73 files. Its `seed.sql` holds item and recipe ids that wait for a decision |
-| `bc61125f2` | `claude/great-heisenberg-2wyst2` | Spoken lines and audio: 67 files. Recordings are held until their licence is confirmed |
-| `952b7fd62` | `claude/sharp-fermat-gjchrd` | Voice chat for the browser: 17 files, for reference |
-| `3df7911aa` | `claude/quest-panel-phone` | Panels on small screens: 7 files |
+- **The live game comes first.** Nobody who plays it knows any of this. `chosen` is asked for by its ticket already. `recommended`
+  and `ask` wait for Charlie's yes: do not build them before, and do not build your own version of them either.
+- **Read it in its commit**, not at the branch's end: `git show 99c011b17:web/src/ui/Storage.tsx`. Bring it straight to Godot, not
+  to the web game first. Where several branches did the same thing, the line names the one to use and the others after it.
+- **A lane that merges `main` keeps `main`'s `web/`** from then on (`git checkout origin/main -- web`, and take out what only its
+  branch added). What it had made for the web game stays in the commit that its line names.
+- Left out is what only a browser needs: the offline copy, panels for phones, repairs of the web's own save and pages, names of
+  buttons for a mouse.
 
 The whole web game as it was before the move is on `legacy/threejs`.

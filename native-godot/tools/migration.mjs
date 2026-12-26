@@ -5,6 +5,8 @@
 //   node native-godot/tools/migration.mjs differs mining        where Godot is not the web game, with both places (all lanes: no name)
 //   node native-godot/tools/migration.mjs plan                  what each ticket of the roadmap still needs, in the order of work
 //   node native-godot/tools/migration.mjs plan 10               one ticket as a checklist; a lane's name: all it has left to do
+//   node native-godot/tools/migration.mjs waits                 the Godot branches that are not in main yet, and what each brings
+//   node native-godot/tools/migration.mjs unmerged chest        web work that never went into main (all of it: no word; or a lane)
 //   node native-godot/tools/migration.mjs counts                how far it is
 //   node native-godot/tools/migration.mjs table out.md          the whole map as tables to read
 //   node native-godot/tools/migration.mjs --check               fails when the map is not true (see CHECK)
@@ -40,7 +42,7 @@ for (const [i, line] of lines.entries()) {
 }
 
 const plan = existsSync(PLAN) ? readFileSync(PLAN, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-const tickets = plan.filter((p) => p.rows);
+const tickets = plan.filter((p) => p.ticket !== undefined);
 const owners = plan.find((p) => p.lanes)?.lanes ?? {};
 const place = new Map(tickets.flatMap((t) => Object.entries(t.rows).flatMap(([lane, ids]) => ids.map((id) => [id, { t, lane }]))));
 const no = (t) => (t.ticket ? String(t.ticket).padStart(2, "0") : "none");
@@ -52,12 +54,27 @@ function owner(r) {
 const inLane = (r, lane) => String(r.lane) === lane || place.get(r.id)?.lane === lane;
 const shapes = new Map(plan.filter((p) => p.shape).map((p) => [p.shape, p]));
 const BY = { model: "a finished model", blender: "Blender", code: "in code" };
-/** What only some rows have: which way its 3D is made, and web work for it that never went into `main`. */
+const waiting = plan.filter((p) => p.waits);
+/** The branches that have more of a row than this tree. */
+const elsewhere = (r) => waiting.filter((w) => w.rows[r.id]).map((w) => {
+  const [state, left] = w.rows[r.id];
+  return `on ${w.waits} (${w.at}): ${state === r.state ? `further than here, still ${state}` : state}${left ? `; missing there: ${left}` : ""}`;
+});
+const besides = plan.filter((p) => p.unmerged);
+/** What is to become of web work that never went into `main`, in the order it is listed. */
+const SAY = {
+  chosen: "asked for by its ticket already", recommended: "worth bringing, once Charlie has said yes", ask: "Charlie has to choose",
+  "in hand": "its lane is on it", later: "after what the live game has", hold: "held until Charlie clears it", leave: "not to be brought",
+};
+const todo = (u) => `${u.say}${u.for ? `, ticket ${String(u.for).padStart(2, "0")}` : ""}${u.do ? `: ${u.do}` : ""}`;
+/** What only some rows have: a branch that has more of it, which way its 3D is made, and web work for it that never went into `main`. */
 function more(r, indent) {
   const s = shapes.get(r.id);
-  const says = [];
+  const says = elsewhere(r);
   if (s) says.push(`3D: ${BY[s.by]}${s.with?.length ? ` (${s.with.join(", ")})` : ""}${s.then ? `, then ${s.then}` : ""}${s.why ? `. ${s.why}` : ""}${s.gap ? `. No model yet: ${s.gap}` : ""}`);
-  if (r.unmerged) says.push(`web work that never went into main: ${r.unmerged.join("; ")}`);
+  const never = besides.filter((u) => u.rows?.includes(r.id));
+  for (const u of never.slice(0, 3)) says.push(`web work that never went into main: ${u.unmerged} (${u.of} ${u.at}). ${todo(u)}`);
+  if (never.length > 3) says.push(`and ${never.length - 3} more of that kind: migration.mjs unmerged ${r.id}`);
   return says.map((t) => `\n${indent}${t}`).join("");
 }
 
@@ -109,6 +126,7 @@ function check() {
     if (!r.what || !(r.web?.length || r.from)) wrong.push(`${r.id}: what it is, or where it comes from, is not said`);
     for (const d of r.diff ?? []) if (!d.web || !d.godot) wrong.push(`${r.id}: a difference needs both sides`);
     for (const d of r.diff ?? []) if (d.by !== undefined && !d.by) wrong.push(`${r.id}: "by" must say who decided it`);
+    if (new Set(r.diff?.map((d) => d.web)).size !== (r.diff ?? []).length) wrong.push(`${r.id}: two differences say the same of the web; make them one (join tells them apart by it)`);
     const here = (r.godot ?? []).filter((g) => g.tree === "trunk");
     const lost = here.filter((g) => !has(g.file, g.symbol));
     if (r.state === "works") {
@@ -124,7 +142,8 @@ function check() {
     for (const f of webFiles()) if (!told.has(f)) wrong.push(`web/src/${f} is in no row`);
   }
   const open = plan.length ? rows.filter((r) => r.state !== "not-needed" && !place.has(r.id)).map((r) => r.id) : [];
-  const gone = [...place.keys(), ...shapes.keys()].filter((id) => !seen.has(id));
+  const gone = [...place.keys(), ...shapes.keys(), ...waiting.flatMap((w) => Object.keys(w.rows)), ...besides.flatMap((u) => u.rows ?? [])].filter((id) => !seen.has(id));
+  for (const u of besides) if (!u.of || !u.at || !u.gives || !SAY[u.say] || !["finished", "unfinished", "proposal"].includes(u.state) || !owners[u.lane]) wrong.push(`migration_plan.jsonl, "${u.unmerged}": branch, commit, what it gives, how far it is, whose it is and what is to become of it must all be said`);
   if (gone.length) console.log(`migration_plan.jsonl names rows that are not in the map any more: ${[...new Set(gone)].join(", ")}`);
   if (open.length) console.log(`${open.length} rows have no ticket and no lane in migration_plan.jsonl yet: ${open.join(", ")}`);
   if (moved.length) console.log(`${moved.length} references have moved, worth a look when you touch the row:\n  ${moved.slice(0, 20).join("\n  ")}`);
@@ -159,11 +178,43 @@ function showPlan(what) {
   } else console.log(`no lane ${what}; the lanes are ${Object.keys(owners).join(", ")}`);
 }
 
+/** WAITS. What stands on a branch and is not in `main` yet. `at` is the commit that was read: a branch moves on, so this says so.
+ *  When a branch has gone in, put its rows right in migration.jsonl and take its line out of migration_plan.jsonl. */
+function waits() {
+  const git = (...args) => { try { return execFileSync("git", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } };
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const w of waiting) {
+    const now = git("rev-parse", `--short=${w.at.length}`, `refs/remotes/origin/${w.waits}`);
+    const news = git("merge-base", "--is-ancestor", w.at, "origin/main") !== null ? "; IN MAIN NOW: put its rows right" : now && now !== w.at ? `; the branch is at ${now} by now` : "";
+    console.log([`${w.waits}  (read at ${w.at}${news})`, `  ${w.brings}`,
+      ...Object.entries(w.rows).map(([id, [state, left]]) => `  ${id}: ${byId.get(id)?.state} -> ${state}${left ? `; missing there: ${left}` : ""}`)].join("\n") + "\n");
+  }
+}
+
+/** UNMERGED. Work on the web game that lies on a branch and never went into its `main`: nobody who plays the live game knows it, so no
+ *  row of the map holds it. `say` is what is to become of it (SAY); the live game comes first, and nothing marked "recommended" or "ask"
+ *  is built before Charlie has said so. `at` is the commit to read it in: `git show <at>:<file>`. */
+function unmerged(words) {
+  const lane = words.length === 1 && owners[words[0]];
+  const hits = besides.filter((u) => lane ? u.lane === words[0] : words.every((w) => [u.unmerged, u.of, u.say, u.gives, u.do, ...u.rows ?? [], ...u.files ?? [], ...u.also ?? []].join(" ").toLowerCase().includes(w)));
+  if (!hits.length) return console.log("nothing says all of that; try fewer words");
+  for (const [say, means] of Object.entries(SAY)) {
+    const list = hits.filter((u) => u.say === say).sort((a, b) => (a.for ?? 999) - (b.for ?? 999));
+    if (list.length) console.log(`\n${say.toUpperCase()}, ${means}: ${list.length}\n`);
+    for (const u of list) {
+      console.log([`${u.unmerged}  [${u.state}, lane ${u.lane}${u.for ? `, ticket ${String(u.for).padStart(2, "0")}` : ""}]`, `  gives: ${u.gives}`, ...(u.do ? [`  to do: ${u.do}`] : []),
+        ...(u.make ? [`  its 3D: ${u.make}`] : []),
+        `  ${u.godot ? `Godot has ${u.godot}; ` : ""}rows: ${u.rows?.join(", ") ?? "none yet"}`,
+        `  read it in ${u.at} (${u.of})${u.files?.length ? `: ${u.files.join(", ")}` : ""}${u.also?.length ? `\n  also on ${u.also.slice(0, 6).join(", ")}${u.also.length > 6 ? ` and ${u.also.length - 6} more` : ""}` : ""}`].join("\n") + "\n");
+    }
+  }
+}
+
 /** What is not the same, in the order of what to do about it. "notes" on a difference is what the design notes say of it; "by" is
  *  who wanted it so. What nobody asked the notes about counts as drift: the web game's value stands until somebody decides otherwise. */
 function differs(lane) {
   const all = rows.filter((r) => r.diff && (!lane || inLane(r, lane))).flatMap((r) => r.diff.map((d) => ({ r, ...d })));
-  const say = (d) => `  ${d.r.id} (${owner(d.r)})\n    web:   ${d.web}\n    Godot: ${d.godot}${d.by ? `\n    kept:  ${d.by}` : `\n    notes: ${d.notes ?? "not asked yet"}`}`;
+  const say = (d) => `  ${d.r.id} (${owner(d.r)})\n    web:   ${d.web}\n    Godot: ${d.godot}${d.by ? `\n    kept:  ${d.by}` : `\n    notes: ${d.notes ?? "not asked yet"}`}${elsewhere(d.r).map((t) => `\n    ${t}`).join("")}`;
   const third = (d) => d.notes && !/^(silent|as web)/.test(d.notes);
   const parts = [
     ["to put right: make it the web's", all.filter((d) => !d.by && !third(d))],
@@ -175,7 +226,8 @@ function differs(lane) {
 }
 
 /** JOIN. A merge that stops at migration.jsonl nearly always has two lanes in different rows that stand next to each other. This takes
- *  each side's own changes, row by row and field by field. What both sides changed differently stays as it is here, and is listed. */
+ *  each side's own changes, row by row, field by field, and in `diff` one difference at a time: one that a side took out was put right
+ *  there. What both sides changed differently stays as it is here, and is listed. */
 function joinMaps() {
   const side = (n) => {
     const text = execFileSync("git", ["show", `:${n}:${relative(REPO, FILE)}`], { cwd: REPO, encoding: "utf8", maxBuffer: 1 << 27 });
@@ -184,18 +236,31 @@ function joinMaps() {
   const [base, here, there] = [side(1), side(2), side(3)];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const both = [];
+  const fields = (at, b, h, t) => {
+    const out = {};
+    for (const k of new Set([...Object.keys(h), ...Object.keys(t)])) {
+      const v = settle(`${at}, ${k}`, b?.[k], h[k], t[k]);
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  };
+  const settle = (at, b, h, t) => {
+    if (same(h, t) || same(t, b)) return h;
+    if (same(h, b)) return t;
+    if (at.endsWith(", diff")) {
+      const like = (list, d) => list?.find((x) => x.web === d.web);
+      const left = (h ?? []).filter((d) => like(t, d) || !like(b, d)).map((d) => (like(t, d) ? fields(at, like(b, d), d, like(t, d)) : d));
+      const all = [...left, ...(t ?? []).filter((d) => !like(h, d) && !like(b, d))];
+      return all.length ? all : undefined;
+    }
+    both.push(`${at}:\n    here  ${JSON.stringify(h)}\n    there ${JSON.stringify(t)}`);
+    return h;
+  };
   const out = [];
   for (const [id, h] of here) {
     const [b, t] = [base.get(id), there.get(id)];
     if (b && !t) { if (same(h, b)) continue; both.push(`${id}: changed here, taken out there`); }
-    const row = {};
-    for (const k of t ? new Set([...Object.keys(h), ...Object.keys(t)]) : Object.keys(h)) {
-      const mine = !t || !same(h[k], b?.[k]);
-      if (t && mine && !same(t[k], b?.[k]) && !same(t[k], h[k])) both.push(`${id}, ${k}:\n    here  ${JSON.stringify(h[k])}\n    there ${JSON.stringify(t[k])}`);
-      const v = mine ? h[k] : t[k];
-      if (v !== undefined) row[k] = v;
-    }
-    out.push(row);
+    out.push(t ? fields(id, b, h, t) : h);
   }
   let before = -1; // a row that is new there goes behind the one it stood behind
   for (const [id, t] of there) {
@@ -225,8 +290,10 @@ function table(file) {
 const [verb, ...args] = process.argv.slice(2);
 if (verb === "find") {
   const words = args.map((w) => w.toLowerCase());
-  const hits = rows.filter((r) => { const t = [r.id, r.what, r.gap, ...(r.web ?? []), ...(r.unmerged ?? []), ...(r.godot ?? []).map((g) => g.file)].join(" ").toLowerCase(); return words.every((w) => t.includes(w)); });
+  const hits = rows.filter((r) => { const t = [r.id, r.what, r.gap, ...(r.web ?? []), ...(r.godot ?? []).map((g) => g.file)].join(" ").toLowerCase(); return words.every((w) => t.includes(w)); });
   console.log(hits.map(brief).join("\n\n") || "no row says all of that; try fewer words");
+  const never = besides.filter((u) => words.every((w) => `${u.unmerged} ${u.gives}`.toLowerCase().includes(w)) && !hits.some((r) => u.rows?.includes(r.id)));
+  if (never.length) console.log(`\nweb work that never went into main, see migration.mjs unmerged: ${never.map((u) => u.unmerged).join("; ")}`);
 } else if (verb === "lane") {
   console.log(rows.filter((r) => inLane(r, args[0]) && (!args[1] || r.state === args[1])).map(brief).join("\n\n"));
 } else if (verb === "show") {
@@ -234,6 +301,8 @@ if (verb === "find") {
 } else if (verb === "differs") differs(args[0]);
 else if (verb === "counts") counts();
 else if (verb === "plan") showPlan(args[0]);
+else if (verb === "waits") waits();
+else if (verb === "unmerged") unmerged(args.map((w) => w.toLowerCase()));
 else if (verb === "table" && args[0]) table(args[0]);
 else if (verb === "join") joinMaps();
 else if (verb === "--check") {

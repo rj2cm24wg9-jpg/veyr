@@ -9,6 +9,7 @@ NOT PROVEN
 - Updating over {TRIED OVER}, whose certificate differs: works on Windows, and the journey is kept. Not tried on a console, and not over any other version.
 [back]- The way back (folder "ONLY FOR GOING BACK"): works on Windows, not tried on a console.
 [not back]- The way back to the older game is not ready yet. A console is expected to refuse an older version over this one. Do not uninstall to get back: that deletes the journey. If this version fails, send the report and wait for the folder "ONLY FOR GOING BACK".
+[home]- Going back to 0.2.61.0 or older keeps your hero's progress, but loses what you built at home, the chests with all that is in them, the list of recipes and the map you have explored. Copy your saves first, as the guide in that folder says.
 
 LIMITS OF THIS KIND OF PACKAGE
 - Developer Mode only. It cannot go to a retail console.

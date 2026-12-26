@@ -1,74 +1,65 @@
-# Xbox building + crafting lane: shared queue notes
+# Xbox: building and crafting by controller
 
-Branch `claude/dreamy-rubin-87rm8a`. Button map: the #283 defaults, unchanged.
+Lane note of branch `claude/dreamy-rubin-87rm8a` (no pull request). **Godot is the game, Xbox first.** What is listed here was made and
+checked in the web game, now the backup and the reference. Nothing new starts there: the last part says what the port can use.
 
-## What this lane adds (controller only; phone and computer are unchanged)
-- Build mode: a piece that cannot be paid for says what is short and where to get it. The first-person
-  aim hint names salvage-mode buttons correctly. LB / RB keep the chosen piece in sight.
-- Crafting: Y raises the quantity and wraps to one. X crafts that many.
-- Backpack: Y puts the chosen item in the first free hotbar slot, or takes it off.
+## What the branch adds to the web game, for a controller only
+- **Building:** a piece that cannot be paid for says what is short and where to get it. The first-person hint names the salvage
+  buttons. LB and RB keep the chosen piece in sight.
+- **Building on a television:** the panel ends inside the screen and the list of pieces scrolls. On `main` the price and the reason
+  run off the bottom once 26 of the 30 pieces are known. Above an interface size of 115% the settlement line gives way.
+- **Crafting:** Y asks for one more, and goes round to one. The card's button line (#294) now names Y for it.
+- **Backpack:** Y puts the chosen item in the first free hotbar slot, or takes it off.
+
+These are additions. The web game on `main` does not have them, so they go into Godot only on Charlie's word.
 
 ## Files
-Owned: `web/src/ui/PadBench.tsx`, `padBench.ts`, `padBench.test.ts`, `web/scripts/xbox-build.mjs`.
-Touched: `ui/Homestead.tsx`, `ui/Crafting.tsx`, `App.tsx` (two imports, the `Homestead` props, one line
-in the backpack's action bar). `busy-bohr` also edits `App.tsx`: expect a small merge there.
-Not touched: `input/*`, `ui/PadLayer.tsx`, `ui/xbox.css`, `scripts/xbox.mjs`, `xbox/`.
-
-## For the input and HUD lanes
-- The panels use the existing `data-pad-y` hook in `padMenu.ts`. Keep it.
-- The bottom hint row (`PadHints`) does not list Y; the panels say it beside the control instead.
-
-- Seen while testing, not changed: a creature attacking keeps `hud.combat` on, and then `RT` attacks instead of
-  holding to mine (`X` still strikes). In one 3840x2160 build-mode picture the health and stamina numbers were
-  missing while hunger's showed; they show at 1280x720. Not investigated.
+- This lane: `web/scripts/xbox-build.mjs`, `xbox-boot.mjs`; `web/src/ui/PadBench.tsx`, `padBench.ts`, `Homestead.tsx`, `Crafting.tsx`,
+  `craftPadGuide.ts` and their tests.
+- Shared: `web/src/App.tsx` (one import, the `Homestead` props, one line in the backpack's action bar) and `native-godot/migration.jsonl`
+  (the two new files named in `build-panel` and `hotbar`).
+- Left alone: `input/`, `ui/PadLayer.tsx`, `ui/xbox.css`, the Xbox app.
 
 ## Checked
-`node scripts/xbox-build.mjs` with a simulated controller in Chromium: 23/23 at 1280x720 and at 3840x2160,
-including a full hotbar, hold-RT wood gathering and hold-RT seam mining (mine creatures cleared first by a
-test hook). It needs a test build: `VITE_MP_TEST=1 npm run build`. 1920x1080 was run before the new cases.
-A second run, `--only cancel`, checks these, 9/9 at 1280x720: B leaves build mode with nothing placed or spent; Y turns the
-piece a quarter; salvage gives half back, rounded down. There is no crafting queue: "Craft N" makes one at a
-time, B closes the backpack and stops the ones not yet started (what was made is charged, the rest never is).
-A craft takes about a frame here, so the test pressed B from inside the page (3 of 4 made); a thumb on a fast
-machine will usually be too late. Rotate and salvage are read through `?bench=1`.
-A third run, `--only invalid`: short of materials, an occupied snap point, a tree in the way and out of reach each
-show a red ghost and their reason; `A` builds and spends nothing; `B` leaves cleanly. 15/15 at 1280x720. The reason
-is 14 px at 720p (a line about 2.2% of screen height), from the Xbox type scale in `ui/xbox.css`; `A` on a refused
-spot adds no sound or message of its own. Neither was changed.
-Only a real Series X can show: the controller in the console's own WebView, 4K output scaling and TV safe
-area, legibility from a sofa, trigger thresholds and feel, frame rate, and suspend/resume while holding RT.
+Simulated controller in Xbox mode, Chromium, software renderer; not a console. `VITE_MP_TEST=1 npm run build`, `vite preview`, then
+`node scripts/xbox-build.mjs --only <part>`. Each part takes one to two minutes, and several can run at once.
 
-## Emergency, 25 Dec: menu unusable on Series X 0.1.6.0
-The shell loads the live site, so web fixes need no new package. On a software renderer (stand-in, not a console) the
-title menu drew the whole village behind its opaque art: 0.86 fps, 70 s from Single Player to the character list.
-`worldHidden` (`engine/menuCover.ts`) stops that draw in `title` mode: 19 fps and 4 s in the same run.
-`node scripts/xbox-boot.mjs` checks it. Not confirmed on hardware. Still slow without a GPU: the character screens and
-the world. Ask for the shell's report (hold both sticks in 1.5 s): first line GPU or SOFTWARE, fps, shell memory.
+| Part | What it checks | Result |
+| --- | --- | --- |
+| `panels` | what is short, quantity, the hotbar and a full one | 13/13 |
+| `work` | holding RT to gather and to mine, letting go | 11/11 |
+| `cancel` | B leaves a placement, Y turns the piece, salvage gives half back, B stops a batch | 9/9 |
+| `invalid` | a refused spot says why and costs nothing; all 30 pieces known and nothing off the screen | 16/16 at 720p, at 1080p, and at 135% size |
+| `slow-build` | two frames a second: one press acts once, B only closes | 13/13 |
+| `slow-craft` | the same for recipes, the quantity and a batch stopped half way | 11/11 |
+| `slow-taps` | a press counts when a frame falls inside it, and only then | 3/3 |
 
-### Verdict on hotfix 48a4be77 against the performance candidate (fc6994b4, cd259a4d on determined-noether)
-**Duplicate, and textually conflicting: do not cherry-pick it if that candidate merges.** cd259a4d also draws nothing
-behind the title on Xbox (and fc6994b4 adds Low on first start, fewer pixels, slower drawing behind character screens).
+Run against a copy with three faults put in (A repeats while held, one craft too many after B, the old list), the checks caught each.
+There is no crafting queue: "Craft N" makes one at a time, and B stops those not yet started. What was made is charged, the rest is not.
 
-| 48a4be77 web/ file | onto main | onto cd259a4d |
-|---|---|---|
-| `web/src/game/Game.ts` (import, one draw line) | clean | conflict on the draw line: keep theirs |
-| `web/src/game/engine/menuCover.ts`, `menuCover.test.ts` | new, clean | not needed; the test expects my line in Game.ts |
-| `web/scripts/xbox-boot.mjs` | new, clean | clean; take the later version (it seeds Xbox mode) |
+## Faults found in the web game, not to be carried over
+Both are on `main` and in files of other lanes. A cure for each was tried in a copy: the fault goes, and everything above still passes.
 
-Only if the candidate is dropped: apply all four (main has no overlap). The one behaviour theirs lacks is skipping the
-covered title on desktop and phones, which no emergency needs.
-**Correction:** the first `xbox-boot.mjs` used `?platform=xbox` only, which does not select Xbox mode, so its 3/3 was a
-desktop run. Now seeded as the shell seeds it, same software renderer: title menu 8 s and world 51 s with cd259a4d,
-109 s and 239 s with this branch; 4/4 both. Not console timings.
+- **Holding RT to gather does nothing at 30 frames a second or more** (four seconds held, nothing gathered, at 30, 33, 40, 50 and 60; at 25
+  and below it works). RT asks again every 0.25 s (`input/padPlay.ts`, `step`), a hand gather lands after 0.28 s, and each request starts it
+  anew (`game/Game.ts`, `gather`). X works, and so do seams and trees. Cure: start again only once the last one has landed (`P.hitDone`).
+  Slow test browsers hid it.
+- **A direction held while a screen opens counts as a new press in it** (`input/padMenu.ts`, `step`). D-pad down opens crafting on the second
+  recipe, D-pad up opens the backpack on the Craft tab: 32 of 32 presses of 60 ms or more. With the stick held to the right, Menu opens and
+  the highlight runs on to "Save and quit". Cure: what was down when the screen opened is no press until it has been let go. Godot has
+  that rule already (`menu_repeat.gd`, `rest()`).
 
-### Two frames a second (`xbox-build.mjs --only slow`, 10/10, simulated)
-Held presses act once, LB+Y in one frame opens build, one B closes one layer, the highlight stays on a control.
-A button pressed and released between two frames is not seen: the pad is read once a frame (`input/pad.ts`, and the
-shell's bridge.js keeps only the latest state). Input lane and package, not fixed here.
+Smaller ones. **Quick presses:** at 503 ms a frame 1 of 8 presses of 50 ms counted, 3 of 200 ms, 6 of 400 ms, all of 800 ms; a cure is on
+`claude/upbeat-darwin-ydseuf` (`shellTaps.ts`). **HUD:** at an interface size of 135% the compass covers the level number, and the bottom row
+of hints does not list Y. **Combat:** a creature that attacks keeps `hud.combat` on, and RT then attacks instead of mining; X still mines.
 
-### #289 (cd259a4d) checked with these harnesses, then on the live site after its merge (e6304b63)
-Software renderer, Xbox mode, 1920x1080; not console timings. `xbox-boot.mjs` 4/4: title menu 9.0 s (live 11.3),
-world 54 s (live 55). `xbox-build.mjs --only slow` 11/11 at a 501 ms frame.
-**Quick taps:** seen about in proportion to tap length over frame length, certain only from one frame (500 ms here).
-Two sweeps of 12 taps each, seen of 24: 50 ms 3, 100 ms 2, 200 ms 10, 300 ms 13, 400 ms 18, 500 ms 23, 600 ms 24.
-Input lane's to fix. At 30 fps the same rule would give a threshold near 33 ms (not measured).
+## What the port can use (this lane's rows: `craft-page`, `build-panel`, `chest-panel`)
+- The behaviour to match is in the table: one press acts once however slow the frame, build mode opens in placing and never in salvage,
+  a refused spot costs nothing, B only closes, and the press that closes a screen does not also dodge.
+- 30 pieces are too many for one television panel: the list scrolls by itself, and the price and the reason stay in sight.
+- Godot's crafting page closes after every craft and makes one at a time. It has to stay open and make several.
+- RT beside something to gather swings the weapon in Godot; in the web game it gathers, and goes on while held. The gathering is Lane 3's.
+
+## Only a real Series X can show
+The console's own controller and web view, 4K and the television's edges, reading from a sofa, how the triggers feel, the frame rate, and
+suspending with RT held. Charlie's retest and photo (hold both sticks 1.5 s: GPU or SOFTWARE, frame rate, memory) are still awaited.

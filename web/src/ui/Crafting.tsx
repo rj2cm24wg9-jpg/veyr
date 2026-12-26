@@ -119,7 +119,7 @@ export function Crafting({ api, hud }: { api: GameApi; hud: Hud }) {
   const [was, setWas] = useState<{ key: string; defence: number } | null>(null);
   const change = was && sel?.key === was.key && was.defence !== hud.defence && owned === "Yours: you are wearing it" ? was : null;
 
-  // X presses the detail button, A steps minus or plus, B leaves. Say so on a controller.
+  // X presses the detail button, Y steps the quantity, B leaves. Say so on a controller.
   const padAct: CraftPadAct = !sel
     ? "none"
     : sel.up

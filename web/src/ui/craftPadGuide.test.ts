@@ -18,7 +18,7 @@ test("a keyboard or a phone gets no controller line", () => {
 test("a ready craft names craft, quantity and back", () => {
   assert.equal(
     craftPadGuide(true, "craft", true),
-    "X crafts. A on the minus or the plus changes quantity. B goes back.",
+    "X crafts. Y adds one more. B goes back.",
   );
 });
 

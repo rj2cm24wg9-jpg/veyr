@@ -7,13 +7,27 @@ import { salvageEmptyText } from "./salvageEmpty";
 import { settlementNeedMet, settlementNeedText } from "./settlementNeed";
 import { materialHint, type Seeker } from "./materialHint";
 import { aimHint, shortfall } from "./padBench";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { PLAY_ITEMS } from "../game/data/items";
 import type { GameApi, Hud } from "../game/Game";
 import { BUILD, pieceKinds, price } from "../game/systems/homestead";
 import { actionLabel } from "./PadGlyph";
 import { codes, keyLabel, type Binding } from "../game/bindings";
 import { usePanelFocus } from "./usePanelFocus";
+import { isXbox, tv } from "../input/platform";
+
+// On a television the panel ends inside the screen: the list of pieces gives way and scrolls, so what a piece costs and why it
+// cannot go there stay in sight. 196 px is where ui/xbox.css starts the panel; the list reaches into its padding for long names.
+// Everywhere else the frame around the list is not there.
+const TV_PANEL: CSSProperties = { display: "flex", flexDirection: "column", maxHeight: "calc(100vh / var(--tv-zoom, 1) - 196px - var(--sat) - var(--sab))" };
+const TV_LIST: CSSProperties = { overflow: "hidden auto", scrollbarWidth: "none", minHeight: 66, margin: "0 -10px", padding: "0 10px" };
+const NO_FRAME: CSSProperties = { display: "contents" };
+/** what the list keeps free around its pieces, above and below together */
+const SPARE = 16;
+/** the largest interface size at which the settlement line fits above the price as well; a phone goes without it too */
+const TV_LEDGER = 115;
+/** the smallest move that brings `from`..`from + size` into a view of `view` that now starts at `at` */
+const nearest = (from: number, size: number, at: number, view: number) => Math.max(from + size - view, Math.min(from, at));
 
 const key = (action: Binding) => keyLabel(codes(action)[0]);
 
@@ -30,11 +44,14 @@ function Capacity({ count, limit, unit }: { count: number; limit: number; unit: 
 
 
 export function Homestead({ home, api, pad, seeker }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean; seeker?: Seeker }) {
-  // LB and RB can pick a piece the list has scrolled past: bring it back into sight
-  const picker = useRef<HTMLElement>(null);
+  // LB and RB can pick a piece the list has scrolled past. Only the list is moved: scrollIntoView would slide the whole picture
+  // up too whenever the list hangs off the screen
+  const frame = useRef<HTMLDivElement>(null);
   const { kind: picked, building: open } = home;
   useEffect(() => {
-    if (pad) picker.current?.parentElement?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const list = isXbox() ? frame.current : frame.current?.firstElementChild;
+    const on = pad ? list?.querySelector<HTMLElement>("[aria-pressed=true]") : null, first = list?.querySelector("button");
+    if (list && on && first) list.scrollTo(nearest(on.offsetLeft - first.offsetLeft, on.offsetWidth + SPARE, list.scrollLeft, list.clientWidth), nearest(on.offsetTop - first.offsetTop, on.offsetHeight + SPARE, list.scrollTop, list.clientHeight));
   }, [pad, picked, open]);
   if (home.chest) return <ChestPanel home={home} api={api} />;
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
@@ -57,13 +74,13 @@ export function Homestead({ home, api, pad, seeker }: { home: NonNullable<Hud["h
         <strong><b>{valid ? "✓" : "✕"}</b> {removing ? "Salvage" : piece}{status ? ` · ${status}` : ""}</strong>
         <span>{pad ? aimHint(removing) : `Click ${removing ? "remove" : "place"} · ${key("rotate")} rotate · Wheel pick · ${key("salvage")} ${removing ? "build" : "salvage"}`}</span>
       </div>}
-      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={count} data-valid={valid}>
+      <section className="vm-home-panel vm-builder" aria-label="Homestead building" data-piece-count={count} data-valid={valid} style={isXbox() ? TV_PANEL : undefined}>
         <header>
           <div><small>VEYRMARCH · HOMESTEAD</small><h2>Homestead <Capacity count={count} limit={limit} unit="pieces placed" /></h2></div>
           <button aria-label="Exit build mode" onClick={() => api.build("toggle")}><X size={18} /></button>
         </header>
+        <div ref={frame} style={isXbox() ? TV_LIST : NO_FRAME}>
         <div className="vm-build-picker" role="group" aria-label="Building pieces">
-          <i ref={picker} hidden />
           {kinds.filter((kind) => knownSet.has(kind) || kind === selected).map((kind) => {
             const Glyph = BUILD_GLYPHS[kind] ?? Hammer;
             const def = BUILD[kind];
@@ -71,11 +88,12 @@ export function Homestead({ home, api, pad, seeker }: { home: NonNullable<Hud["h
               onClick={() => api.build("select", kind)}><Glyph size={17} /><span>{def.name}</span></button>;
           })}
         </div>
-        <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
+        </div>
+        {(!isXbox() || tv().size <= TV_LEDGER) && <div className="vm-settlement" role="img" aria-label={settlementLabel(settlement.name, next?.name ?? null, next?.needs ?? [])} data-tier={settlement.tier}>
           <strong>{settlement.name}</strong>
           {next && <span>Next: {next.name} · {next.needs.map((n) =>
             <em key={n.label} className={settlementNeedMet(n.have, n.need) ? "is-met" : ""}>{settlementNeedText(n.label, n.have, n.need)}</em>)}</span>}
-        </div>
+        </div>}
         {undiscovered && <small className="vm-build-help">{undiscovered}</small>}
         <div className="vm-build-read">
         <div className="vm-build-pricing" role="group" aria-label={removing ? "Salvage returns" : `${piece} cost`} title={removing ? "Half of each material, rounded down" : "Available / needed"}>

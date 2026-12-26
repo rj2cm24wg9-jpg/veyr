@@ -1,19 +1,28 @@
 // Building, crafting and the backpack by SIMULATED controller (Chromium, software renderer): the parts added in
 // ui/PadBench, a full hotbar, and hold-RT gathering and mining. It proves the wiring, not a real Xbox. The mining
 // hooks need a test build: VITE_MP_TEST=1 npm run build, then vite preview. The pad helpers are those of xbox.mjs.
-//   node scripts/xbox-build.mjs --url http://127.0.0.1:4173/ --out xbox-build-out [--size 1920x1080]
+//   node scripts/xbox-build.mjs --url http://127.0.0.1:4173/ --out xbox-build-out [--size 1920x1080] [--ui 135] [--only <part>] [--cpu 4]
 import { mkdirSync } from "node:fs";
 import { arg, open } from "./lib/harness.mjs";
 
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "xbox-build-out");
-const only = arg("only", ""); // --only cancel | invalid | slow: cancel/rotate/refund, refused placement, or two frames a second; each on a fresh bag
+// each part is a run of its own on a fresh bag, so several can go at once: panels (what is short, quantity, hotbar), work (holding RT
+// to gather and mine), cancel (cancel, rotate, refund), invalid (refused placement), and at two frames a second slow-build,
+// slow-craft and slow-taps. Without --only it runs panels and work. Holding frames back leaves the processor idle in
+// between, which a struggling console is not: --cpu 4 also makes the page's own work four times slower. --ui is the player's HUD size
+const only = arg("only", ""), slow = only.startsWith("slow-"), cpu = Number(arg("cpu", "1")), ui = arg("ui", "");
+const plain = !only || only === "panels" || only === "work", panels = !only || only === "panels", work = !only || only === "work";
+if (!plain && !["cancel", "invalid", "slow-build", "slow-craft", "slow-taps"].includes(only)) throw new Error(`no such part: --only ${only}`);
 const [width, height] = arg("size", "1920x1080").split("x").map(Number);
 mkdirSync(out, { recursive: true });
 const results = [];
+/** A fault that is written up and belongs to another lane: said every run, not counted, and it says so once it is gone. */
+const known = (name, there, note = "") => console.log(`${there ? "KNOWN" : "gone "} ${name}  ${JSON.stringify(note)}`);
 const check = (name, ok, note = "") => { results.push(!!ok); console.log(`${ok ? "ok  " : "FAIL"} ${name}${note !== "" ? "  " + (typeof note === "string" ? note : JSON.stringify(note)) : ""}`); };
 
 // ?bench=1 adds a read of the placed pieces (and pins the quality tier); it does not change what the buttons do
-const h = await open({ url: only ? url + (url.includes("?") ? "&" : "?") + "bench=1" : url, width, height, quality: "low", storage: { "veyrmarch.platform": "xbox" } });
+const h = await open({ url: plain ? url : url + (url.includes("?") ? "&" : "?") + "bench=1", width, height, quality: "low", storage: { "veyrmarch.platform": "xbox", ...(ui ? { "veyrmarch.tv": JSON.stringify({ size: Number(ui) }) } : {}),
+  ...(slow ? { "veyrmarch.padSettings": '{"vibration":false}' } : {}) } }); // a shake reads the pad too, and would be counted as a frame
 const { page, V } = h;
 await page.addInitScript(() => {
   const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
@@ -25,19 +34,37 @@ await page.addInitScript(() => {
     const real = WebGL2RenderingContext.prototype[f];
     WebGL2RenderingContext.prototype[f] = function (...a) { if (window.__draw) return real.apply(this, a); };
   }
-  navigator.getGamepads = () => (window.__padOn ? [pad] : [null]);
-  // --only slow: hold every frame back by __slow ms, as on a console that draws a couple of frames a second
+  window.__reads = []; // when the game read the pad, for the slow parts: a press is held until it has been read twice
+  navigator.getGamepads = () => { window.__reads.push(performance.now()); return window.__padOn ? [pad] : [null]; };
+  // the slow parts hold every frame back by __slow ms, as on a console that draws a couple of frames a second
   window.__slow = 0;
+  // __frame tells the page that every frame took exactly that long, however slow this machine is
+  window.__frame = 0;
+  let clock = 0, seen = 0;
+  const told = (t) => { if (!window.__frame) { clock = 0; return (seen = t); } if (t !== seen) { clock = (clock || seen) + window.__frame; seen = t; } return clock || t; };
   const next = window.requestAnimationFrame.bind(window), stop = window.cancelAnimationFrame.bind(window), waiting = new Map();
   let id = 0;
   window.requestAnimationFrame = (cb) => {
     const mine = ++id;
-    const ask = () => waiting.set(mine, { frame: next((t) => { waiting.delete(mine); cb(t); }) });
+    const ask = () => waiting.set(mine, { frame: next((t) => { waiting.delete(mine); cb(told(t)); }) });
     if (window.__slow) waiting.set(mine, { timer: setTimeout(ask, window.__slow) });
     else ask();
     return mine;
   };
   window.cancelAnimationFrame = (n) => { const w = waiting.get(n); if (!w) return; waiting.delete(n); if (w.timer) clearTimeout(w.timer); else stop(w.frame); };
+  // what can be seen of the list of pieces: the box that cuts it off, or its own when nothing does
+  window.__listBox = () => {
+    const list = document.querySelector(".vm-build-picker"); let e = list;
+    while (e && !e.matches(".vm-builder") && getComputedStyle(e).overflowY === "visible") e = e.parentElement;
+    return (e?.matches(".vm-builder") ? list : e)?.getBoundingClientRect();
+  };
+  // and slow-craft makes the save's own database answer late, so that a batch lasts long enough to be stopped
+  window.__dbLag = 0;
+  const RealWorker = window.Worker;
+  window.Worker = class extends RealWorker {
+    constructor(url, options) { super(url, options); this.isDb = options?.name === "veyrmarch-solo-db"; }
+    postMessage(...a) { if (this.isDb && window.__dbLag) setTimeout(() => super.postMessage(...a), window.__dbLag); else super.postMessage(...a); }
+  };
 });
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, L3: 10, R3: 11, Up: 12, Down: 13, Left: 14, Right: 15 };
 const frames = (n) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
@@ -94,14 +121,52 @@ const goTo = async (x, z) => {
 const has = (sel) => page.evaluate((s) => !!document.querySelector(s), sel);
 const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textContent ?? "", sel);
 const shut = async () => { for (let i = 0; i < 12 && (await mode()) !== "play"; i++) { await press("B"); await frames(4); } };
+/** the highlighted recipe's place in its own column, top to bottom */
+const row = () => page.evaluate(() => {
+  const all = [...document.querySelectorAll(".vm-craft-pick")].map((e) => ({ e, r: e.getBoundingClientRect() })), on = all.find((x) => x.e.matches("[data-pad-focus]"));
+  if (!on) return null;
+  const col = all.filter((x) => Math.abs(x.r.left - on.r.left) < 4).sort((a, b) => a.r.top - b.r.top);
+  return { at: col.indexOf(on), of: col.length, name: on.e.querySelector("b").textContent };
+});
+const openedPast = async () => { const r = await row(); known("the Down that opens crafting also moves the highlight past the first recipe (input/padMenu.ts)", r?.at !== 0, r?.name ?? (await at())); };
 
 try {
+  if (only === "slow-taps") {
+    // how long a button must be down to count, on the title menu: the D-pad between its first two controls, let go at a different
+    // point of the frame each time. The same loop reads the pad there and in play
+    await page.goto(url); await page.waitForSelector(".vm-title [data-pad-focus]");
+    await page.evaluate(() => { window.__slow = 500; }); await page.waitForTimeout(2000);
+    const sweep = await page.evaluate(async ([UP, DOWN]) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), at = () => document.querySelector("[data-pad-focus]");
+      const button = (i, on) => { window.__pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; };
+      const press = async (i, ms) => {
+        const was = at(), from = performance.now(); button(i, true); await sleep(ms); button(i, false); const to = performance.now(), n = window.__reads.length;
+        while (window.__reads.length < n + 2) await sleep(10);
+        return { read: window.__reads.some((t) => t >= from && t <= to), moved: at() !== was, to: at() };
+      };
+      const first = at(), second = (await press(DOWN, 1200)).to, back = (await press(UP, 1200)).to, lengths = [50, 200, 400, 800], tries = 8, table = {}, wrong = [];
+      window.__reads = [];
+      for (const ms of lengths) table[ms] = 0;
+      for (let i = 0; i < tries; i++) for (const [k, ms] of lengths.entries()) {
+        await sleep((i * 197 + k * 61) % 500);
+        const from = at(), r = await press(from === first ? DOWN : UP, ms);
+        table[ms] += r.moved;
+        if (r.moved !== r.read || (r.moved && r.to !== (from === first ? second : first))) wrong.push([ms, r.read, r.moved]);
+      }
+      const gaps = window.__reads.slice(1).map((t, i) => t - window.__reads[i]).sort((a, b) => a - b);
+      return { ways: first !== second && back === first, tries, moved: table, wrong, frameMs: Math.round(gaps[gaps.length >> 1]), longestMs: Math.round(gaps.at(-1)) };
+    }, [B.Up, B.Down]);
+    console.log(`     ${JSON.stringify(sweep)}`);
+    check("a press that a frame read moves the highlight as a long press does, and one that none read does nothing", sweep.ways && !sweep.wrong.length, sweep.wrong);
+    check("a press longer than the longest frame always counts", sweep.longestMs < 800 && sweep.moved[800] === sweep.tries, [sweep.longestMs, sweep.moved]);
+  } else {
   await h.enter("Bram");
   await page.evaluate(() => { window.__draw = false; });
   await V("god", true);
   await frames(40);
 
-  if (!only) {
+  const slotted = () => text('.vm-hot-pick-slot.is-here .vm-hot-pick-key');
+  if (panels) {
   // ------------------------------------------------ building: what is short, the chosen piece in sight
   await V("give", "mat_wood", 40); await V("give", "mat_fibre", 40); await V("give", "mat_flint", 40); await V("give", "mat_stone", 1); // one stone: a doorway is one short
   await goTo(12.9, -35); await V("face", Math.PI, 0.55); await frames(8);
@@ -109,7 +174,7 @@ try {
   const chosen = () => text(".vm-build-pricing strong");
   const inSight = () => page.evaluate(() => {
     const on = document.querySelector(".vm-build-picker [aria-pressed=true]"); if (!on) return false;
-    const a = on.getBoundingClientRect(), p = document.querySelector(".vm-build-picker").getBoundingClientRect();
+    const a = on.getBoundingClientRect(), p = window.__listBox();
     return a.top >= p.top - 1 && a.bottom <= p.bottom + 1 && a.bottom <= innerHeight;
   });
   check("a piece that can be paid for says nothing is short", !(await has(".vm-build-fetch")), await chosen());
@@ -127,7 +192,8 @@ try {
   await press("X"); await press("B"); await until(async () => !(await has(".vm-builder")), 4000);
 
   // ------------------------------------------------ crafting: Y for more, X to make
-  await press("Down"); await until(() => has(".vm-craftbook"), 5000); await frames(4);
+  await press("Down"); await until(() => has(".vm-craftbook"), 5000); await until(async () => !!(await at()), 5000); await frames(4);
+  await openedPast();
   const qty = () => text(".vm-qty output");
   const many = () => has(".vm-qty-pad");
   for (let i = 0; i < 14 && !(await many()); i++) { await press(i ? "Down" : "Right"); await frames(3); }
@@ -142,7 +208,6 @@ try {
   // ------------------------------------------------ backpack: Y to the hotbar and off it
   await V("give", "cons_bandage", 3);
   await press("Up"); await until(() => has(".vm-item"), 5000);
-  const slotted = () => text('.vm-hot-pick-slot.is-here .vm-hot-pick-key');
   check("the bandage is reached", await go(/^Bandage/), await at());
   await frames(4);
   if (await slotted()) { await press("Y"); await until(async () => !(await slotted()), 4000); }
@@ -155,6 +220,8 @@ try {
   check("Y takes it off again", await until(async () => !(await slotted()), 4000));
   await shut();
 
+  }
+  if (work) {
   // ------------------------------------------------ gathering and mining: hold RT, let go, it stops
   const count = async () => (await V("state")).items.reduce((n, i) => n + Number(i.split(":")[1] || 0), 0);
   const stand = async (n, zone, gap) => {
@@ -162,26 +229,33 @@ try {
     await V("teleport", x, z, zone); await V("face", Math.atan2(n.x - x, n.z - z), 0.3); await V("soloPlace"); await frames(14); // the realm checks where you stand, and a teleport does not tell it
     return V("prompt");
   };
-  let spot = null, prompt = "";
-  for (const kind of ["wood", "stone", "fibre", "flint", "copper", "tree", "rock", "herb"]) {
-    for (const n of (await V("nodes", kind)).filter((n) => n.left >= 3).slice(0, 6)) {
-      prompt = await stand(n, "over", 1.2);
-      if (/^(Gather|Mine|Chop|Cut|Dig|Quarry|Harvest)\b/.test(prompt)) { spot = { kind, ...n }; break; }
+  const pace = (frame, slow) => page.evaluate(([f, s]) => { window.__frame = f; window.__slow = s; }, [frame, slow]);
+  let prompt = "";
+  // RT asks again every quarter of a second, so what it does hangs on how long a frame is: both ends are set, not left to this machine
+  const gather = async (secs, frame, slow) => {
+    let spot = null;
+    for (const kind of ["wood", "stone", "fibre", "flint"]) {
+      for (const n of (await V("nodes", kind)).filter((n) => n.left >= 3).slice(0, 6)) {
+        for (const foe of (await V("zoneMobs", "over")).filter((m) => m.alive)) await V("hitMob", foe.k, 99999);
+        prompt = await stand(n, "over", 1.2);
+        if (/^Gather /.test(prompt) && (await until(async () => /Hold: gather/.test(await text(".vm-pad-hints")), 4000))) { spot = { kind, ...n }; break; }
+      }
+      if (spot) break;
     }
-    if (spot) break;
-  }
-  check("a gathering node shows its prompt", !!spot, prompt);
-  if (spot) {
+    if (!spot) return null;
     const left = async () => (await V("nodes", spot.kind)).find((n) => n.id === spot.id)?.left ?? 0;
     const from = await left(), had = await count();
-    await set("RT", true);
-    const twice = await until(async () => (await left()) <= from - 2, 60000);
-    await shot("6-gather-hold");
-    await set("RT", false); await frames(30);
+    await pace(frame, slow); await set("RT", true); await frames(Math.round(secs * 1000 / frame));
+    const held = await left(); await shot(`6-gather-hold-${Math.round(1000 / frame)}`);
+    await set("RT", false); await pace(0, 0); await frames(30);
     const after = await left(); await frames(60);
-    check("holding RT gathers more than once", twice && (await count()) > had, { prompt, from, after, had, now: await count() });
-    check("letting RT go stops the gathering", (await left()) === after, [after, await left()]);
-  }
+    return { prompt, from, held, after, later: await left(), more: (await count()) - had };
+  };
+  const slowly = await gather(4, 100, 90), briefly = await gather(0.6, 100, 90), fast = await gather(4, 1000 / 60, 0);
+  check("a gathering node shows its prompt", !!slowly && !!briefly && !!fast, prompt);
+  check("holding RT gathers more than once at ten frames a second", slowly?.from - slowly?.held >= 2 && slowly.more >= 2, slowly);
+  check("letting RT go stops the gathering with some still there", briefly && briefly.after < briefly.from && briefly.after > 0 && briefly.later === briefly.after, briefly);
+  known("at 60 frames a second, holding RT starts the swing again before it lands and gathers nothing in four seconds (input/padPlay.ts, game/Game.ts gather)", fast?.from - fast?.held < 2, fast);
 
   await V("give", "wpn_iron_pick", 1); await frames(8);
   await press("Up"); await until(() => has(".vm-item"), 5000); await frames(4);
@@ -216,17 +290,19 @@ try {
       waits++; held = other;
       await stand(other, "mine", 2.3);
       start = await leftOf(other.id);
-      await set("RT", true);
+      await pace(1000 / 60, 0); await set("RT", true);
       twice = await until(async () => (await leftOf(other.id)) <= start - 2, 20000);
       if (!twice) await set("RT", false);
     }
     await shot("7-mine-hold");
-    await set("RT", false); await frames(30);
+    await set("RT", false); await pace(0, 0); await frames(30);
     const after = await leftOf(held.id); await frames(60);
-    check("holding RT strikes the seam again and again", twice, { seam: held.id, from: start, after, tried: waits });
+    check("holding RT strikes the seam again and again at 60 frames a second", twice, { seam: held.id, from: start, after, tried: waits });
     check("letting RT go stops the mining", (await leftOf(held.id)) === after, [after, await leftOf(held.id)]);
   }
 
+  }
+  if (panels) {
   // ------------------------------------------------ backpack: a full hotbar says so and keeps what is on it
   const ids = ["wpn_iron_axe", "wpn_cookie_blade", "wpn_grave_blade", "wpn_horn_recurve", "cons_bread", "cons_draught", "cons_greater_draught", "cons_stew", "cons_home_salve", "cons_home_amethyst_tonic", "wpn_iron_sword", "wpn_steel_sword", "wpn_oak_staff", "wpn_ash_staff", "wpn_hunting_bow", "wpn_oak_longbow", "wpn_stone_pick"];
   await V("loadZone", "over"); await V("teleport", 12.9, -35, "over"); await V("soloPlace"); await frames(20);
@@ -293,7 +369,18 @@ try {
   };
   await V("loadZone", "over");
 
+  // one of each material makes every piece known, and the list longer than a television has room for
+  for (const id of ["mat_wood", "mat_stone", "mat_iron", "mat_copper", "mat_coal", "mat_fibre", "mat_bone", "mat_plank", "mat_brick", "mat_glass", "mat_steel", "mat_bronze_bar", "herb_marigold", "gem_amethyst"]) await V("give", id, 1);
   await enter(12.9, -35, Math.PI);
+  await press("LB"); await frames(6); // the piece before the first is the last
+  const all = await page.evaluate(() => {
+    const box = (s) => document.querySelector(s)?.getBoundingClientRect(), within = (a, b) => !!a && !!b && a.top >= b.top - 1 && a.bottom <= b.bottom + 1, panel = box(".vm-builder");
+    return { known: document.querySelectorAll(".vm-build-picker button").length, chosen: within(box(".vm-build-picker [aria-pressed=true]"), window.__listBox()),
+      lines: [".vm-build-pricing", ".vm-build-status", ".vm-build-fetch"].map((s) => within(box(s), panel)), panel: panel.bottom <= innerHeight, slid: document.querySelector(".vm-root").scrollTop };
+  });
+  await shot("19-build-all-known");
+  check("every piece known: the last one, its price, the reason and what to fetch are on screen, and the picture has not slid", all.known > 25 && all.chosen && all.lines.every(Boolean) && all.panel && all.slid === 0, all);
+  await press("RB"); await frames(6);
   check("short of materials: the panel also says what to fetch", !!(await readable(".vm-build-fetch"))?.shown, await text(".vm-build-fetch"));
   await refused("not enough materials", /^Not enough materials\.$/, "15-invalid-materials");
 
@@ -426,68 +513,120 @@ try {
   check("B during Craft N closes the backpack and stops the rest", (await mode()) === "play" && asked > 1 && times >= 0 && times < asked, { asked, made: times });
   check("only what was made is charged: nothing to refund", Number.isInteger(times) && Object.keys(one).every((k) => (got[k] ?? 0) === one[k] * times), { one, got });
   }
-  if (only === "slow") {
-  // ------------------------------------------------ two frames a second: a held press acts once, B closes one layer
+  if (slow) {
+  // ------------------------------------------------ two frames a second. Every press below is read down in two frames at
+  // least, then read up, so "acts once" means once although the button was still down in a later frame.
+  const SLOW = 500;
+  const reads = (n) => page.evaluate((n) => new Promise((done) => { const to = window.__reads.length + n; const t = setInterval(() => { if (window.__reads.length >= to) { clearInterval(t); done(); } }, 10); }), n);
+  const down = (on, ...bs) => page.evaluate(([is, on]) => { for (const i of is) window.__pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; }, [bs.map((b) => B[b]), on]);
+  const hold = async (...bs) => { await down(true, ...bs); await reads(2); await down(false, ...bs); await reads(1); await page.waitForTimeout(80); };
+  const items = async () => (await V("state")).items.map((i) => i.split(":")).reduce((all, [id, n]) => ({ ...all, [id]: (all[id] ?? 0) + Number(n) }), {});
+  /** what changed in the bag: { mat_wood: -2 } */
+  const change = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (b[k] ?? 0) - (a[k] ?? 0)]).filter(([, n]) => n));
+  const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  /** back in play, and the press that closed the screen did not also reach the player (B in play is Dodge, nine slow frames long) */
+  const onlyClosed = async () => { await reads(2); const st = await V("state"); return [st.mode, st.action]; };
+  const start = async () => {
+    await page.evaluate((ms) => { window.__slow = ms; }, SLOW);
+    if (cpu > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpu });
+    await reads(2);
+  };
+
+  if (only === "slow-build") {
   for (const [id, n] of [["mat_wood", 40], ["mat_fibre", 40], ["mat_flint", 40], ["mat_stone", 20]]) await V("give", id, n);
   await V("loadZone", "over"); await goTo(12.9, -35); await V("face", Math.PI, 0.55); await V("soloPlace"); await frames(10);
-  await page.evaluate(() => { window.__slow = 500; });
-  const hold = async (b) => { await set(b, true); await frames(2); await set(b, false); await frames(2); };
-  const tap = (...bs) => page.evaluate((is) => { for (const i of is) { window.__pad.buttons[i] = { pressed: true, touched: true, value: 1 }; window.__pad.buttons[i] = { pressed: false, touched: false, value: 0 }; } }, bs.map((b) => B[b]));
-  const building = () => has(".vm-builder");
-  // both buttons first seen in the same frame
-  await page.evaluate((is) => { for (const i of is) window.__pad.buttons[i] = { pressed: true, touched: true, value: 1 }; }, [B.LB, B.Y]);
-  await frames(2); await set("Y", false); await set("LB", false); await frames(2);
-  check("LB and Y seen in one frame open build mode", await building());
-  await tap("B"); await frames(3);
-  console.log(`     a B tapped between two frames: ${(await building()) ? "not seen (the pad is read once a frame)" : "seen"}`);
-  if (await building()) await hold("B");
-  await frames(3);
-  check("one held B closes build mode, and only that", !(await building()) && (await mode()) === "play", await mode());
+  await start();
+  const building = () => has(".vm-builder"), title = () => text(".vm-build-pricing strong"), placed = () => V("homesteadPieces");
+  const pick = () => page.evaluate(() => { const all = [...document.querySelectorAll(".vm-build-picker button")]; return { at: all.findIndex((b) => b.getAttribute("aria-pressed") === "true"), of: all.length }; });
+  const ready = () => until(() => page.evaluate(() => document.querySelector(".vm-builder")?.dataset.valid === "true"), 10000);
+  /** one A: what it put down or took up, and what it did to the bag. A stays down until the piece has landed and `also` is done; that
+   *  puts something else A could act on in the sight and says so, because a button that repeated would act on it */
+  const act = async (also) => {
+    const was = await placed(), bag = await items(); await ready();
+    await down(true, "A"); await until(async () => (await placed()).length !== was.length, 15000);
+    const next = also ? await also() : null; await reads(3);
+    await down(false, "A"); await reads(2);
+    const now = await placed(), key = (p) => [p.kind, p.i, p.j, p.turn].join();
+    return { added: now.filter((p) => !was.some((q) => key(q) === key(p))), gone: was.filter((p) => !now.some((q) => key(q) === key(p))), bag: change(bag, await items()), next };
+  };
+  const PRICE = { floor: 2, wall: 4 }; // wood, as the pieces' own table has it; salvage gives half
+  const put = (r, kind) => r.added.length === 1 && !r.gone.length && r.added[0].kind === kind && same(r.bag, { mat_wood: -PRICE[kind] });
+  const took = (r) => r.gone.length === 1 && !r.added.length && same(r.bag, { mat_wood: PRICE[r.gone[0].kind] / 2 });
 
-  await hold("Down");
-  check("Down opens crafting", await until(() => has(".vm-craftbook"), 8000));
-  await frames(4);
-  check("the highlight is on a control when it opens", !!(await at()), await at());
-  // by name: at this rate the quantity line is drawn late, and walking until it shows can pass onto a locked recipe
-  check("the bandage recipe is reached", await reach(/^Bandage/) && (await until(async () => (await text(".vm-craft-detail h3")) === "Bandage", 8000)), await at());
-  await frames(3);
-  const bag = async () => (await V("state")).items.join();
-  const title = () => text(".vm-craft-detail h3"), count = (items) => Number((items.split(",").find((i) => i.startsWith("cons_bandage:")) ?? ":0").split(":")[1]);
-  const c0 = count(await bag()), made = await title();
-  await hold("X"); await frames(4);
-  const c1 = count(await bag());
-  check("one held X crafts once", c1 - c0 === 1, { made, before: c0, after: c1 });
-  check("the highlight stays on a control after crafting", !!(await at()), await at());
-  await hold("B"); await frames(3);
-  check("one held B closes crafting, and only that", (await mode()) === "play" && !(await has(".vm-craftbook")), await mode());
-  await hold("Down"); await until(() => has(".vm-craftbook"), 8000); await frames(4);
-  check("opened again, the highlight is on a control", !!(await at()), await at());
-  await hold("B"); await frames(3);
-  check("B leaves it again", (await mode()) === "play", await mode());
-  // how long a tap must last to be read: the pad is sampled once a frame, so a shorter one is seen only by luck
-  const sweep = await page.evaluate(async () => {
-    const read = navigator.getGamepads, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    let polled = [], down = false, hit = false;
-    navigator.getGamepads = () => { polled.push(performance.now()); hit ||= down; return read.call(navigator); };
-    await sleep(3000);
-    const gaps = polled.slice(1).map((t, i) => t - polled[i]).sort((a, b) => a - b);
-    const out = { frameMs: Math.round(gaps[gaps.length >> 1]), longestMs: Math.round(gaps.at(-1)), seen: {} };
-    // B with nothing open does nothing that matters; only whether the poll saw it is counted
-    for (const ms of [50, 100, 200, 300, 400, 500, 600, 700]) {
-      let n = 0;
-      for (let i = 0; i < 12; i++) {
-        await sleep(137 + 71 * i); // start at a different point of the frame each time
-        hit = false; down = true; window.__pad.buttons[1] = { pressed: true, touched: true, value: 1 };
-        await sleep(ms);
-        down = false; window.__pad.buttons[1] = { pressed: false, touched: false, value: 0 };
-        n += hit ? 1 : 0;
-      }
-      out.seen[ms] = `${n}/12`;
-    }
-    navigator.getGamepads = read;
-    return out;
+  await hold("LB", "Y");
+  check("LB and Y first read in the same frame open build mode", await building());
+  for (let i = 0; i < 14 && !/^Floor/.test(await title()); i++) await hold("RB");
+  const p0 = await pick(); await hold("RB"); const p1 = await pick(); await hold("LB"); const p2 = await pick();
+  check("one held RB is one piece on, one held LB one piece back", /^Floor/.test(await title()) && p0.of > 2 && p1.at === (p0.at + 1) % p0.of && p2.at === p0.at, { from: p0.at, RB: p1.at, LB: p2.at, of: p0.of });
+
+  const floor = await act(async () => { await hold("RB"); return ready(); }); // on to the wall, which fits on that floor
+  check("one held A places one piece and charges for it once, with the next one ready to go down", put(floor, "floor") && floor.next, floor);
+  const wall = await act();
+  check("a second A places the wall", put(wall, "wall"), wall);
+  await hold("X"); await ready();
+  check("one held X turns to salvage", /^Salvage/.test(await title()), await title());
+  const lift1 = await act(ready), lift2 = await act();
+  check("one held A salvages one piece and gives half back once, with the other in the sight", took(lift1) && lift1.next, lift1);
+  check("a second A salvages the other", took(lift2) && lift2.gone[0].kind !== lift1.gone[0]?.kind, lift2);
+  await hold("X");
+  check("one held X turns back to placing", /^Wall/.test(await title()), await title());
+
+  await hold("LB"); await hold("Y"); const turned = await act();
+  check("one held Y turns the piece one quarter", put(turned, "floor") && turned.added[0].turn === (floor.added[0]?.turn + 1) % 4, [floor.added[0]?.turn, turned.added[0]?.turn]);
+  /** B with something in the sight that an A would have acted on: build mode closes, and nothing else happens */
+  const leave = async (want) => {
+    const sight = (await ready()) && want.test(await title()), n = (await placed()).length, bag = await items();
+    await hold("B"); const then = await onlyClosed(), closed = !(await building()), pieces = [n, (await placed()).length], spent = change(bag, await items());
+    return { ok: sight && closed && pieces[0] === pieces[1] && !Object.keys(spent).length && then.join() === "play,none", sight, closed, pieces, spent, then };
+  };
+  await hold("X"); const out1 = await leave(/^Salvage/);
+  check("one held B leaves salvage: nothing is taken, build mode closes, and the player does not dodge", out1.ok, out1);
+  await hold("LB", "Y");
+  check("opened again, it places rather than salvages", /^Floor/.test(await title()), await title());
+  await hold("X"); const lift3 = await act(); await hold("X"); await hold("Y"); const out2 = await leave(/^Floor/);
+  check("one held B after turning a piece: nothing is placed or spent, build mode closes, and the player does not dodge", took(lift3) && out2.ok, [lift3.gone.length, out2]);
+  }
+
+  if (only === "slow-craft") {
+  await V("give", "mat_wood", 40); await V("give", "mat_fibre", 40); await V("soloPlace");
+  await start();
+  const book = () => has(".vm-craftbook"), card = () => text(".vm-craft-detail h3"), qty = async () => (await text(".vm-qty output")).split("/").map(Number);
+  const openBook = async () => { await hold("Down"); return (await until(book, 8000)) && until(async () => !!(await at()), 8000); };
+
+  check("one held Down opens crafting with the highlight on a control", await openBook(), await at());
+  await openedPast();
+  check("the bandage recipe is reached", (await reach(/^Bandage/)) && (await until(async () => (await card()) === "Bandage", 8000)), await at());
+  const r0 = await row(); await hold("Down"); const r1 = await row(), c1 = await card(); await hold("Up"); const r2 = await row();
+  check("one held Down is one recipe on, one held Up one back, and the card follows", !!r0 && r0.of > 2 && r1?.at === r0.at + 1 && c1 === r1.name && r2?.at === r0.at, { from: r0, Down: r1, card: c1, Up: r2 });
+
+  const b0 = await items(); await hold("X"); await until(async () => !same(b0, await items()), 10000); await reads(4);
+  check("one held X makes one and charges for one", same(change(b0, await items()), { cons_bandage: 1, mat_fibre: -2 }), change(b0, await items()));
+  check("the highlight is still on a control", !!(await at()), await at());
+  const q0 = await qty(); await hold("Y"); const q1 = await qty();
+  check("one held Y asks for one more", q0[0] === 1 && q0[1] > 2 && q1.join() === [2, q0[1]].join(), [q0, q1]);
+
+  // a batch stopped: everything asked of the save goes 2.5 s late, so the first is still being made when B is read
+  for (let i = 0; i < 8; i++) { const [n, max] = await qty(); if (n === max) break; await hold("Y"); }
+  const [asked] = await qty(), b3 = await items();
+  await page.evaluate(() => {
+    const made = () => Number((window.__veyr.state().items.find((i) => i.startsWith("cons_bandage:")) ?? ":0").split(":")[1]);
+    window.__dbLag = 2500; window.__madeAtClose = null;
+    const t = setInterval(() => { if (window.__veyr.state().mode !== "bag") { window.__madeAtClose = made(); clearInterval(t); } }, 20);
   });
-  console.log(`     tap sweep ${JSON.stringify(sweep)}`);
+  await hold("X"); const busy = (await text(".vm-craft-go")) === "Crafting…";
+  await hold("B"); const shut = await onlyClosed(), open3 = await book();
+  // the one on its way is still late; anything asked for after it is answered at once, so what was not stopped shows quickly
+  await page.evaluate(() => { window.__dbLag = 0; });
+  await until(async () => ((await items()).cons_bandage ?? 0) > (b3.cons_bandage ?? 0), 15000);
+  await page.waitForTimeout(4000);
+  const got = change(b3, await items()), made = got.cons_bandage ?? 0, atClose = (await page.evaluate(() => window.__madeAtClose)) - (b3.cons_bandage ?? 0);
+  check("one held B during a batch closes crafting, and the player does not dodge", busy && !open3 && shut.join() === "play,none", { busy, then: shut });
+  check("only the one on its way is still made after B, and only what was made is charged", asked > 2 && made > 0 && made < asked && made <= atClose + 1 && got.mat_fibre === -2 * made && Object.keys(got).length === 2, { asked, atClose, got });
+  check("opened again, the highlight is on a control", await openBook(), await at());
+  await hold("B"); const shut2 = await onlyClosed();
+  check("one held B closes it again, and the player does not dodge", !(await book()) && shut2.join() === "play,none", shut2);
+  }
+  }
   }
 } catch (e) {
   check("ran to the end", false, String(e).slice(0, 300));

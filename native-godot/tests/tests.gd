@@ -300,6 +300,7 @@ func test_blows() -> void:
 	check(CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -2), 3, 0.5), "ahead")
 	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, 2), 3, 0.5), "behind")
 	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -4), 3, 0.5), "too far")
+	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 6, -2), 3, 0.5), "on the grass over a tunnel")
 
 
 func test_saves_survive_damage() -> void:

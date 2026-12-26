@@ -1,7 +1,7 @@
 extends RefCounted
 ## audio/data/audio.json as typed things, with every short stream loaded at start: nothing is read from disk in play.
 ## A package can go without recordings whose licence waits for the owner (exclude_filter in export_presets.cfg): a cue then
-## plays the takes that are there, or its `own` layers, which the game's synthesiser made.
+## plays the takes that are there, or its `own` layers, a loop its line in `own_beds`: free recordings, or our synthesiser.
 
 const DATA := "res://audio/data/audio.json"
 const ROOT := "res://audio/"
@@ -12,6 +12,7 @@ class Layer:
 	var streams: Array[AudioStreamOggVorbis] = []
 	var gains := PackedFloat32Array()
 	var gain := 1.0
+	var flat := 1.0 ## and this much of it when it is played with no place
 	var rate := 1.0
 	var spread := 0.0
 	var _last := -1
@@ -74,6 +75,8 @@ func _init(absent := PackedStringArray()) -> void:
 	for id: String in loops:
 		var f: Array = loops[id]
 		if not there(f[0]):
+			f = data.own_beds.get(id, f)
+		if not there(f[0]):
 			continue
 		beds[id] = _stream(f[0], true)
 		bed_gain[id] = float(f[1])
@@ -88,6 +91,7 @@ func _layers(from: Array) -> Array[Layer]:
 	for l: Dictionary in from:
 		var layer := Layer.new()
 		layer.gain = float(l.gain)
+		layer.flat = float(l.get("flat", 1.0))
 		layer.rate = float(l.rate)
 		layer.spread = float(l.spread)
 		for f: Array in l.files:

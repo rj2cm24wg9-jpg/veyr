@@ -87,6 +87,9 @@ var _reverbs: Array[AudioEffectReverb] = []
 var _sends: Array[float] = []
 var _bells: Array[StringName] = []
 var _drips: Array[StringName] = []
+## What was sounding when the console put the game aside, and whether it still is aside.
+var _held: Array[Node] = []
+var _aside := false
 ## The engine frees what a sound was playing with one frame after its volume changes, trusting the mixer to be done with it
 ## (audio_server.cpp, _cleanup_lists). At 60 frames a second it is; a test runs a frame in under a millisecond and now and
 ## then comes first, which crashes the mixer. So a run with no screen lets the mixer finish once a frame.
@@ -135,8 +138,8 @@ func _ready() -> void:
 	_apply_volumes()
 
 
-## Quitting with sounds still playing leaves them held, which the engine reports as an error: stop them and give
-## the mixer the moment it needs to let go.
+## Quitting with sounds still playing leaves them held, which the engine reports as an error: stop them, and wait until the
+## mixer has been round, which is when it lets go. It comes every few milliseconds on a console, every 93 with no screen.
 func _exit_tree() -> void:
 	silence()
 	soundtrack.stop_all()
@@ -144,7 +147,44 @@ func _exit_tree() -> void:
 	beds.stop_all()
 	pool.release()
 	Fetch.tidy(true)
-	OS.delay_msec(60)
+	for i in 2: # a device that asks for less than a step of the mixer may be served from the last one
+		var from := Time.get_ticks_usec()
+		while AudioServer.get_time_since_last_mix() * 1000000.0 > Time.get_ticks_usec() - from and Time.get_ticks_usec() - from < 300000:
+			OS.delay_msec(2)
+
+
+## The console stops the game's thread before it stops the mixer, which would play on over the home screen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_put_aside()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_take_up()
+
+
+## As the web game does for a hidden page (player.ts hold(), voice.ts): music and the beds wait where they are, and a cry or
+## a line half said is not finished when the player comes back.
+func _put_aside() -> void:
+	if _aside or beds == null:
+		return
+	_aside = true
+	set_process(false)
+	silence()
+	for part: Node in [soundtrack, themes, beds]:
+		for p in part.get_children():
+			# not what was parked already: that keeps waiting afterwards
+			if (p is AudioStreamPlayer or p is AudioStreamPlayer3D) and p.playing and not p.stream_paused:
+				p.stream_paused = true
+				_held.append(p)
+
+
+func _take_up() -> void:
+	if not _aside:
+		return
+	_aside = false
+	for p in _held:
+		p.stream_paused = false
+	_held.clear()
+	set_process(true)
 
 
 func _process(delta: float) -> void:
@@ -211,7 +251,7 @@ func play(cue: StringName, at: Variant = null, gain := 1.0, pitch := 1.0, event_
 		var l: Bank.Layer = c.layers[i]
 		var k := l.take()
 		var rate := l.rate * (1.0 - l.spread * 0.5 + randf() * l.spread) * pitch
-		var db := linear_to_db(maxf(l.gain * l.gains[k] * scale, 0.00001))
+		var db := linear_to_db(maxf(l.gain * l.gains[k] * scale * (1.0 if placed else l.flat), 0.00001))
 		if pool.start(serial, c, not began, l.streams[k], db, maxf(rate, 0.01), placed, where):
 			began = true
 	if began:

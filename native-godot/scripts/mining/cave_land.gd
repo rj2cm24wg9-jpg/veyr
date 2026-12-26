@@ -1,27 +1,15 @@
 class_name CaveLand
 extends WildsShape
-## The hills with what the caves do to them: a crag stands over each mouth, no tree grows on it, and the land has gaps where
-## the ground is open or dug and LandSite draws it instead. Never changed once made, so threads may read it: `with_gaps()`
-## makes another one.
+## A land with what the caves do to it: a low mound stands over each mouth, no tree grows there, and the land has gaps where
+## the ground is open or dug and LandSite draws it instead. For all the rest it asks the land it lies on, `under`. Never
+## changed once made, so threads may read it: `with_gaps()` makes another one.
 
 const COLUMN := 8.0 ## the ground opens by columns of this size, one of the deep's chunks wide
-const REACH := 26.0 ## how far from its mouth a crag goes
-
-## The live game's caves of this land (data/caves.json), by the places they open here: x, z and yaw on the web's map.
-## Fernhollow and the Grotto open inside Hearthfen's square there; that is one flat slab here, so they stand just past its
-## edge, on the same side. Moss Hollow stands where it always did.
-const MOUTHS := {
-	"cave_fernhollow": Vector3(-18, 100, 0),
-	"cave_bramble": Vector3(100, -26, PI / 2),
-	"cave_mosshollow": Vector3(-70, 168, 0),
-}
-## A crag's rocks from the opening: how far in, how far aside, half length, half width, height.
-const CRAG := [
-	[7.0, 0.0, 9.6, 8.4, 7.4], [2.0, -8.2, 4.6, 4.0, 4.6], [3.4, 8.4, 5.0, 3.8, 5.6], [16.0, 2.0, 8.0, 7.0, 4.4],
-	[-3.4, -6.8, 1.9, 1.5, 1.4], [-4.0, 6.2, 1.5, 1.3, 1.1],
-]
+const MOUND := 4.8 ## how high the ground stands behind a mouth's lintel, for the way in runs under it
+const REACH := 14.0 ## how far from its mouth a mound and the level ground before it go
 
 
+## A cave's way in, where the live game has its door (data/caves.json).
 class Mouth:
 	extends RefCounted
 	var id := ""
@@ -30,43 +18,63 @@ class Mouth:
 	var aside := Vector2.ZERO
 	var ground := 0.0 ## how high its threshold lies
 
-	## A place of the cave's own layout (x aside, z inward) in the world.
+	## A place `x` aside of the opening and `z` in from it, in the world.
 	func place(x: float, z: float) -> Vector2:
 		return at + aside * x + into * z
 
+	## The mouth's own frame in the world: x aside, y up from the threshold, z the way in.
+	func frame() -> Transform3D:
+		return Transform3D(Basis(Vector3.UP, atan2(into.x, into.y)), Vector3(at.x, ground, at.y))
 
+	func from_world(where: Vector3) -> Vector3:
+		var p := Vector2(where.x, where.z) - at
+		return Vector3(p.dot(aside), where.y - ground, p.dot(into))
+
+
+var under: WildsShape
+var bounds := Rect2() ## where the land ends
 var mouths: Array[Mouth] = []
-var crags: Dictionary[Vector2i, bool] = {} ## the columns a crag touches: open from the start
+var opens: Dictionary[Vector2i, bool] = {} ## the columns a mouth opens in: the rock's own surface is seen there from the start
 var gaps: Dictionary[Vector2i, bool] = {} ## the columns this land leaves to LandSite
 var _near_gap: Dictionary[Vector2i, bool] = {} ## the 32 m squares that hold one: most hold none
 
 
-func _init(seed_ := 4711, like: CaveLand = null) -> void:
-	super(seed_)
+func _init(p_under: WildsShape = null, p_bounds := Rect2(), like: CaveLand = null) -> void:
+	super()
 	if like:
+		under = like.under
+		bounds = like.bounds
 		mouths = like.mouths
-		crags = like.crags
+		opens = like.opens
 		return
-	for id: String in MOUTHS:
-		var w: Vector3 = MOUTHS[id]
+	under = p_under if p_under else WildsShape.new()
+	bounds = p_bounds if p_bounds.has_area() else ends(under)
+	for c: Dictionary in GameData.table("caves").values():
+		var p := GameData.from_web(c.x, c.z)
+		# a floor laid over the land has no ground to open
+		if c.host != "over" or under.hidden(p.x - 1.0, p.z - 1.0, 2.0):
+			continue
 		var m := Mouth.new()
-		m.id = id
-		var p := GameData.from_web(w.x, w.y)
+		m.id = c.id
 		m.at = Vector2(p.x, p.z)
-		var into := GameData.from_web(sin(w.z), cos(w.z))
-		var aside := GameData.from_web(cos(w.z), -sin(w.z))
+		var into := GameData.from_web(sin(c.yaw), cos(c.yaw))
+		var aside := GameData.from_web(cos(c.yaw), -sin(c.yaw))
 		m.into = Vector2(into.x, into.z)
 		m.aside = Vector2(aside.x, aside.z)
-		m.ground = super.height(m.at.x, m.at.y)
+		m.ground = under.height(m.at.x, m.at.y)
 		mouths.append(m)
-	for m in mouths:
-		for z in range(-32, 33):
-			for x in range(-32, 33):
-				var at := (m.at + Vector2(x, z)).floor()
-				if _crag(m, at.x, at.y) > 0.0:
-					# a metre round it too, so the rock never stops at a column's last metre
-					for o: Vector2 in [Vector2(-1.5, -1.5), Vector2(1.5, -1.5), Vector2(-1.5, 1.5), Vector2(1.5, 1.5)]:
-						crags[column(at.x + o.x, at.y + o.y)] = true
+		# where the way in comes out of the ground, and a metre and a half round it, so the rock never stops at a column's last metre
+		for u in range(-4, 6):
+			for v in range(-5, 6):
+				var q := m.place(v, u)
+				opens[column(q.x, q.y)] = true
+
+
+## Where a land says it ends: BOUNDS, or as far as LIMIT each way.
+static func ends(of: WildsShape) -> Rect2:
+	var said := (of.get_script() as Script).get_script_constant_map()
+	var far: float = said.get("LIMIT", 256.0)
+	return said.get("BOUNDS", Rect2(-far, -far, far * 2.0, far * 2.0))
 
 
 static func column(x: float, z: float) -> Vector2i:
@@ -75,7 +83,7 @@ static func column(x: float, z: float) -> Vector2i:
 
 ## The same land with these columns left out of it.
 func with_gaps(all: Dictionary[Vector2i, bool]) -> CaveLand:
-	var out := CaveLand.new(_hills.seed, self)
+	var out := CaveLand.new(null, Rect2(), self)
 	out.gaps = all
 	for c in all:
 		out._near_gap[square(c)] = true
@@ -88,32 +96,27 @@ static func square(c: Vector2i) -> Vector2i:
 
 
 func height(x: float, z: float) -> float:
-	var h := super(x, z)
+	var h := under.height(x, z)
 	for m in mouths:
 		if absf(x - m.at.x) < REACH and absf(z - m.at.y) < REACH:
-			# level ground before the opening, then the crag on it
-			var far := Vector2(x, z).distance_to(m.at + m.into * 2.0)
-			h = lerpf(m.ground, h, smoothstep(9.0, 24.0, far)) + _crag(m, x, z)
+			var p := Vector2(x, z) - m.at
+			# level ground before the opening, then the mound
+			h = lerpf(m.ground, h, smoothstep(4.0, 10.0, p.length())) + mound(p.dot(m.into), absf(p.dot(m.aside)))
 	return h
 
 
-func _crag(m: Mouth, x: float, z: float) -> float:
-	var p := Vector2(x, z) - m.at
-	var u := p.dot(m.into)
-	var v := p.dot(m.aside)
-	var top := 0.0
-	for r: Array in CRAG:
-		var a: float = (u - r[0]) / r[2]
-		var b: float = (v - r[1]) / r[3]
-		var q := a * a + b * b
-		if q < 1.0:
-			top = maxf(top, float(r[4]) * sqrt(1.0 - q * q))
-	return top * (1.0 + 0.2 * _patch.get_noise_2d(x * 6.0, z * 6.0)) if top > 0.0 else 0.0
+## How high the mound stands `u` metres in and `v` to the side: steep at the opening, and gone where the way in lies deep enough.
+static func mound(u: float, v: float) -> float:
+	return MOUND * smoothstep(-0.5, 1.3, u) * (1.0 - smoothstep(2.4, 12.0, u)) * (1.0 - smoothstep(2.8, 7.4, v))
 
 
-## Only squares drawn a metre at a time have gaps: from farther off the whole crag is seen instead.
+func color(x: float, z: float, h: float, up: float) -> Color:
+	return under.color(x, z, h, up)
+
+
+## Only squares drawn a metre at a time have gaps: from farther off the whole mound is seen instead.
 func hidden(x: float, z: float, size: float) -> bool:
-	return super(x, z, size) or size <= 1.0 and _gap(x, z)
+	return under.hidden(x, z, size) or size <= 1.0 and _gap(x, z)
 
 
 ## The deep's own mesh ends a quarter of a metre short of its column's far sides, so the last metre there is the land's
@@ -134,12 +137,20 @@ func gone(x: float, z: float) -> bool:
 	return _gap(x, z) and _gap(x - 1.0, z) and _gap(x, z - 1.0) and _gap(x - 1.0, z - 1.0)
 
 
+## None on a mound, and none in the way to it.
 func trees(cell: Vector2i) -> Array[Vector4]:
-	return super(cell).filter(func(t: Vector4) -> bool:
-		return mouths.all(func(m: Mouth) -> bool:
-			var p := Vector2(t.x, t.z) - m.at
-			# off the crag, and out of the way to it
-			return p.distance_to(m.into * 6.0) > 19.0 and (absf(p.dot(m.aside)) > 5.0 or p.dot(m.into) > 0.0 or p.length() > 40.0)))
+	return under.trees(cell).filter(func(t: Vector4) -> bool: return _off_mouths(Vector2(t.x, t.z)))
+
+
+## The same, of a land that knows each tree's kind, turn and size.
+func stands(cell: Vector2i) -> Array:
+	return (under.call(&"stands", cell) as Array).filter(func(s: RefCounted) -> bool: return _off_mouths(Vector2(s.at.x, s.at.z)))
+
+
+func _off_mouths(at: Vector2) -> bool:
+	return mouths.all(func(m: Mouth) -> bool:
+		var p := at - m.at
+		return p.distance_to(m.into * 2.0) > REACH and (absf(p.dot(m.aside)) > 4.5 or absf(p.dot(m.into)) > REACH + 2.0))
 
 
 ## The ground over one column at every half metre, in the deep's points, just as the land's own mesh has it: [how high, how

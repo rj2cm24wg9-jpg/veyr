@@ -140,6 +140,11 @@ func written() -> String:
 
 func friend(what: Array) -> Variant:
 	_bea.line.put_var(what)
+	return await answered(what)
+
+
+## What the friend says to it. Our own clock outruns the real one meanwhile: whatever has to follow at once goes before this.
+func answered(what: Array) -> Variant:
 	var end := Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < end:
 		(_bea.line.stream_peer as StreamPeerTCP).poll()
@@ -374,11 +379,12 @@ func _behind_a_menu() -> void:
 	await until("another line comes while we choose", func() -> bool: return says("Where are you?"))
 	await frames(6)
 	ok(lit().text.begins_with("I must go") and _main.hud._scroll.get_global_rect().grow(2.0).encloses(lit().get_global_rect()), "the lit row is the same, and in sight", [lit().text, lit().get_global_rect(), _main.hud._scroll.get_global_rect()])
-	await friend(["leave"])
+	_bea.line.put_var(["leave"])
 	await until("the friend goes", func() -> bool: return says("Nobody is here"))
 	ok(lit().text.begins_with("Play together"), "and the way to find friends comes under the thumb", lit().text)
 	await press(JOY_BUTTON_A)
 	same(title(), "Write to friends", "a press that was meant for the row before it does nothing")
+	await answered(["leave"])
 	await get_tree().create_timer(0.5).timeout # as long as somebody takes to read it
 	await choose("Play together")
 	same(title(), "Play together", "from there to the page to find friends")

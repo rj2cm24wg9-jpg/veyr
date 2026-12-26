@@ -74,7 +74,7 @@ Godot 4.8.0. 1421 files, 179.7 MB; 176.5 MB of it is art and sound. Damaged file
 ## The guard, and which package is which (26 December 2026)
 
 `tools/xbox-bundle/held.json` lists the held parts: 21 files, the five bodies, their pictures and Aldric's hair picture.
-`guard.mjs` fails any pack that holds one, by its path or by its bytes. It is not in CI yet: [XBOX-GUARD-CI.md](XBOX-GUARD-CI.md) is the hand-over to the build lane.
+`guard.mjs` fails any pack that holds one, by its path or by its bytes. In CI the build lane starts it: [XBOX-GUARD-CI.md](XBOX-GUARD-CI.md).
 
 ```sh
 unzip -p Veyrmarch_<version>_x64.msix Veyrmarch.pck > game.pck

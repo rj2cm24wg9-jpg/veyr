@@ -1,12 +1,15 @@
 # Hand-over to the build lane: the held-content guard in CI
 
 Godot is the primary game, Xbox first. The workflow files are the build lane's; this page and `tools/xbox-bundle/` are the
-bundling lane's. **Nothing here is in CI yet.** Until it is, the guard runs only by hand, and in validation's own acceptance gate.
+bundling lane's. The guard runs in CI when the build lane starts it, not yet after every package.
 
 **Taken by the build lane, 26 December 2026, in another place than proposed below:** a job "may it ship" in its own
 `xbox-two-consoles.yml`, on the finished package, after validation's gate; both run even if the first says no. That is better: runs of
-`xbox-native` keep their own colour, so the two-console check still starts for lane 6. When this was written the job was not yet
-pushed and had not run on GitHub. That workflow starts by itself after every package only once its file is on `main`.
+`xbox-native` keep their own colour, so the two-console check still starts for lane 6. First run on GitHub:
+[51904322206](https://github.com/rj2cm24wg9-jpg/veyr/actions/runs/51904322206), commit `43d539a0a`, on 0.2.33.0 (`main` 1d9553fa3): the guard passes, 0 held.
+The job is red for two reasons of validation's gate: no music, wind or fire is heard, and a console job failed. A red run because
+of held files has not been seen on GitHub, only with the job's own steps elsewhere. That workflow starts by itself after every
+package only once its file is on `main`; until then the build lane starts it with a push.
 
 It reads `tools/xbox-bundle` from this branch as it stands, so **a change here counts at once**. To keep: the folder's path,
 `guard.mjs <pack>`, and the exit codes 0 (nothing held), 1 (held or damaged) and 2 (could not be read). Tell the build lane if the
@@ -71,4 +74,4 @@ that vouches for it; no check can see what a body wears.
 - Its two commands in a checkout with only `tools/xbox-bundle`, Node 22: 10 tests pass; 0.2.18.0, 0.2.20.0, 0.2.25.0 and 0.2.26.0
   end with 0; 0.2.24.0 and 0.2.28.0 end with 1 and 21 files; a cut-off pack and a missing one end with 2.
 - Its list and validation's are the same 21 files with the same checksums.
-- Not done: a run on GitHub, and anything on a console. The guard reads files; it says nothing about whether a package starts.
+- Not done: anything on a console. The guard reads files; it says nothing about whether a package starts.

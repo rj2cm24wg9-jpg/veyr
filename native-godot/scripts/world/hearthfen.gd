@@ -18,6 +18,8 @@ var bell: Vector3
 var wife: Vector3
 var spawn: Vector3
 var ring: Vector3
+## Where the bosses who do not wait in the ring are, by id.
+var places: Dictionary[String, Vector3] = {}
 var digging: Vector3
 var lid: Vector3
 var lookout: Vector3

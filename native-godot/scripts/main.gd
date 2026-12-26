@@ -22,6 +22,10 @@ const NOT_YET := {
 }
 ## The bosses that have a fight here. The rest keep their place in the order.
 const BUILT := {"cookie": "cookie"}
+## The step card for the way to each of them after the first.
+const ROADS := {
+	"bram": {"title": "Bram, Warden of the Giant Forest", "where": "At the old stones, over the hills past Cookie's ring"},
+}
 const AUTOSAVE := 60.0
 const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
@@ -414,13 +418,41 @@ func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
 	f.fell.connect(_on_fell)
 	add_child(f)
 	coop.know(f)
+	if f is BossFoe:
+		_listen(f)
+		f.calls.connect(_boss_calls)
+		f.sends_away.connect(_send_away)
 	return f
+
+
+## What a boss says is read on every console.
+func _listen(b: BossFoe) -> void:
+	b.said.connect(func(line: String) -> void: hud.say(line, 5.0, str(GameData.bosses[b.boss_id].name)))
+
+
+func _boss_calls(b: BossFoe, kind: String, at: Vector3) -> void:
+	var f := _spawn(kind, at)
+	f.state = SliceFoe.CHASE
+	b.friends_here.append(f)
+
+
+func _send_away(f: SliceFoe) -> void:
+	coop.forget(f)
+	f.remove_from_group("foes")
+	f.queue_free()
+
+
+## Where a boss waits.
+func lair(id: String) -> Vector3:
+	return world.places.get(id, world.ring)
 
 
 func _call_boss() -> void:
 	var id := player.progress.next_boss()
+	for built: String in BUILT:
+		BossFoe.homes[built] = lair(built)
 	if BUILT.has(id):
-		boss = _spawn(BUILT[id], world.ring, id)
+		boss = _spawn(BUILT[id], lair(id), id)
 
 
 ## Everyone who can be fought, in their places.
@@ -502,6 +534,8 @@ func _road() -> Dictionary:
 		return {"title": "Take a pick to the copper hill", "where": "At the end of the quarry road"}
 	if not p.flags.has("cookie"):
 		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
+	if BUILT.has(p.next_boss()):
+		return ROADS[p.next_boss()]
 	if p.next_boss():
 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
 	return {}
@@ -525,8 +559,8 @@ func _point() -> void:
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
-			elif not player.progress.flags.has("cookie"):
-				at = world.ring
+			elif BUILT.has(player.progress.next_boss()):
+				at = lair(player.progress.next_boss())
 	hud.mark(at)
 
 

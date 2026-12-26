@@ -63,7 +63,10 @@ func _process(dt: float) -> void:
 		_cookie(dt, mouth)
 	else:
 		if foe.state != _state:
-			_goblin(at, mouth)
+			if foe.kind in ["soldier", "mouse"]:
+				_toy(mouth)
+			else:
+				_goblin(at, mouth)
 		if foe.alive(): # one that the host moves, or that nobody has woken yet, never touches the ground here
 			_feet.go(at, foe.puppet or foe.is_on_floor() or not foe.is_physics_processing(), 0.7)
 	_calm = _calm + dt if foe.state == SliceFoe.IDLE else 0.0
@@ -101,6 +104,15 @@ func _goblin(at: Vector3, mouth: Vector3) -> void:
 			Sound.swing(false, at + Vector3.UP * 0.8)
 		SliceFoe.DEAD:
 			Sound.play(&"shriek", mouth, 0.8, 0.72)
+
+
+## What Cookie calls out of the box is tin and springs.
+func _toy(mouth: Vector3) -> void:
+	match foe.state:
+		SliceFoe.TELL, SliceFoe.STRIKE:
+			Sound.play(&"clack", mouth, 0.5, 1.3)
+		SliceFoe.DEAD:
+			Sound.play(&"clack", mouth, 0.8, 0.7)
 
 
 func _cookie(dt: float, mouth: Vector3) -> void:

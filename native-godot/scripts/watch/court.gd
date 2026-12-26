@@ -81,6 +81,7 @@ func _grove() -> void:
 	var grove := _effect(veil, preload("res://shaders/watch/grove.gdshader"))
 	grove.name = "Grove"
 	grove.global_position = centre
+	_paving(world.wilds.shape, float(bram.r))
 	# Rake the bark and antlers from behind, clear of the player's approach.
 	var rim := SpotLight3D.new()
 	rim.light_color = Color("ffb15e")
@@ -94,3 +95,38 @@ func _grove() -> void:
 	grove.add_child(rim)
 	rim.position = Vector3(-5.6, 3.6, -5.8)
 	rim.look_at(centre + Vector3.UP * 1.5)
+
+
+func _paving(shape: WildsShape, radius: float) -> void:
+	# The old shrine sits off centre on a slope. Match TerrainMesher's one-metre
+	# cells and diagonal so the inlay stays below the 6 cm combat marks.
+	var shrine := GameData.from_web(QuestPlaces.SHRINE.x, QuestPlaces.SHRINE.y)
+	var origin := shrine.floor()
+	var reach := ceili(radius) + 2
+	var width := 2 * reach + 1
+	var points := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for z in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			var y := shape.height(origin.x + x, origin.z + z)
+			points.append(Vector3(x, y + 0.018, z))
+			if x == reach or z == reach:
+				continue
+			var d := Vector2(origin.x + x + 0.5 - shrine.x, origin.z + z + 0.5 - shrine.z).length()
+			if d > radius + 1.2 or (d < radius * 0.67 and d > radius * 0.46):
+				continue
+			var i := points.size() - 1
+			indices.append_array([i, i + 1, i + width + 1, i, i + width + 1, i + width])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var paving := ArrayMesh.new()
+	paving.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var stones := _effect(paving, preload("res://shaders/watch/inlay.gdshader"))
+	stones.name = "OathStones"
+	stones.global_position = origin
+	stones.visibility_range_end = 30.0
+	var paint := stones.material_override as ShaderMaterial
+	paint.set_shader_parameter("centre", Vector2(shrine.x - origin.x, shrine.z - origin.z))
+	paint.set_shader_parameter("radius", radius)

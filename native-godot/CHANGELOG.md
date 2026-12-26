@@ -6,6 +6,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **Xbox One:** the game no longer stops at the start with "Direct3D 12 could not be started". An Xbox One has an older kind of shader
+  than the full picture needs, so there the game draws with Godot's simpler renderer: the same world, with plainer light and shadows.
+  The first start takes longer. Xbox Series X|S keep the picture they had. Not yet seen on a console.
+
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,

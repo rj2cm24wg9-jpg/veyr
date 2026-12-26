@@ -1,5 +1,6 @@
 #include "os_uwp.h"
 
+#include "graphics_choice_uwp.h"
 #include "preflight_uwp.h"
 
 #include "main/main.h"
@@ -22,9 +23,27 @@ extern "C" __declspec(dllexport) int32_t veyr_engine_main(const VeyrHost *p_host
 	// The host's own arguments, for a start with simpler graphics.
 	Vector<CharString> words;
 	words.push_back(os.get_executable_path().utf8());
+	Vector<String> asked = String::utf16((const char16_t *)p_host->arguments).split(" ", false);
+	p_host->stage("choosing the renderer");
+	String why = "asked for";
+	const bool compatibility = asked.has("gl_compatibility") || needs_compatibility_uwp(why);
+	// Straight to the host: the engine's own log does not write yet.
+	p_host->log(vformat("Renderer: %s, %s.", compatibility ? "Compatibility" : "the full one or Mobile", why).utf8().get_data(), 0);
+	if (compatibility) {
+		// "Simpler graphics" asks for Mobile. This is simpler still, and the two do not go together.
+		const int method = asked.find("--rendering-method");
+		if (method >= 0) {
+			asked.remove_at(method);
+			if (method < asked.size()) {
+				asked.remove_at(method);
+			}
+		}
+		words.push_back("--rendering-method");
+		words.push_back("gl_compatibility");
+	}
 	words.push_back("--rendering-driver");
-	words.push_back("d3d12");
-	for (const String &word : String::utf16((const char16_t *)p_host->arguments).split(" ", false)) {
+	words.push_back(compatibility ? "opengl3_angle" : "d3d12");
+	for (const String &word : asked) {
 		words.push_back(word.utf8());
 	}
 	Vector<char *> argv;

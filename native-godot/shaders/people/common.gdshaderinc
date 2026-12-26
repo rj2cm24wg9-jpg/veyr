@@ -13,6 +13,13 @@ vec3 smart(vec3 colour) {
 	return struck * (0.5 * colour + vec3(0.16, 0.05, 0.03));
 }
 
+// The depth of what is endlessly far: 0 as a rule, -1 in the Compatibility renderer, which a console without shader model 6 needs.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#define FARTHEST (-1.0)
+#else
+#define FARTHEST 0.0
+#endif
+
 /** What lies over something else is drawn as if it were that much nearer, so the small slips between two layers that bend do
  *  not show: no thread of shirt in a joint of plate, no plate through a skirt. This is what the depth row of the projection
  *  is multiplied by; POSITION is left alone, for a shader that writes it anywhere casts no shadow. */

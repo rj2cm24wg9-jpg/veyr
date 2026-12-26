@@ -14,6 +14,7 @@ var _clock := 0.0
 func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
+	Settings.put("captions", "all") # a new player starts with Speech
 	var only := OS.get_cmdline_user_args()
 	Sound.heard.connect(func(cue: StringName, at: Variant) -> void:
 		_log.append([String(cue), at, _clock]))
@@ -508,7 +509,7 @@ func test_the_bell_with_no_rope() -> void:
 	check(await until("second_bell", 30), "it rings")
 	var at: Vector3 = all("second_bell")[0][1]
 	check(at.x > m.player.global_position.x + 1.5, "from where it hangs")
-	check(_captions().shown().has("A bell, to the right"), "and is written: %s" % [_captions().shown()])
+	check(_captions().shown().has("[the second bell, right]"), "and is written: %s" % [_captions().shown()])
 	await frames(120)
 	same(count("second_bell"), 1, "once")
 	_log.clear()
@@ -760,7 +761,7 @@ func test_words_for_what_is_heard() -> void:
 	Sound.play(&"roar", here + Vector3(0, 0, 9))
 	Sound.play(&"wail", here + Vector3(0, 0, -9))
 	await frames(3)
-	same(words.shown(), ["A howl, to the right", "A roar, behind you", "A wail"] as Array[String], "what, and from where")
+	same(words.shown(), ["[a howl, right]", "[a roar, behind]", "[a wail]"] as Array[String], "what, and from where")
 	Sound.play(&"howl", here + Vector3(-9, 0, 0))
 	await frames(3)
 	same(words.shown().size(), 3, "the same again is not news")
@@ -772,13 +773,13 @@ func test_words_for_what_is_heard() -> void:
 	var view := get_viewport().get_visible_rect().size
 	check(plate.get_global_rect().end.x <= view.x * 0.951 and plate.get_global_rect().position.x > view.x * 0.6, "inside the television's edge, at the right")
 	check(words._rows[0].label.get_theme_font_size("font_size") * 1080.0 / 720.0 >= 26.0, "large enough to read from a sofa")
-	Settings.put("subtitles", false)
+	Settings.put("captions", "speech")
 	await frames(3)
 	same(words.shown().size(), 0, "off is off")
 	Sound.play(&"gurgle", here + Vector3(-9, 0, 0))
 	await frames(3)
 	same(words.shown().size(), 0, "and stays off")
-	Settings.put("subtitles", true)
+	Settings.put("captions", "all")
 	await stop(m)
 
 

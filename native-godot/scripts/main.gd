@@ -40,6 +40,8 @@ const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const NAMELESS := "Walker"
 ## The village's part of a journey, beside the realm's own tables: the hill as it was dug, and where exactly we stood.
 const KEEPER := "village"
+## By its path: two scripts that name each other are never let go, nor the letters they hold.
+const TITLE := "res://scenes/title.tscn"
 const FILLED_IN := "The hill has filled in since you were last here."
 ## How near one stands to talk and to gather (web/src/game/Game.ts).
 const TALK_REACH := 2.4
@@ -189,7 +191,7 @@ func _to_title() -> void:
 	Net.leave()
 	show_screen("")
 	get_tree().paused = false
-	get_tree().change_scene_to_file(Title.SCENE)
+	get_tree().change_scene_to_file(TITLE)
 
 
 ## Closes the journey without writing it: what is worth keeping has been written before.

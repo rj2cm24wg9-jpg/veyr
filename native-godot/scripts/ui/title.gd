@@ -4,26 +4,34 @@ extends CanvasLayer
 ## four places to keep one in, a name for a new one, the settings. It opens nothing itself: it says to Main which, and goes.
 
 const VILLAGE := "res://scenes/main.tscn"
-const SCENE := "res://scenes/title.tscn"
 const LONGEST_NAME := 18 ## as in the browser game's own page for it
 const WIDE := 640.0
 const TALL := 380.0 ## of a page, letters and all
 
 var page := ""
-var _face := Control.new()
-var _name := Label.new()
-var _line := Label.new()
-var _about := Label.new()
-var _list := VBoxContainer.new()
-var _scroll := ScrollContainer.new()
-var _legend := HBoxContainer.new()
-var _panel := PanelContainer.new()
+var _face: Control
+var _name: Label
+var _line: Label
+var _about: Label
+var _list: VBoxContainer
+var _scroll: ScrollContainer
+var _legend: HBoxContainer
+var _panel: PanelContainer
 var _repeat := MenuRepeat.new()
 var _place := 0
 var _cards: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	# only now: a scene that is opened and never shown would leave them behind
+	_face = Control.new()
+	_name = Label.new()
+	_line = Label.new()
+	_about = Label.new()
+	_list = VBoxContainer.new()
+	_scroll = ScrollContainer.new()
+	_legend = HBoxContainer.new()
+	_panel = PanelContainer.new()
 	Settings.apply_sound()
 	Pad.release_all()
 	Pad.menu = true

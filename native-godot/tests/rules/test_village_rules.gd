@@ -716,3 +716,37 @@ func test_friends_trade_within_their_places() -> void:
 			check(done.ok and r._count(ids[1], "wpn_iron_sword") == 1, "one for one goes through with a full bag: %s" % done.get("why", done.get("error", "")))
 		else:
 			check(not done.ok and done.get("why", "") == "full" and r._count(ids[0], "wpn_iron_sword") == 2, "a gift into a full bag does not")
+
+
+func test_the_ore_under_the_land() -> void:
+	_open_up("Wren", [["wpn_stone_pick", 1]])
+	same(Game.at_once("land_ore", {"broke": {"mat_cloth": 1}}).get("error", ""), "The rock did not give that", "only what is ore")
+	same(Game.at_once("land_ore", {"broke": {"mat_silver": 1}}).get("error", ""), "That rock wants a stronger pick", "silver wants a better pick")
+	same(Game.at_once("land_ore", {"broke": {"mat_tin": 7}}).get("error", ""), "The rock did not give that", "no more than a swing can")
+	same(Game.at_once("land_ore", {"broke": {"mat_tin": 2}}).get("got", {}), {"mat_tin": 2}, "tin comes loose anywhere in the land")
+	same(Game.count("mat_tin"), 2, "and is in the bag")
+	_shut()
+
+
+func test_what_a_cave_holds_is_found_once() -> void:
+	_open_up("Wren", [["wpn_stone_pick", 1]])
+	var fern: Dictionary = GameData.table("caves")["cave_fernhollow"]
+	var moss: Dictionary = GameData.table("caves")["cave_mosshollow"]
+	same(Game.at_once("find", {"id": "c_nowhere"}).get("error", ""), "There is nothing like that", "no such hoard")
+	same(Game.at_once("find", {"id": moss.vein}).get("error", ""), "Too far away", "a wall is broken from close by")
+	_go(Vector2(fern.x, fern.z))
+	var row: Dictionary = GameData.table("cave_layouts")["cave_fernhollow"].finds.filter(func(f: Dictionary) -> bool: return f.id == "c_cave_fernhollow")[0]
+	var had: Array = row.loot.map(func(one: Array) -> int: return Game.count(one[0]))
+	check(not Game.at_once("find", {"id": row.id}).has("error"), "a hoard is opened")
+	for i: int in row.loot.size():
+		same(Game.count(row.loot[i][0]) - had[i], int(row.loot[i][1]), "which holds %s" % row.loot[i][0])
+	same(Game.codex.get("fd"), [row.id], "the diary has it, where the web game keeps it")
+	same(Game.at_once("find", {"id": row.id}).get("error", ""), "You have found that already", "and only once")
+	Game.note("read", true)
+	same(Game.at_once("codex").get("fd"), [row.id], "a later note loses nothing of it")
+	_go(Vector2(moss.x, moss.z))
+	same(Game.at_once("find", {"id": moss.vein}).get("error", ""), "That wants a Copper Pick", "the wall wants its pick")
+	_put("wpn_copper_pick")
+	check(not Game.at_once("find", {"id": moss.vein}).has("error"), "which breaks it")
+	same([Game.count("mat_dusk_quartz"), Game.codex.get("mg")], [2, [moss.vein]], "and it pays")
+	_shut()

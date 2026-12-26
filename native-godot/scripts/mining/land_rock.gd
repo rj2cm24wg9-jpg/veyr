@@ -278,12 +278,12 @@ func _stop(air: PackedFloat32Array, s: CaveNet.Shape, from: Vector3i) -> void:
 				air[i] = maxf(air[i], s.w - (Vector3(from + Vector3i(x, y, z)) * 0.5).distance_to(s.a))
 
 
-## What the caves put into the rock: the live game's seams, and the ore that shuts a way.
+## What the caves put into the rock: the live game's seams, and the one before Moss Hollow's way down.
 func _fill(c: Vector3i, density: PackedByteArray, material: PackedByteArray) -> void:
 	var corner := Vector3(c) * 8.0
 	var from := c * 16
 	for s in net.near(corner, corner + Vector3.ONE * 7.5):
-		if s.kind != CaveNet.SEAM and s.kind != CaveNet.PLUG:
+		if s.kind != CaveNet.SEAM:
 			continue
 		var box := _box(s, from)
 		for y in range(box[0].y, box[1].y + 1):
@@ -291,7 +291,7 @@ func _fill(c: Vector3i, density: PackedByteArray, material: PackedByteArray) -> 
 				for x in range(box[0].x, box[1].x + 1):
 					var i := x + 16 * (z + 16 * y)
 					var m := material[i]
-					if density[i] < DeepRock.SURFACE or m == DeepRock.BEDROCK or m == DeepRock.SKY or s.kind == CaveNet.SEAM and m > DeepRock.TIN:
+					if density[i] < DeepRock.SURFACE or m == DeepRock.BEDROCK or m == DeepRock.SKY or m > DeepRock.TIN:
 						continue
 					var p := from + Vector3i(x, y, z)
 					if (Vector3(p) * 0.5).distance_to(s.a) < s.w + 0.5 * _rough.get_noise_3d(p.x, p.y, p.z):

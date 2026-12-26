@@ -2,6 +2,7 @@ extends WildsShape
 ## A land to try the caves in: as wide as the live game's starter land, low hills, and ground everywhere, for Hearthfen's
 ## own floor is not laid over it.
 
+const WIDE := Rect2(-236, -212, 348, 284) ## where it ends
 
 func _init() -> void:
 	super()

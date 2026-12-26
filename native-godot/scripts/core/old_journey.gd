@@ -37,7 +37,7 @@ static func as_realm(old: Dictionary) -> Dictionary:
 	me["quests"] = lived.quests
 	me["owed"] = lived.owed
 	for mark in lived.marks:
-		if mark != "read":
+		if mark != "read" and not mark.left(2) in JourneyProgress.FOUND:
 			me["flags"][mark] = true
 	if lived.marks.has("ember"):
 		me["mana_max"] = 30 + 2 * (lived.level() - 1)
@@ -46,7 +46,8 @@ static func as_realm(old: Dictionary) -> Dictionary:
 		if lived.flags.has(GameData.bosses[boss].flag):
 			_fallen(out, id, boss)
 	me["items"] = _bag(was.get("bag", []), lived.crowns)
-	out["codexes"] = {id: {"read": lived.marks.has("read"), "sb": lived.beats, "follow": lived.follow}}
+	out["codexes"] = {id: {"read": lived.marks.has("read"), "sb": lived.beats, "follow": lived.follow,
+		"fd": lived.marks.filter(func(m: String) -> bool: return m.left(2) in ["c_", "s_"]), "mg": lived.marks.filter(func(m: String) -> bool: return m.begins_with("v_"))}}
 	out[Main.KEEPER] = _village(was, old.get("dig", {}))
 	return out
 

@@ -22,6 +22,14 @@ class Mouth:
 	func place(x: float, z: float) -> Vector2:
 		return at + aside * x + into * z
 
+	## The mouth's own frame in the world: x aside, y up from the threshold, z the way in.
+	func frame() -> Transform3D:
+		return Transform3D(Basis(Vector3.UP, atan2(into.x, into.y)), Vector3(at.x, ground, at.y))
+
+	func from_world(where: Vector3) -> Vector3:
+		var p := Vector2(where.x, where.z) - at
+		return Vector3(p.dot(aside), where.y - ground, p.dot(into))
+
 
 var under: WildsShape
 var bounds := Rect2() ## where the land ends
@@ -40,7 +48,7 @@ func _init(p_under: WildsShape = null, p_bounds := Rect2(), like: CaveLand = nul
 		opens = like.opens
 		return
 	under = p_under if p_under else WildsShape.new()
-	bounds = p_bounds if p_bounds.has_area() else BOUNDS
+	bounds = p_bounds if p_bounds.has_area() else ends(under)
 	for c: Dictionary in GameData.table("caves").values():
 		var p := GameData.from_web(c.x, c.z)
 		# a floor laid over the land has no ground to open
@@ -60,6 +68,13 @@ func _init(p_under: WildsShape = null, p_bounds := Rect2(), like: CaveLand = nul
 			for v in range(-5, 6):
 				var q := m.place(v, u)
 				opens[column(q.x, q.y)] = true
+
+
+## Where a land says it ends: BOUNDS, or as far as LIMIT each way.
+static func ends(of: WildsShape) -> Rect2:
+	var said := (of.get_script() as Script).get_script_constant_map()
+	var far: float = said.get("LIMIT", 256.0)
+	return said.get("BOUNDS", Rect2(-far, -far, far * 2.0, far * 2.0))
 
 
 static func column(x: float, z: float) -> Vector2i:
@@ -124,10 +139,18 @@ func gone(x: float, z: float) -> bool:
 
 ## None on a mound, and none in the way to it.
 func trees(cell: Vector2i) -> Array[Vector4]:
-	return under.trees(cell).filter(func(t: Vector4) -> bool:
-		return mouths.all(func(m: Mouth) -> bool:
-			var p := Vector2(t.x, t.z) - m.at
-			return p.distance_to(m.into * 2.0) > REACH and (absf(p.dot(m.aside)) > 4.5 or absf(p.dot(m.into)) > REACH + 2.0)))
+	return under.trees(cell).filter(func(t: Vector4) -> bool: return _off_mouths(Vector2(t.x, t.z)))
+
+
+## The same, of a land that knows each tree's kind, turn and size.
+func stands(cell: Vector2i) -> Array:
+	return (under.call(&"stands", cell) as Array).filter(func(s: RefCounted) -> bool: return _off_mouths(Vector2(s.at.x, s.at.z)))
+
+
+func _off_mouths(at: Vector2) -> bool:
+	return mouths.all(func(m: Mouth) -> bool:
+		var p := at - m.at
+		return p.distance_to(m.into * 2.0) > REACH and (absf(p.dot(m.aside)) > 4.5 or absf(p.dot(m.into)) > REACH + 2.0))
 
 
 ## The ground over one column at every half metre, in the deep's points, just as the land's own mesh has it: [how high, how

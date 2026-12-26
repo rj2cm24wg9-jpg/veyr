@@ -11,6 +11,9 @@ const BELL := "q_bell"
 ## Steps that, once so, stay so: one of these further on passes the steps before it.
 const LASTING: Array[String] = ["flag", "boss", "cflag", "level"]
 
+## How the names of a cave's hoards, rune stones and ore walls begin.
+const FOUND: Array[String] = ["c_", "s_", "v_"]
+
 var _growth := Growth.new()
 var _grown_from: Dictionary = {}
 var _shown: Array = []
@@ -72,6 +75,9 @@ func mark(id: String) -> bool:
 			Game.note("read", true)
 		"talked":
 			ok = not Game.at_once("char_flag", {"flag": "talked"}).has("error")
+		_ when id.left(2) in FOUND:
+			Game.beat() # nearness is measured from the last beat
+			ok = not Game.at_once("find", {"id": id}).has("error")
 		_:
 			push_error("Nobody keeps a mark called " + id)
 			ok = false
@@ -223,6 +229,7 @@ func _take_in() -> void:
 	for f: String in ["talked", "ember"]:
 		if _my_flag(f):
 			marks.append(f)
+	marks.append_array(_words(Game.codex.get("fd")) + _words(Game.codex.get("mg")))
 	flags.clear()
 	for id: String in GameData.bosses:
 		if _world_flag(GameData.bosses[id].flag):

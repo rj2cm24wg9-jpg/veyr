@@ -16,6 +16,9 @@ const HILL_REACH := 25.0
 const HILL_ORE: Dictionary = {"mat_stone": 2, "mat_copper": 2, "mat_coal": 3, "mat_iron": 4}
 const HILL_MOST := 6
 const HILL_MOST_ALL := 9
+## From a cave's mouth to its ore wall and whoever breaks it, and to the far end of the widest.
+const WALL_REACH := 8.0
+const CAVE_WIDE := 130.0
 
 
 # ------------------------------------------------------------------ what the ground gives
@@ -201,20 +204,37 @@ func _rule_hill_ore(a: Dictionary) -> Dictionary:
 	var m := _my_member()
 	if m.is_empty():
 		return {}
-	var id: String = _me["id"]
 	if m["x"] == null or not _near(m, "over", HILL.x, HILL.y, HILL_REACH + 9.5 * minf(_age(m), 2)):
 		return _refuse("Too far away")
+	return _broke(m, a, HILL_ORE, "The hill did not give that")
+
+
+## The same of the rock under the land, which has every ore (DeepField).
+func _rule_land_ore(a: Dictionary) -> Dictionary:
+	var m := _my_member()
+	if m.is_empty():
+		return {}
+	if m["zone"] != "over":
+		return _refuse("Too far away")
+	var gives: Dictionary = {}
+	for ore: Dictionary in GameData.ores.values():
+		gives[ore.item] = int(ore.tier)
+	return _broke(m, a, gives, "The rock did not give that")
+
+
+func _broke(m: Dictionary, a: Dictionary, gives: Dictionary, no: String) -> Dictionary:
+	var id: String = _me["id"]
 	var broke: Dictionary = a["broke"] if a.get("broke") is Dictionary else {}
 	var all := 0
 	var tier := 0
 	for item: Variant in broke:
-		var n := _whole(broke, item, 0) if item is String and HILL_ORE.has(item) else 0
+		var n := _whole(broke, item, 0) if item is String and gives.has(item) else 0
 		if n < 1 or n > HILL_MOST:
-			return _refuse("The hill did not give that")
+			return _refuse(no)
 		all += n
-		tier = maxi(tier, HILL_ORE[item])
+		tier = maxi(tier, gives[item])
 	if all < 1 or all > HILL_MOST_ALL:
-		return _refuse("The hill did not give that")
+		return _refuse(no)
 	if _pick_tier(id) < tier:
 		return _refuse("That rock wants a stronger pick")
 	if _me["flags"].get("mine_at") is String and _us(_me["flags"]["mine_at"]) > _now - GATHER_GAP:
@@ -231,6 +251,46 @@ func _rule_hill_ore(a: Dictionary) -> Dictionary:
 		if fits > 0:
 			got[item] = fits
 	return {"items": _items_json(id), "got": got, "full": full}
+
+
+## A hoard, a rune stone or the ore wall of a cave, `id`, found: once for each character, kept in the diary where the web game
+## keeps them (`fd`, and `mg` for a wall) and paid as there (Game.ts takeFind, breakVein). The cave lies under the land here,
+## so how near is measured from its mouth.
+func _rule_find(a: Dictionary) -> Dictionary:
+	var m := _my_member()
+	if m.is_empty():
+		return {}
+	var id: String = _me["id"]
+	var what := _text(a, "id")
+	var cave: Dictionary = {}
+	var row: Dictionary = {}
+	for c: Dictionary in GameData.table("caves").values():
+		for f: Dictionary in GameData.table("cave_layouts")[c.id].finds:
+			if f.id == what:
+				cave = c
+				row = f
+		if c.get("vein", "") == what and what != "":
+			cave = c
+			for v: Dictionary in GameData.rows("veins"):
+				row = v if v.id == what else row
+	if row.is_empty():
+		return _refuse("There is nothing like that")
+	var wall: bool = row.kind == "vein"
+	if not _near(m, cave.host, cave.x, cave.z, (WALL_REACH if wall else CAVE_WIDE) + 9.5 * minf(_age(m), 2)):
+		return _refuse("Too far away")
+	if wall and _pick_tier(id) < int(row.tier):
+		return _refuse("That wants %s" % row.needs)
+	var page: Dictionary = codexes.get(id, {}).duplicate(true)
+	var had: Array = page["mg" if wall else "fd"] if page.get("mg" if wall else "fd") is Array else []
+	if what in had:
+		return _refuse("You have found that already")
+	page["mg" if wall else "fd"] = had + [what]
+	_put(codexes, id, page)
+	_touch(&"codex", id)
+	var full := 0
+	for one: Array in row.get("loot", []):
+		full += int(one[1]) - _earn(id, one[0], int(one[1]))
+	return {"items": _items_json(id), "codex": page.duplicate(true), "full": full}
 
 
 func _seam_json(node: String, left: int, regrow: Variant) -> Dictionary:

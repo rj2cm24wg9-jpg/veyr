@@ -80,7 +80,7 @@ static func _on_ford(x: float, z: float) -> bool:
 
 
 func _ready() -> void:
-	site = DigSite.new()
+	site = DigLand.new()
 	var hill := GameData.from_web(DIG_AT.x, DIG_AT.y)
 	var half := site.half_width()
 	site.position += hill - Vector3(half.x, 0, half.y)

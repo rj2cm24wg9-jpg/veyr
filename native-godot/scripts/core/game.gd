@@ -150,6 +150,8 @@ func _heed(rule: String, r: Dictionary) -> void:
 	if rule == "member_flag" and r.has("flags"):
 		member_flags = r["flags"].duplicate()
 		changed.emit(&"flags")
+	if rule == "find" and r.has("codex"): # the rule wrote in the diary itself
+		codex = r["codex"].duplicate(true)
 
 
 ## The same, telling the player when the realm says no.

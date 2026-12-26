@@ -8,7 +8,7 @@ var _failed := 0
 var _shots := ""
 const OpenLand := preload("res://tests/caves/open_land.gd")
 
-var land := CaveLand.new(OpenLand.new(), OpenLand.BOUNDS)
+var land := CaveLand.new(OpenLand.new(), OpenLand.WIDE)
 var stream: LandStream
 var site: LandSite
 var focus := Node3D.new()

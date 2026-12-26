@@ -60,7 +60,7 @@ func test_fighting() -> void:
 	if p.holding_pick():
 		await tap(JOY_BUTTON_Y)
 	var foe := Foes.by_key("w2")
-	p.global_position = foe.global_position + Vector3(0, 0.1, 1.6)
+	p.place_at(Vector3(foe.global_position.x, 0, foe.global_position.z + 1.6)) # on the ground, which slopes here
 	p.face(Vector3.FORWARD)
 	Foes.held = true # it stands for it: this is about the hand, not the foe
 	await tap(JOY_BUTTON_A)

@@ -26,6 +26,8 @@ const LEVEL_WIDE := 0.7
 ## What is touched this near the bare ground is the ground, which stops nobody however steep it is.
 const ON_GROUND := 0.3
 const TOUCH := 0.0005
+## Deeper under the grass than this one is in a cave or a pit (LandSite.is_below).
+const UNDER := 0.6
 const SLIP := Vector3(0.013, 0, 0.007)
 
 ## Beside the bedroll, and which way one looks there: who fell wakes here, and a journey begins here (web/src/game/Game.ts).
@@ -124,6 +126,9 @@ func surface_at(x: float, z: float) -> StringName:
 
 ## What a step at `at` falls on: in the hill, the rock or the earth of the tunnel.
 func underfoot(at: Vector3) -> StringName:
+	var under := _under()
+	if under and (_site as DigLand).is_below(at):
+		return &"dirt" if under.of_land().material_near(at) in [DeepRock.SOIL, DeepRock.SKY] else &"stone"
 	return StringName(VillageSound.ground(village, at))
 
 
@@ -180,10 +185,8 @@ func push_out(x: float, z: float, r: float, y: float) -> Vector2:
 	return Vector2(at.x, at.z)
 
 
-## Whether somebody who stands at `at` is shut in rock nobody has dug: whoever has to be freed.
+## Whether somebody who stands at `at` is shut in rock nobody has dug, in the hill or under the land: whoever has to be freed.
 func is_deep_in_rock(at: Vector3) -> bool:
-	if not _hill.has_point(at):
-		return false
 	for up: float in [0.3, 1.0, 1.6]:
 		if _rock(at + Vector3(0, up, 0)) > 0.0:
 			return true
@@ -198,20 +201,23 @@ func _floor(x: float, z: float, y: float, ground: float) -> float:
 	_harden(x, z)
 	var from := Vector3(x, y + STEP, z)
 	var hill := x > _hill.position.x and x < _hill.end.x and z > _hill.position.z and z < _hill.end.z
+	var dug := hill or _is_open(x, z, y)
 	if not is_finite(y):
 		from.y = _hill.end.y if hill else maxf(ground, _planks(x, z)) + HEAD
 		y = from.y - STEP
-	elif hill:
+	elif dug:
 		# in the roof of a tunnel, as when somebody jumps in it: the floor is under the first room below
 		while _rock(from) > 0.0:
 			from.y -= STEP * 0.5
 			if from.y < y - HEAD:
-				return y # shut in: no floor, and no fall
+				# shut in: no floor, and no fall. Who only sank into whole ground, as on a slope, is lifted out of it
+				return ground if not hill and y > ground - HEAD and not _is_open(x, z, INF) else y
 	_ray.from = from
-	_ray.to = Vector3(x, minf(LOW, from.y - 1.0), z)
+	_ray.to = Vector3(x, minf(LOW, from.y + LOW), z)
 	var hit := _space.intersect_ray(_ray)
-	var h: float = hit.position.y if hit else ground
-	if hill and h < y - STEP and from.y > y:
+	# where the land is dug and nothing lies below yet, the rock is still being laid: nobody is lifted to the grass for that
+	var h: float = hit.position.y if hit else minf(ground, y) if dug and not hill else ground
+	if dug and h < y - STEP and from.y > y:
 		# a ray may slip through where two of the rock's faces meet: a drop is asked for twice
 		_ray.from += SLIP
 		_ray.to += SLIP
@@ -262,7 +268,7 @@ func _push_ball(at: Vector3, r: float) -> Vector2:
 		at.x += out.x
 		at.z += out.y
 	# deep in the rock there is no skin to touch
-	if _hill.has_point(at) and _rock(at) > 0.0:
+	if _rock(at) > 0.0:
 		var e := DigField.CELL
 		var way := Vector2(_rock(at - Vector3(e, 0, 0)) - _rock(at + Vector3(e, 0, 0)), _rock(at - Vector3(0, 0, e)) - _rock(at + Vector3(0, 0, e)))
 		return Vector2(at.x, at.z) + (way.normalized() if way != Vector2.ZERO else Vector2.RIGHT) * e
@@ -288,9 +294,9 @@ func _level(met: Array[Vector3], r: float, share: float) -> Vector2:
 	return out
 
 
-## Whether a point somebody touches is the land itself. The hill's rock is none of it: that is dug, and may be a wall.
+## Whether a point somebody touches is the land itself. Rock that is dug is none of it, and may be a wall.
 func _is_ground(at: Vector3) -> bool:
-	return not _hill.has_point(at) and absf(at.y - height_at(at.x, at.z)) < ON_GROUND
+	return not _hill.has_point(at) and not _is_open(at.x, at.z, INF) and absf(at.y - height_at(at.x, at.z)) < ON_GROUND
 
 
 ## The shortest way out of a house may be over its roof. The web's way instead: along the ground, from the middle out by the
@@ -324,8 +330,23 @@ func _out_of_box(at: Vector3, r: float, below: float) -> Vector2:
 	return Vector2.ZERO
 
 
-## How far inside the hill's rock a point is, in the field's own measure: over 0 is rock, its skin lies at 0.
+## The rock under the land, once Digging has opened it.
+func _under() -> LandSite:
+	return (_site as DigLand).land if _site is DigLand else null
+
+
+## Whether the land has rock to stand in at a place, and not only its skin: it is open there, or `y` lies under the grass.
+func _is_open(x: float, z: float, y: float) -> bool:
+	var under := _under()
+	if under == null:
+		return false
+	return under.of_land().is_open(CaveLand.column(x, z)) or y < height_at(x, z) - UNDER
+
+
+## How far inside rock that can be dug a point is, in the field's own measure: over 0 is rock, its skin lies at 0.
 func _rock(at: Vector3) -> float:
+	if not _hill.has_point(at):
+		return _under().of_land().thick(at) - (DeepRock.SURFACE - 0.5) if _is_open(at.x, at.z, at.y) else -float(DigField.SURFACE)
 	var f := _site.field
 	var p := (at - _hill.position) / DigField.CELL
 	var c := Vector3i(p.floor())

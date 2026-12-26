@@ -28,7 +28,7 @@ const TILT := 1.7
 const AGAIN := 0.25
 const FAR_FOV := 60.0
 const LANTERN := Color("ffc890")
-## Below this there is no ground left to land on.
+## `lowest`, where nothing can be dug.
 const LOST := -20.0
 
 var growth := Growth.new()
@@ -43,6 +43,8 @@ var mana := 0.0
 var max_mana := 0.0
 var max_hp := 100.0
 var hunger := 80.0
+## Below this there is no ground left to land on. Digging opens the land under it.
+var lowest := LOST
 ## Where a hero who falls out of the world is set down.
 var home := Vector3.ZERO
 var velocity := Vector2.ZERO
@@ -1159,7 +1161,7 @@ func _physics_process(dt: float) -> void:
 		_tired = 0.4
 	velocity = velocity.lerp(way * want, 1.0 - exp(-dt * (10.0 if want > 0.0 else 14.0)))
 	_walk(dt)
-	if global_position.y < LOST:
+	if global_position.y < lowest:
 		place_at(home)
 	_turn(dt)
 	_mend(dt)

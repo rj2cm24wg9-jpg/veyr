@@ -256,9 +256,9 @@ func whistle() -> void:
 		super()
 
 
-## The moment a swing lands: rock if a pick is held and rock is what it points at, otherwise whatever is in the arc.
+## The moment a swing lands: whoever is in its arc, and if nobody is and a pick is held, the rock it points at.
 func strike() -> void:
-	if holding_pick():
+	if holding_pick() and not _meets():
 		var hit := rock_ahead()
 		if not hit.is_empty():
 			mine_at(hit.position, hit.normal)
@@ -268,6 +268,12 @@ func strike() -> void:
 		action = "light1"
 	_land_swing()
 	action = was if not was in SWINGS else action
+
+
+func _meets() -> bool:
+	var move := Moves.of(outfit.family(), action if action in SWINGS else "light1")
+	var reach := float(outfit.weapon["range"]) + float(move["reach"])
+	return Target.all.any(func(t: Target) -> bool: return t.open() and _in_swing(t, reach, float(move["arc"])))
 
 
 func rock_ahead() -> Dictionary:
@@ -300,7 +306,7 @@ func mine_at(where: Vector3, normal: Vector3) -> Dictionary:
 	if not r.drops.is_empty():
 		_tell()
 		Game.beat() # the realm measures from where it last heard us
-		var answer := Game.at_once("hill_ore", {"broke": r.drops})
+		var answer := Game.at_once("land_ore" if site is DigLand and (site as DigLand).in_land(where) else "hill_ore", {"broke": r.drops})
 		if answer.has("error"):
 			Game.say(str(answer.error))
 		else:
@@ -405,9 +411,9 @@ func boss_here() -> Target:
 	return null
 
 
-## A tunnel in the hill has no sky either.
+## A tunnel has no sky either, in the hill or under the land.
 func gloom() -> float:
-	if site and site.is_inside_tree():
+	if site and site.is_inside_tree() and not (site is DigLand and (site as DigLand).in_land(global_position) and not (site as DigLand).is_below(global_position)):
 		var over := site.to_local(global_position + Vector3(0, 2.2, 0))
 		for i in 12:
 			if site.field.solid(over + Vector3(0, i * DigField.CELL, 0)):

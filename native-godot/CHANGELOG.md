@@ -36,6 +36,10 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   name and distance says where they are when they are out of sight.
 - **Playing together:** on a slow home network the rock no longer jumps back after a guest's swing, and a guest's blow or ember is no
   longer lost because the host had not yet heard where they stand.
+- **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
+  Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
+- **Three caves** to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper
+  Pick. A hoard and a rune stone in each, names and warnings as you go in, and more caves under them.
 - **Sound:** in a game started the normal way most of the village stayed silent (0.2.29.0). It is heard now: also the villagers' steps,
   the fires, the picks from under the hill, and Cookie's key, which ticks before he pecks.
 - **Sound:** free recordings play in place of the ones that wait for their licence, chosen to sound like them: birds and wind are heard

@@ -135,8 +135,8 @@ func _ready() -> void:
 	_apply_volumes()
 
 
-## Quitting with sounds still playing leaves them held, which the engine reports as an error: stop them and give
-## the mixer the moment it needs to let go.
+## Quitting with sounds still playing leaves them held, which the engine reports as an error: stop them, and wait until the
+## mixer has been round, which is when it lets go. It comes every few milliseconds on a console, every 93 with no screen.
 func _exit_tree() -> void:
 	silence()
 	soundtrack.stop_all()
@@ -144,7 +144,10 @@ func _exit_tree() -> void:
 	beds.stop_all()
 	pool.release()
 	Fetch.tidy(true)
-	OS.delay_msec(60)
+	for i in 2: # a device that asks for less than a step of the mixer may be served from the last one
+		var from := Time.get_ticks_usec()
+		while AudioServer.get_time_since_last_mix() * 1000000.0 > Time.get_ticks_usec() - from and Time.get_ticks_usec() - from < 300000:
+			OS.delay_msec(2)
 
 
 func _process(delta: float) -> void:

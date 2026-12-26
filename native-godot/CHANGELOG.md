@@ -22,8 +22,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
 - **Sound:** Hearthfen is heard. Steps change with the ground; swings, shields, wounds and the pick in the rock sound from where
-  they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, and her music box runs down
-  as she does. Wind, birds, the forge, the bell with no rope, three knocks from under the hill, and music for a calm and for a fight.
+  they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his key ticks before he
+  charges, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope, the picks and the
+  three knocks from under the hill, and music for a calm and for a fight.
+- **Sound:** in a game started the normal way most of the village stayed silent (0.2.29.0). It is heard now.
 - **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
 - **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. It follows the
   Subtitles setting.

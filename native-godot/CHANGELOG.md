@@ -62,9 +62,6 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   menu) sets it aside if you want a new one.
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
-- **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
-  with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
-- **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
   lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
   turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
@@ -122,6 +119,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
   with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
 - **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
+- **Laying stone:** LB and D-pad down sets a stone from the bag where you look, in a cave, a tunnel or a hole you dug: a step, a wall,
+  a hole filled again. Hold it for more. The pick takes it out again and you have your stone back. Nothing goes on top of the grass,
+  over a hoard or on somebody's feet, and a friend sees it too.
 - **Spiders and bats** live in Fernhollow and the Bramble Grotto, the web game's own nine in their own rooms. They come with the real
   Hearthfen: until then those two caves are shut, and Moss Hollow is peaceful, as it is in the browser. They stay in their cave,
   strike a friend who goes down alone as well, and nothing of the village shows through the dark any more.

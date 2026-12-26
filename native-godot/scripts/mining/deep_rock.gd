@@ -45,7 +45,7 @@ const LAYERS: Array[Dictionary] = [
 const COLORS := {
 	TIN: Color("b9b3a4"), AMETHYST: Color("8a5cc0"), DUSKQUARTZ: Color("f0a878"), SILVER: Color("cfd2de"), GOLD: Color("e0ac48"),
 	BLACKIRON: Color("37364e"), BLIGHTSILVER: Color("8fb878"), RIMEGLASS: Color("8fd8ee"), SAPPHIRE: Color("3f6ed0"),
-	GRAVEIRON: Color("b08c60"), RUBY: Color("c83c4a"), EMBERITE: Color("ff8a3c"), VEYRHEART: Color("ff5a50"), RUBBLE: Color("a2968a"),
+	GRAVEIRON: Color("b08c60"), RUBY: Color("c83c4a"), EMBERITE: Color("ff8a3c"), VEYRHEART: Color("ff5a50"), RUBBLE: Color("8a7f75"),
 }
 
 ## The ores that ores.json says shine.

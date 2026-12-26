@@ -41,6 +41,37 @@ class CaveConsole:
 		if there.has("act"):
 			there.act.call()
 
+	func look_down(stones: int) -> void:
+		var bag: Inventory = main.player.bag
+		bag.take("mat_stone", bag.count_of("mat_stone"))
+		bag.add("mat_stone", stones, true)
+		main.player.set_first_person(true)
+		main.player.face(Vector3(1, 0, 0))
+		main.player.look(0, 9.0) # as far up as it goes, and down from there
+		main.player.look(0, -2.5 / Settings.part("look_speed"))
+
+	func lay_one() -> Array:
+		main.player.controls = true
+		var field: LandField = main.world.site.land.of_land()
+		for i in 24: # somewhere in the hole where there is room for one
+			var hit := main.player.rock_ahead()
+			if hit and field.room_for(hit.position + hit.normal * 0.35).size() > 9:
+				break
+			main.player.look(0, 0.06 / Settings.part("look_speed"))
+		var laid: bool = main.systems["earthworks"].lay()
+		main.player.controls = false
+		return [laid, stones_left(), main.hud._line.text]
+
+	func stones_left() -> int:
+		return main.player.bag.count_of("mat_stone")
+
+	## As a console would that asks for what is not allowed: a stone far away.
+	func cheat() -> void:
+		main.player.bag.add("mat_stone", 1, true)
+		main.player.bag.take("mat_stone", 1)
+		main.systems["earthworks"]._sent += 1
+		Net.send(&"lay", [Vector3(0, -8, 60), PackedInt32Array([0, -16, 120])])
+
 	## The creature that lives in the open caves, and where one stands to be seen by it; "" if none does.
 	func den() -> Array:
 		for l in main.world.site.land.of_land().rock().net.live:
@@ -157,6 +188,28 @@ func _play() -> void:
 	was = land(ash).sum
 	ash.ask(["delve", 3, 0.0])
 	settle(bea, "and the host's the guest's", func(d: Dictionary) -> bool: return d.sum != was and d.sum == land(ash).sum)
+	for c in two:
+		var other := bea if c == ash else ash
+		was = land(other).sum
+		c.ask(["go", PIT + Vector3(8 if c == ash else 12, 0, 8)])
+		settle(c, c.name + " is on whole ground", is_ready)
+		OS.delay_msec(500)
+		c.ask(["delve", 1, 1.3])
+		settle(other, "both have the hole", func(d: Dictionary) -> bool: return d.sum == land(c).sum)
+		was = land(other).sum
+		c.ask(["look_down", 3])
+		OS.delay_msec(300)
+		var laid: Array = c.ask(["lay_one"])
+		ok(laid[0] and laid[1] == 2, c.name + " lays a stone in the hole", laid)
+		settle(other, "and the other has it too", func(d: Dictionary) -> bool: return d.sum != was and d.sum == land(c).sum)
+	was = land(ash).sum
+	var stones: int = bea.ask(["stones_left"])
+	bea.ask(["cheat"])
+	var end := Time.get_ticks_msec() + 5000
+	while bea.ask(["stones_left"]) == stones and Time.get_ticks_msec() < end:
+		OS.delay_msec(50)
+	same(bea.ask(["stones_left"]), stones + 1, "a stone the host refuses goes back into the bag")
+	same(land(ash).sum, was, "and lies nowhere")
 	bea.ask(["lose"])
 	ok(land(bea).sum != land(ash).sum, "a lost swing leaves two grounds")
 	settle(bea, "and they are mended", func(d: Dictionary) -> bool: return d.sum == land(ash).sum)

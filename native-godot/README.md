@@ -58,7 +58,7 @@ The shipping game's own layout, read from `web/src/game/`.
 | LB held + D-pad up | write to friends | Enter |
 | Menu | pause: save, settings, controls, play together, credits, start again; or the answer to a friend at the door | Esc |
 | LB held + Y | build: A or RT place, X salvage, Y turn, LB / RB piece, D-pad up / down reach, B leave | see the panel |
-| View, D-pad right, LB + A, D-pad down | gear, map, steed, earthworks: mapped, and say "not in the native prototype yet" | |
+| View, D-pad right, LB + A, D-pad down | gear, map, steed: mapped, and say "not in the native prototype yet" | |
 
 Settings, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
 action that was there takes the old place, and the page says so. Attack, block and sprint are held down, so they never go behind LB. Dead zones, camera curve, trigger point and stick swap are there too. In a menu

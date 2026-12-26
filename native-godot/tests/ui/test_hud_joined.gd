@@ -539,6 +539,8 @@ func test_no_button_is_dead() -> void:
 			check(m.player.building and news(m, was).contains("Homestead"), "build begins building, and says so: " + news(m, was))
 			await use(a)
 			check(not m.player.building and m.player.controls, "and the same button ends it")
+		elif a == "earth" and not Main.NOT_YET.has(a): # nor here: a stone is laid in the ground, and there is none in the bag yet
+			check(m.player.bag.count_of("mat_stone") == 0 and news(m, was).contains("No stone to lay."), "laying stone says what it wants: " + news(m, was))
 		elif m.hud.screen == "":
 			var why: Dictionary = Main.NOT_YET.get(a, {})
 			check(why.has("says") and news(m, was).contains(why.says), "%s opens nothing, so it has to say why: %s" % [a, news(m, was)])

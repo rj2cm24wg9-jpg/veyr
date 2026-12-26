@@ -8,6 +8,10 @@ const FIND_WIDE := 1.3 ## how far round a hoard or a rune stone the floor is kep
 const FIND_DEEP := 2.0
 const WALL := AABB(Vector3(-3.4, -0.5, -1.4), Vector3(6.8, 5.0, 4.2)) ## where a mouth's ore wall is struck: aside, up, in
 
+const LEVEL := 0.3 ## metres over the grass where stone may still lie: a filled hole is level, not a heap
+const ON_TOP := "Stone goes into a hole or a cave, not on top of the grass."
+
+var bodies: Array[AABB] = [] ## where nothing may be laid just now, because somebody stands there
 var land: CaveLand
 var holds: LandHolds
 var broken: Dictionary[Vector2i, bool] = {} ## columns (CaveLand.column) that are dug open
@@ -67,6 +71,42 @@ func wall_at(where: Vector3) -> String:
 		if walls.has(l.id) and WALL.has_point(l.mouth.from_world(where)):
 			return l.id
 	return ""
+
+
+## May stone be laid at a point? Nowhere a pick could not take it out again.
+func may_lay(p: Vector3i) -> bool:
+	if density_at(p) >= DeepRock.SURFACE or source.is_held(p) or rock().depth_at(p) < -LEVEL or why(p, 99) != "":
+		return false
+	var at := Vector3(p) * DeepRock.CELL
+	return not bodies.any(func(b: AABB) -> bool: return b.has_point(at))
+
+
+## The points one stone fills round a place, nearest first, as x, y, z after each other. Fewer in a tight corner, or none.
+func room_for(where: Vector3) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for p in _ball(where, LAY_RADIUS):
+		if out.size() >= PER_STONE * 3:
+			break
+		if may_lay(p):
+			out.append_array([p.x, p.y, p.z])
+	return out
+
+
+## Is there still room for a stone that somebody else says they laid?
+func is_room(points: PackedInt32Array, where: Vector3) -> bool:
+	for i in range(0, points.size(), 3):
+		var p := Vector3i(points[i], points[i + 1], points[i + 2])
+		if (Vector3(p) * DeepRock.CELL).distance_to(where) > LAY_RADIUS + 0.01 or not may_lay(p):
+			return false
+	return true
+
+
+## Fills them. What to draw again, as from dig().
+func fill(points: PackedInt32Array) -> Dictionary:
+	var out := {"changed": false, "cells": {}}
+	for i in range(0, points.size(), 3):
+		_edit(Vector3i(points[i], points[i + 1], points[i + 2]), 255, DeepRock.RUBBLE, out)
+	return out
 
 
 func why(p: Vector3i, pick_tier: int) -> String:

@@ -76,6 +76,11 @@ func _on_got(_from: int, what: StringName, data: Variant) -> void:
 		Net.send(&"ground", null)
 
 
+## Our own work on the ground may still be on its way to the host.
+func touched() -> void:
+	_swung_at = Time.get_ticks_msec()
+
+
 ## The layers whose boss still stands do not give.
 func _gates() -> void:
 	var table: Dictionary = GameData.table("godot/mine_layers")

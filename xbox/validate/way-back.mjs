@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
-import { aside, BASELINE, download, few, gh, hash, left, lostFrom, lostSettings, notAllowed, options, probe, record, sameGodot, say, seed, show, showFiles, without } from "./accept-native.mjs";
+import { aside, BASELINE, download, few, gh, hash, left, lostFrom, lostSettings, notAllowed, options, probe, record, sameGodot, say, seed, show, showFiles, startsThere, without } from "./accept-native.mjs";
 import { checkNative, openNative } from "./validate-native.mjs";
 import { nodeProblem, plain } from "./validate-package.mjs";
 
@@ -24,6 +24,7 @@ export function checkBack(p, accepted, { base = BASELINE, now = new Date() } = {
   const older = { "Veyrmarch.exe": was.app, "veyrmarch_engine.dll": was.engine, "Veyrmarch.pck": was.pck };
   const not = Object.keys(older).filter((f) => hash(p.get(f) ?? "") !== older[f]);
   out.push(say(`it is the game of ${was.version}, to the byte`, not.length && `not ${not.join(", ")}`));
+  out.push(startsThere(p.get("veyrmarch_engine.dll") ?? "", base));
   // the block map, the signature and what belongs to them are its own; the manifest may differ in the number only
   const rest = (q) => new Map(q.entries.filter((e) => !(e.name in older) && !/^Appx(BlockMap|Signature|Metadata)|^\[Content_Types\]/.test(e.name))
     .map((e) => [e.name, hash(e.name === "AppxManifest.xml" ? e.data().toString("utf8").replace(/(<Identity\b[^>]*\bVersion=")[\d.]+/, "$1") : e.data())]));

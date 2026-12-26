@@ -12,6 +12,8 @@
  "commits": {"76bb0eea0b4d88b5abfe886069041a52a2eaab3c":"Lane 6's game","3e27787fd861d2ab96129d51f419afe42834e54a":"the crash fixes"},
  "branches": ["claude/sharp-archimedes-g0u5b1","main"],
  "jobs": ["game files","app and report screen","game engine","signed package","like a console: plays","like a console: loses-the-card","like a console: loses-it-at-the-start","like a console: refuses-shaders"],
+ "olderCard": "^like a console: .*(shader-?model-?|sm-?)5[-._]?1",
+ "refused": {"6cd3b2b513b06d71acdc837d46905d340f7a0947dde1291e5b8de649a959d3ba":"0.2.61.0's engine, also in 0.2.82.0. On Charlie's console, 26 December 2026, 15:34, it could not make a Direct3D 12 device: it asks for shader model 6.0 to 6.6, and the console has 5.1"},
  "crashFixes": ["has not answered for 5 seconds","The graphics card has answered","graphics driver refused the shader","picture %d x %d"],
  "held": {
   "audio/amb/amb_crypt.ogg": "6093835295c50c88f41e310ffd802e27",

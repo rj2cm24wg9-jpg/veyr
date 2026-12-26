@@ -81,14 +81,19 @@ function soundsOf(pck, full) {
 /** The recordings that are held, in the words of export_presets.cfg; "" when none is held any more. */
 export const notAllowed = (base) => { const held = Object.keys(base.held).filter((f) => !base.released[f]); return held.length ? `exclude_filter="${held.join(",")}"` : ""; };
 
+/** What a game drawn with the Compatibility renderer may bring to reach the graphics card: Google's ANGLE and Microsoft's compiler. */
+const GRAPHICS = ["libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll"];
 /** All that the package workflow puts into a package. */
-const PACKED = /^(Veyrmarch\.(exe|pck)|veyrmarch_engine\.dll|Assets\/[\w.-]+\.png|AppxManifest\.xml|AppxBlockMap\.xml|\[Content_Types\]\.xml|AppxSignature\.p7x|AppxMetadata\/CodeIntegrity\.cat)$/;
+const PACKED = /^(Veyrmarch\.(exe|pck)|veyrmarch_engine\.dll|libEGL\.dll|libGLESv2\.dll|d3dcompiler_47\.dll|Assets\/[\w.-]+\.png|AppxManifest\.xml|AppxBlockMap\.xml|\[Content_Types\]\.xml|AppxSignature\.p7x|AppxMetadata\/CodeIntegrity\.cat)$/;
 
 /** What the game was exported for. Godot keeps it in the game's settings: the name, a length, a kind (4 is a text), the text's length, the text. */
 function madeFor(pck) {
   const d = pck.read("project.binary"), at = d.indexOf("_custom_features") + 16;
   return at < 16 || at + 12 > d.length || d.readUInt32LE(at + 4) !== 4 ? [] : d.toString("utf8", at + 12, at + 12 + d.readUInt32LE(at + 8)).split(",").map((x) => x.trim());
 }
+
+/** An engine that a real console refused starts nothing there, whatever game lies beside it. */
+export const startsThere = (engine, base = BASELINE) => say("not an engine that a console has refused", base.refused[hash(engine)]);
 
 /** What can be told from the files alone. `newer`: it is built from Lane 6's newest game, so all of that game must be in it. */
 export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false } = {}) {
@@ -98,7 +103,7 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
 
   out.push(say("starts the app itself", p.app.applications.length === 1 && app.Id === "App" && app.Executable === "Veyrmarch.exe" && app.EntryPoint === "Veyrmarch.App" ? "" : `Id ${app.Id}, Executable ${app.Executable}, EntryPoint ${app.EntryPoint}`, app.EntryPoint));
   out.push(say("made for the console's Windows", p.app.families.length === 1 && family.Name === "Windows.Universal" && versionAtLeast("10.0.17763.0", family.MinVersion) ? "" : `${family.Name} ${family.MinVersion}`, `${family.Name} from ${family.MinVersion}`));
-  const wrong = ["Veyrmarch.exe", "veyrmarch_engine.dll"].filter((f) => machine(p.get(f)) !== 0x8664);
+  const wrong = ["Veyrmarch.exe", "veyrmarch_engine.dll", ...GRAPHICS.filter((f) => p.get(f))].filter((f) => machine(p.get(f)) !== 0x8664);
   out.push(say("app and engine are x64", wrong.length && `${wrong.join(", ")} is not`));
 
   const beside = p.entries.map((e) => e.name).filter((f) => !PACKED.test(f));
@@ -110,6 +115,8 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   out.push(say("not a rejected package or its game", barred && `it is ${barred.version}: ${barred.why}`));
   const absent = base.crashFixes.filter((s) => !engine.includes(s));
   out.push(say("the engine has the crash fixes", hash(engine) === base.current.engine ? `it is the engine of ${base.current.version}` : absent.length && `it never says "${absent.join('", "')}"`));
+
+  out.push(startsThere(engine, base));
 
   const map = blockMapProblem(zipEntries(p.dep.data));
   out.push(say("the dependency is whole", map));
@@ -286,6 +293,8 @@ export function checkRun(run, jobs, holds, version, base = BASELINE) {
   // the jobs we know of must be there; whatever else was added must have passed too
   const names = [...new Set([...base.jobs, ...jobs.map((j) => j.name)])], failed = names.filter((n) => !jobs.some((j) => j.name === n) || jobs.some((j) => j.name === n && j.conclusion !== "success"));
   out.push(say("every CI job passed", failed.length ? `not passed: ${failed.join(", ")}` : run.conclusion !== "success" && `the run ended as ${run.conclusion}`, `${names.length} jobs`));
+  const old = jobs.filter((j) => new RegExp(base.olderCard, "i").test(j.name));
+  out.push(say("tried on a card with shader model 5.1, as Charlie's console has", !old.some((j) => j.conclusion === "success") && (old.length ? `"${old[0].name}" ended as ${old[0].conclusion}` : "no job \"like a console: ...\" names shader model 5.1"), old[0]?.name));
   return out;
 }
 

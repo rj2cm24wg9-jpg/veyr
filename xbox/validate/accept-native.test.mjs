@@ -33,6 +33,7 @@ const FIXED = BASELINE.crashFixes.join("\0");
 /** A package as the next one should be; the tests spoil one thing each. */
 const next = ({ parts = {}, ...o } = {}) => ship({ version: "0.2.21.0", game: FILES, ...o, parts: { "Veyrmarch.exe": exe(), "veyrmarch_engine.dll": exe(FIXED), ...parts } });
 const bad = (rs) => rs.filter((r) => !r.ok).map((r) => `${r.name}: ${r.note}`);
+const OLDER = "like a console: shader-model-5-1";
 const LATEST = new RegExp(`^everything else of ${BASELINE.newest.version} is in it`);
 const files = (o, base, newer = true) => bad(checkFiles(openNative(next(o)), { base, newer }));
 const imported = (path) => `.godot/imported/${path.split("/").at(-1)}-${md5(`res://${path}`).toString("hex")}.oggvorbisstr`;
@@ -53,6 +54,20 @@ test("entry point, Windows version, machine and engine", () => {
   assert.match(files({ parts: { "veyrmarch_engine.dll": exe() } }).join(), /crash fixes: it never says/);
   const p = openNative(next()), engine = record(p).inside["veyrmarch_engine.dll"].sha256;
   assert.match(bad(checkFiles(p, { base: { ...BASELINE, current: { ...BASELINE.current, engine } } })).join(), /it is the engine of 0.2.18.0/);
+});
+
+test("Charlie's console has shader model 5.1: an engine it refused stays out, and the build must have tried such a card", () => {
+  const p = openNative(next()), engine = record(p).inside["veyrmarch_engine.dll"].sha256;
+  assert.match(bad(checkFiles(p, { base: { ...BASELINE, refused: { [engine]: "no device" } } })).join(), /not an engine that a console has refused: no device/);
+  for (const f of ["libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll"]) {
+    assert.deepEqual(files({ parts: { [f]: exe() } }), []);
+    assert.match(files({ parts: { [f]: exe("", 0xaa64) } }).join(), new RegExp(`x64: ${f} is not`));
+  }
+  const run = { path: ".github/workflows/xbox-native.yml", head_branch: "main", run_number: 21, conclusion: "success" }, holds = Object.fromEntries(Object.keys(BASELINE.commits).map((c) => [c, true]));
+  const ask = (...more) => bad(checkRun(run, [...BASELINE.jobs.map((name) => ({ name, conclusion: "success" })), ...more], holds, "0.2.21.0")).join("\n");
+  assert.match(ask(), /shader model 5.1, as Charlie's console has: no job/);
+  for (const name of [OLDER, "like a console: shader-model-5.1", "like a console: plays-sm5_1"]) assert.equal(ask({ name, conclusion: "success" }), "");
+  assert.match(ask({ name: OLDER, conclusion: "failure" }), /ended as failure/);
 });
 
 test("nothing lies in the package beside the app, its engine, its pictures and its game", () => {
@@ -352,7 +367,7 @@ test("the game is the one of its commit: nothing left out, nothing from elsewher
 
 test("the CI run is the package workflow's, holds both halves, and passed every job", () => {
   const run = { path: ".github/workflows/xbox-native.yml", head_branch: "main", head_sha: "abc", run_number: 21, conclusion: "success" };
-  const jobs = BASELINE.jobs.map((name) => ({ name, conclusion: "success" })), holds = Object.fromEntries(Object.keys(BASELINE.commits).map((c) => [c, true]));
+  const jobs = [...BASELINE.jobs, OLDER].map((name) => ({ name, conclusion: "success" })), holds = Object.fromEntries(Object.keys(BASELINE.commits).map((c) => [c, true]));
   const ask = (r = {}, j = jobs, h = holds, v = "0.2.21.0") => bad(checkRun({ ...run, ...r }, j, h, v)).join("\n");
   assert.equal(ask(), "");
   assert.match(ask({ path: ".github/workflows/other.yml" }), /built by the package workflow: it is/);

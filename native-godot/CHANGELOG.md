@@ -33,6 +33,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   Heavy (+18% damage, dearer swings) or Balanced (swings cost 15% less). The name and the card say so, and your save keeps it.
   A chest does not take such a piece. The enchanter who sets the one you choose stands in Harrenvale, which is not in the game yet.
 
+- **Figures on the bars:** health, stamina and ember say how much is left and how much there can be, in digits large enough for the sofa. On a
+  full bar they go after a moment, but not in a fight.
+
 - **Bars that warn you:** your health bar turns a deep red and breathes when less than three tenths is left; the stamina and ember bars turn
   ashen and breathe when they have run out.
 

@@ -14,6 +14,7 @@ var on := false
 var _health := false
 var _bar: ProgressBar
 var _clock := 0.0
+var _colour := Color.WHITE ## of the sign, when all is well
 var _plain := {}
 var _marked := {}
 
@@ -46,6 +47,10 @@ func _ready() -> void:
 		_marked[part] = Plate.of(new)
 
 
+func _sign() -> Control:
+	return _bar.get_parent().get_node_or_null(^"Sign")
+
+
 func _process(dt: float) -> void:
 	var due := is_due(_bar.value, _bar.max_value, _health)
 	if due != on:
@@ -56,6 +61,13 @@ func _process(dt: float) -> void:
 				_plain[part] = _bar.get_theme_stylebox(part)
 			_bar.add_theme_stylebox_override(part, _marked[part] if on else _plain[part])
 		_bar.modulate.a = 1.0
+		var sign_ := _sign()
+		if sign_:
+			if on:
+				_colour = sign_.modulate
+			sign_.modulate = (RED if _health else ASH) if on else _colour
 	if on:
 		_clock = fmod(_clock + dt, BEAT)
 		_bar.modulate.a = lerpf(FAINT, 1.0, 0.5 + 0.5 * cos(TAU * _clock / BEAT))
+		if _sign():
+			_sign().modulate.a = _bar.modulate.a

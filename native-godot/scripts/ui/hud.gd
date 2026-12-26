@@ -48,6 +48,7 @@ var _boss := ProgressBar.new()
 var _boss_name := Label.new()
 var _mana := ProgressBar.new()
 var _xp := XpRow.new()
+var _head := HeroHead.new()
 var _card := StepCard.new()
 var _mark := Waymark.new()
 var _banner := PanelContainer.new()
@@ -136,12 +137,14 @@ func _ready() -> void:
 	add_child(BarFigures.on([_health, _breath, _mana], func() -> bool: return _boss.visible or Sound._combat > 0.0))
 	var left := _stack(page, Control.PRESET_TOP_LEFT)
 	left.add_theme_constant_override("separation", 10)
-	left.add_child(_health)
-	left.add_child(_breath)
-	left.add_child(_mana)
+	left.add_child(_head)
+	left.add_child(HeroHead.beside(_health, "hp"))
+	left.add_child(HeroHead.beside(_breath, "stam"))
+	left.add_child(HeroHead.beside(_mana, "mana"))
 	_xp.progress = player.progress
 	_xp.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(_xp)
+	_head.take(_xp._level)
 	_party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # as wide as the step below it: a name and a code have to fit
 	left.add_child(_party)
 	_make_party()
@@ -270,7 +273,7 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	if _pushed and not Input.is_action_pressed(_pushed):
 		_pushed = ""
-	_mana.visible = player.progress.max_mana() > 0
+	(_mana.get_parent() as Control).visible = player.progress.max_mana() > 0
 	_mana.max_value = maxi(1, player.progress.max_mana())
 	_mana.value = player.mana
 	if screen == "" and not _boss.visible: # what is hidden by a page or a fight is told after it
@@ -331,8 +334,9 @@ func may_close() -> bool:
 func _edges() -> void:
 	var fit := HudLayout.measure(get_viewport().get_visible_rect().size, Settings.part("safe_area"))
 	var size: Vector2 = fit.edge
-	_health.custom_minimum_size.x = minf(260.0, fit.side)
-	_breath.custom_minimum_size.x = minf(220.0, fit.side)
+	_head.custom_minimum_size.x = minf(260.0, fit.side)
+	_health.custom_minimum_size.x = minf(260.0, fit.side) - HeroHead.BESIDE
+	_breath.custom_minimum_size.x = minf(220.0, fit.side - HeroHead.BESIDE)
 	# narrow enough to stay clear of the boss bar in the middle
 	_card.custom_minimum_size.x = fit.side
 	_party.custom_minimum_size.x = fit.side

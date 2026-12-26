@@ -54,6 +54,6 @@ func test_the_bars_in_the_game() -> void:
 func test_what_is_not_marked() -> void:
 	var m := await start()
 	await frames(3)
-	check(not m.hud._mana.visible, "nobody starts with ember")
+	check(not m.hud._mana.is_visible_in_tree(), "nobody starts with ember")
 	same(m.hud._boss.find_children("*", "BarMark", false, false).size(), 0, "a boss gives nothing away")
 	await stop(m)

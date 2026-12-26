@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<clipPath id="r"><circle cx="24" cy="24" r="22.5"/></clipPath>
+<circle cx="24" cy="24" r="23" fill="#2a221a"/>
+<g clip-path="url(#r)"><path d="M24 5 C13 5 9 15 10 25 C8 32 6 38 4 46 L44 46 C42 38 40 32 38 25 C39 15 35 5 24 5 Z" fill="#2a221a" stroke="#0d0a08" stroke-width="1.5" />
+        <path d="M24 12 C18 12 15.5 18 16 24 C16.5 31 20 35 24 35 C28 35 31.5 31 32 24 C32.5 18 30 12 24 12 Z" fill="#b08a68" />
+        <path d="M16 22 C18 15 30 15 32 22 C32 16 29 11 24 11 C19 11 16 16 16 22 Z" fill="#14100c" />
+        <path d="M19.5 24.5 h3.4 M25.1 24.5 h3.4" stroke="#1a130d" stroke-width="1.6" stroke-linecap="round" />
+        <path d="M18 29 C20 35 28 35 30 29 C29 33 27 37 24 37 C21 37 19 33 18 29 Z" fill="#3a2a1c" /></g>
+<circle cx="24" cy="24" r="22.8" fill="none" stroke="#b08a4e" stroke-width="1.2"/>
+<path transform="translate(49.28 1.28) scale(0.84)" fill="#0d0a08" stroke="#0d0a08" stroke-width="2.4" stroke-linejoin="round" d="M8 14.5 1.7 8.3a3.7 3.7 0 0 1 5.2-5.2L8 4.2l1.1-1.1a3.7 3.7 0 0 1 5.2 5.2Z"/>
+<path transform="translate(49.28 1.28) scale(0.84)" fill="#fff" d="M8 14.5 1.7 8.3a3.7 3.7 0 0 1 5.2-5.2L8 4.2l1.1-1.1a3.7 3.7 0 0 1 5.2 5.2Z"/>
+<path transform="translate(49.28 17.28) scale(0.84)" fill="#0d0a08" stroke="#0d0a08" stroke-width="2.4" stroke-linejoin="round" d="M9.6 0.8 2.8 9.2h4.1L5.9 15.2l7.3-9H8.9Z"/>
+<path transform="translate(49.28 17.28) scale(0.84)" fill="#fff" d="M9.6 0.8 2.8 9.2h4.1L5.9 15.2l7.3-9H8.9Z"/>
+<path transform="translate(49.28 33.28) scale(0.84)" fill="#0d0a08" stroke="#0d0a08" stroke-width="2.4" stroke-linejoin="round" d="M8.4 0.8c0.6 3-3.9 4.9-3.9 9a3.9 3.9 0 0 0 7.8 0.2c0-1.6-0.8-2.6-1.3-3.5-0.5 1-1 1.5-1.7 1.8 0.6-2.6-0.1-5.6-0.9-7.5Z"/>
+<path transform="translate(49.28 33.28) scale(0.84)" fill="#fff" d="M8.4 0.8c0.6 3-3.9 4.9-3.9 9a3.9 3.9 0 0 0 7.8 0.2c0-1.6-0.8-2.6-1.3-3.5-0.5 1-1 1.5-1.7 1.8 0.6-2.6-0.1-5.6-0.9-7.5Z"/>
+<path transform="translate(49.28 49.28) scale(0.84)" fill="#0d0a08" stroke="#0d0a08" stroke-width="2.4" stroke-linejoin="round" d="M8.6 4.4C9 2.6 10 1.5 11.6 1l0.4 1.1c-1.1 0.4-1.8 1.1-2.1 2.3 2.6-0.9 4.9 0.9 4.9 4.1 0 3.4-2.2 6.5-4.4 6.5-0.9 0-1.4-0.4-2.4-0.4s-1.5 0.4-2.4 0.4C3.4 15 1.2 11.9 1.2 8.5c0-3.3 2.5-5.1 5.2-4 0.8 0.3 1.4 0.3 2.2-0.1Z"/>
+<path transform="translate(49.28 49.28) scale(0.84)" fill="#fff" d="M8.6 4.4C9 2.6 10 1.5 11.6 1l0.4 1.1c-1.1 0.4-1.8 1.1-2.1 2.3 2.6-0.9 4.9 0.9 4.9 4.1 0 3.4-2.2 6.5-4.4 6.5-0.9 0-1.4-0.4-2.4-0.4s-1.5 0.4-2.4 0.4C3.4 15 1.2 11.9 1.2 8.5c0-3.3 2.5-5.1 5.2-4 0.8 0.3 1.4 0.3 2.2-0.1Z"/>
+</svg>

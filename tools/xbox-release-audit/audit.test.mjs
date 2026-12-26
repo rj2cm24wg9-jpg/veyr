@@ -10,7 +10,7 @@ import { audit, parseRecord, templateGaps } from "./audit.mjs";
 import { difference, driveText, UPLOADS } from "./drive-text.mjs";
 import { higher, identity, problems, zipEntry } from "./update-check.mjs";
 import { judge, LOW_PIXELS } from "./safe-start-check.mjs";
-import { blanks, build, choose, facts, fill, packNames, plain, TEXTS } from "./godot-texts.mjs";
+import { blanks, build, choose, facts, fill, GOING_BACK, packNames, plain, TEXTS } from "./godot-texts.mjs";
 import { deflateRawSync } from "node:zlib";
 
 const APP = "App_0.1.9.0_x64.msix", CER = "App_0.1.9.0_x64.cer";
@@ -441,6 +441,13 @@ const zip = (name, text, method) => {
   const end = head(22, 0x06054b50, (b) => { b.writeUInt16LE(1, 10); b.writeUInt32LE(at, 16); });
   return Buffer.concat([local, n, data, central, n, end]);
 };
+const zipOf = (all) => {
+  const one = Object.entries(all).map(([n, d]) => { const z = zip(n, d, 0), cut = z.readUInt32LE(z.length - 6); return [z.subarray(0, cut), z.subarray(cut, -22)]; });
+  let at = 0;
+  const lists = one.map(([local, central]) => { const c = Buffer.from(central); c.writeUInt32LE(at, 42); at += local.length; return c; }), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(one.length, 10); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...one.map(([local]) => local), ...lists, end]);
+};
 const manifest = (v, name = "Veyrmarch.Shell", pub = "CN=Veyrmarch") => `<Package><Identity Name="${name}" Publisher="${pub}" Version="${v}" ProcessorArchitecture="x64" /></Package>`;
 const dryRun = (v, ...who) => problems(identity(zipEntry(zip("AppxManifest.xml", manifest(v, ...who), 8), "AppxManifest.xml").toString()), `Veyrmarch_${v}_x64.msix`);
 
@@ -555,17 +562,22 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     // no way back, and no update, before the saves are copied; never the button beside the disk
     assert.match(install, /DO NOT UNINSTALL the old one first: that deletes its saves/);
     assert.ok(install.indexOf("copy its saves first") < install.indexOf("My games & apps, Add"));
-    assert.ok(back.indexOf("FIRST COPY THE SAVES") < back.indexOf("uninstall Veyrmarch Godot first"));
-    assert.match(back, /THIS DELETES ITS SAVES/);
+    // the way back goes over the new game and keeps the journey; uninstalling is only the last resort, after the copy
+    const order = ["1. COPY THE SAVES FIRST", "Choose Veyrmarch_{BACK}_x64.msix", "DO NOT UNINSTALL anything first", "IF THE XBOX REFUSES {BACK}", "Do it only when you have the copies of step 1", "uninstall Veyrmarch Godot. THIS DELETES ITS SAVES"].map((s) => back.indexOf(s));
+    assert.ok(order.every((n, i) => n > (order[i - 1] ?? 0)), `${order} ${said}`);
+    // the older game has the higher number, so nobody may take it for the newer one
+    assert.match(install, new RegExp(`"${GOING_BACK}" beside them holds the older game under a higher number\\. Take nothing from it now`));
+    assert.match(back, /0\.2\.7\.0 and 0\.2\.8\.0 have the crash at the start/);
     for (const t of [install, script, back]) assert.match(t, /The bin under "Delete" stands right beside.{0,40}never press/i);
     assert.match(install, /Add no certificate and change no setting/);
     assert.match(install, /set App type to GAME/);
     assert.match(issues, /ElevenLabs.*left out until their licence is confirmed/);
     assert.match(issues, /No voice chat\. The package asks for no microphone/);
-    // birds and crickets are either there or not, in all three texts alike
-    for (const [t, there, not] of [[script, /Also birds by day or crickets by night/, /No birds or crickets is right for now/],
+    // the birds are either there or not, in all three texts alike; nothing else is heard of a village that stands still at 19:00 without weather
+    for (const [t, there, not] of [[script, /Also birds: softly in the village/, /No birdsong is right for now/],
       [changes, /a free one chosen to sound like it plays/, /they are silent/], [issues, /Free recordings, chosen to sound like them/, /they are silent/]])
       assert.deepEqual([there.test(t), not.test(t)], [known.free, !known.free], said);
+    for (const n of TEXTS) assert.doesNotMatch(text[n], /crickets|\brain\b|\bstream\b/, `${n} ${said}`);
     // the owner, 26 December 2026: "Hold those clothes"
     assert.match(issues, /heroes' clothes and Aldric's beard, held back on 26 December, are not in this package/);
     assert.match(changes, known.people ? /clothes and the beard you held back on 26 December are not in it/ : /You and your friends are still simple shapes/);
@@ -581,6 +593,7 @@ test("the drafts for the next Godot package cannot pass for a release and promis
   assert.match(notes, /0\.2\.21\.0, 0\.2\.24\.0, 0\.2\.28\.0 and 0\.2\.29\.0/);
   assert.match(notes, /0\.2\.33\.0 \(`main`\) \| Silent/);
   assert.match(notes, /guard must find nothing held in it/);
+  assert.match(notes, /0\.2\.7\.0 and 0\.2\.8\.0, still loose in Ready to Install, have the crash at the start: never hand them out/);
   assert.match(notes, /A session's word that it uploaded something is not enough/);
   for (const f of FACTS) assert.ok(notes.includes(`\`[${f}]\``), f);
 });
@@ -633,29 +646,53 @@ test("the tool writes the files for Drive only for the very package the gate acc
     pck.write("GDPC"); pck.writeUInt32LE(4, 4); pck.writeBigUInt64LE(112n, 32); pck.writeUInt32LE(1, 112); pck.writeUInt32LE(name.length, 116); name.copy(pck, 120);
     assert.deepEqual(packNames(pck), ["project.binary"]);
     mkdirSync(pack);
-    const v = "0.2.99.0", msix = `Veyrmarch_${v}_x64.msix`, all = { [msix]: zip("Veyrmarch.pck", pck, 8), [`Veyrmarch_${v}_x64.cer`]: "certificate", "Microsoft.VCLibs.x64.14.00.appx": "library" };
+    const app = (v, more = {}) => zipOf({ "AppxManifest.xml": manifest(v, "Veyrmarch.Game"), "Veyrmarch.exe": "app", "veyrmarch_engine.dll": "engine", "Veyrmarch.pck": pck, ...more });
+    const v = "0.2.99.0", msix = `Veyrmarch_${v}_x64.msix`, all = { [msix]: app(v), [`Veyrmarch_${v}_x64.cer`]: "certificate", "Microsoft.VCLibs.x64.14.00.appx": "library" };
     for (const [n, data] of Object.entries(all)) writeFileSync(join(pack, n), data);
+    // the way back: the older game under the next number
+    const back = join(dir, "back"), old = { "Veyrmarch.exe": "old app", "veyrmarch_engine.dll": "old engine", "Veyrmarch.pck": "old game" }, oldMsix = "Veyrmarch_0.2.99.1_x64.msix";
+    const older = (change = {}) => {
+      rmSync(back, { recursive: true, force: true }); mkdirSync(back);
+      const it = { [oldMsix]: app("0.2.99.1", old), "Veyrmarch_0.2.99.1_x64.cer": "another certificate", "Microsoft.VCLibs.x64.14.00.appx": "library", ...change };
+      for (const n of Object.keys(it)) if (it[n] === null) delete it[n];
+      it["SHA256SUMS.txt"] ??= Object.entries(it).map(([n, d]) => `${hash(d)}  ${n}\n`).join("");
+      it["ROLLBACK.txt"] = "the build lane's own words";
+      for (const [n, data] of Object.entries(it)) writeFileSync(join(back, n), data);
+    };
+    older();
     writeFileSync(join(dir, "LICENCES.txt"), "licences\n");
     const page = { ...source("Settings", 2, OLD_PICTURE), "native-godot/TOGETHER.md": "# Together\n", "native-godot/ASSETS.md": "# Assets\n", "native-godot/scripts/ui/fonts/LICENSE-Cinzel.txt": "font\n" };
     const git = (what, ref) => (what === "ls-tree" ? Object.keys(page).filter((p) => p.includes("/fonts/")).join("\n") : page[ref.replace("abc123:", "")]);
     const record = { version: v, certificate: "AB12", files: Object.fromEntries(Object.entries(all).map(([n, d]) => [n, { sha256: hash(d) }])), run: { id: 7, commit: "abc123", branch: "main" }, answer: "accepted" };
     const go = (change = {}, ...words) => {
       writeFileSync(join(dir, "record.json"), JSON.stringify({ ...record, ...change }));
-      return build([pack, join(dir, "record.json"), "--folder", "A folder", "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out, ...words], git);
+      return build([pack, join(dir, "record.json"), "--back", back, "--folder", "A folder", "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out, ...words], git, Object.fromEntries(Object.entries(old).map(([n, d]) => [n, hash(d)])));
     };
     for (const answer of ["refused", "not decided", undefined]) assert.throws(() => go({ answer }), /nothing goes to Drive/);
     assert.throws(() => go({ files: { ...record.files, [msix]: { sha256: hash("another") } } }), /is not the file that the gate accepted/);
     assert.throws(() => go({ version: "0.2.98.0" }), /is not the file that the gate accepted/);
     // what the package answers itself cannot be typed over, and an empty answer is none
-    for (const word of ["SHA256=", "VERSION=0.2.18.0", "WHAT THE FIVE WEAR INSTEAD=  ", "=x", "words"]) assert.throws(() => go({}, word), /give BLANK=words/, word);
+    for (const word of ["SHA256=", "VERSION=0.2.18.0", "BACK=0.2.18.0", "WHAT THE FIVE WEAR INSTEAD=  ", "=x", "words"]) assert.throws(() => go({}, word), /give BLANK=words/, word);
+    // the way back is the older game and nothing else, under the next number, and the files that were tried
+    for (const [change, why] of [
+      [{ [oldMsix]: app("0.2.99.1") }, /Veyrmarch\.exe in the way back is not 0\.2\.18\.0's/],
+      [{ [oldMsix]: app("0.2.99.1", { ...old, "Veyrmarch.pck": pck }) }, /Veyrmarch\.pck in the way back is not 0\.2\.18\.0's/],
+      [{ [oldMsix]: app("0.2.18.0", old) }, /more than its number/],
+      [{ [oldMsix]: app("0.2.99.1", { ...old, "AppxManifest.xml": manifest("0.2.99.1", "Veyrmarch.Other") }) }, /more than its number/],
+      [{ [oldMsix]: null, "Veyrmarch_0.2.18.0_x64.msix": app("0.2.18.0", old) }, /the way back is not .*0\.2\.99\.1/],
+      [{ "Veyrmarch_0.2.99.1_x64.cer": null }, /the way back is not/],
+      [{ "Microsoft.VCLibs.x64.14.00.appx": "another library" }, /is not the accepted one/],
+      [{ "SHA256SUMS.txt": `${hash("another")}  ${oldMsix}\n` }, /is not the file that was tried/],
+    ]) { older(change); assert.throws(() => go(), why); }
+    older();
     assert.equal(existsSync(out), false);
 
     assert.equal(go(), 0);
-    const there = readdirSync(out).sort();
-    assert.deepEqual(there, [...TEXTS, ...Object.keys(all), "2 - TWO CONSOLE TEST.txt", "ASSETS.txt", "LICENCES.txt", "SHA256SUMS.txt"].sort());
+    const inBack = (n) => `${GOING_BACK}/${n}`, there = readdirSync(out).flatMap((n) => (n === GOING_BACK ? readdirSync(join(out, n)).map(inBack) : [n])).sort();
+    assert.deepEqual(there, [...TEXTS.map((n) => (n === BACK ? inBack(n) : n)), ...Object.keys(all), ...[oldMsix, "Veyrmarch_0.2.99.1_x64.cer", "Microsoft.VCLibs.x64.14.00.appx"].map(inBack), "2 - TWO CONSOLE TEST.txt", "ASSETS.txt", "LICENCES.txt", "SHA256SUMS.txt"].sort());
     const sums = new Map(readFileSync(join(out, "SHA256SUMS.txt"), "utf8").trim().split("\n").map((l) => [l.slice(66), l.slice(0, 64)]));
     for (const n of there.filter((n) => n !== "SHA256SUMS.txt")) assert.equal(sums.get(n), hash(readFileSync(join(out, n))), n);
-    for (const n of TEXTS) {
+    for (const n of there.filter((n) => TEXTS.some((t) => n.endsWith(t)))) {
       const text = readFileSync(join(out, n), "utf8");
       assert.doesNotMatch(text, /DRAFT|[{}]|^\[/m, n);
       assert.ok(text.includes(v), n);

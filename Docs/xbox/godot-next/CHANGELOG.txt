@@ -40,8 +40,8 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 
 SOUND
 - Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and snarl before they strike; Cookie's music box, which runs down as he does; the bell with no rope and the three knocks; music for a calm and for a fight.
-[free]- Where a recording waits for its licence, a free one chosen to sound like it plays: birds, crickets, wind, rain and the stream, swings, shields, wounds, the anvil and the quest horn.
-[not free]- Birds and crickets are among the recordings that wait for their licence, so they are silent.
+[free]- Where a recording waits for its licence, a free one chosen to sound like it plays: birds, wind, swings, shields, wounds, the anvil, the goblins' growl and the quest horn.
+[not free]- The birds are among the recordings that wait for their licence, so they are silent.
 - You hear a friend's steps, blows and digging from where they are.
 [settings]- A shriek, a snarl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
 [settings]- The sound sliders in Settings now change the sound. Before, they did nothing.

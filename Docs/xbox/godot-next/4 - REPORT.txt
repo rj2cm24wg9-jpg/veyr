@@ -47,7 +47,7 @@ PART 2. ALONE
 7 Quest finished:
 7 XP and crowns paid, once:
 [not free]8 Heard in the village (wind / forge / music):
-[free]8 Heard in the village (wind / forge / music / birds or crickets):
+[free]8 Heard in the village (wind / forge / music / birds):
 8 Heard from you (steps / swing / hit / gathering / menu):
 8 Goblin's shriek heard, and written at the right edge:
 8 Other music in a fight:

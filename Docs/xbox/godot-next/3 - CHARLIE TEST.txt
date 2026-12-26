@@ -58,8 +58,8 @@ PART 2. EACH CONSOLE ALONE (A is enough)
    Expect to hear: wind, the forge when you stand right beside its fire, and quiet music; your steps, different on road and grass; a swing and a hit; the menu's clicks; a goblin's shriek when it sees you, quietly, with the words "A shriek" at the right edge; other music in the fight.
 [not settings]   Menu, Options, RB to the page Sound: Music 0 must silence only the music. Put it back.
 [settings]   Menu, Settings, RB to the page Sound: Music 0 must silence only the music. Put it back.
-[free]   Also birds by day or crickets by night, softly. Some recordings are left out on purpose until their licence is settled; free ones play in their place.
-[not free]   No birds or crickets is right for now. Some recordings are left out on purpose until their licence is settled, and simpler sounds play in the place of most.
+[free]   Also birds: softly in the village, louder outside the fence. Some recordings are left out on purpose until their licence is settled; free ones play in their place.
+[not free]   No birdsong is right for now. Some recordings are left out on purpose until their licence is settled, and simpler sounds play in the place of most.
    You need not judge which is which: that is checked on the package before you get it. Write what is silent, too loud or ugly.
 
 

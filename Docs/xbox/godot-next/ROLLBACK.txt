@@ -1,28 +1,43 @@
 DRAFT - NOT A RELEASE. The package for this text has not been handed over yet. Delete this line only when every blank in braces is filled.
 
-GOING BACK FROM {VERSION} TO AN OLDER VERSION
+GOING BACK FROM {VERSION} TO THE OLDER GAME, 0.2.18.0, WITH YOUR JOURNEY KEPT
 
-WHAT THERE IS TO GO BACK TO
-- The version before is 0.2.18.0, in "Ready to Install", folder "Veyrmarch Godot 0.2.18.0 - READY TO INSTALL". 0.2.15.0, 0.2.9.0, 0.2.8.0 and 0.2.7.0 lie loose beside it and are older still.
-- No Godot version is known to be good on a console. 0.2.7.0 failed on a Series X. If 0.2.18.0 ran for you, that is your known-good version: say so before you go back.
-- The older browser app (0.1.6.0, folder "Veyrmarch Xbox") is another app with its own saves. Installing {VERSION} does not touch it. Keep it until the Godot game runs: it is the way to play in the meantime.
+WHEN
+Only if {VERSION} is worse on your Xbox than 0.2.18.0 was. Send the report and the logs first ("4 - REPORT.txt"): the next starts put new logs in their place.
+Did 0.2.18.0 never run on your Xbox either? Then going back gains nothing. Say so instead.
+The browser game's app ("Veyrmarch", 0.1.6.0) is another app with its own saves. None of this touches it. It is the way to play in the meantime.
 
-FIRST COPY THE SAVES
-Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState. In the folder saves press the disk under "Save" in every row: slot_1.json, slot_1.json.bak, and any with "set_aside" in the name (older journeys). In LocalState itself do the same for settings.json and net.cfg (your options and your name; they are there only if you have changed any).
-The bin under "Delete" stands right beside the disk. Never press it.
-Put them into a NEW folder in Files on the phone, one for each console, not beside the copies from before the update. Look that both slot_1 files are there before you go on.
-You cannot download one of the saves? Then do not go back. Say so.
+WHAT LIES IN THIS FOLDER
+The game of 0.2.18.0, unchanged, under the number {BACK}. That is higher than {VERSION}, so it goes over it like any update, and your journey stays.
+- Veyrmarch_{BACK}_x64.msix   the game, {BACK SIZE} bytes
+- Microsoft.VCLibs.x64.14.00.appx   the one dependency
+- Veyrmarch_{BACK}_x64.cer   the certificate. Leave it
+The file of 0.2.18.0 itself is not the way back. The Xbox is expected to refuse a lower number over a higher one (error 0x80073D06). To try it does no harm.
 
-THEN
-1. The Xbox is expected to refuse an older version over a newer one (error 0x80073D06). So uninstall Veyrmarch Godot first: Device Portal, My games & apps. THIS DELETES ITS SAVES, which is why you copied them.
-2. Install the older .msix with Microsoft.VCLibs.x64.14.00.appx, both from the older version's own folder, as its "1 - INSTALL.txt" says. Set App type to Game.
-3. Start it once, wait for Hearthfen, Menu, Save, and quit it fully. Now there is a folder saves.
-4. In that folder: Choose File, then the green Upload, once for slot_1.json and once for slot_1.json.bak, both from your NEW folder. The names must be exactly these; Safari may have added ".download" or a number. Your options and name (settings.json, net.cfg) go back the same way, into LocalState itself, or set them again by hand.
-5. Start it. Expect: your journey.
+ON BOTH CONSOLES, because whoever plays together needs the same version
+1. COPY THE SAVES FIRST. Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState. In the folder saves press the disk under "Save" in every row: slot_1.json, slot_1.json.bak, and any with "set_aside" in the name (older journeys). In LocalState itself do the same for settings.json and net.cfg (your options and your name; they are there only if you have changed any).
+   The bin under "Delete" stands right beside the disk. Never press it.
+   Put them into a NEW folder in Files on the phone, one for each console, not beside the copies from before the update. Look that both slot_1 files are there before you go on.
+   You cannot download one of the saves? Then do not go back. Say so.
+2. Device Portal, My games & apps, Add. Choose Veyrmarch_{BACK}_x64.msix from this folder, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. DO NOT UNINSTALL anything first: that deletes the journey.
+3. In Dev Home choose Veyrmarch Godot, press View, View details. The version is {BACK} and App type is GAME.
+4. Start it. Expect: your journey, where you left it.
 
 [not settings]0.2.18.0 keeps its saves in the same form, so it reads this version's.
 [settings]0.2.18.0 reads this version's saves. It cuts your name to 16 letters, puts a few options back to what it knows, and forgets your world's code. Keep your copy.
-Going back like this has not been tried on a console.
+Tried on Windows with these very files: 0.2.18.0, then {VERSION} over it, then {BACK} over that, and the journey was still there. It has not been tried on a console.
+The next package will have a higher number than {BACK} and goes over it in the same way.
+
+IF THE XBOX REFUSES {BACK}
+Stop, keep what you have, and send a photo of the message with its code. What follows is the last resort, because it deletes the saves on the Xbox. Do it only when you have the copies of step 1.
+a. Device Portal, My games & apps: uninstall Veyrmarch Godot. THIS DELETES ITS SAVES, which is why you copied them.
+b. Install 0.2.18.0 from its own folder in "Ready to Install", named "Veyrmarch Godot 0.2.18.0 - READY TO INSTALL", as its "1 - INSTALL.txt" says. Set App type to GAME.
+c. Start it once, wait for Hearthfen, Menu, Save, and quit it fully. Now there is a folder saves.
+d. In that folder: Choose File, then the green Upload, once for slot_1.json and once for slot_1.json.bak, both from your NEW folder. The names must be exactly these; Safari may have added ".download" or a number. Your options and name (settings.json, net.cfg) go back the same way, into LocalState itself, or set them again by hand.
+e. Start it. Expect: your journey.
+This worked on Windows too, and has not been tried on a console either.
+
+Install nothing that lies loose in "Ready to Install". Those files are older than 0.2.18.0, and 0.2.7.0 and 0.2.8.0 have the crash at the start.
 
 FOR DEVELOPERS
-Repository rj2cm24wg9-jpg/veyr. This version: commit {COMMIT}, branch {BRANCH}. 0.2.18.0: 76bb0eea0. Nothing was deleted: to build an older one, push its commit to a branch named xbox-native/<name>.
+Repository rj2cm24wg9-jpg/veyr. {VERSION}: commit {COMMIT}, branch {BRANCH}. 0.2.18.0: 76bb0eea0. {BACK} has the same three game files as 0.2.18.0, to the byte; the build lane's run makes it (.github/workflows/xbox-two-consoles.yml, artifact "rollback"). Nothing was deleted.

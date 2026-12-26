@@ -13,6 +13,7 @@ FILES YOU NEED FROM THIS FOLDER
 [large]  It is more than twice as large as 0.2.18.0, so saving and sending it take longer.
 - Microsoft.VCLibs.x64.14.00.appx   the one dependency
 - Veyrmarch_{VERSION}_x64.cer   the certificate. Leave it: the Xbox is not expected to ask for it
+The folder "ONLY FOR GOING BACK" beside them holds the older game under a higher number. Take nothing from it now.
 
 INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
 1. In the Drive app, save the .msix and the .appx to Files. Take both from this folder, not from the ones beside it. Do not open them. Their names must still end in .msix and .appx.
@@ -36,7 +37,7 @@ WHAT TO TELL US
 - A photo of Hearthfen, and start.log (below), also when all went well.
 
 IF THE UPDATE IS REFUSED
-Every build has a new certificate, and going from one to the next has not been tried on a console. Stop there, keep what you have, and send a photo of the message with its code. Add no certificate and change no setting. Do not uninstall to get past it before you have copied the saves (see ROLLBACK.txt).
+Every build has a new certificate. On Windows this version went over 0.2.18.0 all the same, and the journey was kept. It has not been tried on a console. Stop there, keep what you have, and send a photo of the message with its code. Add no certificate and change no setting. Do not uninstall to get past it: that deletes the saves.
 
 IF THE PICTURE STANDS STILL
 Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.

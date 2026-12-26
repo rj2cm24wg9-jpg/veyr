@@ -6,7 +6,7 @@ NOT PROVEN
 - No version of the Godot game is known to run on a console. 0.2.7.0 lost the graphics card at its start (0x887a0005). The likely cause has been out since 0.2.9.0. This version also avoids what stopped two other Godot games on a real Xbox. A stand-in graphics driver with the same manners starts and plays it. Only a real start settles it.
 - Frame rate, load time, how the controller feels: not measured on a console.
 - Two consoles: tested as separate games over real network connections on one computer, never on two consoles.
-- Updating over an older version, whose certificate differs: not tried on a console.
+- Updating over 0.2.18.0, whose certificate differs: works on Windows, and the journey is kept. Not tried on a console. The same goes for the way back (folder "ONLY FOR GOING BACK").
 
 LIMITS OF THIS KIND OF PACKAGE
 - Developer Mode only. It cannot go to a retail console.
@@ -24,14 +24,15 @@ IF YOU SEE IT
 - The picture stands still: start.log may say "The graphics card has not answered for 5 seconds". If the next lines say "The graphics card has answered", it was only slow. If not, that line is the one we need.
 - The graphics card is lost in play: the game should show its report page, "Veyrmarch had to stop", with the reason. The automatic check for this failed on 0.2.18.0 and passes since. Never seen on a console.
 - The report page says "Everything is ready. The last start worked." although the game closed: it only tells whether the last start drew its first pictures (the title picture may still have stood there), not that the game closed later. Fetch start-1.log and crash-1.txt.
-[settings]- "This journey was mended from its last good copy": the save could not be read, and the copy beside it, usually less than a minute older, was used. Quit, download both save files and start.log, and only then play on.
+[settings]- "This journey was mended from its last good copy": the save could not be read, and the copy beside it, usually less than a minute older, was used. Quit at once, download everything in the folder saves and start.log, and only then play on: later saves go over the older ones.
 [settings]- "This journey cannot be read. It is set aside, and a new one begins": quit and play no further. Nothing is lost yet: the old files are in the folder saves, with "set_aside" in their names. Download everything there and say so.
-[not settings]- You are a little back from where you stopped: the save could not be read, and the copy beside it, usually about a minute older, was used. This version does not say so. Quit, download both save files and start.log, and only then play on.
+[not settings]- You are a little back from where you stopped: the save could not be read, and the copy beside it, usually about a minute older, was used. This version does not say so. Quit at once, download both save files and start.log, and only then play on: later saves go over the older ones.
 [not settings]- A new journey begins although you had one: quit at once and play no further, because the next saves go over the old one. Say so. You have the copy from before the update.
 
 NOT IN THE GAME YET
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
 - Map, equipment page, steed, building and earthworks: their buttons say so.
+- Nobody speaks aloud yet. What people say is written.
 [people]- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
 [people]- The hero is chosen by the save. There is no page to choose one of the five people yet.
 [not people]- Models: Hearthfen's people, the camp and things to gather are real models. You, your friends, goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
@@ -48,6 +49,6 @@ SMALLER
 WAITING FOR THE OWNER
 - The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out until their licence is confirmed.
 [free]  Free recordings, chosen to sound like them, and the game's own instruments play in their place.
-[not free]  The game's own instruments and free recordings play in the place of most. Birds and crickets have none, so they are silent.
+[not free]  The game's own instruments and free recordings play in the place of most. The birds have none, so they are silent.
   The older packages 0.2.7.0, 0.2.8.0 and 0.2.9.0 in "Ready to Install" do contain them.
 - The heroes' clothes and Aldric's beard, held back on 26 December, are not in this package.

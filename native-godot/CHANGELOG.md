@@ -38,7 +38,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
 - **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Options, Screen,
   Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
-  bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
+  bell, a parry, a block. Every blow of a goblin is told, not only the first. A warning is never pushed off the screen by a bell or a bird.
 - **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
   without a button press. A cry or a line half said is not finished on return.
 - **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.

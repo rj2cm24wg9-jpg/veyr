@@ -6,8 +6,6 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
-- **Xbox One:** the picture gets a little less sharp when the frames come late, as on Series X|S. The simpler renderer cannot say how long the
-  graphics card needs, so there the game goes by the frames themselves. Not yet seen on a console.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.

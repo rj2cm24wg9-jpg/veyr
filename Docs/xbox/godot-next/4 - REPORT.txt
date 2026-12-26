@@ -46,7 +46,8 @@ PART 2. ALONE
 7 Quest tried:
 7 Quest finished:
 7 XP and crowns paid, once:
-8 Heard in the village (wind / forge / music):
+[not free]8 Heard in the village (wind / forge / music):
+[free]8 Heard in the village (wind / forge / music / birds or crickets):
 8 Heard from you (steps / swing / hit / gathering / menu):
 8 Goblin's shriek heard, and written at the right edge:
 8 Other music in a fight:
@@ -68,10 +69,10 @@ PART 3. TOGETHER
 13 B kept the XP it earned:
 
 PART 4. LAST
-14 Save put back (yes / no / not tried):
-14 The journey was as in step a:
-15 A files sent (last-start.txt / start.log / crash.txt):
-15 B files sent (last-start.txt / start.log / crash.txt):
+14 A files sent (last-start.txt / start.log / start-1.log / crash.txt):
+14 B files sent (last-start.txt / start.log / start-1.log / crash.txt):
+15 Save put back (yes / no / not tried):
+15 The journey was as in step a:
 
 FREEZE OR CRASH (copy this block for each one)
 Console (A / B):
@@ -87,6 +88,7 @@ Words on the screen or report page, exactly:
 Pages of the report page photographed (1 / 2 / 3):
 Files fetched BEFORE starting again (yes / no):
 Same thing again on the second try:
+Simpler graphics turned on (yes / no), and did it start then:
 Photo or video names:
 
 IN ONE WORD

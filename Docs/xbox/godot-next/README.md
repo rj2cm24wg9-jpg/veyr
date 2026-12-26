@@ -6,7 +6,7 @@ lie beside the next package: `1 - INSTALL.txt`, `3 - CHARLIE TEST.txt` with the 
 
 A paragraph is one line in these texts, however long, so that a phone can wrap it.
 
-## Where it stands (26 December 2026, 06:00 UTC)
+## Where it stands (26 December 2026, 06:10 UTC)
 
 **0.2.18.0 is the only package to install.** Nothing newer is in Drive, and nothing built so far may go there:
 
@@ -15,13 +15,13 @@ A paragraph is one line in these texts, however long, so that a phone can wrap i
 | 0.2.21.0, 0.2.24.0, 0.2.28.0 and 0.2.29.0 (lane 6's branch) | They have the heroes' clothes. Charlie, 26 December: "Hold those clothes" |
 | 0.2.20.0, 0.2.26.0, 0.2.27.0 (crash branch) | No playing together, no quests, and the ElevenLabs recordings held for the owner's licence decision. 0.2.20.0 (run 51848283493) is not the replacement |
 | 0.2.33.0 (`main`) | Silent when it is really started: no music, wind, steps or clicks. The gate refused it |
-| 0.2.30.0 to 0.2.32.0, 0.2.34.0 to 0.2.36.0 | Trials of single lanes, never meant for Drive. 0.2.35.0 has the clothes too |
+| 0.2.30.0 to 0.2.32.0, 0.2.34.0 to 0.2.38.0 | Trials of single lanes, never meant for Drive. 0.2.35.0 and 0.2.37.0 have the clothes too |
 
 The clothes are the tunic, trousers and boots of all five heroes and Aldric's beard; their files name two licences (`Docs/art/RIGHTS_PEOPLE.md`,
 characters lane). They are part of the bodies, so every package with those `art/heroes` has them.
 
 The replacement is the first package from `main` that has the sound fix (`927ffb40`) and that the validation session accepts. Its number
-will be 0.2.37.0 or higher.
+will be 0.2.39.0 or higher.
 
 A console is expected to refuse a lower number over a higher one. So installing a refused build "to have a look" would also block the way
 to the right one.
@@ -41,22 +41,24 @@ to the right one.
 `main` still has the menus of 0.2.18.0. Lane 6's newer game has others, and it will be joined. So that no step names a row nobody can
 find, a line may begin with a mark. The tool looks at the package and keeps only the lines that are true of it:
 
-| Mark | True when | `main` at 05:50 | Lane 6 at `5a94f718` |
+| Mark | True when | `main` at 06:10 | Lane 6 at `5a94f718` |
 | --- | --- | --- | --- |
 | `[settings]` | The pause menu says Settings, not Options: newer menus, a code for the world, a host who is asked | no | yes |
 | `[network]` | `PROTO` in `net.gd` is above 1: it cannot play together with 0.2.18.0 | no | yes |
 | `[1440]` | The picture is up to 2560 x 1440 on a Series X, not 1920 x 1080 everywhere | no | yes |
 | `[people]` | The five people are in the game file | no | yes |
 | `[large]` | The game file is above 125,000,000 bytes, more than twice 0.2.18.0 | no | yes |
+| `[free]` | Free recordings stand in for the held ones (`audio/free/`, sound lane at `30702cf2`): birds, crickets, rain and the stream are heard | no | no |
 
 `[not settings]` and so on stand for the opposite. Both sets were played step by step with a controller, two consoles at a time, in the game files
-of 0.2.33.0 and 0.2.28.0 on one computer. Every correction from that is in the texts. A console has seen none of it.
+of 0.2.33.0, 0.2.28.0 and 0.2.29.0 on one computer, and then compared line by line with the code of both games. Every correction from that is in
+the texts. A console has seen none of it, and nobody has listened to a game with `[free]` yet.
 
 Look at these by hand, because no mark knows them:
 
 - "Goblins, Cookie, houses … simple shapes" (`KNOWN ISSUES.txt`): true while `native-godot/ASSETS.md` says Greybox for them.
-- "No birds or crickets" (three texts): true while the held recordings are left out.
-- The way to the goblins and the copper hill (`3 - CHARLIE TEST.txt`, step 11): changes when lane 1's land is joined.
+- The way to the goblins and the copper hill (`3 - CHARLIE TEST.txt`, steps 8 and 11): changes when lane 1's land is joined.
+- "The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out" (`KNOWN ISSUES.txt`): true until Charlie has decided about them.
 - "Everything in 0.2.18.0, and what follows" (`CHANGELOG.txt`): add the lines of every other lane joined since.
 
 ## Filling in
@@ -69,8 +71,8 @@ node tools/xbox-release-audit/godot-texts.mjs ./next-package next-package.json -
 
 It writes nothing if the gate did not accept the package, or if a file is not the one that the gate looked at. It puts into `for-drive` everything
 that goes to Drive: the package, these six texts with their blanks filled, `2 - TWO CONSOLE TEST.txt` and `ASSETS.txt` from the package's own
-commit, `LICENCES.txt`, and `SHA256SUMS.txt` over all of them. It names a blank that needs words; give them as `"BLANK=words"`. A text keeps
-its DRAFT line until its last blank is filled.
+commit, `LICENCES.txt`, and `SHA256SUMS.txt` over all of them. It names a blank that needs words; give them as `"BLANK=words"`. What the package
+answers itself (version, size, checksum and the like) cannot be typed over. A text keeps its DRAFT line until its last blank is filled.
 
 `LICENCES.txt` is the one in the 0.2.18.0 folder, as long as the engine and its parts are the same. The tool adds the licences of the game's own fonts.
 

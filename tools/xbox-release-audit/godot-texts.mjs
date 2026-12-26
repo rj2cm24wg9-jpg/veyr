@@ -28,19 +28,22 @@ export function facts({ at, names, size }) {
     network: proto > 1,
     1440: larger,
     people: names.some((n) => n.startsWith("art/heroes/")),
+    free: names.some((n) => n.startsWith("audio/free/")),
     large: size > 125_000_000,
   };
 }
 
 /** Keeps a line that begins with [fact] when the fact is true, one with [not fact] when it is not, and takes the mark off. */
 export function choose(text, known) {
-  return text.replace(/\r\n/g, "\n").split("\n").flatMap((line) => {
+  const chosen = text.replace(/\r\n/g, "\n").split("\n").flatMap((line) => {
     for (let m; (m = /^\[(not )?([a-z0-9]+)\]/.exec(line)); line = line.slice(m[0].length)) {
       if (typeof known[m[2]] !== "boolean") throw new Error(`no such fact: ${m[0]}`);
       if (known[m[2]] === Boolean(m[1])) return [];
     }
     return [line];
-  }).join("\n");
+  }).join("\n"), left = new RegExp(`\\[\\s*(not\\s+)?(${Object.keys(known).join("|")})\\s*\\]`, "i").exec(chosen);
+  if (left) throw new Error(`the mark ${left[0]} is not at the start of its line`);
+  return chosen;
 }
 
 export const blanks = (text) => [...new Set(text.match(/\{[^}]+\}/g) ?? [])].sort();
@@ -87,12 +90,17 @@ export function build(args, ask = git) {
   const known = facts({ at, names: packNames(zipEntry(game, "Veyrmarch.pck")), size: game.length });
   const values = {
     VERSION: said.version, RUN: String(said.run.id), BRANCH: said.run.branch, COMMIT: said.run.commit, DATE: date, "DRIVE FOLDER": folder,
-    SIZE: game.length.toLocaleString("en-GB"), SHA256: hash(game), CERT_SHA1: said.certificate, ...Object.fromEntries(words.map((w) => w.split(/=(.*)/s, 2))),
+    SIZE: game.length.toLocaleString("en-GB"), SHA256: hash(game), CERT_SHA1: said.certificate,
   };
+  for (const w of words) {
+    const [, name, value] = /^([^=]+)=(.*\S.*)$/s.exec(w) ?? [];
+    if (!name || Object.hasOwn(values, name)) throw new Error(`"${w}": give BLANK=words, and only for a blank that the package does not answer itself`);
+    values[name] = value;
+  }
   const texts = TEXTS.map((n) => [n, fill(choose(readFileSync(new URL(n, SOURCE), "utf8"), known), values)]);
   const fonts = ask("ls-tree", "-r", "--name-only", "--full-tree", said.run.commit, "native-godot/scripts/ui/fonts").split("\n").filter((f) => /LICENSE[^/]*\.txt$/.test(f));
   const all = new Map([...files, ...texts,
-    ["2 - TWO CONSOLE TEST.txt", `For version ${said.version}. The same version must be on both consoles. Where this differs from "3 - CHARLIE TEST.txt", go by that one.\n\n${plain(at("native-godot/TOGETHER.md"))}`],
+    ["2 - TWO CONSOLE TEST.txt", `For version ${said.version}. The same version must be on both consoles. Where this differs from "3 - CHARLIE TEST.txt", go by that one. A restart moves start.log to start-1.log: send both.\n\n${plain(at("native-godot/TOGETHER.md"))}`],
     ["ASSETS.txt", plain(at("native-godot/ASSETS.md"))],
     ["LICENCES.txt", readFileSync(licences, "utf8") + fonts.map((f) => `\n\nFONT: ${basename(f, ".txt").replace("LICENSE-", "")}\n\n${at(f)}`).join("")],
   ]);

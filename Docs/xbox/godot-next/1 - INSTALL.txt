@@ -24,7 +24,7 @@ INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
    It goes over the Veyrmarch Godot you have. DO NOT UNINSTALL the old one first: that deletes its saves.
    The older browser app, "Veyrmarch" (0.1.6.0), is another app. It stays as it is.
 6. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {VERSION} and set App type to GAME. As an App it gets far too little memory and graphics. "Uninstall" is in the same menu: leave it alone.
-7. Start it. A title picture stands for a while, then Hearthfen. The first start may take longer than later ones.
+7. Start it, and count the seconds until you see Hearthfen. A title picture stands for a while, then Hearthfen. The first start may take longer than later ones.
 
 TWO CONSOLES
 Install this same version on both. Then follow "3 - CHARLIE TEST.txt", or "2 - TWO CONSOLE TEST.txt" for the long version.
@@ -44,8 +44,8 @@ Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and 
 IF IT CLOSES OR DOES NOT START
 1. Fetch start.log first (and crash.txt if it is there): the way of step 4, but the folder logs instead of saves. The next start moves it to start-1.log, the one after that loses it.
 2. Start it again and hold View + Menu while it opens: a report page says what went wrong. Photograph it.
-   If the game had been running and closed in the middle of play, that page can say "Everything is ready. The last start worked." It only means that the game had started. Press Y twice for the page "Log" and photograph that too.
-3. If it stops at the same place twice, press X on that page for simpler graphics and try once more.
+   If the game closed later than its first pictures, that page can say "Everything is ready. The last start worked." It only means that the game had begun. Press Y twice for the page "Log" and photograph that too.
+3. If it does not start twice, press X on that page for simpler graphics and try once more. That stays on for later starts too: X on the same page turns it off again.
 4. Send everything, and say which of these you did.
 
 Never send the Device Portal password. Never open the Device Portal to the internet (no port forwarding).

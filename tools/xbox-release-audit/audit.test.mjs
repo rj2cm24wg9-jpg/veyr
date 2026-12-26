@@ -520,7 +520,7 @@ test("the old browser app's pages say so, and nothing here moves or replaces the
   assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });
 
-const FACTS = ["settings", "network", "1440", "people", "large"];
+const FACTS = ["settings", "network", "1440", "people", "large", "free"];
 const every = Array.from({ length: 1 << FACTS.length }, (_, n) => Object.fromEntries(FACTS.map((f, i) => [f, Boolean(n & (1 << i))])));
 const drafts = Object.fromEntries(TEXTS.map((n) => [n, repo(`godot-next/${n}`)]));
 const [INSTALL, SCRIPT, REPORT, CHANGES, ISSUES, BACK] = TEXTS;
@@ -562,6 +562,10 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     assert.match(install, /set App type to GAME/);
     assert.match(issues, /ElevenLabs.*left out until their licence is confirmed/);
     assert.match(issues, /No voice chat\. The package asks for no microphone/);
+    // birds and crickets are either there or not, in all three texts alike
+    for (const [t, there, not] of [[script, /Also birds by day or crickets by night/, /No birds or crickets is right for now/],
+      [changes, /a free one chosen to sound like it plays/, /they are silent/], [issues, /Free recordings, chosen to sound like them/, /they are silent/]])
+      assert.deepEqual([there.test(t), not.test(t)], [known.free, !known.free], said);
     // the owner, 26 December 2026: "Hold those clothes"
     assert.match(issues, /heroes' clothes and Aldric's beard, held back on 26 December, are not in this package/);
     assert.match(changes, known.people ? /clothes and the beard you held back on 26 December are not in it/ : /You and your friends are still simple shapes/);
@@ -589,10 +593,11 @@ test("Charlie's test pack has an answer to send back for every step, whichever g
     const steps = [...raw.split("IF IT FREEZES")[0].matchAll(/^(\d+)\. [A-Z][A-Z ]+[.A-Z]/gm)].map((m) => Number(m[1]));
     assert.deepEqual(steps, Array.from({ length: 15 }, (_, i) => i + 1), JSON.stringify(known));
     assert.deepEqual([...new Set([...form.matchAll(/^(\d+) .*:$/gm)].map((m) => Number(m[1])))], steps);
-    // saves are copied before the update, logs before the next start, and nothing asks for a risky step
+    // saves are copied before the update, logs before the next starts wipe them, and nothing asks for a risky step
     assert.ok(script.indexOf("COPY THE SAVES") < script.indexOf("2. UPDATE"));
+    assert.ok(script.indexOf("14. FETCH THE LOGS") < script.indexOf("15. PUT A SAVE BACK"));
     assert.match(script, /DO NOT UNINSTALL/);
-    assert.match(script, /BEFORE you start it again, fetch the files of step 15/);
+    assert.match(script, /BEFORE you start it again, fetch the files of step 14/);
     assert.match(script, /Do not uninstall, reset the app, add a certificate or change a network or security setting/);
     assert.match(script, /left out on purpose until their licence is settled/);
     // the only version it names is the one it replaces: its own comes from the accepted package
@@ -609,13 +614,14 @@ const OLD_PICTURE = "const Size2i most = pc ? Size2i(3840, 2160) : Size2i(1920, 
 
 test("what the texts depend on is read from the package, and an unknown answer stops them", () => {
   const read = (files, names = [], size = 62_000_000) => facts({ at: (p) => files[p], names, size });
-  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false });
-  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE), ["art/heroes/maren.glb"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true });
+  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false, free: false });
+  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE), ["art/heroes/maren.glb", "audio/free/amb_night.ogg.import"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true, free: true });
   assert.throws(() => read(source("Choices", 1, OLD_PICTURE)), /Options or Settings/);
   assert.throws(() => read(source("Options", "", OLD_PICTURE)), /network version/);
   assert.throws(() => read(source("Options", 1, "")), /how large the picture/);
   assert.equal(choose("a\r\n[settings]b\n[not settings][people]c\n[not settings][not people]d\ne", { settings: false, people: false }), "a\nd\ne");
   assert.throws(() => choose("[setings]b", { settings: true }), /no such fact/);
+  for (const late of [" [settings]b", "[settings] [not settings]b", "a [ Not  settings ] b"]) assert.throws(() => choose(late, { settings: true }), /not at the start of its line/, late);
   assert.equal(plain("# A *b*\n\n| | |\n| --- | --- |\n| **One** | `x` | y |\n\n*two\nthree*\n\n## Without a console\n\nx\n\n## Limits\n"), "A B\n\n- One: x | y\n\ntwo\nthree\n\nLIMITS\n");
 });
 
@@ -640,6 +646,8 @@ test("the tool writes the files for Drive only for the very package the gate acc
     for (const answer of ["refused", "not decided", undefined]) assert.throws(() => go({ answer }), /nothing goes to Drive/);
     assert.throws(() => go({ files: { ...record.files, [msix]: { sha256: hash("another") } } }), /is not the file that the gate accepted/);
     assert.throws(() => go({ version: "0.2.98.0" }), /is not the file that the gate accepted/);
+    // what the package answers itself cannot be typed over, and an empty answer is none
+    for (const word of ["SHA256=", "VERSION=0.2.18.0", "WHAT THE FIVE WEAR INSTEAD=  ", "=x", "words"]) assert.throws(() => go({}, word), /give BLANK=words/, word);
     assert.equal(existsSync(out), false);
 
     assert.equal(go(), 0);

@@ -553,6 +553,8 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 		c.queue_free()
 	var room := _banner.custom_minimum_size.x - PLATE_SIDE * 2.0
 	for r: Array in [[title, Ui.SERIF, Ui.TITLE, Ui.HEAD, BRIGHT], [pay, Ui.SANS, Ui.HUD, Ui.SMALL, BONE], [next, Ui.SANS, Ui.SMALL, Ui.SMALL, StepCard.DIM]]:
+		if r[0] == "":
+			continue
 		# rather smaller letters than one more line: the box has to stay over the hero's head
 		var letters: int = r[2]
 		while letters > r[3] and (r[1] as Font).get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > room:
@@ -566,6 +568,11 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 		l.add_theme_color_override("font_color", r[4])
 		_banner_rows.add_child(l)
 	_banner_left = seconds
+
+
+## Whether something stands in the middle that is still being read, or would not be seen there now.
+func telling() -> bool:
+	return _banner_left > 0.0 or screen != "" or _boss.visible
 
 
 ## Takes down what is being said, and the pay too if `banner`.

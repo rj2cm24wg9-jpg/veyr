@@ -66,6 +66,7 @@ var home := Home.new()
 var _since_save := 0.0
 ## What somebody is still saying, whose place it is said from, and what happens when it has all been heard.
 var _lines: Array[String] = []
+var _regions := Regions.new()
 var _since_mark := 0.0 ## seconds since the map was told where the hero is
 var _speaker := ""
 var _spoken_at := Vector3.ZERO
@@ -182,6 +183,7 @@ func _process(dt: float) -> void:
 	if _since_mark > 0.5:
 		_since_mark = 0.0
 		player.progress.walked(ZONE, -here.x, -here.z)
+		_name_place(here)
 	_point()
 	var near := _near()
 	hud.prompt(near.get("label", ""))
@@ -680,6 +682,15 @@ func chart() -> Dictionary:
 		if f.live():
 			put.call("ally", f.who, f.global_position)
 	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks}
+
+
+## Says where we are as we come into another part of the land. What a quest paid is read first; under the ground a cave says its own.
+func _name_place(here: Vector3) -> void:
+	if hud.telling() or world.site.is_below(here):
+		return
+	var told := _regions.come(-here.x, -here.z, Time.get_ticks_msec())
+	if told:
+		hud.finished(told[0], told[1], "", Regions.LONG)
 
 
 ## Who and what is about, for the round map (web: Game.ts radar()).

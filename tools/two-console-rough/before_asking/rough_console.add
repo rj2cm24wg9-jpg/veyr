@@ -1,0 +1,11 @@
+
+
+## This game has no knocking, no codes and no party list yet: what the rigs ask about them is answered as "nobody" and "nothing".
+func see() -> Dictionary:
+	var d := super()
+	d.merge({"asking": [], "party": [false, "", "Reconnecting…"], "code": "", "seat": 1, "waits": ""})
+	return d
+
+
+func forget_seats() -> void:
+	pass

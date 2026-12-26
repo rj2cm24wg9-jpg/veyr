@@ -1,0 +1,5 @@
+
+
+## This game does not ask its host yet: whoever knocks comes in.
+func let_in(_host: Console, _name: String) -> void:
+	pass

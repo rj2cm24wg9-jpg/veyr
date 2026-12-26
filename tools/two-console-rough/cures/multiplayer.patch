@@ -1,0 +1,258 @@
+--- a/scripts/net/net.gd
++++ b/scripts/net/net.gd
+@@ -36,6 +36,10 @@
+ const HELLO_TIME := 6.0
+ const JOIN_TIME := 5.0
+ const AGAIN := 3.0
++## How long a goodbye may take (ms): a wireless network holds a packet for a moment, or loses it and it is sent again.
++const FAREWELL := 500
++## And when the console puts the game aside, which leaves it little time: the journey is saved after this.
++const FAREWELL_ASIDE := 150
+ ## How long a lost connection is tried again: a router needs most of a minute to start.
+ const PATIENCE := 60.0
+ ## How long the seat of somebody whose connection dropped is kept, and they come back to it unasked.
+@@ -281,11 +285,11 @@
+ 
+ 
+ ## Leaves, or closes our world. `why` goes to the player only when it was not their own doing.
+-func leave(why := "") -> void:
++func leave(why := "", patience := FAREWELL) -> void:
+ 	if state == ALONE:
+ 		return
+ 	note("left%s" % (": " + why if why else ""))
+-	_farewell("closed")
++	_farewell("closed", patience)
+ 	_over(why)
+ 
+ 
+@@ -341,16 +345,30 @@
+ 		_enet = null
+ 
+ 
+-## Tells everybody that we go. The word needs a frame or two of its own on the other side: come together with the end of
+-## the connection it is never read, and a friend would knock for a minute at a world that was closed on purpose.
+-func _farewell(how: String) -> void:
++## Tells everybody that we go, and stays until they have heard it, though not for long. Lost on the way, or come together with
++## the end of the connection, the word is never read, and a friend would knock for a minute at a world that was closed on purpose.
++func _farewell(how: String, patience := FAREWELL) -> void:
+ 	if not _enet or _enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+ 		return
+-	for id: int in multiplayer.get_peers() if state == HOST else PackedInt32Array([1]):
++	var left := {} # network id -> that end of the line
++	for id: int in multiplayer.get_peers():
+ 		if _there(id):
+ 			_bye.rpc_id(id, how)
+-	_enet.host.flush()
+-	OS.delay_msec(60)
++			left[id] = _enet.get_peer(id)
++			left[id].peer_disconnect_later() # once they have said that it arrived
++	var end := Time.get_ticks_msec() + patience
++	while Time.get_ticks_msec() < end and left.values().any(func(p: ENetPacketPeer) -> bool: return p.is_active()):
++		if _enet.host.service(10)[0] == ENetConnection.EVENT_ERROR:
++			break
++	for id: int in left:
++		if not left[id].is_active():
++			continue
++		# Who has not answered may only be late: their picture hitches, and the word waits for them. An end sent now would wipe
++		# it out. But whoever is in our world while we are put aside knocks again either way, and an end is quicker.
++		if state == HOST and (how != "aside" or not roster.has(id)):
++			left[id].reset()
++		else:
++			left[id].peer_disconnect_now()
+ 
+ 
+ ## Whether that end of the line is still open. It can close under us, and we are told of it only with the next frame: both
+@@ -393,6 +411,7 @@
+ 	if not d.get("proto") is int or d.proto != proto:
+ 		note("turned %d away: their version is %s, ours %d" % [id, d.proto if d.get("proto") is int else "unknown", proto])
+ 		_turn_down(id, SAME_VERSION)
++		said.emit(SAME_VERSION) # whoever opened the world waits for somebody too
+ 		return
+ 	# back before we noticed that they were gone: the one we still see is only what is left of them
+ 	var key := str(d.get("key", "")).left(40)
+@@ -498,8 +517,7 @@
+ 	elif state in [GUEST, JOINING] and id == 1:
+ 		if how == "aside":
+ 			note("the host has put the game aside")
+-			_lost = maxf(_lost, 0.0) # we were at the door at least, and knock again
+-			_retry()
++			_retry(true) # we were at the door at least, and knock again
+ 		else:
+ 			note("the host closed the world")
+ 			_over(HOST_GONE)
+@@ -575,8 +593,7 @@
+ 
+ 
+ ## A dropped connection is tried again for a while; a first knock that nobody answers is not.
+-func _retry() -> void:
+-	var was_in := state == GUEST or _lost >= 0.0
++func _retry(was_in := state == GUEST or _lost >= 0.0) -> void:
+ 	_alone(JOINING)
+ 	_drop()
+ 	if not was_in:
+@@ -665,7 +682,9 @@
+ 			return
+ 	if _clock > SEEK:
+ 		note("nobody answers to %s" % _seeking)
+-		_over("No world has that code.")
++		# a game from before there were codes answers without one: that world is the likeliest to be meant
++		var old := finder.worlds.values().any(func(w: Dictionary) -> bool: return w.code == "" and w.proto != proto)
++		_over("No world has that code." + (" One that is open here needs the same version of the game." if old else ""))
+ 
+ 
+ func _tell_roster() -> void:
+@@ -889,12 +908,12 @@
+ func _notification(what: int) -> void:
+ 	if what == NOTIFICATION_APPLICATION_PAUSED:
+ 		if _seeking or state == JOINING and _lost < 0.0:
+-			leave() # not in anywhere yet, so there is nothing to come back to
++			leave("", FAREWELL_ASIDE) # not in anywhere yet, so there is nothing to come back to
+ 		_wake = state
+ 		_sought = finder.looking()
+ 		if state != ALONE:
+ 			note("put aside")
+-			_farewell("aside")
++			_farewell("aside", FAREWELL_ASIDE)
+ 			_keep_seats()
+ 			_alone(ALONE)
+ 			_drop()
+--- a/scripts/net/coop.gd
++++ b/scripts/net/coop.gd
+@@ -16,6 +16,10 @@
+ ## Swings may arrive together after a hiccup, but not more than an arm can make.
+ const DIGS := 25.0
+ const DIGS_A_SECOND := 3.0
++## A boss that fell this many seconds ago is told of again to whoever was in that fight and comes back now.
++const FALL_KEPT := 60.0
++## A lost connection is noticed late: who went this many seconds after the fall may not have heard of it either.
++const NOTICED := 20.0
+ 
+ var main: Main
+ var rescue := Rescue.new() ## who has fallen, and who pulls them up
+@@ -40,6 +44,8 @@
+ var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
+ var _mended: Dictionary = {} ## host: id -> msec
+ var _worn: Array = [] ## what we last told of who we are and what we wear
++var _left: Dictionary = {} ## host: name -> msec, when they went
++var _fallen: Array = [] ## host: [msec, paper, the names of those who were in the fight] of each boss that fell
+ 
+ 
+ func _ready() -> void:
+@@ -120,6 +126,7 @@
+ 		main.hold() # a world with a friend in it does not wait for us
+ 		_meet()
+ 		_give_world(id)
++		_tell_fallen(id)
+ 		for other: int in friends:
+ 			if other != id:
+ 				if friends[other].dress:
+@@ -131,6 +138,7 @@
+ func _on_parted(id: int) -> void:
+ 	rescue.parted(id)
+ 	if friends.has(id):
++		_went(friends[id])
+ 		(friends[id] as Friend).queue_free()
+ 		friends.erase(id)
+ 		_ground_under_friends()
+@@ -142,6 +150,8 @@
+ 
+ 
+ func _on_closed(_why: String) -> void:
++	for f: Friend in friends.values():
++		_went(f) # their connection may have broken before, and we had not noticed
+ 	rescue.closed()
+ 	_drop_friends()
+ 	_purse.clear()
+@@ -197,6 +207,7 @@
+ 	main.player.global_position = Vector3(pos[0], pos[1], pos[2])
+ 	main.player.yaw.rotation.y = yaw
+ 	main._call_foes()
++	main._objective()
+ 	if Main.saving:
+ 		main.save()
+ 	Net.note("back in our own world")
+@@ -228,6 +239,30 @@
+ func _on_foe_fell(f: SliceFoe) -> void:
+ 	foes.erase(f.number)
+ 	Net.send(&"fell", f.number)
++	if f.boss_id:
++		var now := Time.get_ticks_msec()
++		var names: Array = friends.values().map(func(x: Friend) -> String: return x.who)
++		names.append_array(_left.keys().filter(func(n: String) -> bool: return now - _left[n] < FALL_KEPT * 1000.0))
++		_fallen.append([now, _paper(f), names])
++
++
++## Who goes while a boss stands has to do with his end only if they were in his arena, as in the web game.
++func _went(f: Friend) -> void:
++	var b := main.boss
++	if visiting or is_instance_valid(b) and b.alive() and f.trail.last.distance_to(b.global_position) > float(GameData.bosses[b.boss_id].reach):
++		_left.erase(f.who)
++	else:
++		_left[f.who] = Time.get_ticks_msec()
++
++
++## Whose connection broke before the end of a boss has not heard of it, and is told when they come back, however late. Whoever
++## came in only after the fight is not. Nobody is paid twice: `Progress.defeat` sees to that.
++func _tell_fallen(id: int) -> void:
++	var n := Net.name_of(id)
++	for f: Array in _fallen:
++		if n in f[2] and _left.get(n, INF) < f[0] + NOTICED * 1000.0:
++			Net.send(&"foe", f[1], id)
++			Net.send(&"fell", f[1][0], id)
+ 
+ 
+ ## Who the foes have to do with now.
+@@ -244,6 +279,8 @@
+ 	if foes.has(paper[0]) or not GameData.foes.has(paper[1]) or paper[2] and not GameData.bosses.has(paper[2]):
+ 		return
+ 	var r: PackedFloat32Array = paper[3]
++	if paper[2] and r[6] <= 0.0 and main.player.progress.flags.has(GameData.bosses[paper[2]].flag):
++		return # he fell before we came back, and we have him behind us
+ 	var f := SliceFoe.make(paper[1], Vector3(r[0], r[1], r[2]), main.player, paper[2])
+ 	f.puppet = true
+ 	f.number = paper[0]
+@@ -557,6 +594,7 @@
+ 		p.global_position = p.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0)
+ 		main.break_off()
+ 	arrived = true
++	main._objective() # whom the road leads to may not be here
+ 	ground = ""
+ 	main.hold()
+ 	_worn = []
+--- a/scripts/main.gd
++++ b/scripts/main.gd
+@@ -496,6 +496,7 @@
+ 		hud.say("The last journey could not be set aside, so nothing was changed.")
+ 		return
+ 	Net.new_code()
++	coop._fallen.clear()
+ 	player.bag.from_data([])
+ 	player.progress.from_data({})
+ 	player.give_starter(TO_BE_MADE)
+@@ -532,7 +533,7 @@
+ 	if not p.beats.has("knocks"):
+ 		return {"title": "Take a pick to the copper hill", "where": "At the end of the quarry road"}
+ 	if not p.flags.has("cookie"):
+-		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
++		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen" if _cookie_here() else "He waits in your own world"}
+ 	if p.next_boss():
+ 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
+ 	return {}
+@@ -556,11 +557,16 @@
+ 		"":
+ 			if not player.progress.beats.has("knocks"):
+ 				at = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
+-			elif not player.progress.flags.has("cookie"):
++			elif not player.progress.flags.has("cookie") and _cookie_here():
+ 				at = world.ring
+ 	hud.mark(at)
+ 
+ 
++## In the world of a friend who has beaten him nobody stands in the ring.
++func _cookie_here() -> bool:
++	return not coop.visiting or is_instance_valid(boss) and boss.alive()
++
++
+ ## The nearest place that still has some of an item to pick up, or null.
+ func nearest(item: String) -> Variant:
+ 	var at: Variant = null

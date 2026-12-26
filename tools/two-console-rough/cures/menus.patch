@@ -1,0 +1,100 @@
+--- a/scripts/ui/hud.gd
++++ b/scripts/ui/hud.gd
+@@ -212,6 +212,11 @@
+ 	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+ 	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
++	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	_notice.max_lines_visible = 2
++	_notice.add_theme_constant_override("line_spacing", -4)
++	_notice.custom_minimum_size.y = 48 # two lines: the engine draws only those that fit in the height it has
++	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ 	head.add_child(_notice)
+ 	inner.add_child(head)
+ 	var scroll := _scroll
+@@ -258,7 +263,7 @@
+ 	if screen:
+ 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
+ 		var news := _line_left > 0.0 and _who.text == ""
+-		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and screen != "together" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
++		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and together() != "main" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
+ 		_fit_list()
+ 		MenuFocus.keep(_list)
+ 		if _asking():
+--- a/scripts/ui/together_page.gd
++++ b/scripts/ui/together_page.gd
+@@ -16,6 +16,11 @@
+ const TITLES := {"main": "Play together", "talk": "Write to friends", "write": "Write to friends", "name": "Your name", "code": "Enter world code", "advanced": "Advanced", "address": "A friend's address", "details": "Connection details"}
+ ## Where B leads from each of the others.
+ const UP := {"write": "talk", "address": "advanced", "details": "advanced"}
++## Seconds in which a row that has come under the thumb by itself does not answer: whoever presses twice meant the one before
++## it, and "Give up", "Not now" or "Open my world" may stand in its place. A row that the player walks to answers at once.
++const CALM := 0.35
++## A thumb that goes on drumming goes on being ignored, but not longer than this.
++const CALM_MOST := 1.0
+ 
+ ## "main" or "talk": the view it opened with, which B leaves.
+ var root := "main"
+@@ -30,6 +35,11 @@
+ var _board: PadBoard
+ var _details: Label
+ var _clock := 0.0
++var _calm := 0.0
++var _calm_most := 0.0
++var _deaf := false
++var _under := "" ## the row that came under the thumb
++var _was := -1 ## Net.state when it was last drawn
+ 
+ 
+ ## `room`: how wide it is, and how tall it can be before it has to be scrolled.
+@@ -83,9 +93,11 @@
+ 
+ 
+ func go(to: String) -> void:
++	# A on "Keep" or "Join" leaves the thumb where "Open my world" comes to stand, as if a row had gone
++	var thumb := "key" if _board and Input.is_action_just_released("ui_accept") else ""
+ 	view = to
+ 	_sure_of = 0
+-	_show("")
++	_show(thumb)
+ 	turned.emit()
+ 
+ 
+@@ -119,6 +131,8 @@
+ 
+ func _process(dt: float) -> void:
+ 	_clock += dt
++	_calm -= dt
++	_calm_most -= dt
+ 	if _details and _clock > 1.0:
+ 		_clock = 0.0
+ 		_details.text = "\n".join(Net.report())
+@@ -159,6 +173,12 @@
+ 			if str(rows[i].get_meta("row")) == lit:
+ 				at = i
+ 		rows[at].grab_focus()
++		var there := str(rows[at].get_meta("row"))
++		if there != lit and (lit or _was not in [-1, Net.state]):
++			_calm = CALM
++			_calm_most = CALM_MOST
++			_under = there
++	_was = Net.state
+ 	drawn.emit(false)
+ 
+ 
+@@ -301,7 +321,14 @@
+ 	b.custom_minimum_size.y = 46
+ 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+ 	b.clip_text = true
+-	b.pressed.connect(act)
++	# judged when the press begins: one that is held would outlast the calm
++	b.button_down.connect(func() -> void: _deaf = id == _under and _calm > 0.0 and _calm_most > 0.0)
++	b.pressed.connect(func() -> void:
++		if _deaf:
++			_deaf = false
++			_calm = CALM
++		else:
++			act.call())
+ 	add_child(b)
+ 
+ 

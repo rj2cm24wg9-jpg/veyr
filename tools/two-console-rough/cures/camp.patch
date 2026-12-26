@@ -1,0 +1,30 @@
+--- a/scripts/story/story.gd
++++ b/scripts/story/story.gd
+@@ -8,6 +8,8 @@
+ const TICK := 0.2
+ const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
+ const CAMP_BACK := 75.0 ## walked this far off from an empty camp, it fills again
++const CAMP_AGAIN := 150.0 ## and in company after this many seconds, once nobody is within CAMP_CLEAR, as in the web game (play/mobs.ts)
++const CAMP_CLEAR := 50.0 ## 45 m from every goblin, who stand up to 5 m from the middle
+ 
+ var main: Main
+ var people: Dictionary = {} ## id -> Villager
+@@ -18,6 +20,7 @@
+ var _turn: Dictionary = {} ## who -> how many times they have been spoken to
+ var _level := 1
+ var _fill := true ## the camp has not been filled since this journey was opened
++var _fallen_for := 0.0 ## seconds since the camp was last whole
+ 
+ 
+ static func make(main_: Main) -> Story:
+@@ -276,7 +279,9 @@
+ 	var heroes := main.coop.heroes()
+ 	var far := _nearest(heroes, places.ground(QuestPlaces.CAMP))
+ 	camp.assign(camp.filter(func(f: Variant) -> bool: return is_instance_valid(f) and (f as SliceFoe).alive()))
+-	if camp.size() < QuestPlaces.CAMP_FOES.size() and far < CAMP_BACK + 60.0 and (_fill or far > CAMP_BACK):
++	_fallen_for = _fallen_for + TICK if camp.size() < QuestPlaces.CAMP_FOES.size() else 0.0
++	var again := heroes.size() > 1 and _fallen_for > CAMP_AGAIN and far > CAMP_CLEAR
++	if camp.size() < QuestPlaces.CAMP_FOES.size() and far < CAMP_BACK + 60.0 and (_fill or far > CAMP_BACK or again):
+ 		_fill = false
+ 		_clear_camp()
+ 		for web in QuestPlaces.CAMP_FOES:

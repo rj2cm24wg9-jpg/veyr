@@ -362,6 +362,7 @@ func test_the_hotbar_is_the_bag() -> void:
 	for i in p.bag.stacks.size():
 		shown += 1 if slot(m, GameData.item(p.bag.stacks[i].def).name) != null else 0
 	check(p.bag.stacks.size() > Inventory.HOTBAR and shown == Inventory.HOTBAR, "seven places, whatever else is carried: %d of %d" % [shown, p.bag.stacks.size()])
+	m.hud.say("", 0.0) # "new recipes", said of what was just picked up, would stand where level and crowns do
 	await use("bag")
 	for s in p.bag.stacks:
 		check(words(m).contains(GameData.item(s.def).name), "the backpack lists %s" % s.def)
@@ -534,7 +535,11 @@ func test_no_button_is_dead() -> void:
 		m.hud.say("", 0.0)
 		var was := words(m)
 		await use(a)
-		if m.hud.screen == "":
+		if a == "build" and not Main.NOT_YET.has(a): # no page: one builds in the world itself
+			check(m.player.building and news(m, was).contains("Homestead"), "build begins building, and says so: " + news(m, was))
+			await use(a)
+			check(not m.player.building and m.player.controls, "and the same button ends it")
+		elif m.hud.screen == "":
 			var why: Dictionary = Main.NOT_YET.get(a, {})
 			check(why.has("says") and news(m, was).contains(why.says), "%s opens nothing, so it has to say why: %s" % [a, news(m, was)])
 		else:
@@ -572,6 +577,14 @@ func test_the_menus_do_what_they_say() -> void:
 		was = words(m)
 		check(await choose(made.name) and p.bag.count_of(made.out) > 0 and news(m, was).contains(made.name + " "), "Crafting makes it, and says so: " + news(m, was))
 		check(slot(m, GameData.item(made.out).name) != null, "and it is in the hotbar")
+		same(m.hud.screen, "craft", "the page stays for the next thing")
+		Pad.missing = true
+		Pad.lost.emit()
+		await frames(3)
+		check(get_tree().paused and words(m).contains(Hud.LOST), "a controller that goes away there leaves the game waiting, and is told")
+		Pad.missing = false
+		await use("pause")
+		check(m.hud.screen == "" and not get_tree().paused, "Menu closes it")
 		Pad.lost.emit()
 		await frames(3)
 		same(m.hud.screen, "pause", "a controller that goes away pauses the game")

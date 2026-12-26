@@ -63,7 +63,7 @@ func _ready() -> void:
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(4)
 	style.set_content_margin_all(10)
-	plate.add_theme_stylebox_override("panel", style)
+	plate.add_theme_stylebox_override("panel", Plate.of(style))
 	add_child(plate)
 	_card.add_theme_constant_override("separation", 0)
 	plate.add_child(_card)

@@ -53,9 +53,9 @@ func _process(dt: float) -> void:
 		return
 	_since = 0.0
 	var p := main.player.progress
+	_camp() # also while we lie waiting for a friend: they may be standing in it
 	if main.player.hp <= 0.0:
 		return
-	_camp()
 	for id in QuestBook.HERE:
 		if QuestBook.active(p, id):
 			_after(id, QuestBook.pass_step(p, main.player.bag, id, _here()))

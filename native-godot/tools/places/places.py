@@ -1,20 +1,21 @@
 """Makes the things that stand about in the quest places out of existing models: fewer triangles, metres, the foot of the thing at the
 origin, colours brought into the game's dusk. Sources and licences: native-godot/data/models.json.
 
-blender --background --python places.py -- <dir of source models> <out dir>
-Sources: fire_pit.glb, tent.glb, over_rock_boulder_namaqualand3_lod1.glb and over_prop_honeyshelf_a.glb, their geometry uncompressed;
+blender --background --python places.py -- <dir of source models> <out dir> [names]
+Sources: fire_pit.glb, tent.glb, over_rock_boulder_namaqualand3_lod1.glb, over_prop_tinlid_a.glb and over_prop_honeyshelf_a.glb, their geometry uncompressed;
 pictures that are not inside a model lie beside it as <model>_coat.png.
 """
 import bpy, bmesh, math, os, sys
 import numpy as np
 from mathutils import Matrix, Vector
 
-SRC, OUT = sys.argv[sys.argv.index("--") + 1:]
+SRC, OUT, *ONLY = sys.argv[sys.argv.index("--") + 1:]
 # source, triangles, size in metres (along which axis, z up), turn before measuring, picture size, saturation, power, light, tint
 PLACES = {
     "fire": ("fire_pit", 2600, (2.3, 0), None, 512, .62, 1, .86, (1.04, .98, .94)),
     "hide": ("tent", 2600, (2.6, 0), None, 512, .8, 1, .82, (1.03, .97, .95)),
     "stone": ("over_rock_boulder_namaqualand3_lod1", 700, (1.0, 2), Matrix.Rotation(math.radians(-90), 4, "X"), 512, .3, .55, 1.15, (.98, .95, 1.06)),
+    "lid": ("over_prop_tinlid_a", 0, (.399, 0), None, 0, 1, 1, 1, (1, 1, 1)),
     "skep": ("over_prop_honeyshelf_a", 0, (.72, 0), None, 0, 1, 1, 1, (1, 1, 1)),
 }
 
@@ -31,6 +32,7 @@ def picture(img, path, size, sat, lift, light, tint):
 
 
 for name, (src, tris, (long, axis), turn, size, sat, lift, light, tint) in PLACES.items():
+    if ONLY and name not in ONLY: continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=f"{SRC}/{src}.glb")
     ob = [o for o in bpy.context.scene.objects if o.type == "MESH"][0]
@@ -71,5 +73,5 @@ for name, (src, tris, (long, axis), turn, size, sat, lift, light, tint) in PLACE
     ob.data.materials.clear(); ob.data.update()
     bpy.ops.object.select_all(action="DESELECT"); ob.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/{name}.glb", export_format="GLB", export_yup=True, use_selection=True, export_materials="NONE",
-        export_vertex_color="ACTIVE" if name == "skep" else "NONE", export_all_vertex_colors=False)
+        export_vertex_color="ACTIVE" if not size else "NONE", export_all_vertex_colors=False)
     print("PLACE", name, "tris", sum(len(p.vertices) - 2 for p in ob.data.polygons), "size", [round(v, 2) for v in ob.dimensions])

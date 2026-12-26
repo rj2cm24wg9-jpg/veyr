@@ -5,6 +5,7 @@ extends Node
 ## with a run, never with a console. Drawing is not in it either (there is no graphics card here).
 ##   godot --headless --path native-godot res://tests/perf/measure/two_consoles.tscn -- [scene ...] [out=/a/file.json]
 ## Scenes: alone join walk dig fight save home. All of them, in that order, when none is named.
+## tests/perf/measure/packed.sh does the same with the pack the Xbox package holds and a release build of the engine.
 
 const SCENES: Array[String] = ["alone", "join", "walk", "dig", "fight", "save", "home"]
 const SECONDS := 6.0
@@ -80,12 +81,9 @@ func _start(name_: String) -> Far:
 	c.folder = "user://perf_%d_%s" % [OS.get_process_id(), name_]
 	_sweep(c.folder)
 	var args: Array = ["--headless"]
-	if OS.has_feature("editor"):
-		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
-	else:
-		args.append_array(["--main-pack", OS.get_executable_path().get_base_dir().path_join("game.pck")])
-	args.append_array(["res://tests/perf/measure/two_consoles.tscn", "--",
-		"console", "name=" + name_, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()])
+	if OS.has_feature("editor"): # a packed game begins with this scene, see packed.sh
+		args.append_array(["--path", ProjectSettings.globalize_path("res://"), "res://tests/perf/measure/two_consoles.tscn"])
+	args.append_array(["--", "console", "name=" + name_, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()])
 	c.pid = OS.create_process(OS.get_executable_path(), args, false)
 	var end := Time.get_ticks_msec() + 60000
 	while not _server.is_connection_available() and Time.get_ticks_msec() < end:

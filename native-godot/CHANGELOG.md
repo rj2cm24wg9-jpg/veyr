@@ -34,6 +34,9 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
   free recordings play in their place.
 - **Speed:** the picture's size and detail follow the console's own frame time.
+- **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for half a second, and
+  digging, alone or two at once, no longer makes frames late. The game is ready to start in a third of the time. Counted with two
+  games on a desktop processor, not on a console yet (`tests/perf/measure`).
 
 ## 0.2.9.0 and before
 

@@ -17,12 +17,12 @@ const SHAPE := 1
 var size: Vector3i
 var ground: int ## the y index of the village's ground level
 var field_seed: int
+var _whole := PackedByteArray() ## `density` before anybody dug
 var density := PackedByteArray()
 var material := PackedByteArray()
 var tops := PackedFloat32Array() ## the hill's first height at each x, z: how deep a place lies is measured from it
 var edits: Dictionary = {} ## point index -> density
 var spare: Dictionary = {} ## material -> points broken toward the next item
-var _whole := PackedByteArray() ## `density` before anybody dug
 
 
 func _init(p_size := Vector3i(64, 40, 64), p_ground := 18, p_seed := 1234) -> void:

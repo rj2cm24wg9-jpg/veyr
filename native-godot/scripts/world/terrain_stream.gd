@@ -20,7 +20,7 @@ class Job:
 	var task := -1
 	var usec := 0
 	var arrays: Array = []
-	var trees: PackedFloat32Array
+	var trees: Array[PackedFloat32Array] = []
 	var heights: PackedFloat32Array
 	var trunks: Array = []
 
@@ -37,6 +37,7 @@ class Job:
 var shape := WildsShape.new()
 var focus: Node3D
 var also: Array[Node3D] = [] ## friends elsewhere in our world: the ground is solid round them too, for the foes they fight
+var stays: Array[Vector3] = [] ## places with somebody to stand on them however far off the focus is
 var governor := DetailGovernor.new()
 ## Off where there is no screen: frame times there say nothing.
 var governed := DisplayServer.get_name() != "headless"
@@ -56,8 +57,8 @@ var _queue: Array[Vector3i] = []
 var _from := Vector2.INF
 var _last := 0
 var _paint := StandardMaterial3D.new()
-var _near_tree := TerrainMesher.tree(true)
-var _far_tree := TerrainMesher.tree(false)
+var _trees: Dictionary[Vector3i, Array] = {} ## square -> where its broad crowns stand, and its firs
+var _wood: Array[MultiMeshInstance3D] = [] ## near broad crowns, near firs, far broad crowns, far firs
 
 
 func _init() -> void:
@@ -67,6 +68,16 @@ func _init() -> void:
 	_paint.vertex_color_use_as_albedo = true
 	_paint.vertex_color_is_srgb = true
 	_paint.roughness = 0.95
+	for i in 4:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = TerrainMesher.tree(i < 2, i % 2 == 1)
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		n.material_override = Still.plain()
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(n)
+		_wood.append(n)
 
 
 func _ready() -> void:
@@ -158,26 +169,15 @@ func _collect(since: int) -> void:
 
 func _place(j: Job) -> Node3D:
 	var n := MeshInstance3D.new()
-	var near := j.key.z == TerrainLod.LEAF
 	n.position = Vector3(j.key.x, 0, j.key.y)
 	n.visible = false
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # as in the live game: trees throw shadows, ground does not
 	if not j.arrays.is_empty():
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, j.arrays)
 		n.mesh = m
 		n.material_override = _paint
-	if not j.trees.is_empty():
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _near_tree if near else _far_tree
-		mm.instance_count = j.trees.size() / 12
-		mm.buffer = j.trees
-		var t := MultiMeshInstance3D.new()
-		t.multimesh = mm
-		t.material_override = Still.plain()
-		t.cast_shadow = n.cast_shadow
-		n.add_child(t)
+	_trees[j.key] = j.trees
 	add_child(n)
 	return n
 
@@ -187,14 +187,29 @@ func _show() -> void:
 		if not _want.has(k):
 			(shown[k] as Node).queue_free()
 			shown.erase(k)
+			_trees.erase(k)
 	for k: Vector3i in _made:
 		var n: Node3D = _made[k]
 		n.visible = true
 		shown[k] = n
 	_made.clear()
 	_want.clear()
+	_grow()
 	is_settled = true
 	settled.emit()
+
+
+## The whole wood is four draws, however many squares it stands in.
+func _grow() -> void:
+	var places: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	for k: Vector3i in shown:
+		for i in 2:
+			places[i if k.z == TerrainLod.LEAF else i + 2].append_array(_trees[k][i])
+	for i in 4:
+		var mm := _wood[i].multimesh
+		mm.instance_count = places[i].size() / 12
+		if mm.instance_count:
+			mm.buffer = places[i]
 
 
 func _physics_process(_dt: float) -> void:
@@ -202,6 +217,8 @@ func _physics_process(_dt: float) -> void:
 		make_solid(focus.global_position)
 		for n in also:
 			make_solid(n.global_position)
+		for at in stays:
+			make_solid(at)
 
 
 ## Colliders for the ground round a point. The square under it is there when this returns.
@@ -235,6 +252,8 @@ func make_solid(at: Vector3) -> void:
 	for n: Node3D in also + ([focus] as Array[Node3D]):
 		if n:
 			kept.append(Vector2(n.global_position.x, n.global_position.z))
+	for p in stays:
+		kept.append(Vector2(p.x, p.z))
 	for k: Vector3i in solid.keys():
 		if kept.all(func(p: Vector2) -> bool: return TerrainLod.distance(k, p) > SOLID_KEEP):
 			(solid[k] as Node).queue_free()

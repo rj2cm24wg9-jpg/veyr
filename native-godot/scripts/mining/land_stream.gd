@@ -6,6 +6,9 @@ extends TerrainStream
 ## A square that `reshape` changed has its new look and its new collider.
 signal redrawn(square: Vector3i)
 
+## What else must be there before the land counts as settled: the rock round a hero who wakes in a cave.
+var until := Callable()
+
 const AGAIN := 2 ## squares drawn anew at once
 
 class Again:
@@ -49,6 +52,8 @@ func paint() -> Material:
 
 func _process(dt: float) -> void:
 	super(dt)
+	if not is_settled and _want.is_empty() and _from.is_finite():
+		is_settled = not until.is_valid() or until.call()
 	for k: Vector3i in _again.keys():
 		var j: Again = _again[k]
 		if WorkerThreadPool.is_task_completed(j.task):
@@ -111,12 +116,24 @@ func _show() -> void:
 		if int((_made[k] as Node).get_meta(&"age")) < _changed.get(k, 0):
 			_old[k] = true
 	super()
+	if until.is_valid() and not until.call():
+		is_settled = false
 
 
 ## A collider is always of the land as it is now, however long ago its heights were worked out: only holes ever change.
+## A pick takes the ground for rock (layer 2); the trees on it are none, so their trunks get a body of their own.
 func _harden(j: Job) -> void:
 	j.heights = with_holes(j.heights, shape, j.key)
 	super(j)
+	var ground: StaticBody3D = solid[j.key]
+	ground.collision_layer = 3
+	if ground.get_child_count() > 1:
+		var trunks := StaticBody3D.new()
+		trunks.collision_mask = 0
+		for c in ground.get_children().slice(1):
+			ground.remove_child(c)
+			trunks.add_child(c)
+		ground.add_child(trunks)
 
 
 ## The heights of a square with NAN, which is a hole, where the land has no ground.

@@ -60,6 +60,7 @@ class Feet:
 var main: Main
 var hero: Player
 
+var _folk: Dictionary[String, Feet] = {}
 var _screen := ""
 var _line := ""
 var _since := TICK
@@ -98,6 +99,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	for feet: Feet in _folk.values():
+		Sound.forget(feet.id)
 	Sound.fight(false)
 	Sound.box(0.0)
 	Sound.duck(false)
@@ -113,6 +116,7 @@ func _process(dt: float) -> void:
 	_box(dt) # it runs down in a pause too, or it would play on for as long as the pack is open
 	if get_tree().paused:
 		return
+	_rounds()
 	_since += dt
 	if _since >= TICK:
 		_since = 0.0
@@ -141,6 +145,16 @@ func _pages() -> void:
 		Hearing.click()
 	_line = line
 	_screen = main.hud.screen
+
+
+## Hearthfen's people are heard walking, as friends are.
+func _rounds() -> void:
+	if main.story == null:
+		return
+	for id: String in main.story.people:
+		if not _folk.has(id):
+			_folk[id] = Feet.new("npc:" + id, main.world)
+		_folk[id].go(main.story.people[id].global_position, true)
 
 
 # ---------------------------------------------------------------- the place

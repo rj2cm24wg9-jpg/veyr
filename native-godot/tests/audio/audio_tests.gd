@@ -249,8 +249,8 @@ func test_the_package_goes_without_held_recordings() -> void:
 	music.setup(bank.data.music, bank.there)
 	same(music.tracks.size(), 3, "free pieces of music")
 	check(music.update(0.1, "title", false, "", 0.0, true), "the title plays the game's own theme")
-	music.update(0.1, "play", true, "grave_king", 1.0, true)
-	same(music.track, "cc0_sinister_boss_appears", "the Grave King's music")
+	check(music.update(0.1, "play", true, "grave_king", 1.0, true) and music.track == "", "and the Grave King has his own, not every boss's piece")
+	check(not music.update(0.1, "play", true, "cookie", 1.0, true) and music.track == "cc0_sinister_boss_appears", "which the others keep")
 	music.stop_all()
 	music.free()
 	# free recordings stand in for the loops, as loud, by day and by night

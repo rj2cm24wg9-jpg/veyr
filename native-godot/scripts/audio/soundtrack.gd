@@ -83,8 +83,7 @@ var _now := 0.0
 var _met_at := 0.0
 
 
-## `there` answers whether a file is in the package. A cue with none of its pieces gives way to the next that fits, and
-## where none does the synthesised theme plays.
+## `there` answers whether a file is in the package. Where a cue has none of its pieces the synthesised theme plays.
 func setup(table: Dictionary, there: Callable) -> void:
 	var list: Dictionary = table.tracks
 	for id: String in list:
@@ -115,8 +114,7 @@ func setup(table: Dictionary, there: Callable) -> void:
 		c.hold = float(d.get("holdSec", 0.0))
 		c.gap = float(d.get("gapSec", 0.0))
 		c.playlist = PackedStringArray((d.playlist as Array).filter(func(id: String) -> bool: return tracks.has(id)))
-		if not c.playlist.is_empty():
-			music_cues.append(c)
+		music_cues.append(c)
 	for i in DECKS:
 		var deck := Deck.new()
 		deck.player = AudioStreamPlayer.new()
@@ -177,7 +175,7 @@ func _pick(mode: String, indoors: bool, boss: String, combat: float) -> MusicCue
 				continue
 		elif c.id == active:
 			_met_at = _now
-		return c
+		return null if c.playlist.is_empty() else c
 	return null
 
 
@@ -323,12 +321,10 @@ func _run_decks(delta: float) -> void:
 func _give_up(d: Deck) -> void:
 	var id := d.track
 	_release(d)
-	for i in range(music_cues.size() - 1, -1, -1):
-		var at := music_cues[i].playlist.find(id)
+	for c in music_cues:
+		var at := c.playlist.find(id)
 		if at >= 0:
-			music_cues[i].playlist.remove_at(at)
-			if music_cues[i].playlist.is_empty():
-				music_cues.remove_at(i)
+			c.playlist.remove_at(at)
 	_places.erase(id)
 	if _parked == id:
 		_parked = ""

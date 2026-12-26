@@ -121,8 +121,10 @@ func put(p: Player, at: Vector3, way: Vector3) -> void:
 	await frames(4)
 
 
-## The foes are sent away, but for one or none.
+## The foes are sent away, but for one or none, and the villagers stand where they are.
 func alone(m: Main, but: SliceFoe = null) -> void:
+	for v: Villager in m.story.people.values():
+		v.set_physics_process(false)
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f != but:
 			f.remove_from_group("foes")
@@ -152,6 +154,36 @@ func test_steps_follow_the_ground() -> void:
 		same(count(g[0]), steps, "all of them on %s" % g[0])
 		check(steps >= floori(far / 1.3) and steps <= ceili(far / 0.8), "%d steps in %.1f m" % [steps, far])
 		await frames(20)
+	await stop(m)
+
+
+func test_the_people_of_hearthfen_are_heard_on_their_rounds() -> void:
+	var m := await start()
+	alone(m)
+	var who: Villager = m.story.people.bramble # goes up and down the road
+	who.set_physics_process(true)
+	await put(m.player, who.global_position + Vector3(0, 0.1, -Villager.STOP - 3.0), Vector3.FORWARD)
+	_log.clear()
+	await frames(60)
+	same(count("step_"), 0, "standing still is silent")
+	who._wait = 0.0
+	var far := 0.0
+	var at := who.global_position
+	var ears: Array[Vector3] = []
+	for i in 300:
+		await frames(1)
+		far += at.distance_to(who.global_position)
+		at = who.global_position
+		ears.append(at)
+	var steps := all("step_")
+	check(far > 4.0, "walked, %.1f m" % far)
+	check(absf(steps.size() - far / 0.8) <= 1.0, "%d steps in %.1f m" % [steps.size(), far])
+	same(count("step_dirt"), steps.size(), "all of them on the road")
+	check(steps.all(func(e: Array) -> bool: return ears.any(func(p: Vector3) -> bool: return p.distance_to(e[1]) < 0.1)), "from where they walk")
+	await put(m.player, at + Vector3(0, 0.1, -2.0), Vector3.FORWARD)
+	_log.clear()
+	await frames(90)
+	same(count("step_"), 0, "and not while they stand and look at us")
 	await stop(m)
 
 

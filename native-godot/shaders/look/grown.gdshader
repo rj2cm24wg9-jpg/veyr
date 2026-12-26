@@ -3,8 +3,10 @@ render_mode cull_disabled, world_vertex_coords;
 // Whatever grows or lies in the woods: trees, bushes, logs, stumps, boulders. One draw holds bark, rock and leaves.
 // UV2.x says which skin a corner has: 0 leaf, 1 oak, 2 pine, 3 birch, 4 rock, 5 plain wood, 6 a small painted thing, 7 fern.
 // UV2.y above 0 is how readily moss takes there; below 0 the wood gives in a gust.
+// INSTANCE_CUSTOM is the thing's own colour: rgb for its leaves, a for its wood and stone. Whatever wears this has to bring one.
 
 #include "look.gdshaderinc"
+#include "hour.gdshaderinc"
 
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D fern : source_color, filter_linear_mipmap, repeat_disable;
@@ -21,10 +23,14 @@ varying float mossy;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float own = dot_of(root.xz);
-	float own2 = dot_of(root.zx + 7.0);
 	skin = UV2.x;
 	mossy = max(UV2.y, 0.0);
 	paint = paint_of(COLOR.rgb);
+	if (skin > 6.5) {
+		// fronds are painted brighter than white, which a byte cannot hold; blue never is, and tells the young from the old
+		paint = paint.b * (paint.r > paint.b * 1.18 ? vec3(1.83, 1.63, 1.0) : vec3(1.14, 1.22, 1.0));
+	}
+	paint *= skin < 0.5 ? INSTANCE_CUSTOM.rgb : vec3(INSTANCE_CUSTOM.a);
 	float high = max(VERTEX.y - root.y, 0.0);
 	float blow = gust(VERTEX.xz, TIME);
 	// the whole tree leans and comes back; its leaves shiver on top of that
@@ -35,26 +41,22 @@ void vertex() {
 		float t = TIME * 3.1;
 		VERTEX += vec3(sin(t + q.y + q.z), 0.6 * sin(t * 1.21 + q.x), sin(t * 0.87 + q.x + q.y)) * 0.035 * blow * smoothstep(0.1, 1.2, high);
 	}
-	if (UV2.x < 0.5) {
-		// no two trees are the same green
-		paint *= mix(vec3(0.82, 0.92, 0.84), vec3(1.16, 1.04, 0.72), own) * (0.86 + 0.28 * own2);
-	}
 	place = VERTEX;
 }
 
 void fragment() {
+	FOG = air(mat3(INV_VIEW_MATRIX) * VERTEX);
 	float far = length(VERTEX);
 	SPECULAR = 0.25;
 	if (skin > 6.5) {
 		vec4 frond = texture(fern, UV);
 		ALPHA = frond.a;
 		ALPHA_SCISSOR_THRESHOLD = 0.42;
-		ALBEDO = frond.rgb * paint * 1.5;
+		ALBEDO = frond.rgb * paint;
 		if (!FRONT_FACING) {
 			NORMAL = -NORMAL;
 		}
 		ROUGHNESS = 0.9;
-		BACKLIGHT = ALBEDO * vec3(0.8, 0.9, 0.3);
 	} else if (skin < 0.5) {
 		vec4 leaf = texture(leaves, UV);
 		// a card seen along its edge is a line, not a leaf
@@ -71,8 +73,7 @@ void fragment() {
 		if (!FRONT_FACING) {
 			NORMAL = -NORMAL;
 		}
-		ROUGHNESS = 0.85;
-		BACKLIGHT = ALBEDO * vec3(0.95, 1.0, 0.36) * 1.1;
+		ROUGHNESS = 0.94;
 	} else {
 		ALPHA = 1.0;
 		ALPHA_SCISSOR_THRESHOLD = 0.42;
@@ -126,4 +127,26 @@ void fragment() {
 		ALBEDO = mix(c, mix(vec3(0.045, 0.065, 0.018), vec3(0.125, 0.16, 0.04), n2 * 0.6 + 0.2), soaked);
 		ROUGHNESS = mix(relief.z, 0.97, soaked);
 	}
+}
+
+// As the browser game lights its wood (look/wood-shader.ts): evenly by the sun, and through a leaf from behind it, most of
+// all looking toward the sun. BACKLIGHT will not do: the engine multiplies it by the leaf's own colour once more.
+void light() {
+	vec3 sun = LIGHT_COLOR * ATTENUATION / PI;
+	float facing = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += sun * max(facing, 0.0);
+	if (skin < 0.5) {
+		float against = max(-dot(VIEW, LIGHT), 0.0);
+		float through = 0.34 * (1.0 - smoothstep(-0.7, 0.35, facing)) + 0.75 * pow(against, 5.0) * (1.0 - smoothstep(-0.3, 0.7, facing));
+		DIFFUSE_LIGHT += sun * vec3(1.12, 1.18, 0.42) * through;
+	}
+	// a dull sheen, the same on all of it
+	vec3 h = normalize(VIEW + LIGHT);
+	float a2 = ROUGHNESS * ROUGHNESS * ROUGHNESS * ROUGHNESS;
+	float to_sun = max(facing, 0.0);
+	float to_eye = max(dot(NORMAL, VIEW), 0.0);
+	float spread = pow(max(dot(NORMAL, h), 0.0), 2.0) * (a2 - 1.0) + 1.0;
+	float hidden = to_sun * sqrt(a2 + (1.0 - a2) * to_eye * to_eye) + to_eye * sqrt(a2 + (1.0 - a2) * to_sun * to_sun);
+	float sheen = 0.04 + 0.96 * pow(1.0 - max(dot(VIEW, h), 0.0), 5.0);
+	SPECULAR_LIGHT += sun * to_sun * sheen * a2 / (spread * spread) * 0.5 / max(hidden, 0.000001) * SPECULAR_AMOUNT;
 }

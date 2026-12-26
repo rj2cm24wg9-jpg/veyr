@@ -202,7 +202,8 @@ static func burning(kind: StringName) -> float:
 	return _burn[kind]
 
 
-## The haze and the lens. The engine's haze by depth, from nothing to all over sqrt(3) lengths, lies within 0.06 of the browser
+## The haze and the lens. The land and all that stands on it have the browser game's own haze (air() in hour.gdshaderinc); this is
+## for what wears the engine's materials, people and foes. The engine's haze by depth, from nothing to all over sqrt(3) lengths, lies within 0.06 of the browser
 ## game's 1 - exp(-d * d); where the preset draws less land than that, it closes at the edge instead.
 func _air() -> void:
 	var l := light
@@ -211,6 +212,8 @@ func _air() -> void:
 	_env.glow_intensity = l.bloom
 	_env.fog_light_color = l.fog.linear_to_srgb()
 	_env.fog_depth_end = minf(sqrt(3.0) / (l.density * 1.0577), float(Settings.preset().far) * 0.97)
+	_tell(&"hour_glow", Vector4(l.glow.r, l.glow.g, l.glow.b, l.glow_k))
+	_tell(&"hour_thick", Vector4(l.density, 1.0, Settings.preset().far, 0.0))
 	var sun := l.sun.get_luminance() * l.sun_i
 	_env.fog_sun_scatter = maxf(0.0, (l.glow.get_luminance() - l.fog.get_luminance()) * l.glow_k / sun) if sun > 0.01 else 0.0
 

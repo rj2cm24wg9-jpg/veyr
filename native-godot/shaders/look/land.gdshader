@@ -5,6 +5,7 @@ shader_type spatial;
 // those that take part are read, so most of the picture costs a few reads.
 
 #include "ground.gdshaderinc"
+#include "hour.gdshaderinc"
 
 uniform sampler2DArray over_ground : source_color, filter_linear, repeat_disable;
 uniform sampler2D over_way : filter_linear, repeat_disable;
@@ -30,6 +31,7 @@ float past_edge(vec2 at) {
 }
 
 void fragment() {
+	FOG = air(mat3(INV_VIEW_MATRIX) * VERTEX);
 	vec2 at = place.xz;
 	vec3 n = normalize(up);
 	float far = length(VERTEX);

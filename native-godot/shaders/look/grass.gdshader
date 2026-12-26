@@ -11,6 +11,7 @@ render_mode skip_vertex_transform, cull_disabled;
 // Everything is worked out on the browser game's map, which is this one turned half round, and turned back at the end.
 
 #include "wind.gdshaderinc"
+#include "hour.gdshaderinc"
 
 const float SWARD = 430.0; // blades to a square metre before thinning, at density 1, and where thinning starts
 const float NEAR = 6.0;
@@ -255,6 +256,7 @@ float shine() {
 }
 
 void fragment() {
+	FOG = air(mat3(INV_VIEW_MATRIX) * VERTEX);
 	ALBEDO = tint;
 	ROUGHNESS = mix(0.78 - 0.3 * wet, 0.96, leaf.y);
 	SPECULAR = 0.5 * sqrt(shine() * 0.33); // only for the sky's reflection: the original gives back about a third of it

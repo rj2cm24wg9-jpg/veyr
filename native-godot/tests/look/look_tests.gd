@@ -23,9 +23,11 @@ func test_shapes_keep_to_their_limits() -> void:
 				var n := _tris(trees.get(name_))
 				check(n > 40 and n < before, "%s has %d triangles, the finer one %d" % [name_, n, before])
 				before = int(n * 0.6)
-	for i in 8:
-		var near := _tris(Look.mesh("beds", "bed_%d_0" % i))
-		check(near < 3000 and _tris(Look.mesh("beds", "bed_%d_1" % i)) < near * 0.5, "bed %d: %d triangles" % [i, near])
+	for shape: String in Look.shapes("floor"):
+		var d := int(shape.get_slice("_", 2))
+		var n := _tris(Look.mesh("floor", shape))
+		check(n < [1300, 400, 100][d], "%s has %d triangles" % [shape, n])
+		check(d == 0 or n < _tris(Look.mesh("floor", "%s_%d" % [shape.rsplit("_", true, 1)[0], d - 1])) * 0.6, "%s is coarser than the one before" % shape)
 	var all := 0
 	for k: String in Look.shapes("village"):
 		var m := Look.mesh("village", k)
@@ -184,8 +186,11 @@ func test_every_trunk_has_one_tree() -> void:
 		check(drawn.shaded_twice == 0, "one shadow a tree at most: %d throw two" % drawn.shaded_twice)
 		var near := 0
 		var told := {}
+		var low := {}
 		for s: Stand in stands:
 			if not s.wood:
+				for t: Array in s.showing():
+					low[_spot(t[0])] = true
 				continue
 			var right := 0
 			var alike := 0
@@ -199,14 +204,14 @@ func test_every_trunk_has_one_tree() -> void:
 				var far := Vector2(at.x - eye.x, at.z - eye.z).length()
 				var want := 0 if far < Stand.near() else (1 if far < Stand.middle_reach() else 2)
 				near += int(want == 0)
-				right += int(t[1] == want and drawn.shows.has(key) and drawn.shows[key].detail == want)
+				right += int(t[1] == want and drawn.shows.has(key) and drawn.shows[key].detail == mini(want, _plainest(drawn.shows[key].kind)))
 				alike += int(drawn.shows.has(key) and _is_like(s, at, drawn.shows[key]))
 				shadows += int(drawn.shades.has(key) == (far < 72.0) and (not drawn.shades.has(key) or drawn.shades[key].at.origin.distance_to(at) < 0.01))
 			check(right == s.count(), "each shows the shape for its distance: %d of %d" % [right, s.count()])
 			check(alike == s.count(), "each keeps its kind, its place and its size: %d of %d" % [alike, s.count()])
 			check(shadows == s.count(), "whatever the sun's map can hold throws a shadow: %d of %d" % [shadows, s.count()])
 		check(drawn.shows.keys().all(func(k: Vector2i) -> bool: return told.has(k)), "nothing is drawn that no square knows of")
-		check(drawn.shades.keys().all(func(k: Vector2i) -> bool: return told.has(k)), "nor any shadow")
+		check(drawn.shades.keys().all(func(k: Vector2i) -> bool: return told.has(k) or low.has(k)), "nor any shadow, a bush's being a small crown's")
 		check(trunks.size() == drawn.shows.size() and trunks.size() == told.size(), "every trunk has one tree from %s: %d of %d" % [eye, drawn.shows.size(), trunks.size()])
 		check(near < 40, "few fine trees at once: %d" % near)
 	w.free()
@@ -221,16 +226,18 @@ func test_undergrowth_shrinks_away() -> void:
 	for eye: Vector3 in [GameData.from_web(-48, 30), GameData.from_web(-46, 31), GameData.from_web(1.5, 44), Vector3(0, 2, 0)]:
 		for s: Stand in beds:
 			s.refresh(eye, 60.0)
-		var drawn := _drawn("beds")
-		check(drawn.twice == 0 and drawn.shaded_twice == 0, "each bed is drawn once and throws one shadow")
+		var drawn := _drawn("floor")
+		check(drawn.twice == 0 and drawn.shaded_twice == 0, "each is drawn once and throws one shadow")
 		var wrong := 0
 		var there := 0
 		for s: Stand in beds:
 			for k: Array in s._kinds:
+				# a fern, a flower or a mushroom has one shape and goes less far
+				var one: bool = k[2].size() == 1
+				var reach := (Stand.SMALL if one else Stand.MIDDLE_LOW) / sqrt(2.0)
 				for t: Transform3D in k[0]:
 					var at := s.to_global(t.origin)
 					var far := Vector2(at.x - eye.x, at.z - eye.z).length()
-					var reach := Stand.MIDDLE_LOW / sqrt(2.0)
 					var is_: Dictionary = drawn.shows.get(_spot(at), {})
 					if far >= reach:
 						wrong += int(not is_.is_empty())
@@ -238,12 +245,12 @@ func test_undergrowth_shrinks_away() -> void:
 					there += 1
 					var left := clampf((reach - far) / 8.0, 0.02, 1.0)
 					small += int(left < 1.0)
-					if is_.is_empty() or is_.detail != int(far >= Stand.FINE_LOW / sqrt(2.0)):
+					if is_.is_empty() or is_.detail != int(far >= Stand.FINE_LOW / sqrt(2.0) and not one):
 						wrong += 1
-					elif absf(is_.at.basis.y.length() / t.basis.y.length() - left) > 0.001:
+					elif absf(is_.at.basis.y.length() / (t.basis * (k[4][is_.detail] as Basis)).y.length() - left) > 0.001:
 						wrong += 1
-		check(wrong == 0, "%d beds are wrong from %s" % [wrong, eye])
-		check(there == drawn.shows.size(), "%d beds within reach, %d drawn" % [there, drawn.shows.size()])
+		check(wrong == 0, "%d things are wrong from %s" % [wrong, eye])
+		check(there == drawn.shows.size(), "%d things within reach, %d drawn" % [there, drawn.shows.size()])
 	check(small > 20, "some are on their way out: %d" % small)
 	Settings.put("preset", "auto")
 	w.free()
@@ -353,7 +360,7 @@ func test_the_wood_keeps_up_with_a_walk() -> void:
 				var far := Vector2(t[0].x - foot.position.x, t[0].z - foot.position.z).length()
 				var is_: Dictionary = drawn.shows.get(_spot(t[0]), {})
 				# a square is looked at again after two metres
-				var fits := func(give: float) -> bool: return is_.detail == (0 if far + give < Stand.near() else (1 if far + give < Stand.middle_reach() else 2))
+				var fits := func(give: float) -> bool: return is_.detail == mini(_plainest(is_.kind), 0 if far + give < Stand.near() else (1 if far + give < Stand.middle_reach() else 2))
 				if is_.is_empty() or is_.at.origin.distance_to(t[0]) > 0.01 or not (fits.call(-Stand.STEP) or fits.call(0.0) or fits.call(Stand.STEP)):
 					wrong += 1
 		check(trees > 300, "trees all round after %d m: %d" % [steps / 12, trees])
@@ -376,6 +383,11 @@ func _spot(at: Vector3) -> Vector2i:
 ## All that is drawn for the squares, shadows too.
 func _things() -> int:
 	return Stand.pools().reduce(func(sum: int, p: Stand.Pool) -> int: return sum + p.used, 0)
+
+
+## The last shape a kind comes to with distance. The giants stand over everything else and stay at their second.
+func _plainest(kind: String) -> int:
+	return 1 if kind == "giant" else 2
 
 
 ## What is drawn of one file's shapes, by its place: {kind, detail, mesh, at}, and how many things are drawn more than once.
@@ -402,10 +414,10 @@ func _is_like(s: Stand, at: Vector3, is_: Dictionary) -> bool:
 	for k: Array in s._kinds:
 		for t: Transform3D in k[0]:
 			if s.to_global(t.origin).distance_to(at) < 0.001:
-				var own: String = Look.shapes("trees").find_key(k[1][0])
-				var high := (k[1][0] as Mesh).get_aabb().end.y * t.basis.y.length()
+				var own: String = Look.shapes("trees").find_key(k[2][0]).get_slice("_", 0)
+				var high := (k[2][0] as Mesh).get_aabb().end.y * t.basis.y.length()
 				var shown := (is_.mesh as Mesh).get_aabb().end.y * (is_.at as Transform3D).basis.y.length()
-				return is_.mesh == k[1][is_.detail] and is_.kind == own.get_slice("_", 0) and is_.at.origin.distance_to(at) < 0.01 and absf(shown / high - 1.0) < 0.06
+				return is_.mesh == k[2][is_.detail] and is_.kind == own and is_.at.origin.distance_to(at) < 0.01 and absf(shown / high - 1.0) < 0.06
 	return false
 
 

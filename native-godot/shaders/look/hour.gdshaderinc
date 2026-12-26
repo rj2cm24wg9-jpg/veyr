@@ -10,6 +10,8 @@ global uniform vec4 hour_moon; // moon, stars, phase; the glow round a lamp
 global uniform vec4 hour_disc; // the painted sun: radius, copper, seen, glow
 global uniform vec4 hour_sun_at; // where it is painted
 global uniform vec4 hour_haze; // the colour of the far air; 1 while the village keeps its morning's order of lamps
+global uniform vec4 hour_glow; // the far air's colour looking into the sun, and how much of it shows
+global uniform vec4 hour_thick; // how thick the haze is; how much sooner it takes blue light than red; how far land is drawn
 global uniform vec4 hour_drift; // the clouds' way over us, in tiles; seconds for wisps and deck
 global uniform vec4 hour_cloud; // where cloud begins and is thickest in the noise; how much shows; the rim's light
 global uniform vec4 hour_lit; // a cloud's light side and its base, as they look on the screen
@@ -31,6 +33,21 @@ float lit_turn(float turn) {
 float home_lit(float turn, float lamps) {
 	float due = 0.02 + lit_turn(turn) * 0.9;
 	return smoothstep(due, due + 0.06, lamps);
+}
+
+// The air before what is seen, for FOG (engine/shading.ts there): thicker below the eye and thinner above it, cool before it
+// fades, and bright round a low sun. `ray` leads from the eye to the place, on our own map. The engine's own haze knows
+// nothing of height and lies over the crowns of trees as thick as over the road.
+vec4 air(vec3 ray) {
+	float far = length(ray);
+	float thick = hour_thick.x * far * mix(0.62, 1.45, exp(-max(0.0, ray.y * 0.5 + 4.0) * 0.16));
+	vec3 lost = 1.0 - exp(-thick * thick * (1.0 + hour_thick.y * vec3(-0.12, 0.0, 0.18)));
+	// where a preset draws no more land there is nothing but air
+	lost = mix(lost, vec3(1.0), smoothstep(0.75, 0.97, far / hour_thick.z));
+	float mu = max(0.0, dot(ray, vec3(-hour_sun.x, hour_sun.y, -hour_sun.z)) / max(far, 0.001));
+	mu *= mu;
+	vec3 colour = mix(hour_haze.rgb, hour_glow.rgb, hour_glow.w * (0.25 * mu + 0.75 * mu * mu * mu * mu));
+	return vec4(colour * lost / max(lost.g, 0.00001), lost.g);
 }
 
 const float CLOUD_REACH = 0.24652174; // height of the clouds, 540 m, in tiles of 2300 m, and a little over

@@ -74,7 +74,6 @@ func _ready() -> void:
 	for n in nodes:
 		add_child(n)
 	_forest(hill, half)
-	_undergrowth(hill, half)
 	_ring()
 	wilds = TerrainStream.new()
 	add_child(wilds)
@@ -148,61 +147,20 @@ func _board() -> void:
 	Kit.block(self, Vector3(0.7, 1.9, 0.7), tanic + Vector3(0, 0.95, 0))
 
 
+## The wood round the village, every tree and bush where the browser game has it, but where this floor needs the room: the
+## copper hill, Cookie's ring, and wherever somebody digs, fights, gathers or is sent.
 func _forest(hill: Vector3, half: Vector2) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 1234
-	# whole trees, by square of the ground: what is behind the camera or out of the sun's reach is not drawn
-	var squares: Dictionary[Vector2i, Array] = {}
-	for i in 520:
-		var p := Vector3(r.randf_range(-HALF + 3, HALF - 3), 0, r.randf_range(-HALF + 3, HALF - 3))
-		var web := Vector2(-p.x, -p.z)
-		if web.length() < 35.0 or web.distance_to(RING_AT) < 15.0 or (absf(web.x - 1.0) < 5.0 and web.y > 0.0):
-			continue
-		if absf(p.x - hill.x) < half.x + 3.0 and absf(p.z - hill.z) < half.y + 3.0:
-			continue
-		if p.distance_to(digging) < 5.0 or p.distance_to(lid) < 4.0 or foe_spots.any(func(f: Vector3) -> bool: return f.distance_to(p) < 5.0):
-			continue
-		var s := r.randf_range(0.8, 1.5)
-		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s)
-		# after the dice, so the rest of the forest stands where it always has
-		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
-			continue
-		var k := Still.square(p)
-		if not squares.has(k):
-			squares[k] = []
-		squares[k].append(Transform3D(turn, p))
-		Kit.block(self, Vector3(0.7 * s, 5, 0.7 * s), p + Vector3(0, 2.5, 0))
-	for k in squares:
-		var at: Array[Transform3D] = []
-		at.assign(squares[k])
-		add_child(Woods.stand(k, at))
-
-
-## Bushes, ferns, stones and flowers where nobody has a way to walk.
-func _undergrowth(hill: Vector3, half: Vector2) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 4321
-	var squares: Dictionary[Vector2i, Array] = {}
-	for i in 900:
-		var p := Vector3(r.randf_range(-HALF + 2, HALF - 2), 0, r.randf_range(-HALF + 2, HALF - 2))
-		var turn := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.75, 1.2))
-		var web := Vector2(-p.x, -p.z)
-		if web.length() < 33.5 or web.distance_to(RING_AT) < 14.5 or absf(web.x - 1.0) < 4.6 or absf(web.y) < 4.0 and absf(web.x) < 60.0:
-			continue
-		if absf(p.x - hill.x) < half.x + 3.5 and absf(p.z - hill.z) < half.y + 3.5:
-			continue
-		if [digging, lid].any(func(q: Vector3) -> bool: return q.distance_to(p) < 5.0) or foe_spots.any(func(q: Vector3) -> bool: return q.distance_to(p) < 3.5):
-			continue
-		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 4.0) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z + 1.0):
-			continue
-		var k := Still.square(p)
-		if not squares.has(k):
-			squares[k] = []
-		squares[k].append(Transform3D(turn, p))
-	for k in squares:
-		var at: Array[Transform3D] = []
-		at.assign(squares[k])
-		add_child(Woods.beds(k, at, true))
+	var pit := Rect2(hill.x - half.x, hill.z - half.y, half.x * 2, half.y * 2).grow(3.5)
+	var room: Array = [[ring, 15.0], [digging, 5.0], [lid, 3.5]] # a place, and how far round it
+	room.append_array(foe_spots.map(func(f: Vector3) -> Array: return [f, 5.0]))
+	room.append_array(nodes.map(func(n: GatherNode) -> Array: return [n.position, 4.0]))
+	room.append_array(QuestPlaces.CLEAR.map(func(c: Vector3) -> Array: return [GameData.from_web(c.x, c.y), c.z + 1.0]))
+	var free := func(at: Vector3) -> bool:
+		var p := Vector2(at.x, at.z)
+		return not pit.has_point(p) and not room.any(func(r: Array) -> bool: return p.distance_to(Vector2(r[0].x, r[0].z)) < r[1])
+	var flat := func(_x: float, _z: float) -> float: return 0.0
+	for t in Woods.lay(self, Rect2(-HALF, -HALF, HALF * 2, HALF * 2), flat, free):
+		Kit.block(self, Vector3(t.w * 2, 5, t.w * 2), Vector3(t.x, t.y + 2.5, t.z))
 
 
 ## The grass, once everything that stands on the ground is known.

@@ -3,6 +3,7 @@ shader_type spatial;
 // a surface from whichever side it is looked at, so a tunnel's walls and roof read as rock.
 
 #include "ground.gdshaderinc"
+#include "hour.gdshaderinc"
 
 varying vec3 place;
 varying vec3 up;
@@ -13,6 +14,7 @@ void vertex() {
 }
 
 void fragment() {
+	FOG = air(mat3(INV_VIEW_MATRIX) * VERTEX);
 	vec3 n = normalize(up);
 	vec3 c = paint_of(COLOR.rgb);
 	float far = length(VERTEX);

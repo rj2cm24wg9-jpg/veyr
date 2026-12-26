@@ -10,6 +10,8 @@ const MIDDLE := 70.0
 ## Undergrowth: the same, and there is none past MIDDLE_LOW, where it has shrunk away.
 const FINE_LOW := 13.0
 const MIDDLE_LOW := 54.0
+const SMALL := 30.0 ## what has one shape only, a fern or a flower, goes no further than this
+const SHRINKS := 8.0 ## the last metres, over which it does so
 const STEP := 2.0 ## the eye goes this far before a square is looked at again
 const NONE := 255 ## the detail of a thing that is not drawn
 
@@ -26,6 +28,7 @@ class Pool:
 	var shade := false ## throws the shadow of the shape and is not seen
 	var used := 0
 	var at: Array[Transform3D] = [] ## what stands in each place. The first `used` count. Without a screen the engine keeps none.
+	var tone := PackedColorArray() ## and its colour: r, g and b for the leaves, a for the wood
 	var _squares := 0 ## that have a hold on this
 	var _all := MultiMesh.new()
 	var _drawn: RID
@@ -36,6 +39,7 @@ class Pool:
 		shape = shape_
 		shade = shade_
 		_all.transform_format = MultiMesh.TRANSFORM_3D
+		_all.use_custom_data = true
 		_all.mesh = shape
 		_all.custom_aabb = ROOM
 		_grow()
@@ -48,12 +52,11 @@ class Pool:
 		if what == NOTIFICATION_PREDELETE and _drawn.is_valid():
 			RenderingServer.free_rid(_drawn)
 
-	func put(t: Transform3D) -> int:
+	func put(t: Transform3D, colour: Color) -> int:
 		if used == at.size():
 			_grow()
 		var ticket := _ticket[used]
-		at[used] = t
-		_all.set_instance_transform(used, t)
+		_fill(used, t, colour)
 		used += 1
 		_all.visible_instance_count = used
 		if used == 1:
@@ -70,8 +73,7 @@ class Pool:
 		used -= 1
 		if i != used:
 			var last := _ticket[used]
-			at[i] = at[used]
-			_all.set_instance_transform(i, at[i])
+			_fill(i, at[used], tone[used])
 			_ticket[i] = last
 			_place[last] = i
 			_ticket[used] = ticket
@@ -80,15 +82,22 @@ class Pool:
 		if used == 0:
 			RenderingServer.instance_set_visible(_drawn, false)
 
+	func _fill(i: int, t: Transform3D, colour: Color) -> void:
+		at[i] = t
+		tone[i] = colour
+		_all.set_instance_transform(i, t)
+		_all.set_instance_custom_data(i, colour)
+
 	func _grow() -> void:
 		var n := maxi(FIRST, at.size() * 2)
 		for i in range(at.size(), n):
 			_place.append(i)
 			_ticket.append(i)
 		at.resize(n)
+		tone.resize(n)
 		_all.instance_count = n # which forgets what stood there
 		for i in used:
-			_all.set_instance_transform(i, at[i])
+			_fill(i, at[i], tone[i])
 		_all.visible_instance_count = used
 
 
@@ -101,18 +110,20 @@ var wood := true
 var middle := Vector3.ZERO
 var span := 24.0 ## from the middle to the farthest thing that grows here
 
-var _kinds: Array = [] ## [places, [shape by detail], shape of the shadow, [how each of these is turned and stretched]]
+var _kinds: Array = [] ## as `make` has them
 var _from := Vector3.INF
 var _shown := false ## in the tree, and nothing above it is hidden
 # one for each thing, kind after kind
 var _at: Array[Transform3D] = [] ## in the world
 var _flat := PackedVector2Array() ## the same from above
+var _tone := PackedColorArray()
 var _of := PackedByteArray() ## its kind
 var _is := PackedByteArray() ## the detail it shows
 var _seen := PackedInt32Array() ## its ticket in the pool of that shape
 var _shade := PackedInt32Array() ## and its shadow's; -1 without
 var _size := PackedFloat32Array() ## undergrowth: what is left of it at this distance
-var _to: Array[Array] = [] ## kind -> [pool by detail, and last the shadows']
+var _to: Array[Array] = [] ## kind -> [pool by detail]
+var _dark: Array[Pool] = [] ## kind -> the pool of its shadows, or null where it throws none
 
 
 ## How far a tree shows its finest shape, and how far its middle one, on the preset in use.
@@ -129,8 +140,8 @@ static func pools() -> Array:
 	return _pools.values()
 
 
-## Which shapes, and where each stands: [places, [shape by detail], shape of the shadow, [a Basis for each of these]].
-## `wood_` false: undergrowth.
+## Which shapes, and where each stands: [places, a colour for each (r, g and b for its leaves, a for its wood), [shape by
+## detail], shape of the shadow or null, [a Basis for each of these]]. `wood_` false: undergrowth.
 static func make(kinds: Array, wood_: bool) -> Stand:
 	var s := Stand.new()
 	s.wood = wood_
@@ -148,6 +159,7 @@ static func make(kinds: Array, wood_: bool) -> Stand:
 			s._seen.append(-1)
 			s._shade.append(-1)
 			s._size.append(1.0)
+		s._tone.append_array(k[1])
 		s._kinds.append(k)
 	s.middle = (lo + hi) / 2.0
 	s.span = (hi - lo).length() / 2.0
@@ -177,18 +189,20 @@ func _enter_tree() -> void:
 		for t: Transform3D in k[0]:
 			_at.append(here * t)
 			_flat.append(Vector2(_at[-1].origin.x, _at[-1].origin.z))
-		var to: Array = k[1].map(func(m: Mesh) -> Pool: return _hold(world, m, false))
-		to.append(_hold(world, k[2], true))
-		_to.append(to)
+		_to.append(k[2].map(func(m: Mesh) -> Pool: return _hold(world, m, false)))
+		_dark.append(_hold(world, k[3], true) if k[3] else null)
 	_show(is_visible_in_tree())
 
 
 func _exit_tree() -> void:
 	_show(false)
 	for k in _to.size():
-		for d in _to[k].size():
-			_let_go(_to[k][d])
+		for p: Pool in _to[k]:
+			_let_go(p)
+		if _dark[k]:
+			_let_go(_dark[k])
 	_to.clear()
+	_dark.clear()
 	_all.erase(self)
 
 
@@ -251,40 +265,42 @@ func refresh(eye: Vector3, shadow_far: float) -> void:
 	var dark := (shadow_far if wood else minf(shadow_far, 22.0)) + 12.0
 	for i in _flat.size():
 		var far := here.distance_to(_flat[i])
-		if not wood and far < mid:
-			var left := clampf((mid - far) / 8.0, 0.02, 1.0)
-			if left != _size[i]:
-				_size[i] = left
-				if _is[i] < 2:
-					(_to[_of[i]][_is[i]] as Pool).move(_seen[i], _placed(i, _is[i]))
 		var is_ := 0 if far < fine else (1 if far < mid else 2)
+		if not wood:
+			var one: bool = _to[_of[i]].size() == 1
+			var end := SMALL * coarse if one else mid
+			is_ = NONE if far >= end else (0 if one else is_)
+			var left := clampf((end - far) / SHRINKS, 0.02, 1.0)
+			if left != _size[i] and is_ != NONE:
+				_size[i] = left
+				if _is[i] != NONE:
+					(_to[_of[i]][_is[i]] as Pool).move(_seen[i], _placed(i, _is[i]))
 		if is_ != _is[i]:
 			_put(i, is_)
-		if (far < dark) != (_shade[i] >= 0):
+		if _dark[_of[i]] and (far < dark) != (_shade[i] >= 0):
 			_throw(i, far < dark)
 
 
-## Shows a thing in another of its shapes. Undergrowth has no plain one: that far off it is not drawn.
+## Shows a thing in another of its shapes, or in none.
 func _put(i: int, is_: int) -> void:
 	var to: Array = _to[_of[i]]
-	var plain := to.size() - 1
-	if _is[i] < plain:
+	if _is[i] != NONE:
 		(to[_is[i]] as Pool).take(_seen[i])
 	_is[i] = is_
-	if is_ < plain:
-		_seen[i] = (to[is_] as Pool).put(_placed(i, is_))
+	if is_ != NONE:
+		_seen[i] = (to[is_] as Pool).put(_placed(i, is_), _tone[i])
 
 
 func _throw(i: int, on: bool) -> void:
-	var p: Pool = _to[_of[i]][-1]
+	var p := _dark[_of[i]]
 	if _shade[i] >= 0:
 		p.take(_shade[i])
 		_shade[i] = -1
 	if on:
-		_shade[i] = p.put(_placed(i, _to[_of[i]].size() - 1))
+		_shade[i] = p.put(_placed(i, _to[_of[i]].size()), _tone[i])
 
 
 ## Where a thing's shape goes, borrowed ones turned and stretched to be like its own.
 func _placed(i: int, shape: int) -> Transform3D:
-	var t := _at[i] * Transform3D(_kinds[_of[i]][3][shape], Vector3.ZERO)
+	var t := _at[i] * Transform3D(_kinds[_of[i]][4][shape], Vector3.ZERO)
 	return t if wood or _size[i] == 1.0 else t.scaled_local(Vector3.ONE * _size[i])

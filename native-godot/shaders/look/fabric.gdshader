@@ -47,6 +47,7 @@ void vertex() {
 }
 
 void fragment() {
+	FOG = air(mat3(INV_VIEW_MATRIX) * VERTEX);
 	int kind = int(layer + 0.5);
 	vec3 at = to_web(place);
 	vec3 face = face_of(at, to_web(CAMERA_POSITION_WORLD));

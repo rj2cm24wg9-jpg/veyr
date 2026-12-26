@@ -1,10 +1,16 @@
 # Two Xboxes: what is ready, what is not, and how we know
 
-Readiness session, 26 December 2026, 13:05 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
+Readiness session, 26 December 2026, 15:55 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
 `Docs/programme/XBOX-INTEGRATION.md`, what is held in `Docs/programme/XBOX-BUNDLE.md`, the acceptance in `xbox/docs/ACCEPT_GODOT.md`, the texts for
 Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joined).
 
 ## Install candidate
+
+**None for an Xbox One. Do not install 0.2.51.0 or 0.2.61.0 there.** Seen on Charlie's Xbox One (system 10.0.26100.9691) at 15:34 on 26 December: 0.2.61.0 stops
+with "Direct3D 12 could not start", because that console has shader model 5.1 and the engine asked for 6. 0.2.51.0 has the same engine source, so it must
+be expected to stop there too. Every start on a computer had shader model 6, the pretend console 6.4: the tests below could not see this. The cure is
+`f8daef73a` on `claude/sleepy-gates-05ck02` (Godot's Compatibility renderer below 6.2, and a test start as such a console), `xbox-native` run 51970726475.
+It counts when that package is accepted and seen running on that console. What follows is the state before this.
 
 | | |
 | --- | --- |
@@ -15,14 +21,14 @@ Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joine
 | In it | Sound, crash fixes, controller fix. Not in it: the save fix, the co-op digging fix, caves, chat, "down, not dead" |
 | Next: package 2 | **`Veyrmarch_0.2.61.0_x64.msix`**, 145,447,909 bytes, `main` at `6a901f0ed`, run 51943408572. SHA-256 `0c92cbb7a50888919f9b2fc4f9d0f8f55ce5fbf280ea8c34f18540bf9e6cbdb9`, MD5 `6e81a45ce3b73c644194cebd1932a027`. Accepted by the validation session; `xbox-two-consoles` run 51949967446 passed whole. Its Drive folder is still named "NOT COMPLETE YET": the two `.msix` (this one, and 0.2.61.1 for going back) are missing. 0.2.68.0 is the same commit built again and goes to nobody |
 
-**No build is confirmed to have started on a real Xbox.** **Both consoles take the same package.** Package 2 speaks a newer language
+**No build has been seen running on a real Xbox.** **Both consoles take the same package.** Package 2 speaks a newer language
 between consoles than 0.2.51.0, so the two do not play together.
 
 ## What stands between Charlie and the evening
 
 | Gap | Owner | Closed by |
 | --- | --- | --- |
-| No start on a real console is confirmed | Charlie | It reaches Hearthfen, or `start.log`, `start-1.log`, `crash.txt` |
+| 0.2.61.0 does not start on an Xbox One: shader model 5.1 | Crash session | The package with `f8daef73a`, accepted, then seen in Hearthfen on that console |
 | Made for one home network | Diagnostics, multiplayer | From two homes only by address, with UDP port 28765 opened by hand on the host's router. Not proven on an Xbox, and not tested here (branch `claude/sharp-fermat-gjchrd`, `76ae2bbb7`) |
 | No voice or text chat in the package | Diagnostics, multiplayer | A phone call meanwhile |
 | Older packages lie loose in "Ready to Install"; 0.2.7.0 and 0.2.8.0 crash at the start | Charlie | Do not install them. Nobody else can move them |

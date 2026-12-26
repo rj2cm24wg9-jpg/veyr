@@ -3,6 +3,8 @@ extends "realm_state.gd"
 
 ## The most any count taken in from an older device may say.
 const COUNT_CAP := 1000000
+const BAG_FULL := "Your bag is full"
+const HEAL_FULL := "You can carry only %d healing items" % HEAL_CAP
 const NOTES: Dictionary = {"parry": "parries", "dodge": "dodges", "burn": "burns", "arrow": "arrows"}
 
 
@@ -43,19 +45,129 @@ func _heal_count(id: String) -> int:
 	return n
 
 
-## How many more of an item the character can take. Only what heals has a limit.
+## How many more of an item the character can take. What heals has a limit, and so have the bag's places where the
+## realm counts them.
 func _room_for(id: String, def: String) -> int:
 	if content.items.has(def) and content.items[def]["heals"]:
-		return maxi(0, HEAL_CAP - _heal_count(id))
-	return NO_LIMIT
+		return mini(_heal_room(id), _place_room(id, def))
+	return _place_room(id, def)
+
+
+func _heal_room(id: String) -> int:
+	return maxi(0, HEAL_CAP - _heal_count(id))
+
+
+func _place_room(id: String, def: String) -> int:
+	if bag_slots <= 0 or not content.items.has(def) or content.items[def]["kind"] == "coin":
+		return NO_LIMIT
+	var size := maxi(1, content.items[def]["stack"])
+	var used := 0
+	var room := 0
+	for item: Dictionary in _bag(id).values():
+		if content.items[item["def"]]["kind"] != "coin":
+			used += 1
+		if item["def"] == def:
+			room += maxi(0, size - int(item["count"]))
+	return room + maxi(0, bag_slots - used) * size
+
+
+## Whether the bag has the places for all of `gets` ({def, n, mod}) once `gives` ({uid, n}) has left it.
+func _places_for(id: String, gets: Array, gives: Array = []) -> bool:
+	if bag_slots <= 0:
+		return true
+	var leaves: Dictionary = {}
+	for e: Dictionary in gives:
+		leaves[e["uid"]] = e["n"]
+	var used := 0
+	var room: Dictionary = {}
+	for item: Dictionary in _bag(id).values():
+		var left: int = item["count"] - leaves.get(item["uid"], 0)
+		if left > 0 and content.items[item["def"]]["kind"] != "coin":
+			used += 1
+			room[item["def"]] = room.get(item["def"], 0) + maxi(0, content.items[item["def"]]["stack"] - left)
+	var before := _bag(id).values().filter(func(i: Dictionary) -> bool: return content.items[i["def"]]["kind"] != "coin").size()
+	for e: Dictionary in gets:
+		var d: Dictionary = content.items[e["def"]]
+		if d["kind"] == "coin":
+			continue
+		if e.get("mod") != null:
+			used += 1
+			continue
+		var left: int = e["n"]
+		var size := maxi(1, d["stack"])
+		if size > 1:
+			var merged := mini(left, room.get(e["def"], 0))
+			room[e["def"]] = room.get(e["def"], 0) - merged
+			left -= merged
+		var stacks := _ceil_div(left, size)
+		used += stacks
+		room[e["def"]] = room.get(e["def"], 0) + stacks * size - left
+	# a bag that holds too much already may still change hands one for one
+	return used <= maxi(bag_slots, before)
 
 
 ## For anything paid for: refuses before the price is taken.
 func _need_room(id: String, def: String, n: int) -> bool:
-	if _room_for(id, def) < n:
-		_refuse("You can carry only %d healing items" % HEAL_CAP)
+	if content.items.has(def) and content.items[def]["heals"] and _heal_room(id) < n:
+		_refuse(HEAL_FULL)
+		return false
+	if _place_room(id, def) < n:
+		_refuse(BAG_FULL)
 		return false
 	return true
+
+
+# ------------------------------------------------------------------ pay that waits
+
+## Pays something out and returns how much went into the bag. Where the bag's places are counted the rest waits with the
+## character; without that it is left behind, as in the web game.
+func _earn(id: String, def: String, n: int) -> int:
+	if bag_slots <= 0 or not characters.has(id) or not content.items.has(def):
+		return _add_item(id, def, n)
+	# what was earned first comes first
+	_hand_owed(id)
+	var got := _add_item(id, def, n)
+	var c: Dictionary = characters[id]
+	var left := n - got
+	if content.items[def]["soulbound"]:
+		left = 0 if _count(id, def) > 0 or c["owed"].has(def) else 1
+	if left > 0:
+		_put_char(c, "owed", _with(c["owed"], def, c["owed"].get(def, 0) + left))
+		_waits += left if is_same(c, _me) else 0
+	return got
+
+
+## Gives the character what waits for it, in the order it was earned, as far as there is room. Whether anything moved.
+func _hand_owed(id: String) -> bool:
+	var c: Dictionary = characters.get(id, {})
+	var left: Dictionary = c.get("owed", {}).duplicate()
+	var moved := false
+	for def: String in left.keys():
+		if not content.items.has(def):
+			continue # a newer version's: it goes on waiting
+		var got := _add_item(id, def, left[def])
+		if content.items[def]["soulbound"] and _count(id, def) > 0:
+			got = left[def]
+		if got > 0:
+			moved = true
+			left[def] -= got
+			if left[def] <= 0:
+				left.erase(def)
+	if moved:
+		_put_char(c, "owed", left)
+	return moved
+
+
+## A rule's answer, made before what waited was handed over, with the bag as it is after.
+func _with_bag(out: Dictionary, id: String) -> Dictionary:
+	out = out.duplicate()
+	if out.get("items") is Array:
+		out["items"] = _items_json(id)
+	if out.get("id") == id and out.has("owed"):
+		out["owed"] = characters[id]["owed"]
+	if out.get("character") is Dictionary and out["character"].get("id") == id:
+		out["character"] = char_json(id)
+	return out
 
 
 ## Gives up to `n` and returns how many were taken: what heals stops at the limit.
@@ -465,7 +577,7 @@ func char_json(id: String) -> Dictionary:
 	var lo := content.level_xp[level - 1]
 	var flags: Dictionary = c["flags"].duplicate()
 	flags.erase("gather_at")
-	return {
+	var out := {
 		"id": id, "name": c["name"], "look": _clean_look(c["look"]), "hp": c["hp"], "max_hp": c["max_hp"],
 		"mana_max": c["mana_max"], "flags": flags, "kills": c["kills"], "deaths": c["deaths"],
 		"play_seconds": c["play_seconds"], "level": level, "xp": c["xp"], "xp_lo": lo,
@@ -476,3 +588,6 @@ func char_json(id: String) -> Dictionary:
 		"weapon": content.items[weapon["def"]]["name"] if not weapon.is_empty() else "Fists", "items": _items_json(id),
 		"last_world": c["last_world"], "place": world["name"] if not world.is_empty() and world["id"] == c["last_world"] else c.get("place"),
 	}
+	if bag_slots > 0 or not c["owed"].is_empty():
+		out["owed"] = c["owed"]
+	return out

@@ -69,10 +69,16 @@ func _rule_member_flag(a: Dictionary) -> Dictionary:
 		for r: Dictionary in content.caches.get(flag, []):
 			if content.items[r["item"]]["heals"]:
 				healing += r["n"]
-		if not _need_room(id, "cons_bandage", healing):
-			return {}
+		if _heal_room(id) < healing:
+			return _refuse(HEAL_FULL)
+		var inside: Array = content.caches.get(flag, []).map(func(r: Dictionary) -> Dictionary: return {"def": r["item"], "n": r["n"]})
+		if not _places_for(id, inside):
+			return _refuse(BAG_FULL)
 		for r: Dictionary in content.caches.get(flag, []):
-			full += _drop_into(id, r, drops)
+			var got := _earn(id, r["item"], r["n"])
+			full += r["n"] - got
+			if got > 0:
+				drops.append({"item": r["item"], "n": got})
 		_put_member(m, "flags", _with(m["flags"], flag, true))
 	return {"items": _items_json(id), "drops": drops, "full": full, "flags": m["flags"]}
 
@@ -171,6 +177,8 @@ func _rule_boss_hit(a: Dictionary) -> Dictionary:
 		_pay_boss(def, fight)
 		out["granted"] = grants.get(id, {}).has(boss)
 		out["character"] = char_json(id)
+		if _waits > 0:
+			out["full"] = _waits
 	return out
 
 
@@ -194,7 +202,7 @@ func _pay_boss(def: Dictionary, fight: int) -> void:
 		_put(grants[id], boss, _now)
 		var c: Dictionary = characters[id]
 		for reward: Array in def["rewards"]:
-			_add_item(id, reward[0], reward[1])
+			_earn(id, reward[0], reward[1])
 		_add_xp(c, def["xp"])
 		_add_item(id, "coin_crown", def["crowns"])
 		_put(c, "updated_at", _now)

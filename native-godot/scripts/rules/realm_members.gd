@@ -60,7 +60,7 @@ func _new_character(name: String, look: Variant, flags: Dictionary) -> Dictionar
 		"id": id, "player": _player, "name": name, "look": _clean_look(look), "hp": 100.0, "max_hp": 100, "mana_max": 0,
 		"flags": flags, "kills": 0, "deaths": 0, "play_seconds": 0, "seq": 1, "last_world": null, "deleted": false,
 		"created_at": _now, "updated_at": _now, "last_hp_at": _now, "hp_heal_overflow": 0.0, "xp": 0, "kill_counts": {},
-		"quests": {}, "crafts": 0, "craft_counts": {}, "talents": {}, "marks": {}, "prog_synced": false, "mark_note_at": null,
+		"quests": {}, "crafts": 0, "craft_counts": {}, "talents": {}, "marks": {}, "prog_synced": false, "mark_note_at": null, "owed": {},
 	}
 	_put(characters, id, c)
 	_put(bags, id, {})
@@ -449,14 +449,18 @@ func _may_wake(m: Dictionary, zone: String, x: float, z: float) -> bool:
 	return false
 
 
-## Within a zone a member can only have walked so far since the last save. Changing zone needs an open door near where
-## they last stood.
-func _may_stand(m: Dictionary, zone: String, x: float, z: float) -> bool:
+func _in_zone(zone: String, x: float, z: float) -> bool:
 	if not content.zones.has(zone) or is_nan(x) or is_nan(z):
 		return false
 	var bounds: Dictionary = content.zones[zone]
 	var local := _f4(x - bounds["ox"])
-	if local < bounds["min_x"] - 30 or local > bounds["max_x"] + 30 or z < bounds["min_z"] - 30 or z > bounds["max_z"] + 30:
+	return local >= bounds["min_x"] - 30 and local <= bounds["max_x"] + 30 and z >= bounds["min_z"] - 30 and z <= bounds["max_z"] + 30
+
+
+## Within a zone a member can only have walked so far since the last save. Changing zone needs an open door near where
+## they last stood.
+func _may_stand(m: Dictionary, zone: String, x: float, z: float) -> bool:
+	if not _in_zone(zone, x, z):
 		return false
 	if m["x"] == null:
 		return _may_wake(m, zone, x, z)

@@ -99,7 +99,7 @@ func _pay_quest(c: Dictionary, def: Dictionary) -> int:
 	_add_xp(c, gain)
 	_add_item(c["id"], "coin_crown", _whole(rewards_, "crowns", 0))
 	for item: Array in rewards_.get("items", []):
-		_add_item(c["id"], item[0], item[1] if item.size() > 1 else 1)
+		_earn(c["id"], item[0], item[1] if item.size() > 1 else 1)
 	return gain
 
 
@@ -161,11 +161,14 @@ func _rule_quest(a: Dictionary) -> Dictionary:
 		_:
 			return _refuse("Unknown quest action")
 	var id: String = _me["id"]
-	return {
+	var out := {
 		"quests": _me["quests"], "items": _items_json(id), "xp": _me["xp"], "xp_gained": gain, "level": level_of(_me["xp"]),
 		"crowns": _count(id, "coin_crown"), "done": _has_done(_me, quest), "step": _me["quests"][quest]["s"], "warn": warn,
 		"party": party, "character": char_json(id),
 	}
+	if _waits > 0:
+		out["full"] = _waits
+	return out
 
 
 func _now_ms() -> int:

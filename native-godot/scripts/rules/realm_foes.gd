@@ -81,9 +81,16 @@ func _rule_loot(a: Dictionary) -> Dictionary:
 	}
 
 
-## Hands over one drop and notes it. Returns how many did not fit.
+## Hands over one drop and notes it. Returns how many did not fit. Where the bag's places are counted those wait, but what
+## heals is left behind over its limit as ever: else every fight would lay up more of it.
 func _drop_into(id: String, r: Dictionary, drops: Array) -> int:
-	var got := _add_item(id, r["item"], r["n"])
+	var n: int = r["n"]
+	if bag_slots > 0 and content.items[r["item"]]["heals"]:
+		var waiting := 0
+		for def: String in characters[id]["owed"]:
+			waiting += characters[id]["owed"][def] if content.items.has(def) and content.items[def]["heals"] else 0
+		n = mini(n, maxi(_room_for(id, r["item"]), _heal_room(id) - waiting))
+	var got := _earn(id, r["item"], n)
 	if got > 0:
 		drops.append({"item": r["item"], "n": got})
 	return int(r["n"]) - got

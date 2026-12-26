@@ -9,6 +9,13 @@ const EDGES: Array[String] = [
 	"wpn_steel_dagger", "wpn_steel_greatsword", "wpn_cookie_blade", "wpn_smacko",
 ]
 const STRIKES_KEPT := 1000
+## The copper hill of the running village, which is dug freely and has no seams: where it stands, the pick each ore in it
+## wants, and the most one swing of DigField breaks out of it, of one ore and together.
+const HILL := Vector2(-68, 16)
+const HILL_REACH := 25.0
+const HILL_ORE: Dictionary = {"mat_stone": 2, "mat_copper": 2, "mat_coal": 3, "mat_iron": 4}
+const HILL_MOST := 6
+const HILL_MOST_ALL := 9
 
 
 # ------------------------------------------------------------------ what the ground gives
@@ -19,7 +26,21 @@ func _terrain_room(id: String, def: String, starter: bool) -> int:
 		return NO_LIMIT
 	if starter and (def == "mat_wood" or def == "mat_flint") and _count(id, def) < (2 if def == "mat_flint" else 1) and not _armed(id):
 		return 1
-	return maxi(0, LOAD_CAP - _load(id))
+	var room := maxi(0, LOAD_CAP - _load(id))
+	return room if bag_slots <= 0 else maxi(room, _still_asked(id, def))
+
+
+## How many of a thing the open quests still wait for. In the running village these go in past the load: until a full pack can be
+## lightened there, at a counter or on the ground (GB-GODOT-01, slice 4), the quest could not be finished. Not the web game's.
+func _still_asked(id: String, def: String) -> int:
+	var most := 0
+	var book: Dictionary = characters[id]["quests"]
+	for quest: String in book:
+		var steps: Array = content.quests.get(quest, {}).get("steps", [])
+		var at := _whole(book[quest], "s", 0)
+		if not _yes(book[quest], "done") and at < steps.size() and steps[at]["k"] == "give" and def in (steps[at]["item"] as String).split("|"):
+			most = maxi(most, int(steps[at]["n"]) - _count_any(id, steps[at]["item"]))
+	return most
 
 
 ## Everything raw in the bag, counted together.
@@ -41,6 +62,19 @@ func _armed(id: String) -> bool:
 ## What did not fit lies where the member stands. The ground gave it, so it can be picked up even with trading off.
 func _terrain_overflow(m: Dictionary, def: String, n: int) -> void:
 	_lay(m, def, n, null, true)
+
+
+## The same for the hill's rock, which has no end: it goes on the member's own heap lying close by, up to a full load, so
+## that digging on with a full bag does not fill the ground.
+func _heap(m: Dictionary, def: String, n: int) -> void:
+	for g: Dictionary in ground.values():
+		if g["terrain"] and g["def"] == def and g["dropper"] == m["character_id"] and g["claimed_at"] == null and g["expires_at"] >= _now \
+				and g["count"] + n <= LOAD_CAP and _near(m, g["zone"], g["x"], g["z"], 6):
+			_put(g, "count", g["count"] + n)
+			_put(g, "expires_at", _now + 300 * SECOND)
+			_touch(&"ground", g["id"])
+			return
+	_terrain_overflow(m, def, n)
 
 
 func _lay(m: Dictionary, def: String, n: int, mod: Variant, terrain: bool) -> Dictionary:
@@ -159,6 +193,44 @@ func _rule_mine(a: Dictionary) -> Dictionary:
 					if got > 0:
 						drops.append([drop[0], got])
 	return {"items": _items_json(id), "drops": drops, "now": _text_now(), "node": _seam_json(node, left, regrow)}
+
+
+## What a swing at the copper hill broke, {item id: count}, into the bag. The rock is DigField's, which the seams above do
+## not know, so the realm takes the caller's word within what that rock can give. Not the web game's: it goes with GB-GODOT-40.
+func _rule_hill_ore(a: Dictionary) -> Dictionary:
+	var m := _my_member()
+	if m.is_empty():
+		return {}
+	var id: String = _me["id"]
+	if m["x"] == null or not _near(m, "over", HILL.x, HILL.y, HILL_REACH + 9.5 * minf(_age(m), 2)):
+		return _refuse("Too far away")
+	var broke: Dictionary = a["broke"] if a.get("broke") is Dictionary else {}
+	var all := 0
+	var tier := 0
+	for item: Variant in broke:
+		var n := _whole(broke, item, 0) if item is String and HILL_ORE.has(item) else 0
+		if n < 1 or n > HILL_MOST:
+			return _refuse("The hill did not give that")
+		all += n
+		tier = maxi(tier, HILL_ORE[item])
+	if all < 1 or all > HILL_MOST_ALL:
+		return _refuse("The hill did not give that")
+	if _pick_tier(id) < tier:
+		return _refuse("That rock wants a stronger pick")
+	if _me["flags"].get("mine_at") is String and _us(_me["flags"]["mine_at"]) > _now - GATHER_GAP:
+		return _refuse("Mining too fast")
+	_put_char(_me, "flags", _with(_me["flags"], "mine_at", _text_now()))
+	var got: Dictionary = {}
+	var full := 0
+	for item: String in broke:
+		var n := _whole(broke, item, 0)
+		var fits := _add_item(id, item, mini(n, _terrain_room(id, item, false)))
+		if fits < n:
+			_heap(m, item, n - fits)
+			full += n - fits
+		if fits > 0:
+			got[item] = fits
+	return {"items": _items_json(id), "got": got, "full": full}
 
 
 func _seam_json(node: String, left: int, regrow: Variant) -> Dictionary:

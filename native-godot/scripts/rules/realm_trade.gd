@@ -199,6 +199,8 @@ func _trade_problem(x: Dictionary) -> String:
 	var from_b := _healing(content.items, x["offer_b"])
 	if (from_a > 0 and _heal_count(x["b"]) - from_b + from_a > HEAL_CAP) or (from_b > 0 and _heal_count(x["a"]) - from_a + from_b > HEAL_CAP):
 		return "full"
+	if not _places_for(x["a"], x["offer_b"], x["offer_a"]) or not _places_for(x["b"], x["offer_a"], x["offer_b"]):
+		return "full"
 	return ""
 
 

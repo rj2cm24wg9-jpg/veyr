@@ -28,6 +28,9 @@ var content: Content = Content.shared()
 ## Burger Land's door in Harrenvale. A shared realm of the web game runs without them. It belongs to the world: friends
 ## who join a single player world play by its rules.
 var solo := true
+## How many stacks a bag holds, crowns aside. 0 is no limit, as in the web game. With one, pay that finds no place waits
+## with the character (`owed`) until there is one.
+var bag_slots := 0
 ## The member whose machine runs this realm. Set, it runs every zone's foes. Empty, zones are leased member by member
 ## as the web game's server does.
 var host := ""
@@ -73,6 +76,8 @@ var _me: Dictionary = {}
 var _player := ""
 var _undo: Array = []
 var _touched: Array = []
+## How much of the caller's pay had to wait in this call.
+var _waits := 0
 
 var _set_time := -1
 var _time_base := 0
@@ -286,6 +291,7 @@ func _begin() -> void:
 	_refusal = ""
 	_undo.clear()
 	_touched.clear()
+	_waits = 0
 
 
 ## Ends a call: keeps what it changed, or puts everything back if it was refused.

@@ -215,7 +215,7 @@ func _rule_homestead_change(a: Dictionary) -> Dictionary:
 			if issue == "":
 				for paid: Array in def["cost"]:
 					@warning_ignore("integer_division")
-					_add_item(id, paid[0], int(paid[1]) / 2)
+					_earn(id, paid[0], int(paid[1]) / 2)
 				(plot["pieces"] as Array).erase(target)
 				(plot["chests"] as Dictionary).erase(piece_key(target))
 				if plot["bed"] == piece_key(target):
@@ -233,7 +233,10 @@ func _rule_homestead_change(a: Dictionary) -> Dictionary:
 		return _refuse(issue)
 	_put(homesteads, id, plot)
 	_touch(&"homestead", id)
-	return {"plot": plot, "items": _items_json(id)}
+	var out := {"plot": plot, "items": _items_json(id)}
+	if _waits > 0:
+		out["full"] = _waits
+	return out
 
 
 ## Within `reach` of a piece, and in the overworld at all.
@@ -437,7 +440,7 @@ func _rule_earth_change(a: Dictionary) -> Dictionary:
 	var stones: int = plan["stones"]
 	if plan["soil"] < 0 or stones < -_count(id, "mat_stone"):
 		return _refuse("Not enough fill material.")
-	if stones > LOAD_CAP - _load(id):
+	if stones > LOAD_CAP - _load(id) or (stones > 0 and _place_room(id, "mat_stone") < stones):
 		return _refuse("Make space for recovered stone.")
 	if plan["soil"] == before and stones == 0:
 		return _refuse("Already at that grade.")

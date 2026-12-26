@@ -12,7 +12,7 @@ const SAVED_CHARACTER: Dictionary = {
 	"player": "", "name": "Walker", "look": {}, "hp": 100.0, "max_hp": 100, "mana_max": 0, "flags": {}, "kills": 0, "deaths": 0,
 	"play_seconds": 0, "seq": 1, "last_world": [""], "deleted": false, "created_at": 0, "updated_at": 0, "last_hp_at": 0,
 	"hp_heal_overflow": 0.0, "xp": 0, "kill_counts": {"*": 0}, "quests": {"*": {"s": 0, "b": 0, "done": false}}, "crafts": 0,
-	"craft_counts": {"*": 0}, "talents": {"*": 0}, "marks": {}, "prog_synced": false, "mark_note_at": [0],
+	"craft_counts": {"*": 0}, "talents": {"*": 0}, "marks": {}, "prog_synced": false, "mark_note_at": [0], "owed": {"*": 0},
 }
 const SAVED_ITEM: Dictionary = {"!": ["def", "count"], "uid": "", "def": "", "count": 1, "equipped": false, "mod": [""]}
 const SAVED_MEMBER: Dictionary = {
@@ -223,6 +223,9 @@ func _read_character(id: String, v: Variant) -> bool:
 	c["max_hp"] = maxi(1, c["max_hp"])
 	c["hp"] = clampf(c["hp"], 0.0, c["max_hp"])
 	c["xp"] = maxi(0, c["xp"])
+	for def: String in c["owed"].keys():
+		if c["owed"][def] < 1:
+			c["owed"].erase(def)
 	for quest: String in c["quests"]:
 		c["quests"][quest]["s"] = maxi(0, c["quests"][quest]["s"])
 	var marks: Dictionary = c["marks"]

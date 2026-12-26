@@ -1,5 +1,5 @@
 class_name Realm
-extends "realm_save.gd"
+extends "realm_village.gd"
 ## One world, its members and everything the game decides about them: the shipping game's rules (web/server/schema.sql
 ## and, for single player, web/src/net/solo.ts and beside it), with no nodes and no drawing.
 ##
@@ -26,6 +26,7 @@ const RULES: Dictionary = {
 	"claim_runner": [CHARACTER, &"_rule_claim_runner"], "peer_sessions": [CHARACTER, &"_rule_peer_sessions"],
 	"talent": [CHARACTER, &"_rule_talent"], "mark_note": [CHARACTER, &"_rule_mark_note"],
 	"progress_sync": [CHARACTER, &"_rule_progress_sync"], "gather": [CHARACTER, &"_rule_gather"], "mine": [CHARACTER, &"_rule_mine"],
+	"hill_ore": [CHARACTER, &"_rule_hill_ore"],
 	"craft": [CHARACTER, &"_rule_craft"], "equip": [CHARACTER, &"_rule_equip"], "use": [CHARACTER, &"_rule_use"],
 	"trade": [CHARACTER, &"_rule_trade"], "enchant": [CHARACTER, &"_rule_enchant"], "buy": [CHARACTER, &"_rule_buy"],
 	"sell": [CHARACTER, &"_rule_sell"], "loot": [CHARACTER, &"_rule_loot"], "mob_engage": [CHARACTER, &"_rule_mob_engage"],
@@ -48,20 +49,25 @@ const RULES: Dictionary = {
 	"waystone": [CHARACTER, &"_rule_waystone"], "eat_raw": [CHARACTER, &"_rule_eat_raw"], "earth": [CHARACTER, &"_rule_earth"],
 	"earth_change": [CHARACTER, &"_rule_earth_change"], "codex": [CHARACTER, &"_rule_codex"],
 	"codex_save": [CHARACTER, &"_rule_codex_save"],
+	# the running village's own, in realm_village.gd
+	"felled": [CHARACTER, &"_rule_felled"], "set_down": [CHARACTER, &"_rule_set_down"],
 }
 
 
 ## A realm from saved data, whatever state it is in: see `load_notes` for what was wrong with it.
-static func from_data(data: Variant) -> Realm:
+## `over` stands in for the shared tables (see Content.laid_over).
+static func from_data(data: Variant, over: Content = null) -> Realm:
 	var realm := Realm.new()
+	if over:
+		realm.content = over
 	realm._read(data)
 	return realm
 
 
 ## The same from a file's text. Text that is no JSON at all is kept whole in the realm, and so in its next save.
-static func from_text(text: String) -> Realm:
+static func from_text(text: String, over: Content = null) -> Realm:
 	var json := JSON.new()
-	return from_data(json.data if json.parse(text) == OK else text)
+	return from_data(json.data if json.parse(text) == OK else text, over)
 
 
 ## Asks the realm for something. `member` says who asks: a character's id, or a player's id with the character (if the
@@ -83,4 +89,7 @@ func ask(member: String, rule: String, args: Dictionary = {}) -> Dictionary:
 			if _me.is_empty() or _me["deleted"] or _me["player"] != _player:
 				return {"error": "That character is not yours"}
 	var out: Dictionary = call(entry[1], args)
+	# whatever a member did may have made room for what waits for them
+	if _refusal == "" and _me.get("owed") and _hand_owed(_me["id"]):
+		out = _with_bag(out, _me["id"])
 	return out if _settle() else {"error": _refusal}

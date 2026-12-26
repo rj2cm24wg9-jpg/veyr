@@ -13,7 +13,11 @@ const REAL: Dictionary = {
 
 const Self := preload("realm_content.gd")
 
+## What a file of laid-over rows may touch: table -> the column its rows are known by.
+const LAID: Dictionary = {"mob_spawns": "key", "bosses": "id"}
+
 static var _shared: Self
+static var _laid: Dictionary[String, Self] = {}
 static var _four := PackedFloat32Array([0.0])
 
 var items: Dictionary = {}
@@ -66,6 +70,45 @@ static func shared() -> Self:
 		made._index(data)
 		_shared = made
 	return _shared
+
+
+## The shared tables with a file's own rows on top ({table: [row]}, see data/godot/village.json), made once for each path.
+## A row whose id is known changes the columns it names, any other is new. The shared tables stay as they are.
+static func laid_over(path: String) -> Self:
+	if _laid.has(path):
+		return _laid[path]
+	var base := shared()
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not data is Dictionary:
+		push_error("%s is missing or damaged" % path)
+		return base
+	var made := Self.new()
+	for p: Dictionary in base.get_property_list():
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			made.set(p.name, base.get(p.name))
+	made.spawns = base.spawns.duplicate()
+	made.bosses = base.bosses.duplicate()
+	var tables: Dictionary = {"mob_spawns": made.spawns, "bosses": made.bosses}
+	data = whole(data)
+	for name: String in data:
+		if name.begins_with("_"):
+			continue
+		if not LAID.has(name):
+			push_error("%s: no rows can be laid over %s" % [path, name])
+			continue
+		var table: Dictionary = tables[name]
+		for row: Dictionary in data[name]:
+			var id: String = row[LAID[name]]
+			var next: Dictionary = table[id].duplicate() if table.has(id) else {}
+			for col: String in row:
+				if col != "note":
+					next[col] = f4(row[col]) if row[col] is float and col in REAL[name] else row[col]
+			table[id] = next
+	var rows: Array[Dictionary] = []
+	rows.assign(made.bosses.values())
+	made.bosses_by_zone = _group(rows, "zone")
+	_laid[path] = made
+	return made
 
 
 ## A number as the server's `real` column holds it.

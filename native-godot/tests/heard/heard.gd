@@ -14,6 +14,7 @@ var _clock := 0.0
 func _ready() -> void:
 	Main.saving = false
 	Engine.max_fps = 0
+	Settings.put("captions", "all") # a new player starts with Speech
 	var only := OS.get_cmdline_user_args()
 	Sound.heard.connect(func(cue: StringName, at: Variant) -> void:
 		_log.append([String(cue), at, _clock]))
@@ -485,7 +486,6 @@ func test_words_for_what_is_heard() -> void:
 	var m := await start()
 	alone(m)
 	var words := _captions()
-	Settings.put("captions", "all")
 	await put(m.player, Vector3(-1, 0.1, 12), Vector3.FORWARD)
 	await frames(300)
 	var here := m.player.global_position
@@ -511,7 +511,7 @@ func test_words_for_what_is_heard() -> void:
 	Sound.play(&"gurgle", here + Vector3(-9, 0, 0))
 	await frames(3)
 	same(words.shown().size(), 0, "and stays off")
-	Settings.put("captions", "speech")
+	Settings.put("captions", "all")
 	await stop(m)
 
 

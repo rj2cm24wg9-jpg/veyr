@@ -164,7 +164,7 @@ func _go_home() -> void:
 	_clear_foes()
 	var pos: Array = _own.pos
 	var yaw: float = _own.yaw
-	main.world.site.load_data(_own.dig)
+	main.world.site.load_data(_own.dig, Vector3(pos[0], pos[1], pos[2]))
 	main.break_off()
 	if main.player.hp <= 0.0:
 		main.player.revive()
@@ -524,7 +524,7 @@ func _arrive(d: Dictionary) -> void:
 func _lay(d: Dictionary) -> bool:
 	var ours := main.world.site.field.spare.duplicate() if arrived else {}
 	var site := main.world.site
-	var ok := site.load_data(d)
+	var ok := site.load_data(d, main.player.global_position if arrived else main.player.home)
 	site.field.spare = ours
 	var p := main.player
 	if arrived and [0.3, 1.0, 1.6].any(func(up: float) -> bool: return site.field.solid(site.to_local(p.global_position + Vector3(0, up, 0)))):

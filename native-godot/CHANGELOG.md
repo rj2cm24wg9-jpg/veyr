@@ -61,6 +61,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **A cave** to walk into: Moss Hollow, behind a wall of ore that wants a Copper Pick, with a hoard and a rune stone in it and names
   and warnings as you go in. Fernhollow Burrow and the Bramble Grotto are made as well but cannot be reached yet: they open with
   Hearthfen's real land.
+- **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
+  with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
+- **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Settings, Interface,
   Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
   bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.

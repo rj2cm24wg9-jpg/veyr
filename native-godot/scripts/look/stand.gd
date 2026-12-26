@@ -40,6 +40,7 @@ class Pool:
 		shade = shade_
 		_all.transform_format = MultiMesh.TRANSFORM_3D
 		_all.use_custom_data = true
+		_all.use_colors = PaintedDusk.older # there a colour nobody gave is black, not white
 		_all.mesh = shape
 		_all.custom_aabb = ROOM
 		_grow()
@@ -87,6 +88,8 @@ class Pool:
 		tone[i] = colour
 		_all.set_instance_transform(i, t)
 		_all.set_instance_custom_data(i, colour)
+		if _all.use_colors:
+			_all.set_instance_color(i, Color.WHITE)
 
 	func _grow() -> void:
 		var n := maxi(FIRST, at.size() * 2)

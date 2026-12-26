@@ -233,6 +233,12 @@ func _rows(area: Rect2) -> Array:
 
 ## Where the floor leaves room for something of its own, nothing of the list may stand.
 func _is_free(w: Hearthfen, at: Vector3) -> bool:
+	# the ore seams and the homestead's ground, as Hearthfen._forest leaves them open
+	for q in OreSeam.places():
+		if Vector2(q.x - at.x, q.z - at.z).length() < 3.5:
+			return false
+	if Rect2(4, -55, 24, 24).has_point(Vector2(-at.x, -at.z)):
+		return false
 	var p := Vector3(at.x, 0, at.z)
 	var pit := p - w.site.position - Vector3(w.site.half_width().x, 0, w.site.half_width().y)
 	if absf(pit.x) < w.site.half_width().x + 3.5 and absf(pit.z) < w.site.half_width().y + 3.5:

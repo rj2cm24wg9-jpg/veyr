@@ -546,6 +546,19 @@ index 2a6da98..95fbec7 100644
  		uint32_t dxil_push_constant_size = 0;
  		uint32_t nir_runtime_data_root_param_idx = UINT32_MAX;
  		PipelineType pipeline_type = PIPELINE_TYPE_RASTERIZATION;
+diff --git a/drivers/gl_context/SCsub b/drivers/gl_context/SCsub
+index 6a3ac95..c0e6fe7 100644
+--- a/drivers/gl_context/SCsub
++++ b/drivers/gl_context/SCsub
+@@ -3,7 +3,7 @@ from misc.utility.scons_hints import *
+ 
+ Import("env")
+ 
+-if env["platform"] in ["macos", "windows", "linuxbsd"]:
++if env["platform"] in ["macos", "windows", "linuxbsd", "uwp"]:
+     # Thirdparty source files
+     thirdparty_dir = "#thirdparty/glad/"
+     thirdparty_sources = ["gl.c"]
 diff --git a/drivers/windows/SCsub b/drivers/windows/SCsub
 index 9ad6234..a800eb4 100644
 --- a/drivers/windows/SCsub

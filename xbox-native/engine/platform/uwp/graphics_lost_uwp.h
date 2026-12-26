@@ -14,7 +14,9 @@ void graphics_watch_uwp(void *p_lib_d3d12);
 // True when the card is gone. The first time it also tells the host. p_where: what the engine was doing; p_name: with which
 // shader, for example. From any thread.
 bool graphics_check_uwp(ID3D12Device *p_device, const char *p_where, const char *p_name = nullptr);
-// True when graphics_check_uwp has seen it.
+// The same for the Compatibility renderer, which only hears that it is gone.
+void graphics_gone_uwp();
+// True when one of these has seen it.
 bool graphics_lost_uwp();
 // Waits until the card has come as far as p_value, however long it takes; p_event is told of it. A card that never gets there shows nothing but a
 // picture that stands still, so the log has a line when it takes long. False when it cannot wait.

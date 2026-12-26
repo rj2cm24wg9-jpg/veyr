@@ -54,10 +54,12 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	same(m.hud.screen, "craft", "D-pad down opens crafting")
-	var first := m.hud._list.get_child(0) as Button
-	check(first.has_focus() and first.text.begins_with("Stone Knife   ready"), "the knife is first and lit: " + first.text)
+	var first := get_viewport().gui_get_focus_owner() as Button
+	check(first and first.text.begins_with("Stone Knife   ready"), "the knife is first and lit: " + first.text)
 	await tap(JOY_BUTTON_A)
-	same([p.bag.count_of("wpn_stone_knife"), p.bag.count_of("mat_flint"), m.hud.screen], [1, 0, ""], "A makes it, and it is paid for")
+	same([p.bag.count_of("wpn_stone_knife"), p.bag.count_of("mat_flint"), m.hud.screen], [1, 0, "craft"], "A makes it, and it is paid for")
+	await tap(JOY_BUTTON_B)
+	same(m.hud.screen, "", "B leaves")
 	same(p.bag.equipped("main").get("id", ""), "wpn_stone_knife", "straight into an empty hand")
 	same(m.hud._line.text, "Stone Knife crafted and equipped", "as the live game tells it")
 	await frames(120)
@@ -318,7 +320,9 @@ func test_the_deep_can_craft_and_says_where_it_is() -> void:
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	same(m.hud.screen, "craft", "opens")
 	await tap(JOY_BUTTON_A)
-	same([p.bag.count_of("wpn_stone_knife"), m.hud.screen], [1, ""], "and makes")
+	same([p.bag.count_of("wpn_stone_knife"), m.hud.screen], [1, "craft"], "and makes")
+	await tap(JOY_BUTTON_B)
+	same(m.hud.screen, "", "and leaves")
 	await stop(m)
 
 

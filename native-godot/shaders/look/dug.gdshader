@@ -4,6 +4,7 @@ shader_type spatial;
 
 #include "ground.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "older.gdshaderinc"
 
 varying vec3 place;
 varying vec3 up;
@@ -29,21 +30,21 @@ void fragment() {
 	float rough = 0.0;
 	if (w.x > 0.05) {
 		vec3 q = vec3(place.zy * s, layer);
-		got += texture(ground_color, q) * w.x;
+		got += read(texture(ground_color, q)) * w.x;
 		vec3 r = texture(ground_relief, q).xyz;
 		lean += vec3(0.0, 1.0 - r.y * 2.0, r.x * 2.0 - 1.0) * w.x;
 		rough += r.z * w.x;
 	}
 	if (w.y > 0.05) {
 		vec3 q = vec3(place.xz * s, layer);
-		got += texture(ground_color, q) * w.y;
+		got += read(texture(ground_color, q)) * w.y;
 		vec3 r = texture(ground_relief, q).xyz;
 		lean += vec3(r.x * 2.0 - 1.0, 0.0, 1.0 - r.y * 2.0) * w.y;
 		rough += r.z * w.y;
 	}
 	if (w.z > 0.05) {
 		vec3 q = vec3(place.xy * s, layer);
-		got += texture(ground_color, q) * w.z;
+		got += read(texture(ground_color, q)) * w.z;
 		vec3 r = texture(ground_relief, q).xyz;
 		lean += vec3(r.x * 2.0 - 1.0, 1.0 - r.y * 2.0, 0.0) * w.z;
 		rough += r.z * w.z;
@@ -55,4 +56,8 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.4, 1.0);
 	SPECULAR = 0.25;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + lean * 1.3, 0.0)).xyz);
+	FINISH(AO, mix(1.0, AO, 0.25), 0.0)
 }
+
+#define GLANCE 0.25
+#include "plain_light.gdshaderinc"

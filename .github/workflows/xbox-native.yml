@@ -80,13 +80,32 @@ jobs:
           Expand-Archive mesa.zip D:\mesa-x86_64-msvc
           python xbox-native/engine/mesa.py D:\mesa-x86_64-msvc
           if ($LASTEXITCODE) { exit 1 }
+      - name: ANGLE from an earlier run
+        id: angle
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: angle-libs
+          key: uwp-angle-${{ hashFiles('xbox-native/engine/angle.py', 'xbox-native/engine/angle/**') }}
+      - name: ANGLE, for consoles without shader model 6
+        if: steps.built.outputs.cache-hit != 'true' && steps.angle.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          python xbox-native/engine/angle.py D:\vcpkg angle-libs
+          if ($LASTEXITCODE) { Get-ChildItem D:\vcpkg\buildtrees\angle\*.log | Sort-Object LastWriteTime | Select-Object -Last 2 | ForEach-Object { $_.Name; Select-String $_ -Pattern 'error|FAILED' | Select-Object -First 40 | ForEach-Object Line }; exit 1 }
+      - name: keep ANGLE, also when the engine fails
+        if: steps.built.outputs.cache-hit != 'true' && steps.angle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: angle-libs
+          key: uwp-angle-${{ hashFiles('xbox-native/engine/angle.py', 'xbox-native/engine/angle/**') }}
       - name: compile
         if: steps.built.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $here = "$pwd"
           Set-Location D:\godot
-          scons platform=uwp target=template_release arch=x86_64 mesa_libs=D:\mesa mssdk_version=10.0.22621.0 scu_build=yes debug_symbols=no cache_path="$here\scons-cache" cache_limit=4 -j4 -k 2>&1 | Tee-Object "$here\engine.log"
+          scons platform=uwp target=template_release arch=x86_64 mesa_libs=D:\mesa angle_libs="$here\angle-libs" mssdk_version=10.0.22621.0 scu_build=yes debug_symbols=no cache_path="$here\scons-cache" cache_limit=4 -j4 -k 2>&1 | Tee-Object "$here\engine.log"
           if ($LASTEXITCODE) { Select-String -Path "$here\engine.log" -Pattern 'error [CL]\w+|unresolved' | Select-Object -First 80 | ForEach-Object Line; exit 1 }
           New-Item -ItemType Directory "$here\engine-out" | Out-Null
           Get-ChildItem bin | Format-Table Name, Length
@@ -167,7 +186,7 @@ jobs:
     needs: package
     # Its Direct3D is newer than that of 2022 and has errors to tell that the older one lets pass.
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -181,6 +200,8 @@ jobs:
           - { name: loses-it-at-the-title, with: "-Order 'stage loading the title screen'" }
           - { name: refuses-shaders, with: "-Order 'shader 10'" }
           - { name: refuses-to-compute, with: "-Order 'compute'" }
+          # an Xbox One, with "Simpler graphics" on as it was when 0.2.61.0 did not start there
+          - { name: shader-model-5-1, with: "-Order 'model 5.1' -Arguments '--rendering-method mobile' -Seconds 600" }
           - { name: crashes-in-play, with: "-Order 'crash playing'" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

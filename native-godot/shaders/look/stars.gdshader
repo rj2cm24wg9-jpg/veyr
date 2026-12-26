@@ -5,10 +5,18 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 
 #include "look.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "older.gdshaderinc"
 
 uniform sampler2D clouds : filter_linear, repeat_enable;
 
 varying flat vec3 tint;
+
+// how deep the back of everything lies
+#ifdef OLDER
+const float BACK = -1.0;
+#else
+const float BACK = 0.0;
+#endif
 
 void vertex() {
 	float bright = clamp((UV2.x - 1.3) / 2.6, 0.0, 1.0);
@@ -22,9 +30,12 @@ void vertex() {
 	float size = UV2.x * (1.0 + 0.9 * bright * (1.0 - hour_moon.y)) / 720.0;
 	vec4 at = PROJECTION_MATRIX * vec4(mat3(VIEW_MATRIX) * vec3(-d.x, d.y, -d.z), 1.0);
 	at.xy += (UV * 2.0 - 1.0) * vec2(size * VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, size) * at.w;
-	POSITION = shown > 0.0 ? vec4(at.xy, 0.0, at.w) : vec4(2.0, 2.0, 2.0, 1.0);
+	POSITION = shown > 0.0 ? vec4(at.xy, BACK * at.w, at.w) : vec4(2.0, 2.0, 2.0, 1.0);
 }
 
 void fragment() {
 	ALBEDO = tint * (1.0 - smoothstep(0.35, 1.0, length(UV - 0.5) * 2.0));
+#ifdef OLDER
+	ALBEDO = written(laid(vec3(0.01), ALBEDO * hour_drift.w) / hour_drift.w);
+#endif
 }

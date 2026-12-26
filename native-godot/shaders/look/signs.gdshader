@@ -5,6 +5,7 @@ render_mode shadows_disabled, specular_disabled;
 
 #include "look.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "older.gdshaderinc"
 
 uniform sampler2D signs : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float copper = 0.0; // what Corrin wants today: 0 hide, 1 copper, whose board is painted beside the slate
@@ -21,6 +22,10 @@ void fragment() {
 	if (copper > 0.5 && uv.x > 875.5 / 1024.0 && uv.y > 511.5 / 768.0 && uv.y < 640.5 / 768.0) {
 		uv += vec2(-728.0 / 1024.0, 128.0 / 768.0);
 	}
-	ALBEDO = textureGrad(signs, uv, dFdx(UV), dFdy(UV)).rgb * paint;
+	ALBEDO = read(textureGrad(signs, uv, dFdx(UV), dFdy(UV))).rgb * paint;
 	ROUGHNESS = 1.0;
+	FINISH(1.0, 1.0, 0.0)
 }
+
+#define GLANCE 0.0
+#include "plain_light.gdshaderinc"

@@ -12,6 +12,7 @@ render_mode skip_vertex_transform, cull_disabled;
 
 #include "wind.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "older.gdshaderinc"
 
 const float SWARD = 430.0; // blades to a square metre before thinning, at density 1, and where thinning starts
 const float NEAR = 6.0;
@@ -61,7 +62,7 @@ struct Soil {
 // The ground at p.
 Soil gf_soil(vec2 p) {
 	vec4 g = textureLod(lie, (-p - lie_at.xy + 0.5) / lie_at.z, 0.0);
-	vec3 col = textureLod(over_ground, vec3((-p - FROM + 1.0) / (SIZE + 2.0), 3.0), 0.0).rgb;
+	vec3 col = read(textureLod(over_ground, vec3((-p - FROM + 1.0) / (SIZE + 2.0), 3.0), 0.0)).rgb;
 	return Soil(lie_at.w + g.r, normalize(vec3(g.g, 1.0, g.b)), col);
 }
 
@@ -266,17 +267,23 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
+	FINISH(AO, AO, 0.0)
 }
 
 void light() {
 	vec3 falls = LIGHT_COLOR * ATTENUATION;
+#ifdef OLDER
+	if (LIGHT_IS_DIRECTIONAL) {
+		falls = SUNLIGHT * ATTENUATION;
+	}
+#endif
 	float on = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	// light through a thin blade: full in the face of a low sun, a little from behind at any hour
 	float into = clamp(dot(-VIEW, LIGHT), 0.0, 1.0);
 	float behind = clamp(0.35 - 0.65 * dot(NORMAL, LIGHT), 0.0, 1.0);
 	into *= into;
 	into *= into;
-	DIFFUSE_LIGHT += falls * (on / PI + vec3(0.42, 0.36, 0.13) * leaf.x * (1.9 * into + 0.55 * behind));
+	vec3 matt = falls * (on / PI + vec3(0.42, 0.36, 0.13) * leaf.x * (1.9 * into + 0.55 * behind));
 	// what glances off it, by the same rule as three.js
 	vec3 h = normalize(VIEW + LIGHT);
 	float a2 = ROUGHNESS * ROUGHNESS * ROUGHNESS * ROUGHNESS;
@@ -286,5 +293,14 @@ void light() {
 	float spread = nh * nh * (a2 - 1.0) + 1.0;
 	float hidden = max(on * sqrt(a2 + (1.0 - a2) * nv * nv) + nv * sqrt(a2 + (1.0 - a2) * on * on), 1e-6);
 	float glance = exp2((-5.55473 * vh - 6.98316) * vh);
-	SPECULAR_LIGHT += falls * on * shine() * (0.04 * (1.0 - glance) + glance) * 0.5 / hidden * a2 / (PI * spread * spread) * SPECULAR_AMOUNT;
+	vec3 glance_ = falls * on * shine() * (0.04 * (1.0 - glance) + glance) * 0.5 / hidden * a2 / (PI * spread * spread) * SPECULAR_AMOUNT;
+#ifdef OLDER
+	if (LIGHT_IS_DIRECTIONAL) {
+		SUN(matt, glance_)
+		matt = vec3(0.0);
+		glance_ = vec3(0.0);
+	}
+#endif
+	DIFFUSE_LIGHT += matt;
+	SPECULAR_LIGHT += glance_;
 }

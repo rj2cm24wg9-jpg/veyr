@@ -1,5 +1,6 @@
+import { joinVoice, type RoomVoice } from "../voice/tap.ts";
 import type { Backend, Channel, ChannelStatus, PresenceMeta } from "./backend";
-import { mpA, Seq, Sessions, type PeerSession } from "../game/systems/net/events";
+import { mpA, Seq, Sessions, type PeerSession } from "../game/systems/net/events.ts";
 
 /**
  * One open world session: a realtime channel, who is here, and who runs each zone.
@@ -84,6 +85,8 @@ export class Room {
   leaseMode = false;
   private q = 0;
   private evN = 0;
+  private session?: { cid: string; read: () => Promise<PeerSession[]> };
+  private voice: RoomVoice | null = null;
   onBundle: (b: Bundle) => void = () => {};
   onPeers: () => void = () => {};
   onStatus: (s: ChannelStatus) => void = () => {};
@@ -91,7 +94,8 @@ export class Room {
   onRole: (runner: boolean) => void = () => {};
 
   constructor(backend: Backend, worldId: string, character: { id: string; name: string; look: unknown }, zone: string,
-    private session?: { cid: string; read: () => Promise<PeerSession[]> }) {
+    session?: { cid: string; read: () => Promise<PeerSession[]> }) {
+    this.session = session;
     this.sessions = new Sessions(session?.cid, this.stageA);
     this.cid = this.sessions.cid ?? (Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4));
     this.zone = zone;
@@ -140,8 +144,9 @@ export class Room {
           if (prev === this.cid) this.onRole(false);
         }
       }
-      this.onBundle(b);
+      this.onBundle(this.voice ? this.voice.heard(b) : b);
     });
+    this.voice = joinVoice(this, this.solo);
     this.ch.track(this.me);
   }
 
@@ -304,10 +309,12 @@ export class Room {
       b.t = this.lastFlush;
     }
     this.ch.send(b);
+    this.voice?.sent(b);
   }
 
   leave() {
     this.left = true;
+    this.voice?.left();
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.ch.leave();
   }

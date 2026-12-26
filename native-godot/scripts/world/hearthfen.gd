@@ -29,6 +29,10 @@ var bell: Vector3
 var wife: Vector3
 var spawn: Vector3
 var ring: Vector3
+## Where the bosses who do not wait in the ring are, by id.
+var places: Dictionary[String, Vector3] = {}
+## The ruined shrine in the Giant Forest, where Bram waits.
+var glade: Vector3
 var digging: Vector3
 var lid: Vector3
 var lookout: Vector3
@@ -77,6 +81,9 @@ func _ready() -> void:
 	_ring()
 	wilds = TerrainStream.new()
 	add_child(wilds)
+	glade = Vector3(WildsShape.GLADE.x, 0, WildsShape.GLADE.y)
+	glade.y = wilds.shape.height(glade.x, glade.z)
+	places["bram"] = glade
 	_lookout()
 	_grow(hill, half)
 	Still.join(self)
@@ -150,8 +157,11 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 	room.append_array(foe_spots.map(func(f: Vector3) -> Array: return [f, 5.0]))
 	room.append_array(nodes.map(func(n: GatherNode) -> Array: return [n.position, 4.0]))
 	room.append_array(QuestPlaces.CLEAR.map(func(c: Vector3) -> Array: return [GameData.from_web(c.x, c.y), c.z + 1.0]))
+	OreSeam.know()
 	var free := func(at: Vector3) -> bool:
 		var p := Vector2(at.x, at.z)
+		if OreSeam.near(at, 3.5) or Rect2(4, -55, 24, 24).has_point(-p): # the homestead's ground is open (homestead.ts PLOT)
+			return false
 		return not pit.has_point(p) and not room.any(func(r: Array) -> bool: return p.distance_to(Vector2(r[0].x, r[0].z)) < r[1])
 	var flat := func(_x: float, _z: float) -> float: return 0.0
 	for t in Woods.lay(self, Rect2(-HALF, -HALF, HALF * 2, HALF * 2), flat, free):
@@ -166,6 +176,8 @@ func _grow(hill: Vector3, half: Vector2) -> void:
 	for n in nodes:
 		grass.clear.append(Vector3(n.position.x, n.position.z, 0.7))
 	for q: Vector3 in [digging, lid]:
+		grass.clear.append(Vector3(q.x, q.z, 1.2))
+	for q in OreSeam.places():
 		grass.clear.append(Vector3(q.x, q.z, 1.2))
 	add_child(grass)
 

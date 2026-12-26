@@ -90,10 +90,6 @@ var _drips: Array[StringName] = []
 ## What was sounding when the console put the game aside, and whether it still is aside.
 var _held: Array[Node] = []
 var _aside := false
-## The engine frees what a sound was playing with one frame after its volume changes, trusting the mixer to be done with it
-## (audio_server.cpp, _cleanup_lists). At 60 frames a second it is; a test runs a frame in under a millisecond and now and
-## then comes first, which crashes the mixer. So a run with no screen lets the mixer finish once a frame.
-var _unpaced := DisplayServer.get_name() == "headless"
 
 
 func _ready() -> void:
@@ -135,6 +131,7 @@ func _ready() -> void:
 	voices.subtitle.connect(subtitle.emit)
 	_listener = AudioListener3D.new()
 	add_child(_listener)
+	get_tree().process_frame.connect(_let_the_mixer_finish)
 	_apply_volumes()
 
 
@@ -187,10 +184,16 @@ func _take_up() -> void:
 	set_process(true)
 
 
+## The engine frees what a sound was playing with a frame or two after its volume changes, trusting the mixer to be done with
+## it (audio_server.cpp, _cleanup_lists). It need not be: after a long frame the next ones come close together, and the mixer
+## then read what was gone and the game crashed (Windows, 0.2.76.0). So every frame waits for a step of the mixer that is
+## under way, also while the game is aside.
+func _let_the_mixer_finish() -> void:
+	AudioServer.lock()
+	AudioServer.unlock()
+
+
 func _process(delta: float) -> void:
-	if _unpaced:
-		AudioServer.lock()
-		AudioServer.unlock()
 	advance(delta)
 
 

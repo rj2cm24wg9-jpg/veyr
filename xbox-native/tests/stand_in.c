@@ -6,7 +6,7 @@
 //     app does that, "second 20" twenty seconds after the first pipeline, and with "shader 10" its compiler crashes on every tenth shader,
 //     with "compute" on every one that is for computing and not for drawing: such a one is what a console's has crashed on.
 //     With "memory 64" the card stays, but for one second there is no memory for uploads of 64 KB or more. "crash playing" is a crash in the
-//     driver itself, with the work for the next picture, while the app does that.
+//     driver itself, with the work for the next picture, while the app does that. "model 5.1" is an Xbox One: it knows no newer shaders.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
 #define COBJMACROS
@@ -76,6 +76,7 @@ static SRWLOCK tables_lock = SRWLOCK_INIT;
 
 static LONG pipelines, lose_after_seconds, crash_each, refuse_from_kb;
 static BOOL crash_on_compute;
+static BOOL old_shaders;
 static char lose_in_stage[64], crash_in_stage[64];
 
 static ID3D12CommandQueue *queue; // The last one made.
@@ -307,7 +308,9 @@ static HRESULT STDMETHODCALLTYPE check_feature(ID3D12Device5 *p_this, D3D12_FEAT
 		} break;
 		case D3D12_FEATURE_SHADER_MODEL: {
 			D3D12_FEATURE_DATA_SHADER_MODEL *o = r_data;
-			if (o->HighestShaderModel > D3D_SHADER_MODEL_6_4) {
+			if (old_shaders) {
+				o->HighestShaderModel = D3D_SHADER_MODEL_5_1;
+			} else if (o->HighestShaderModel > D3D_SHADER_MODEL_6_4) {
 				o->HighestShaderModel = D3D_SHADER_MODEL_6_4;
 			}
 		} break;
@@ -395,6 +398,7 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 		crash_each = strncmp(order, "shader ", 7) ? 0 : atoi(order + 7);
 		refuse_from_kb = strncmp(order, "memory ", 7) ? 0 : atoi(order + 7);
 		crash_on_compute = !strcmp(order, "compute");
+		old_shaders = !strcmp(order, "model 5.1");
 		take_over(*r_device, change_device);
 		say("A device is made. Order: %s", *order ? order : "none");
 		ID3D12InfoQueue *layer = NULL;

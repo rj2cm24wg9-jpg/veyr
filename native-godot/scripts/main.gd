@@ -5,19 +5,18 @@ extends Node3D
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
 const SYSTEMS: Array[String] = [
-	"res://scripts/story/second_bell.gd",
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
+	"res://scripts/story/second_bell.gd",
+	"res://scripts/build/builder.gd",
+	"res://scripts/combat/fight_reads.gd",
 ]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
 const NOT_YET := {
-	"build": {"says": "Building", "path": "res://scripts/build/builder.gd", "ticket": "GB-GODOT-43", "lane": 3},
 	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
-	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
-	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
 	"ember magic": {"path": "res://scripts/hero/ember.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd throws it"},
 	"techniques": {"path": "res://scripts/hero/techniques.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd holds the first ones"},
 	"foe spawner": {"path": "res://scripts/foes/spawner.gd", "ticket": "GB-GODOT-12", "lane": 2, "until": "foes/foes.gd puts them in their places"},
@@ -25,7 +24,11 @@ const NOT_YET := {
 	"zone builder": {"path": "res://scripts/world/zone_scene.gd", "ticket": "GB-GODOT-10", "lane": 1},
 }
 ## The bosses that have a fight here. The rest keep their place in the order.
-const BUILT := {"cookie": "cookie"}
+const BUILT := {"cookie": "cookie", "bram": "bram"}
+## The step card for the way to each of them after the first.
+const ROADS := {
+	"bram": {"title": "Find the Warden of the Giant Forest", "where": "At the ruined shrine, north of Hearthfen"},
+}
 const AUTOSAVE := 45.0
 ## A step forward is written at once, but not more often than this.
 const SAVE_REST := 10.0
@@ -34,6 +37,8 @@ const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 2.4
 const GATHER_REACH := 2.2
+## The land all of this stands in, by the web game's name.
+const ZONE := "over"
 ## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
 const GATHER_MOST := 10
 
@@ -56,9 +61,12 @@ var second_bell: SecondBell:
 var _clock: float:
 	get: return second_bell.near_bell
 	set(to): second_bell.near_bell = to
+## What the hero has built, and the recipes they know. The Builder draws it.
+var home := Home.new()
 var _since_save := 0.0
 ## What somebody is still saying, whose place it is said from, and what happens when it has all been heard.
 var _lines: Array[String] = []
+var _since_mark := 0.0 ## seconds since the map was told where the hero is
 var _speaker := ""
 var _spoken_at := Vector3.ZERO
 var _then := Callable()
@@ -103,8 +111,10 @@ func _ready() -> void:
 	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
-	hud.crafted.connect(_on_crafted)
+	hud.crafted.connect(_craft)
 	hud.story = story
+	hud.home = home
+	hud.chart = chart
 	player.progress.changed.connect(_objective)
 	player.progress.changed.connect(_note_step)
 	player.bag.changed.connect(_objective)
@@ -167,6 +177,10 @@ func _process(dt: float) -> void:
 		break_off() # walked off in the middle: nothing was agreed
 	elif not _lines.is_empty() and hud.quiet():
 		_say_line() # something else was said over it
+	_since_mark += dt
+	if _since_mark > 0.5:
+		_since_mark = 0.0
+		player.progress.walked(ZONE, -here.x, -here.z)
 	_point()
 	var near := _near()
 	hud.prompt(near.get("label", ""))
@@ -213,7 +227,7 @@ func _print() -> int:
 
 
 func snapshot() -> Dictionary:
-	var d := {"player": player.to_data(), "dig": world.site.field.to_data()}
+	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data()}
 	if player.hp <= 0.0: # kept as if they had woken in the village already
 		d.player.hp = player.progress.max_hp()
 		d.player.pos = [player.home.x, player.home.y, player.home.z]
@@ -222,6 +236,7 @@ func snapshot() -> Dictionary:
 
 func restore(d: Dictionary) -> void:
 	player.from_data(SaveGame.part(d, "player", {}))
+	home.from_data(SaveGame.part(d, "home", {}))
 	if not world.site.load_data(SaveGame.part(d, "dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
 		player.global_position = player.home
@@ -266,7 +281,9 @@ func _on_action(a: String, down: bool) -> void:
 			hud.turn(1 if a == "hotNext" else -1)
 	elif a == "pause" and not Net.asking.is_empty(): # somebody waits at the door
 		show_screen("together")
-	elif a in ["bag", "craft", "journal", "pause"]:
+	elif systems.has("builder") and (systems["builder"] as Builder).takes(a):
+		pass
+	elif a in ["bag", "craft", "gear", "journal", "map", "pause"]:
 		show_screen(a)
 	elif a == "talk":
 		if player.controls: # the Enter that sent a line must not open the page again
@@ -292,6 +309,8 @@ func _near() -> Dictionary:
 	var fallen := coop.rescue.near()
 	if not fallen.is_empty():
 		return fallen
+	if player.building:
+		return {}
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
 	var best := {}
@@ -366,10 +385,21 @@ func _gather(n: GatherNode) -> void:
 		second_bell.struck(Vector2(-n.position.x, -n.position.z))
 
 
+## So many of one thing. The page stays for the next.
+func _craft(r: Dictionary, times: int) -> void:
+	for i in times:
+		_on_crafted(r)
+	show_screen("craft")
+
+
+func _make(r: Dictionary) -> String:
+	return (systems["builder"] as Builder).make(r) if systems.has("builder") else player.bag.craft(r)
+
+
 func _on_crafted(r: Dictionary) -> void:
 	# what is worn does not stack: spare ones would fill the pack and leave no room for what a boss gives
-	var spare: bool = GameData.item(r.out).slot != "none" and player.bag.count_of(r.out) > 0
-	var why := "You already carry one." if spare else player.bag.craft(r)
+	var spare: bool = GameData.item(r.out).get("slot", "none") != "none" and player.bag.count_of(r.out) > 0
+	var why := "You already carry one." if spare else _make(r)
 	if why:
 		hud.say(why)
 		Sound.play(&"deny")
@@ -382,6 +412,9 @@ func _on_crafted(r: Dictionary) -> void:
 				break
 	show_screen("")
 	var in_hand: bool = player.bag.equipped("main").get("id", "") == r.out
+	if r.has("improves"):
+		hud.say("%s: done." % r.name, 5.0)
+		return
 	hud.say(str(r.name) + Story.said("craftOnce", 5) + (Story.said("craftOnce", 6) if in_hand else ""), 5.0)
 	if r.out == "wpn_stone_knife":
 		Sound.play(&"quest")
@@ -452,13 +485,41 @@ func _spawn(kind: String, at: Vector3, id := "") -> SliceFoe:
 	f.fell.connect(_on_fell)
 	add_child(f)
 	coop.know(f)
+	if f is BossFoe:
+		_listen(f)
+		f.calls.connect(_boss_calls)
+		f.sends_away.connect(_send_away)
 	return f
+
+
+## What a boss says is read on every console.
+func _listen(b: BossFoe) -> void:
+	b.said.connect(func(line: String) -> void: hud.say(line, 5.0, b.boss_id.capitalize()))
+
+
+func _boss_calls(b: BossFoe, kind: String, at: Vector3) -> void:
+	var f := _spawn(kind, at)
+	f.state = SliceFoe.CHASE
+	b.friends_here.append(f)
+
+
+func _send_away(f: SliceFoe) -> void:
+	coop.forget(f)
+	f.remove_from_group("foes")
+	f.queue_free()
+
+
+## Where a boss waits.
+func lair(id: String) -> Vector3:
+	return world.places.get(id, world.ring)
 
 
 func _call_boss() -> void:
 	var id := player.progress.next_boss()
+	for built: String in BUILT:
+		BossFoe.homes[built] = lair(built)
 	if BUILT.has(id):
-		boss = _spawn(BUILT[id], world.ring, id)
+		boss = _spawn(BUILT[id], lair(id), id)
 
 
 ## Everyone who can be fought, in their places.
@@ -473,10 +534,13 @@ func _call_foes() -> void:
 
 
 func _on_fell(f: SliceFoe) -> void:
+	if f.boss_id == "" and f.kind == "called":
+		return
 	if f.boss_id == "":
 		player.progress.gain(int(GameData.foes[f.kind].xp))
 		story.fell(f)
-		Fx.number("+%d XP" % int(GameData.foes[f.kind].xp), f.global_position + Vector3(0, 1.8, 0), "xp")
+		if int(GameData.foes[f.kind].xp) > 0: # a boss's toys pay nothing
+			Fx.number("+%d XP" % int(GameData.foes[f.kind].xp), f.global_position + Vector3(0, 1.8, 0), "xp")
 		return
 	for r: Array in player.progress.defeat(f.boss_id):
 		player.progress.owe(r[0], int(r[1]))
@@ -492,15 +556,17 @@ func _on_fell(f: SliceFoe) -> void:
 func _on_died() -> void:
 	break_off()
 	if not coop.fell(): # a friend may still pull us up
+		hud.say("You fell. %s" % (
+				"Felled by %s." % player.felled_by if player.felled_by else "The forest keeps what it takes. Not you. Not yet."), 2.5)
 		wake()
 
 
 ## Up again in the village, after a while on the ground.
 func wake(after := 2.5) -> void:
-	hud.say("You wake in Hearthfen.", 5.0)
 	if after > 0.0:
 		await get_tree().create_timer(after).timeout
 	if player.hp <= 0.0: # or something else has woken them since
+		hud.say("You wake in Hearthfen. Nothing lost.", 5.0)
 		player.revive()
 		_save_soon = true
 
@@ -515,6 +581,7 @@ func _begin_again() -> void:
 	coop._fallen.clear()
 	player.bag.from_data([])
 	player.progress.from_data({})
+	home.from_data({})
 	player.give_starter(TO_BE_MADE)
 	player.revive()
 	world.site.load_data({})
@@ -557,6 +624,11 @@ func _road() -> Dictionary:
 		return {"title": lead[0], "where": lead[1][0].to_upper() + lead[1].substr(1)}
 	if not p.flags.has("cookie"):
 		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen" if _cookie_here() else "He waits in your own world"}
+	if BUILT.has(p.next_boss()):
+		var road: Dictionary = ROADS[p.next_boss()].duplicate()
+		if not _waits(p.next_boss()):
+			road.where = "He waits in your own world"
+		return road
 	if p.next_boss():
 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
 	return {}
@@ -580,14 +652,47 @@ func _point() -> void:
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = story.places.ground(second_bell.copper)
-			elif not player.progress.flags.has("cookie") and _cookie_here():
-				at = world.ring
+			elif BUILT.has(player.progress.next_boss()) and _waits(player.progress.next_boss()):
+				at = lair(player.progress.next_boss())
 	hud.mark(at)
+
+
+## What the map shows: ourselves, where the step on the card is, the people on ground we have walked, and friends.
+func chart() -> Dictionary:
+	var p := player.progress
+	p.walked(ZONE, -player.global_position.x, -player.global_position.z)
+	var marks: Array[Dictionary] = []
+	var put := func(k: String, label: String, at: Vector3) -> void: marks.append({"k": k, "label": label, "x": -at.x, "z": -at.z})
+	put.call("me", "", player.global_position)
+	marks[0].yaw = _on_chart(player.forward())
+	_point()
+	if hud.goal() != null:
+		put.call("goal", str(_next().get("title", "")), hud.goal())
+	var seen := Survey.read(p.survey.get(ZONE, ""))
+	var folk: Array = [["tanic", world.tanic], ["edda", world.wife]]
+	for v: Villager in story.people.values():
+		folk.append([v.id, v.global_position])
+	for f: Array in folk:
+		if Survey.seen(seen, GameData.table("zones")[ZONE].bounds, -f[1].x, -f[1].z):
+			put.call("npc", "The miner's wife" if f[0] == "edda" else str(GameData.npc(f[0]).name), f[1])
+	for f: Friend in coop.friends.values():
+		if f.live():
+			put.call("ally", f.who, f.global_position)
+	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks}
+
+
+## Which way the arrow points on a map with the web game's east on the right.
+static func _on_chart(way: Vector3) -> float:
+	return atan2(-way.x, -way.z)
 
 
 ## In the world of a friend who has beaten him nobody stands in the ring.
 func _cookie_here() -> bool:
-	return not coop.visiting or is_instance_valid(boss) and boss.alive()
+	return _waits("cookie")
+
+
+func _waits(id: String) -> bool:
+	return not coop.visiting or is_instance_valid(boss) and boss.alive() and boss.boss_id == id
 
 
 ## The nearest place that still has some of an item to pick up, or null.

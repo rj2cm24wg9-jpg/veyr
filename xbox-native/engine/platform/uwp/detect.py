@@ -42,6 +42,7 @@ def get_opts():
         ("msvc_version", "MSVC version to use. Handled by SCons if left out.", ""),
         ("mssdk_version", "Windows SDK version to use.", ""),
         ("mesa_libs", "Path to the Mesa/NIR static libraries", os.path.join(deps_folder, "mesa")),
+        ("angle_libs", "Path to the ANGLE static libraries (see angle.py)", os.path.join(deps_folder, "angle")),
         # Read by the shared Direct3D 12 build rules; neither exists on a console.
         ("agility_sdk_path", "", ""),
         BoolVariable("agility_sdk_multiarch", "", False),
@@ -60,8 +61,8 @@ def get_flags():
         "d3d12": True,
         "xaudio2": True,
         "vulkan": False,
-        "opengl3": False,
-        "angle": False,
+        "opengl3": True,  # By ANGLE, for consoles without shader model 6.
+        "angle": True,
         "sdl": False,
         "accesskit": False,
         "builtin_pcre2_with_jit": False,  # An app container may not make code at run time.
@@ -85,6 +86,10 @@ def configure(env: "SConsEnvironment"):
             "WINDOWS_ENABLED",
             "UWP_ENABLED",
             "D3D12_ENABLED",
+            "GLES3_ENABLED",
+            "ANGLE_ENABLED",
+            "EGL_STATIC",
+            ("GLAD_PLATFORM_UWP", "1"),
             "TYPED_METHOD_BIND",
             "WIN32",
             "_WIN64",
@@ -104,6 +109,12 @@ def configure(env: "SConsEnvironment"):
         raise SystemExit(255)
     env.Append(LIBPATH=[mesa + "/bin"])
 
+    if not os.path.exists(env["angle_libs"]):
+        print_error("ANGLE is missing: run python xbox-native/engine/angle.py")
+        raise SystemExit(255)
+    env.Prepend(CPPPATH=["#thirdparty/angle/include"])
+    env.Append(LIBPATH=[env["angle_libs"]])
+
     env.Append(
         LINKFLAGS=[
             "/APPCONTAINER",
@@ -120,6 +131,7 @@ def configure(env: "SConsEnvironment"):
                 "ole32", "oleaut32", "uuid", "ws2_32", "version"]:
         env.Append(LINKFLAGS=["/NODEFAULTLIB:" + lib + ".lib"])
     libs = ["WindowsApp", "d3d12", "dxgi", "dxguid", "uuid", "libNIR.windows.x86_64"]
+    libs += ["libEGL", "libGLESv2", "ANGLE", "d3d11", "d3dcompiler"]
     env.Append(LINKFLAGS=[lib + env["LIBSUFFIX"] for lib in libs])
 
     if env["lto"] == "auto":

@@ -195,12 +195,15 @@ static func far(square: Vector2i, buffer: PackedFloat32Array) -> MultiMeshInstan
 		for k in 12:
 			b.append(buffer[i + k] * (1.0 if k % 4 == 3 else s))
 		var tone := _tint_at(square, buffer[i + 3], buffer[i + 11], kind)
+		if PaintedDusk.older: # there a colour nobody gave is black, not white
+			b.append_array([1.0, 1.0, 1.0, 1.0])
 		b.append_array([tone.r, tone.g, tone.b, tone.a])
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
+	mm.use_colors = PaintedDusk.older
 	mm.mesh = Look.mesh("trees", kind + "_2")
-	mm.instance_count = b.size() / 16
+	mm.instance_count = b.size() / (20 if mm.use_colors else 16)
 	mm.buffer = b
 	var n := Look.shown(mm, Look.grown())
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

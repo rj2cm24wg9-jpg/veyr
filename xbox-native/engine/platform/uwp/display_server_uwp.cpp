@@ -1,5 +1,6 @@
 #include "display_server_uwp.h"
 
+#include "gl_manager_uwp.h"
 #include "os_uwp.h"
 #include "picture_uwp.h"
 
@@ -12,6 +13,7 @@
 #include "core/input/input_event.h"
 #include "core/os/main_loop.h"
 #include "drivers/d3d12/rendering_context_driver_d3d12.h"
+#include "drivers/gles3/rasterizer_gles3.h"
 #include "platform/windows/key_mapping_windows.h"
 #include "servers/display/native_menu.h"
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
@@ -323,6 +325,9 @@ static Size2i asked_picture() { // --picture=1920x1080
 
 void DisplayServerUWP::_read_display(bool p_tell) {
 	host->display(&display);
+	if (gl_manager) {
+		return; // Its picture keeps the size it was made with; the system stretches it.
+	}
 	const Picture picture = picture_for(VeyrDevice(host->device), { display.window_width, display.window_height }, { display.screen_width, display.screen_height });
 	const Size2i asked = asked_picture();
 	const Size2i now = asked.x > 0 && asked.y > 0 ? asked : Size2i(picture.width, picture.height);
@@ -352,10 +357,15 @@ Vector<DisplayServerEnums::WindowID> DisplayServerUWP::get_window_list() const {
 void DisplayServerUWP::window_set_vsync_mode(DisplayServerEnums::VSyncMode p_vsync_mode, DisplayServerEnums::WindowID p_window) {
 	if (rendering_context) {
 		rendering_context->window_set_vsync_mode(p_window, p_vsync_mode);
+	} else if (gl_manager) {
+		gl_manager->set_use_vsync(p_vsync_mode != DisplayServerEnums::VSYNC_DISABLED);
 	}
 }
 
 DisplayServerEnums::VSyncMode DisplayServerUWP::window_get_vsync_mode(DisplayServerEnums::WindowID p_window) const {
+	if (gl_manager) {
+		return gl_manager->is_using_vsync() ? DisplayServerEnums::VSYNC_ENABLED : DisplayServerEnums::VSYNC_DISABLED;
+	}
 	return rendering_context ? rendering_context->window_get_vsync_mode(p_window) : DisplayServerEnums::VSYNC_ENABLED;
 }
 
@@ -364,13 +374,14 @@ DisplayServerEnums::VSyncMode DisplayServerUWP::window_get_vsync_mode(DisplaySer
 Vector<String> DisplayServerUWP::get_rendering_drivers_func() {
 	Vector<String> drivers;
 	drivers.push_back("d3d12");
+	drivers.push_back("opengl3_angle");
 	return drivers;
 }
 
 DisplayServer *DisplayServerUWP::create_func(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
 	DisplayServer *server = memnew(DisplayServerUWP(p_rendering_driver, p_vsync_mode, r_error));
 	if (r_error != OK) {
-		OS::get_singleton()->alert("Direct3D 12 could not be started. The log says why.");
+		OS::get_singleton()->alert((p_rendering_driver == "d3d12" ? String("Direct3D 12") : String("Direct3D 11")) + " could not be started. The log says why.");
 	}
 	return server;
 }
@@ -379,17 +390,7 @@ void DisplayServerUWP::register_uwp_driver() {
 	register_create_function("uwp", create_func, get_rendering_drivers_func);
 }
 
-DisplayServerUWP::DisplayServerUWP(const String &p_rendering_driver, DisplayServerEnums::VSyncMode p_vsync_mode, Error &r_error) {
-	host = OS_UWP::get_singleton()->get_host();
-	r_error = ERR_UNAVAILABLE;
-
-	KeyMappingWindows::initialize();
-	native_menu = memnew(NativeMenu);
-	_read_display(false);
-	print_line(vformat("Window %d x %d, picture %d x %d, screen %d x %d at %f Hz.", display.window_width, display.window_height, size.x, size.y, display.screen_width, display.screen_height, display.refresh));
-
-	ERR_FAIL_COND_MSG(p_rendering_driver != "d3d12", "Only Direct3D 12 runs here, not " + p_rendering_driver + ".");
-
+Error DisplayServerUWP::_start_d3d12(DisplayServerEnums::VSyncMode p_vsync_mode) {
 	host->stage("starting Direct3D 12");
 	rendering_context = memnew(RenderingContextDriverD3D12);
 	Error err = rendering_context->initialize();
@@ -401,23 +402,78 @@ DisplayServerUWP::DisplayServerUWP(const String &p_rendering_driver, DisplayServ
 	if (err != OK) {
 		memdelete(rendering_context);
 		rendering_context = nullptr;
-		ERR_FAIL_MSG("The Direct3D 12 context could not be made.");
+		ERR_FAIL_V_MSG(err, "The Direct3D 12 context could not be made.");
 	}
 	rendering_context->window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, size.x, size.y);
 	rendering_context->window_set_vsync_mode(DisplayServerEnums::MAIN_WINDOW_ID, p_vsync_mode);
 
 	host->stage("starting the graphics card");
 	rendering_device = memnew(RenderingDevice);
-	if (rendering_device->initialize(rendering_context, DisplayServerEnums::MAIN_WINDOW_ID) != OK) {
+	err = rendering_device->initialize(rendering_context, DisplayServerEnums::MAIN_WINDOW_ID);
+	if (err != OK) {
 		memdelete(rendering_device);
 		rendering_device = nullptr;
 		memdelete(rendering_context);
 		rendering_context = nullptr;
-		ERR_FAIL_MSG("The Direct3D 12 device could not be made.");
+		ERR_FAIL_V_MSG(err, "The Direct3D 12 device could not be made.");
 	}
 	host->stage("making the first picture");
 	rendering_device->screen_create(DisplayServerEnums::MAIN_WINDOW_ID);
 	RendererCompositorRD::make_current();
+	return OK;
+}
+
+Error DisplayServerUWP::_start_compatibility(DisplayServerEnums::VSyncMode p_vsync_mode) {
+	host->stage("starting Direct3D 11");
+	Error err = ERR_CANT_CREATE;
+	// Only a test machine may do without a graphics card: on a console the software renderer would be no game.
+	for (int software = 0; err != OK && software <= (host->device == VEYR_DEVICE_PC ? 1 : 0); software++) {
+		gl_manager = memnew(GLManagerUWP(software));
+		err = gl_manager->start(static_cast<IUnknown *>(host->core_window), size.x, size.y);
+		if (err != OK) {
+			memdelete(gl_manager);
+			gl_manager = nullptr;
+		}
+	}
+	ERR_FAIL_COND_V_MSG(err != OK, err, "The Direct3D 11 device or its picture could not be made.");
+	window_set_vsync_mode(p_vsync_mode);
+	RasterizerGLES3::make_current(false);
+	return OK;
+}
+
+void DisplayServerUWP::gl_window_make_current(DisplayServerEnums::WindowID p_window) {
+	if (gl_manager) {
+		gl_manager->window_make_current(p_window);
+	}
+}
+
+void DisplayServerUWP::release_rendering_thread() {
+	if (gl_manager) {
+		gl_manager->release_current();
+	}
+}
+
+void DisplayServerUWP::swap_buffers() {
+	if (gl_manager && !gl_manager->show()) {
+		graphics_gone_uwp();
+	}
+}
+
+DisplayServerUWP::DisplayServerUWP(const String &p_rendering_driver, DisplayServerEnums::VSyncMode p_vsync_mode, Error &r_error) {
+	host = OS_UWP::get_singleton()->get_host();
+	r_error = ERR_UNAVAILABLE;
+
+	KeyMappingWindows::initialize();
+	native_menu = memnew(NativeMenu);
+	_read_display(false);
+	print_line(vformat("Window %d x %d, picture %d x %d, screen %d x %d at %f Hz.", display.window_width, display.window_height, size.x, size.y, display.screen_width, display.screen_height, display.refresh));
+
+	const bool compatibility = p_rendering_driver == "opengl3_angle";
+	ERR_FAIL_COND_MSG(!compatibility && p_rendering_driver != "d3d12", "There is no rendering driver " + p_rendering_driver + " here.");
+	const Error err = compatibility ? _start_compatibility(p_vsync_mode) : _start_d3d12(p_vsync_mode);
+	if (err != OK) {
+		return;
+	}
 
 	screen_set_keep_on(GLOBAL_GET("display/window/energy_saving/keep_screen_on"));
 	Input::get_singleton()->set_event_dispatch_function(_dispatch_input_events);
@@ -438,6 +494,9 @@ DisplayServerUWP::~DisplayServerUWP() {
 	}
 	if (rendering_context) {
 		memdelete(rendering_context);
+	}
+	if (gl_manager) {
+		memdelete(gl_manager);
 	}
 	if (native_menu) {
 		memdelete(native_menu);

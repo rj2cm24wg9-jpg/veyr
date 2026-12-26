@@ -1,3 +1,49 @@
+From f1185535548793ba4623f28830eedecbcb9033ab Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:26:09 +0000
+Subject: [PATCH] The map and the equipment page open from the controller
+ (Godot, Xbox first)
+
+D-pad right opens the map: the web game's painted land, dark where the hero has not walked yet, with the hero, the next
+goal, people met and friends on it. View opens the equipment page: eight places, what fits each, and whether it is better or worse than
+what is worn. What has been walked is saved in a new field; older saves load as before.
+
+Not there yet: travel between shrines, marks for shops and cave mouths, pictures of the items.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01NwBG5hSeUts3U8ZtRtTTck
+---
+ native-godot/CHANGELOG.md                     |   4 +
+ native-godot/migration.jsonl                  |  10 +-
+ native-godot/scripts/core/progress.gd         |  12 +-
+ native-godot/scripts/main.gd                  |  37 ++-
+ native-godot/scripts/ui/gear_math.gd          |  68 ++++++
+ native-godot/scripts/ui/gear_math.gd.uid      |   1 +
+ native-godot/scripts/ui/hud.gd                |  25 +-
+ native-godot/scripts/ui/menu_page.gd          |  42 ++++
+ native-godot/scripts/ui/menu_page.gd.uid      |   1 +
+ .../scripts/ui/screens/gear_screen.gd         | 113 +++++++++
+ .../scripts/ui/screens/gear_screen.gd.uid     |   1 +
+ native-godot/scripts/ui/screens/map_screen.gd | 224 ++++++++++++++++++
+ .../scripts/ui/screens/map_screen.gd.uid      |   1 +
+ native-godot/scripts/world/survey.gd          |  56 +++++
+ native-godot/scripts/world/survey.gd.uid      |   1 +
+ .../tests/controller/test_pad_pages.gd        |  96 ++++++++
+ .../tests/controller/test_pad_pages.gd.uid    |   1 +
+ 17 files changed, 683 insertions(+), 10 deletions(-)
+ create mode 100644 native-godot/scripts/ui/gear_math.gd
+ create mode 100644 native-godot/scripts/ui/gear_math.gd.uid
+ create mode 100644 native-godot/scripts/ui/menu_page.gd
+ create mode 100644 native-godot/scripts/ui/menu_page.gd.uid
+ create mode 100644 native-godot/scripts/ui/screens/gear_screen.gd
+ create mode 100644 native-godot/scripts/ui/screens/gear_screen.gd.uid
+ create mode 100644 native-godot/scripts/ui/screens/map_screen.gd
+ create mode 100644 native-godot/scripts/ui/screens/map_screen.gd.uid
+ create mode 100644 native-godot/scripts/world/survey.gd
+ create mode 100644 native-godot/scripts/world/survey.gd.uid
+ create mode 100644 native-godot/tests/controller/test_pad_pages.gd
+ create mode 100644 native-godot/tests/controller/test_pad_pages.gd.uid
+
 diff --git a/native-godot/CHANGELOG.md b/native-godot/CHANGELOG.md
 index 025cbe608..77f2fc01a 100644
 --- a/native-godot/CHANGELOG.md
@@ -930,3 +976,6 @@ index 000000000..25719cfc2
 +++ b/native-godot/tests/controller/test_pad_pages.gd.uid
 @@ -0,0 +1 @@
 +uid://ccvs6th4biohu
+-- 
+2.43.0
+

@@ -20,16 +20,15 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const REPO = "repos/rj2cm24wg9-jpg/veyr";
 export const BASELINE = JSON.parse(readFileSync(join(HERE, "native-baseline.json"), "utf8"));
 const OLD_SAVE = join(HERE, "native-saves", BASELINE.current.version);
-const hash = (data, kind = "sha256") => createHash(kind).update(data).digest("hex");
+export const hash = (data, kind = "sha256") => createHash(kind).update(data).digest("hex");
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
-const few = (list, n = 5) => `${list.slice(0, n).join(", ")}${list.length > n ? `, and ${list.length - n} more` : ""}`;
-const say = (name, problem, good = "") => ({ name, ok: !problem, note: plain(problem || good) });
+export const few = (list, n = 5) => `${list.slice(0, n).join(", ")}${list.length > n ? `, and ${list.length - n} more` : ""}`;
+export const say = (name, problem, good = "") => ({ name, ok: !problem, note: plain(problem || good) });
 
-const aside = (name, note) => ({ name, ok: true, info: true, note });
+export const aside = (name, note) => ({ name, ok: true, info: true, note });
 /** What somebody made and may have a licence for; an imported one is there as its note. */
 const ART = /\.(ogg|wav|mp3|opus|glb|gltf|obj|fbx|res|scn|mesh|png|jpe?g|webp|svg|exr|hdr|dds|ktx2?|woff2?|ttf|otf|ogv|webm)(\.import|\.remap)?$/i;
 
-/** What can be told from the files alone. `newer`: it is built from Lane 6's newest game, so all of that game must be in it. */
 /** What no package may carry. The first six are long enough that no picture, sound or program hits them by accident; the others are asked only of what people write. */
 const PRIVATE = [
   ["a service's key", /(?<![A-Za-z0-9])(?:sb_secret_[\w-]{16,}|sbp_[0-9a-f]{40}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{22,}|glpat-[\w-]{20}|(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Za-z])|AIza[\w-]{35}|GOCSPX-[\w-]{20,}|sk-(?:ant-|proj-)?[\w-]{32,}|[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|sk_[0-9a-f]{40,}|msy_[A-Za-z0-9]{20,}|xox[abeoprs]-[A-Za-z0-9-]{20,}|(?:ntn|secret)_[A-Za-z0-9]{40,}|vc[apikr]_[A-Za-z0-9]{24,}|npm_[A-Za-z0-9]{36})/],
@@ -79,6 +78,7 @@ function soundsOf(pck, full) {
   return { asked, plays };
 }
 
+/** What can be told from the files alone. `newer`: it is built from Lane 6's newest game, so all of that game must be in it. */
 export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false } = {}) {
   const held = Object.keys(base.held).filter((f) => !base.released[f]);
   const presets = `exclude_filter="${held.join(",")}"`, out = checkNative(p, { presets, now });
@@ -181,7 +181,9 @@ function owned(player) {
 /** A hero without a body still walks, saves and joins: only looking tells. `tall` is what there is of them to see, in metres. */
 const seen = (name, tall) => say(name, !(tall > 1.2) && `${tall ?? 0} m of a body`, `${tall} m tall`);
 
-const without = (o, ...names) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !names.includes(k)));
+export const without = (o, ...names) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !names.includes(k)));
+
+export const lostSettings = (r, old) => lostFrom(old.settings.values, r.settings?.values ?? null) || lostFrom(old.settings.buttons, r.buttons ?? null, "button") || (r.name !== old.name ? `the name is ${r.name}` : "");
 
 /** What the packaged game itself did with a save of the package before it: `r` is what native_probe.gd's "keep" says. */
 export function checkSave(r, old, base = BASELINE) {
@@ -195,7 +197,7 @@ export function checkSave(r, old, base = BASELINE) {
   out.push(say("the save before is kept as a copy", isDeepStrictEqual(r.backup, old.save) ? "" : "slot_1.json.bak is not the old save"));
   out.push(say("a save of a newer game is left alone", isDeepStrictEqual(r.newer?.read, {}) && r.newer.refused && r.newer.same ? "" : "it was opened or written over"));
   out.push(say("a damaged save gives way to its copy", r.damaged?.read?.kept === true && r.damaged.written && r.damaged.copy?.kept === true ? "" : "the copy was not used, or was lost"));
-  out.push(say("settings, moved buttons and name are kept", lostFrom(old.settings.values, r.settings?.values ?? null) || lostFrom(old.settings.buttons, r.buttons ?? null, "button") || (r.name !== old.name && `the name is ${r.name}`)));
+  out.push(say("settings, moved buttons and name are kept", lostSettings(r, old)));
   const gone = Object.entries(base.knows).flatMap(([kind, ids]) => ids.filter((i) => !r[kind]?.includes(i)).map((i) => `${kind} ${i}`));
   out.push(say("every item, quest, boss and person is known", gone.length && few(gone)));
   out.push(seen("the hero can be seen", r.tall));
@@ -231,6 +233,19 @@ export function checkTogether(host, guest, newer = false) {
 }
 
 /** The CI run: `run`, `jobs` and `holds` (commit -> whether the run's commit contains it) are GitHub's own answers. */
+/** What a commit holds for the team and not for the package: tests, tools, papers, and what only the editor reads. */
+const AT_HOME = /^(tests|tools|builds)\/|\.(md|uid|jsonl)$|(^|\/)\.\w+$|^(export_presets\.cfg|project\.godot)$/;
+
+/** Whether the game file is the game of its commit, whole and unchanged. `tree`: each file of native-godot there, and git's name for what is in it.
+ *  Godot packs a script or a scene in another form, and of a picture or a sound only the note; everything else goes in as it is. */
+export function checkSource(p, tree, base = BASELINE) {
+  const there = p.pck.files, forms = (f) => [f, `${f}.import`, `${f}.remap`, f.replace(/\.gd$/, ".gdc")], from = new Set([...tree.keys()].flatMap(forms));
+  const out = (f) => [f, f.replace(/\.import$/, "")].some((x) => x in base.held || x in base.clothes.files || x in base.gone), meant = [...tree.keys()].filter((f) => !AT_HOME.test(f) && !out(f));
+  const lack = meant.filter((f) => !forms(f).some((x) => there.has(x))), strange = [...there.keys()].filter((f) => !from.has(f) && !f.startsWith(".godot/") && f !== "project.binary");
+  const other = [...there.keys()].filter((f) => tree.has(f) && !f.endsWith(".import") && hash(Buffer.concat([Buffer.from(`blob ${p.pck.read(f).length}\0`), p.pck.read(f)]), "sha1") !== tree.get(f));
+  return say("it is the game of its commit", [lack.length && `${lack.length} of its files are not in it: ${few(lack)}`, strange.length && `${strange.length} are not from it: ${few(strange)}`, other.length && `${other.length} are not as it has them: ${few(other)}`].filter(Boolean).join("; "), `all ${meant.length} files, and nothing else`);
+}
+
 export function checkRun(run, jobs, holds, version, base = BASELINE) {
   const out = [];
   out.push(say("built by the package workflow", run.path !== ".github/workflows/xbox-native.yml" && `it is ${run.path}`, `run ${run.run_number} of ${run.head_branch}, commit ${run.head_sha?.slice(0, 9)}`));
@@ -244,13 +259,13 @@ export function checkRun(run, jobs, holds, version, base = BASELINE) {
   return out;
 }
 
-const gh = (path, binary = false) => execFileSync("gh", ["api", `${REPO}/${path}`], { maxBuffer: 1 << 29, encoding: binary ? "buffer" : "utf8", stdio: ["ignore", "pipe", "pipe"] });
+export const gh = (path, binary = false) => execFileSync("gh", ["api", `${REPO}/${path}`], { maxBuffer: 1 << 29, encoding: binary ? "buffer" : "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-/** Puts the run's package into a new folder, checked against the hash GitHub keeps of it. */
-function download(id, dir) {
+/** Puts a run's package into a new folder, checked against the hash GitHub keeps of it. */
+export function download(id, dir, name = "Veyrmarch_xbox") {
   if (existsSync(dir)) throw new Error(`${dir} is there already: give a new folder, so that nothing old is in it`);
-  const { artifacts } = JSON.parse(gh(`actions/runs/${id}/artifacts?per_page=100`)), found = artifacts.filter((a) => a.name === "Veyrmarch_xbox");
-  if (found.length !== 1) throw new Error(`run ${id} has ${found.length} packages: it is still running, or its "signed package" job failed`);
+  const { artifacts } = JSON.parse(gh(`actions/runs/${id}/artifacts?per_page=100`)), found = artifacts.filter((a) => a.name === name);
+  if (found.length !== 1) throw new Error(`run ${id} has ${found.length} packages called ${name}: it is still running, or the job that makes it failed`);
   const zip = gh(`actions/artifacts/${found[0].id}/zip`, true);
   if (`sha256:${hash(zip)}` !== found[0].digest) throw new Error("the download is not what GitHub says it is");
   mkdirSync(dir, { recursive: true });
@@ -260,11 +275,13 @@ function download(id, dir) {
 function askRun(id) {
   const run = JSON.parse(gh(`actions/runs/${id}`)), { jobs } = JSON.parse(gh(`actions/runs/${id}/jobs?per_page=100`));
   const holds = Object.fromEntries([...Object.keys(BASELINE.commits), BASELINE.newest.commit].map((c) => [c, ["ahead", "identical"].includes(JSON.parse(gh(`compare/${c}...${run.head_sha}?per_page=1`)).status)]));
-  return { run, jobs, holds };
+  const { tree, truncated } = JSON.parse(gh(`git/trees/${run.head_sha}:native-godot?recursive=1`));
+  if (truncated) throw new Error("GitHub gave only a part of the commit's list of files");
+  return { run, jobs, holds, tree: new Map(tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha])) };
 }
 
 /** Starts the packaged game without a screen, with a home folder of its own, and returns what the probe says. */
-function probe(godot, pck, home, env, how = ["-s", join(HERE, "native_probe.gd")]) {
+export function probe(godot, pck, home, env, how = ["-s", join(HERE, "native_probe.gd")]) {
   return new Promise((done, fail) => execFile(godot, ["--headless", "--main-pack", pck, ...how],
     { env: { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: home, ...env }, timeout: 120000, maxBuffer: 1 << 27, cwd: home }, (error, out, err) => {
       const said = /^PROBE (.*)$/m.exec(out)?.[1], wrong = /SCRIPT ERROR: .*|ERROR: Failed loading resource: .*/.exec(out + err)?.[0];
@@ -273,9 +290,19 @@ function probe(godot, pck, home, env, how = ["-s", join(HERE, "native_probe.gd")
     }));
 }
 
-async function playIt(p, godot, newer) {
+/** Lays the journey of the package before into a home folder, and says what is in it. */
+export function seed(home) {
+  cpSync(OLD_SAVE, join(home, "VeyrmarchNative"), { recursive: true });
+  return { save: json(join(OLD_SAVE, "saves", "slot_1.json")), settings: json(join(OLD_SAVE, "settings.json")), name: /^name="(.*)"$/m.exec(readFileSync(join(OLD_SAVE, "net.cfg"), "utf8"))[1] };
+}
+
+export function sameGodot(p, godot) {
   const version = execFileSync(godot, ["--headless", "--version"], { encoding: "utf8" }).trim();
   if (!`${version}.`.startsWith(`${p.pck.engine.replace(/\.0$/, "")}.`)) throw new Error(`this Godot is ${version}, the game was made with ${p.pck.engine}: use the same one`);
+}
+
+async function playIt(p, godot, newer) {
+  sameGodot(p, godot);
   const work = mkdtempSync(join(tmpdir(), "veyr-accept-")), home = (n) => { mkdirSync(join(work, n)); return join(work, n); };
   try {
     const pck = join(work, "Veyrmarch.pck");
@@ -284,8 +311,7 @@ async function playIt(p, godot, newer) {
     // started without a script of ours the game begins with its own first scene; the engine reads override.cfg from beside the game file
     linkSync(pck, join(start, "Veyrmarch.pck"));
     writeFileSync(join(start, "override.cfg"), `[autoload]\nNativeStart="*${join(HERE, "native_start.gd")}"\n`);
-    for (const h of [keep, host, start]) cpSync(OLD_SAVE, join(h, "VeyrmarchNative"), { recursive: true });
-    const old = { save: json(join(OLD_SAVE, "saves", "slot_1.json")), settings: json(join(OLD_SAVE, "settings.json")), name: /^name="(.*)"$/m.exec(readFileSync(join(OLD_SAVE, "net.cfg"), "utf8"))[1] };
+    const [old] = [keep, host, start].map((h) => seed(h));
     const asked = await Promise.allSettled([
       probe(godot, pck, keep, { VEYR_PROBE: "keep" }),
       probe(godot, pck, host, { VEYR_PROBE: "host", VEYR_NAME: "Ash", VEYR_PORT: port, VEYR_DOOR: door }),
@@ -303,20 +329,23 @@ async function playIt(p, godot, newer) {
   }
 }
 
+/** Takes "--name value" out of the arguments; "" for one that is not there. */
+export const options = (args, ...names) => names.map((n) => { const at = args.indexOf(n); if (at < 0) return ""; const v = args.splice(at, 2)[1]; if (!v || v.startsWith("--")) throw new Error(`${n} needs a value`); return v; });
+/** Prints what was found and returns how much of it failed. */
+export const show = (rs) => { for (const r of rs) console.log(`${r.info ? "note" : r.ok ? "ok  " : "FAIL"} ${r.name}${r.note ? `: ${r.note}` : ""}`); return rs.filter((r) => !r.ok).length; };
+export const showFiles = (kept) => { console.log(`-- ${kept.version}, certificate ${kept.certificate}`); for (const [f, v] of Object.entries(kept.files)) console.log(`   ${f}: ${v.bytes} bytes\n     SHA-256 ${v.sha256}\n     MD5     ${v.md5}`); };
+
 async function main(args) {
-  const option = (n) => { const at = args.indexOf(n); if (at < 0) return ""; const v = args.splice(at, 2)[1]; if (!v || v.startsWith("--")) throw new Error(`${n} needs a value`); return v; };
-  const id = option("--run"), godot = option("--godot"), keep = option("--record");
+  const [id, godot, keep] = options(args, "--run", "--godot", "--record");
   if (args.length !== 1 || args[0].startsWith("--") || (id && !/^\d+$/.test(id))) throw new Error("use: accept-native.mjs <folder> --run <CI run id> --godot <Godot 4.8> [--record <file.json>]");
-  const show = (rs) => { for (const r of rs) console.log(`${r.info ? "note" : r.ok ? "ok  " : "FAIL"} ${r.name}${r.note ? `: ${r.note}` : ""}`); return rs.filter((r) => !r.ok).length; };
   if (id) download(id, args[0]);
   const p = openNative(args[0]), kept = record(p), not = [], from = id && askRun(id), newer = Boolean(from && from.holds[BASELINE.newest.commit]);
   let failed = 0;
-  console.log(`-- ${kept.version}, certificate ${kept.certificate}`);
-  for (const [f, v] of Object.entries(kept.files)) console.log(`   ${f}: ${v.bytes} bytes\n     SHA-256 ${v.sha256}\n     MD5     ${v.md5}`);
+  showFiles(kept);
   console.log("-- its files");
   failed += show(checkFiles(p, { newer }));
   console.log("-- where it was built");
-  if (from) { kept.run = { id: Number(id), commit: from.run.head_sha, branch: from.run.head_branch }; failed += show(checkRun(from.run, from.jobs, from.holds, kept.version)); } else { not.push("--run"); console.log("SKIP no --run: nobody says which build this is"); }
+  if (from) { kept.run = { id: Number(id), commit: from.run.head_sha, branch: from.run.head_branch }; failed += show([...checkRun(from.run, from.jobs, from.holds, kept.version), checkSource(p, from.tree)]); } else { not.push("--run"); console.log("SKIP no --run: nobody says which build this is"); }
   console.log("-- the game itself, without a screen");
   if (godot) failed += show(await playIt(p, godot, newer)); else { not.push("--godot"); console.log("SKIP no --godot: no save was opened and nobody joined"); }
   kept.answer = failed ? "refused" : not.length ? "not decided" : "accepted";

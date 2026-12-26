@@ -6,10 +6,14 @@ the console: packages come from `main`, where the lanes meet, or from the branch
 **On 26 Dec 2026 no package passes yet.** Do not upload or install any of these:
 
 - **0.2.38.0**, the crash fixes with `main`'s game, is nearest: only one check fails. It makes no sound when it is really started. The repair is
-  pushed (`claude/great-heisenberg-2wyst2`, `30702cf20`) and joins without a conflict. With it, a trial copy of the same game passes.
+  pushed (`claude/great-heisenberg-2wyst2`, `30702cf20`) and joins without a conflict.
+- **What should pass next is `main` with "Package 1"**, the four pieces that integration prep has in order (its `XBOX-INTEGRATION.md`): map, sound,
+  crash fixes, caves. Its game file was built here from a local copy of exactly that and tried: heard, the old journey kept, two games join,
+  nothing held in it. Everything passes that a trial copy can pass.
 - **0.2.33.0**, from `main`, is silent too, and `main` does not yet run the check that takes the graphics card away at the start, where
   Charlie's console lost it. That one is on `claude/sleepy-gates-05ck02`, and in 0.2.38.0.
-- **0.2.24.0**, Lane 6's newest finished one, has more of the game, but its five heroes wear the clothes that Charlie has held. It is silent too.
+- **0.2.39.0**, Lane 6's newest, has more of the game (a downed friend can be raised, and you see what friends are at), but its five heroes wear the
+  clothes that Charlie has held. It is silent too. The same goes for 0.2.24.0 before it.
 
 ## Run it
 
@@ -43,8 +47,9 @@ A `note` is something to read; it does not refuse the package.
 | Version | Higher than 0.2.18.0, the number of its own CI run, and not a rejected package (0.2.20.0, 0.2.26.0, 0.2.27.0) or its game file under another number |
 | Whole and signed | Block map and signature fit the files, by the certificate beside it, in date; one VCLibs dependency, whole and new enough |
 | Crash fixes | The engine is not 0.2.18.0's and has the messages the fixes brought |
-| The whole game | Every listed file of 0.2.18.0 is there and not empty: multiplayer, quests and people, and the rest. A build that holds Lane 6's newest game (`6dc9199c7`, 0.2.24.0) must have all of that one's files. A build without it gets a `note` that says what is missing. `art/heroes/` may be missing while its clothes are held |
+| The whole game | Every listed file of 0.2.18.0 is there and not empty: multiplayer, quests and people, and the rest. A build that holds Lane 6's newest game (`f6d100906`, 0.2.39.0) must have all of that one's files. A build without it gets a `note` that says what is missing. `art/heroes/` may be missing while its clothes are held |
 | Sounds | Each of 0.2.18.0's 140 sounds, its loops and its 18 themes has a recording, and nothing that the game's own list names is missing, except the held ones. Another recording may take a sound's place; a `note` says so |
+| Its own commit | Every file that `native-godot/` has at the run's commit is in it, unchanged, and nothing else is. Only tests, tools, papers and what is held may stay out. So a file that a lane adds and the export forgets is found, with no list to keep |
 | Whole inside | Every file of the game has the content its list says, and every model, picture and sound has its data. New ones are named in a `note`: look up whose they are |
 | Nothing private | No service key, token, private key, password, e-mail address or home folder in any file; compiled scripts and compressed scenes are opened for it. What it finds is named, never printed |
 | Held recordings | None of the 61 ElevenLabs recordings, by path or by content |
@@ -60,6 +65,23 @@ A `note` is something to read; it does not refuse the package.
 **It cannot tell** whether the game draws, runs smoothly or survives on a console, whether two consoles find each other, or who signed VCLibs. The
 game file runs here in the ordinary Godot, not in the Xbox engine. Charlie's test on the console is for that: "3 - CHARLIE TEST.txt", which the
 release lane puts beside the package (`Docs/xbox/godot-next/` on `claude/focused-ptolemy-ohwatr`).
+
+## The way back
+
+An older number does not go over a newer one, and uninstalling deletes the journey. So for each new package the build lane makes 0.2.18.0's game once
+more under the next number (0.2.40.1 for 0.2.40.0): workflow `xbox-two-consoles`, artifact `rollback`. It has its own check, because the one above
+rightly refuses the older game:
+
+```bash
+node xbox/validate/way-back.mjs ./way-back --run RUN_ID_OF_XBOX_TWO_CONSOLES --over ./next-package --accepted next-package.json --godot ./Godot_v4.8-stable_linux.x86_64 --record way-back.json
+```
+
+It passes when the package it goes over was accepted; its number is the next one; app, engine and game are 0.2.18.0's to the byte, and the rest is the
+accepted package's; it is signed by the certificate beside it; the update and the way back both passed on Windows; and a journey of 0.2.18.0, saved
+by the accepted game, comes back whole. A `note` says what only the newer game knew. The way back of 0.2.33.0 passes all of it but the first: 0.2.33.0
+itself was refused.
+
+It helps only whoever could play 0.2.18.0 on that console: that engine is without the later crash fixes, and the game is silent.
 
 ## After the upload
 
@@ -86,9 +108,11 @@ What it measures against is `xbox/validate/native-baseline.json`. Change it only
 | Package | Answer |
 | --- | --- |
 | **0.2.33.0**, run 51902626447, `main` | `REFUSED`, 2 failed: silent at a real start, and the check `loses-it-at-the-start` did not run. It is 0.2.18.0's game with sound, caves and the crash fixes: the host is not asked, no friend ring, the older hero. On Windows it passes the build lane's 160 two-console checks, the update over 0.2.18.0 and the way back (run 51904322206 of `xbox-two-consoles`, which also ran this gate and got the same answer) |
-| **0.2.24.0**, run 51874249152, Lane 6 | `REFUSED`, 2 failed: all 21 files with held clothes, and silent at a real start. On Windows it passes the build lane's 192 two-console checks and the update over 0.2.18.0 (run 51877636161 of `xbox-two-consoles`) |
-| **0.2.38.0**, run 51905925579, crash-fix branch with `main` in it | `REFUSED`, 1 failed: silent at a real start. Every CI job passed. With the audio lane's work (`30702cf20`) put into a trial copy of its game, never shared, everything that can be checked on a copy passes, and it is heard |
-| 0.2.35.0, run 51904821865, the performance lane | `REFUSED`: built from an older Lane 6 game, with all 21 files with held clothes, and silent |
+| **0.2.39.0**, run 51907631977, Lane 6 | `REFUSED`, 2 failed: all 21 files with held clothes, and silent at a real start. Everything else passes, and every CI job did |
+| 0.2.24.0, run 51874249152, Lane 6 | `REFUSED`, 2 failed: all 21 files with held clothes, and silent at a real start. On Windows it passes the build lane's 192 two-console checks and the update over 0.2.18.0 (run 51877636161 of `xbox-two-consoles`) |
+| **0.2.38.0**, run 51905925579, crash-fix branch with `main` in it | `REFUSED`, 1 failed: silent at a real start. Every CI job passed. On Windows it passes the two-console checks, the update and the way back (run 51906684934) |
+| "Package 1", a trial copy, never shared: `main` `1d9553fa3` with `c416cd441`, `30702cf20`, `e6b49fb89` and `cab853c23`, in the shell of 0.2.38.0 | Everything passes but block map and signature, which a copy cannot have. Heard: the village -37 dB, steps -11 dB |
+| 0.2.35.0 and 0.2.37.0, runs 51904821865 and 51905799896, the performance lane | `REFUSED`: built from an older Lane 6 game, with all 21 files with held clothes, silent, and without the check `loses-it-at-the-start` |
 | 0.2.20.0, 0.2.26.0, 0.2.27.0, 0.2.34.0 (and 0.2.36.0, not tried) | `REFUSED`: the crash-fix branch alone. No multiplayer or quests, 61 of 61 held recordings. Opening a 0.2.18.0 save in one and saving **loses quests, marks, kills and owed things** (they stay in `slot_1.json.bak` until the next save) |
 | 0.2.18.0, run 51847102125 | `REFUSED` as its own successor: not newer, without the crash fixes, and silent. Saves, joining and visiting pass |
 | 0.2.24.0 with the 21 files taken out, a trial copy, never shared | `REFUSED`: the hero cannot be loaded and is invisible |
@@ -101,5 +125,5 @@ seen in the build lane's check), so installing a crash-fix package would block t
 `native-saves/0.2.18.0` was written by the packaged 0.2.18.0 game itself. The tests spoil each of these things once:
 
 ```bash
-node --test xbox/validate/accept-native.test.mjs xbox/validate/validate-native.test.mjs
+node --test xbox/validate/accept-native.test.mjs xbox/validate/validate-native.test.mjs xbox/validate/way-back.test.mjs
 ```

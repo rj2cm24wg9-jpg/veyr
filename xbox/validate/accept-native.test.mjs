@@ -2,12 +2,13 @@
 // Every line of the gate is made to fail once here. What the packaged game itself answers is recorded, not played.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { BASELINE, checkFiles, checkRun, checkSave, checkStart, checkTogether, lostFrom, record } from "./accept-native.mjs";
+import { BASELINE, checkFiles, checkRun, checkSave, checkSource, checkStart, checkTogether, lostFrom, record } from "./accept-native.mjs";
 import { md5, pck, root, ship } from "./native-fixtures.mjs";
 import { openNative } from "./validate-native.mjs";
 
@@ -30,6 +31,7 @@ const FIXED = BASELINE.crashFixes.join("\0");
 /** A package as the next one should be; the tests spoil one thing each. */
 const next = ({ parts = {}, ...o } = {}) => ship({ version: "0.2.21.0", game: FILES, ...o, parts: { "Veyrmarch.exe": exe(), "veyrmarch_engine.dll": exe(FIXED), ...parts } });
 const bad = (rs) => rs.filter((r) => !r.ok).map((r) => `${r.name}: ${r.note}`);
+const LATEST = new RegExp(`^everything else of ${BASELINE.newest.version} is in it`);
 const files = (o, base, newer = true) => bad(checkFiles(openNative(next(o)), { base, newer }));
 const imported = (path) => `.godot/imported/${path.split("/").at(-1)}-${md5(`res://${path}`).toString("hex")}.oggvorbisstr`;
 
@@ -60,11 +62,11 @@ test("a file changed after signing is caught", () => {
 
 test("multiplayer, quests and the rest must be there, and not as empty files", () => {
   const drop = (f) => files({ game: FILES.filter((x) => x !== f) }).join();
-  assert.match(drop("scripts/net/coop.gdc"), /^multiplayer is in it: 1 of 8 .*coop/);
+  assert.match(drop("scripts/net/coop.gdc"), /^multiplayer is in it: 1 of \d+ .*coop/);
   assert.match(drop("scripts/story/quest_book.gdc"), /^quests and people are in it: 1 of/);
   assert.match(drop("data/people.json"), /^quests and people/);
-  assert.match(drop("scripts/main.gdc"), /^everything else of 0.2.24.0/);
-  assert.match(drop("scripts/people/person.gdc"), /^everything else of 0.2.24.0/);
+  assert.match(drop("scripts/main.gdc"), LATEST);
+  assert.match(drop("scripts/people/person.gdc"), LATEST);
   assert.match(files({ game: FILES.map((f) => (f === "scripts/net/net.gdc" ? [f, ""] : f)) }).join(), /^multiplayer is in it/);
   assert.deepEqual(files({ game: FILES.filter((x) => x !== "scripts/main.gdc") }, { ...BASELINE, gone: { ...BASELINE.gone, "scripts/main.gdc": "renamed" } }), []);
 });
@@ -73,8 +75,8 @@ test("a game without Lane 6's newest work may lack what that brought, and nothin
   const { added, version } = BASELINE.newest, old = FILES.filter((f) => !added.includes(Array.isArray(f) ? f[0] : f)), ask = (game, newer) => checkFiles(openNative(next({ game })), { newer });
   const older = ask(old, false);
   assert.deepEqual(bad(older), []);
-  assert.match(older.find((r) => r.name === `an older game than ${version}`).note, /^23 of its files are not in yet: /);
-  assert.match(bad(ask(old, true)).join(), /multiplayer is in it: 1 of 8 .*friend_ring.*everything else of 0.2.24.0 is in it: 22 of/);
+  assert.match(older.find((r) => r.name === `an older game than ${version}`).note, new RegExp(`^${added.length} of its files are not in yet: `));
+  assert.match(bad(ask(old, true)).join(), new RegExp(`multiplayer is in it: ${added.filter((f) => f.startsWith("scripts/net/")).length} of .*friend_ring.*everything else of ${version} is in it: ${added.filter((f) => !f.startsWith("scripts/net/")).length} of`));
   for (const f of ["scripts/net/coop.gdc", "scripts/main.gdc", "data/people.json"]) assert.match(bad(ask(old.filter((x) => x !== f), false)).join(), new RegExp(`1 of \\d+ are missing or empty: ${f}`));
   assert.equal(ask(FILES, false).some((r) => r.name.startsWith("an older game")), false);
 });
@@ -82,7 +84,7 @@ test("a game without Lane 6's newest work may lack what that brought, and nothin
 test("a sound, picture or model that no game before had is named", () => {
   const said = (...more) => checkFiles(openNative(next({ game: [...FILES, ...more] })), { newer: true }).find((r) => r.name === "new sounds, pictures or models")?.note ?? "";
   assert.equal(said("scripts/new.gdc", "scripts/new.gd.remap", "scenes/new.tscn.remap", "data/new.json"), "");
-  for (const f of ["audio/sfx/new_1.ogg.import", "art/new.glb.import", "art/heroes/new.res", "art/new.webp.import", "scripts/ui/fonts/new.woff2.import"]) assert.match(said(note(f), data(f)), new RegExp(`^1 that 0.2.24.0 did not have: ${f}\\. Nobody here knows whose`));
+  for (const f of ["audio/sfx/new_1.ogg.import", "art/new.glb.import", "art/heroes/new.res", "art/new.webp.import", "scripts/ui/fonts/new.woff2.import"]) assert.match(said(note(f), data(f)), new RegExp(`^1 that ${BASELINE.newest.version} did not have: ${f}\\. Nobody here knows whose`));
 });
 
 test("every sound has a recording, which may be another one than before", () => {
@@ -255,6 +257,24 @@ test("the clothes that Charlie holds are caught, on any of the bodies, until the
   assert.match(of([["art/heroes/aldric.res", "a new tunic"]], base()), said);
   assert.equal(of([["art/heroes/aldric.res", "a new tunic"]], remade), "");
   assert.match(of([["art/heroes/aldric.res", "the old tunic"]], remade), said);
+});
+
+test("the game is the one of its commit: nothing left out, nothing from elsewhere, nothing changed", () => {
+  const blob = (text) => createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex"), [held] = Object.keys(BASELINE.held);
+  const inside = ["scripts/main.gd", "scenes/main.tscn", "art/x.webp", "art/x.webp.import", "data/people.json", "art/suit.res"];
+  const home = ["tests/tests.gd", "tools/make.mjs", "tools/people/people.json", "builds/x.json", "README.md", "art/ASSETS.md", "scripts/main.gd.uid", ".gitignore", "art/.gdignore", "project.godot", "export_presets.cfg", "migration.jsonl", held, `${held}.import`, "art/heroes/aldric.res", "art/heroes/aldric_base.webp.import"];
+  const tree = new Map([...inside, ...home].map((f) => [f, blob(f)]));
+  const game = ["scripts/main.gdc", note("scripts/main.gd.remap"), note("scenes/main.tscn.remap", ".godot/exported/main.scn"), note("art/x.webp.import"), "data/people.json", "art/suit.res", "project.binary", ".godot/uid_cache.bin", ".godot/exported/main.scn"];
+  const said = (g, t = tree, base = BASELINE) => bad([checkSource(openNative(ship({ game: g })), t, base)]).join(), but = (name) => game.filter((x) => [x].flat()[0] !== name);
+  assert.equal(said(game), "");
+  assert.match(said(but("data/people.json")), /^it is the game of its commit: 1 of its files are not in it: data\/people\.json$/);
+  assert.match(said(but("art/x.webp.import")), /: 2 of its files are not in it: art\/x\.webp, art\/x\.webp\.import$/);
+  assert.match(said(but("scenes/main.tscn.remap")), /: 1 of its files are not in it: scenes\/main\.tscn$/);
+  assert.equal(said(but("data/people.json"), tree, { ...BASELINE, gone: { "data/people.json": "left out on purpose" } }), "");
+  assert.match(said([...game, "scripts/other.gdc", "data/old.json"]), /: 2 are not from it: scripts\/other\.gdc, data\/old\.json$/);
+  assert.match(said([...but("data/people.json"), ["data/people.json", "older words"]]), /: 1 are not as it has them: data\/people\.json$/);
+  assert.match(said(["scripts/other.gdc"]), /6 of its files are not in it: .*; 1 are not from it: scripts\/other\.gdc$/);
+  assert.match(said(game, new Map()), /: 6 are not from it/); // GitHub gave no list
 });
 
 test("the CI run is the package workflow's, holds both halves, and passed every job", () => {

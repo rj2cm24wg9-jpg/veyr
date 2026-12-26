@@ -71,13 +71,13 @@ func _physics_process(dt: float) -> void:
 	_falling = low
 	if _digging:
 		_digging += 1
-		main.player.yaw.rotation.y = _ahead + 0.5 * sin(_digging * 0.012) # from side to side, as anyone widening a tunnel does
+		main.player.cam_yaw = _ahead + 0.5 * sin(_digging * 0.012) # from side to side, as anyone widening a tunnel does
 	if _round:
 		main.player.look(TURN * dt, 0.0)
 	if _strikes > 0 and main.player.swing_left() <= 0.0 and main.player.hp > 0.0:
 		_strikes -= 1
-		main.player._swing = Player.SWING_TIME # a swing as the button makes it, but without the tiredness that ends a long row
-		main.player._landed = false
+		main.player.stamina = main.player.max_stamina # a swing as the button makes it, but without the tiredness that ends a long row
+		main.player.strike()
 
 
 func _write_down() -> void:
@@ -124,7 +124,7 @@ func swings_left() -> int:
 ## Holds the trigger and pushes the stick ahead, with the controller's own events, until told to stop.
 func dig_on(on: bool) -> void:
 	main.player.controls = on
-	_ahead = main.player.yaw.rotation.y
+	_ahead = main.player.cam_yaw
 	_digging = int(on)
 	for a: Array in [[JOY_AXIS_TRIGGER_RIGHT, 1.0], [JOY_AXIS_LEFT_Y, -1.0]]:
 		var e := InputEventJoypadMotion.new()
@@ -134,6 +134,8 @@ func dig_on(on: bool) -> void:
 
 
 func take_the_pick() -> bool:
+	if Game.count("wpn_stone_pick") == 0:
+		JourneyAid.give("wpn_stone_pick")
 	if not main.player.holding_pick():
 		main.player.swap()
 	return main.player.holding_pick()
@@ -141,7 +143,7 @@ func take_the_pick() -> bool:
 
 ## One swing at a place, from above.
 func dig_at(where: Vector3) -> void:
-	main.player.mine(where, Vector3.UP)
+	main.player.mine_at(where, Vector3.UP)
 
 
 func places_dug() -> int:
@@ -241,11 +243,13 @@ const PLOT := Vector2(120, 68) ## open land far from the village, in the web gam
 ## A floor, a bed, a chest with ten pieces of wood and a bench, by the game's own rules and prices.
 func build_home() -> Dictionary:
 	var b: Variant = main.get("systems").builder
-	var bag := main.player.bag
-	bag.add("mat_wood", 10, true)
+	var bag: Inventory = main.player.bag
+	var there := GameData.from_web(PLOT.x + 3, PLOT.y + 3)
+	main.set_down(Vector3(there.x, b.ground(there.x, there.z) + 0.1, there.z), 0.0) # the realm asks that a builder stands by
+	JourneyAid.give("mat_wood", 10)
 	for p: Dictionary in [main.get("home").snap("floor", PLOT.x, PLOT.y, 0), main.get("home").snap("bed", PLOT.x, PLOT.y + 6, 0), main.get("home").snap("chest", PLOT.x + 6, PLOT.y, 0), main.get("home").snap("bench", PLOT.x + 6, PLOT.y + 6, 0)]:
 		for c: Array in main.get("home").price(p.kind):
-			bag.add(c[0], int(c[1]), true)
+			JourneyAid.give(c[0], int(c[1]))
 		var why: String = main.get("home").place(p, bag, b.view.samples(p))
 		if why:
 			Net.note("LAB: %s: %s" % [p.kind, why])
@@ -274,8 +278,9 @@ func _built(d: Dictionary) -> String:
 
 ## The home as it is on the disk now.
 func saved_home() -> String:
-	main.save()
-	return _built(SaveGame.read(1).home)
+	Game.save(true)
+	Game._finish_writing()
+	return _built(Game._lying(Game.slot).data.homesteads[Game.hero])
 
 
 func try_to_build() -> Array:
@@ -290,7 +295,7 @@ func ground_at(where: Vector3) -> float:
 
 ## One swing at the ground there, wherever it lies by now. What the pick is told.
 func dig_down(where: Vector3) -> String:
-	var r := main.player.mine(Vector3(where.x, ground_at(where) - 0.1, where.z), Vector3.UP)
+	var r: Dictionary = main.player.mine_at(Vector3(where.x, ground_at(where) - 0.1, where.z), Vector3.UP)
 	return r.get("why", "")
 
 
@@ -298,13 +303,25 @@ func seams() -> Array:
 	return main.world.site.get("seams").map(func(s: Variant) -> Array: return [s.id, s.ore, s.global_position.snapped(Vector3.ONE * 0.1), s.left])
 
 
-## Blow after blow at one seam until it breaks: {left, drops}.
+## Blow after blow at one seam until it breaks, each as long after the last as an arm needs: {left, drops}.
 func work_seam(id: String) -> Dictionary:
 	var s: Variant = main.world.site.get("seams").filter(func(x: Variant) -> bool: return x.id == id)[0]
-	var out := {"left": s.left, "drops": {}}
+	var had := _carried()
 	for i in 30:
 		if s.left == 0:
 			break
-		out.drops.merge(main.player.mine(s.global_position + Vector3.UP, Vector3.ZERO).drops, true)
-	out.left = s.left
+		JourneyAid.later(1.0)
+		main.player.mine_at(s.global_position + Vector3.UP, Vector3.ZERO)
+	var drops := {}
+	var now := _carried()
+	for what: String in now: # the realm has put it in the bag
+		if now[what] > had.get(what, 0):
+			drops[what] = now[what] - had.get(what, 0)
+	return {"left": s.left, "drops": drops}
+
+
+func _carried() -> Dictionary:
+	var out := {}
+	for i: Dictionary in Game.bag:
+		out[i.def] = Game.count(i.def)
 	return out

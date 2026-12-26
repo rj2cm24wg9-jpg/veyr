@@ -12,6 +12,8 @@ var site: DigLand
 var land: LandSite
 var _walls: Dictionary[String, OreWall] = {}
 var _finds: Array[CaveFind] = []
+var _dress: Array[CaveDress] = []
+var _dark := CaveDark.new()
 var _room: CaveNet.Room ## the last room the hero came into
 var _named: Dictionary[String, int] = {} ## when each place last said its name
 
@@ -21,6 +23,13 @@ func _ready() -> void:
 	site = main.world.site
 	land = site.land
 	main.player.mined.connect(_on_mined)
+	_dark.hero = main.player
+	_dark.land = land
+	add_child(_dark)
+	site.dug.connect(func(_r: Dictionary, where: Vector3) -> void:
+		for d in _dress:
+			if d.laid and where.distance_to(d.room().at) < d.room().r + 3.0:
+				d.laid = false)
 	main.player.progress.changed.connect(_on_progress)
 	land.replaced.connect(_furnish)
 	_furnish()
@@ -28,10 +37,11 @@ func _ready() -> void:
 
 ## Sets everything in its place, for the land as it is now.
 func _furnish() -> void:
-	for n: Node3D in _walls.values() + _finds:
+	for n: Node3D in _walls.values() + _finds + _dress:
 		n.free()
 	_walls.clear()
 	_finds.clear()
+	_dress.clear()
 	_room = null
 	for l in _caves():
 		if land.of_land().walls.has(l.id):
@@ -41,6 +51,10 @@ func _furnish() -> void:
 			var f := CaveFind.make(row, l.room_at(row.at).at)
 			_finds.append(f)
 			land.add_child(f)
+		for i in l.rooms.size():
+			var d := CaveDress.make(l, i)
+			_dress.append(d)
+			land.add_child(d)
 	_on_progress()
 
 
@@ -56,6 +70,10 @@ func _physics_process(_dt: float) -> void:
 	for f in _finds:
 		if not f.placed:
 			f.settle(land)
+	for d in _dress:
+		if not d.laid and d.room().at.distance_to(main.player.global_position) < CaveDress.SEEN:
+			d.lay(land)
+			break # one a step
 	_name_room()
 
 
@@ -163,12 +181,14 @@ func _name_room() -> void:
 	for l in _caves():
 		if not l.holds(here):
 			continue
+		_dark.air = CaveDress.look(l.id)
 		for r in l.rooms:
 			if r != _room and Vector2(here.x - r.at.x, here.z - r.at.z).length() < r.r * 0.9 and here.y < r.at.y + r.cap:
 				_room = r
 				_name_live(l, l.rooms.find(r))
 				return
 		return
+	_dark.air = CaveDark.DEEP_AIR
 	var layer: Dictionary = DeepRock.LAYERS[land.layer_at(here)]
 	if land.land.height(here.x, here.z) - here.y > DEEP:
 		_room = null

@@ -241,6 +241,7 @@ func walk() -> void:
 			var left := await follow(l.ways[k], shut)
 			ok("%s: way %d of %d is walked to its end" % [l.id, k, l.ways.size() - 1], left < 2.0, "%.1f m from it at %s, told %s" % [left, hero.global_position, told])
 		await finds(l)
+		await dressed(l)
 	print("handing over a chunk took at most %.2f ms, %.2f ms on average, for %d" % [land.worst_apply_ms, land.apply_ms_sum / maxi(1, land.applied), land.applied])
 
 
@@ -308,6 +309,27 @@ func wall(l: CaveNet.Live) -> void:
 
 
 ## Every hoard and rune stone of a cave: found once, with what the live game puts in it.
+## It is dark in every room and dressed the same each time, nothing hangs in the air, and it is day again on the grass.
+func dressed(l: CaveNet.Live) -> void:
+	var caves: Node = main.systems["caves"]
+	for d: CaveDress in caves._dress.filter(func(one: CaveDress) -> bool: return one.cave == l):
+		await stand(d.room().at + Vector3(0, 0.4, 0))
+		for n in 60:
+			await step()
+		var lamps := d.find_children("*", "OmniLight3D", true, false).size()
+		ok("%s room %d is dressed and lit" % [l.id, d.i], d.laid and lamps > 0 and lamps < 9, [d.laid, lamps])
+		ok("and neither sun nor sky is in it", caves._dark.dark == 1.0 and hero.camera.environment.background_mode == Environment.BG_COLOR and not caves._dark._sun.visible)
+		var here: Array = d._stood.duplicate()
+		d.lay(land)
+		ok("and laid again it is the same", d._stood == here)
+		ok("on the floor", here.all(func(p: Vector3) -> bool: return site.land.of_land().solid_at(p - Vector3(0, 0.6, 0))))
+	var sun: DirectionalLight3D = caves._dark._sun
+	await stand(on_grass(-130.0, 20.4)) # well beside the pit of grass()
+	for n in 90:
+		await step()
+	ok("and out on the grass it is day again", hero.camera.environment == null and sun.visible, [caves._dark.dark, hero.global_position])
+
+
 func finds(l: CaveNet.Live) -> void:
 	for f in l.finds:
 		hero.bag.take("mat_stone", hero.bag.count_of("mat_stone"))

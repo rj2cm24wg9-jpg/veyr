@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmp0a3rdf7t3g"
-path.s3tc="res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.s3tc.ctex"
-path.etc2="res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.etc2.ctex"
+uid="uid://sekrwyryjilf"
+path.bptc="res://.godot/imported/laid_table_coat.webp-ad2c1860bcff9bd6a08871b3871c73ee.bptc.ctex"
+path.astc="res://.godot/imported/laid_table_coat.webp-ad2c1860bcff9bd6a08871b3871c73ee.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,13 +12,13 @@ metadata={
 
 [deps]
 
-source_file="res://art/people/mabry_shine.webp"
-dest_files=["res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.s3tc.ctex", "res://.godot/imported/mabry_shine.webp-d83e230abbe8f80b08cea05b563aeb0a.etc2.ctex"]
+source_file="res://art/places/laid_table_coat.webp"
+dest_files=["res://.godot/imported/laid_table_coat.webp-ad2c1860bcff9bd6a08871b3871c73ee.bptc.ctex", "res://.godot/imported/laid_table_coat.webp-ad2c1860bcff9bd6a08871b3871c73ee.astc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

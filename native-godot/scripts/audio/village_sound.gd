@@ -171,7 +171,7 @@ func _air() -> void:
 	if main.world == null: # the deep, on its own
 		Sound.ambience("mine", Game.hour, {"precip": 0.0, "wind": 0.0}, true)
 		return
-	Sound.ambience("over", Game.hour, null, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
+	Sound.ambience("over", Game.hour, main.systems.weather.now if main.systems.has("weather") else null, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
 	if main.world.has_method(&"water_at"):
 		Sound.water(float(main.world.call(&"water_at", at.x, at.z)) * 2.0 + (0.6 if absf(-at.x - RIVER) < RIVER_CARRIES else 0.0))
 

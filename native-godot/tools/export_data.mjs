@@ -21,7 +21,7 @@ export const DATA = join(here, "../data");
 export const SRC = join(here, "../../web/src");
 const SRC_URL = pathToFileURL(SRC + "/").href;
 
-function findModules() {
+export function findModules() {
   const tries = [process.env.VEYR_WEB_MODULES, join(here, "../../web/node_modules")];
   try {
     const common = execFileSync("git", ["-C", here, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim();
@@ -539,11 +539,28 @@ export async function build() {
   await bag("loops", Object.fromEntries(["bramble-loop", "cap-loop", "castle-loop", "copper-loop", "first-loop", "first-ten", "ford-lead",
     "lost-path", "meal-loop", "penn-loop", "pick-lead", "shelter-lead", "starter", "sword-loop", "toy-lead", "wolf-loop", "recipe-book", "settlement"]
     .map((f) => [`${S}${f}.ts`, "*"])));
-  await table("second_bell", [D + "second-bell.ts"], (m) => ({
-    beats: m.BEATS, words: m.WORDS, entries: m.storyView(m.BEATS, true).reverse(), wife: m.wifeLines([], false), digging: m.DIGGING, lid: m.LID,
-    wifeAt: m.WIFE, firstToll: m.FIRST_TOLL, tolls: m.TOLLS, quiet: m.QUIET, hush: m.HUSH, nursery_hand: m.NURSERY_HAND, light: m.LIGHT,
-    heard: m.heard, copper: m.COPPER, laid_for: m.LAID_FOR,
-  }), { x: "local" });
+  await table("second_bell", [D + "second-bell.ts", W + "overworld.ts"], async (m) => {
+    // a lead is told until it has been followed: by which beat, or by Cookie's fall
+    const lead = (id, ...lived) => m.storyView([id, ...lived], false).find((e) => e.id === id).lead;
+    const leads = Object.fromEntries(m.BEATS.filter((id) => lead(id)).map((id) => [id, { text: lead(id), until: m.BEATS.find((b) => !lead(id, b)) ?? "cookie" }]));
+    // where the overworld builder lays its things, as high as they stand over the ground there: x, height, z. The numbers of
+    // its play are in world_places
+    const over = (p, of = p) => [p.x, p.y - built.groundAt(of.x, of.z), p.z];
+    const { stool, bowl, print, face } = built.secondBell, bell = over(built.bell.position);
+    const [sx, sz] = new (await web(W + "second-bell.ts")).SecondBell({ root: { add() {} }, bell: built.bell, at: built.secondBell, ground: built.groundAt, solid() {} }).stone;
+    const solid = [...new Set([...built.col.grid.values()].flatMap((c) => [...c.c, ...c.b]))];
+    const posts = solid.filter((c) => c.r && Math.hypot(c.x - bell[0], c.z - bell[2]) < 1.5), tables = solid.filter((b) => b.hx && Math.hypot(b.x - bowl.x, b.z - bowl.z) < 1);
+    if (posts.length !== 2 || tables.length !== 1) throw new Error("the bell stands on two posts and she lays one table: they are not found any more");
+    return {
+      beats: m.BEATS, words: m.WORDS, entries: m.storyView(m.BEATS, true).reverse(), wife: m.wifeLines([], false), digging: m.DIGGING, lid: m.LID,
+      wifeAt: m.WIFE, firstToll: m.FIRST_TOLL, tolls: m.TOLLS, quiet: m.QUIET, hush: m.HUSH, nursery_hand: m.NURSERY_HAND, light: m.LIGHT,
+      heard: m.heard, copper: m.COPPER, laid_for: m.LAID_FOR, leads,
+      wife_says: { first: m.wifeLines([], false), bowl: m.wifeLines(["bowl"], false), knocks: m.wifeLines(["knocks"], false), lunch: m.wifeLines(["lunch"], false),
+        home: m.wifeLines(["home"], false), print: m.wifeLines([], true), hand: m.wifeLines(["hand"], true) },
+      set: { bell, stool: over(stool, m.WIFE), bowl: over(bowl, m.WIFE), print: over(print), face, door: over(built.anchors.minerDoor), stone: [sx, sz],
+        posts: posts.map((c) => [c.x, c.z, c.r]), table: tables.map((b) => [b.x, b.z, b.hx * 2, b.hz * 2, Math.atan2(b.s, b.c)])[0] },
+    };
+  }, { x: "local" });
   await bag("warden", { [S + "wardenTrail.ts"]: "*", [S + "wardenEpilogue.ts"]: "*", [W + "warden-trail.ts"]: "*" });
   await bag("shift_story", { [P + "bosses/shift-story.ts"]: "*", [P + "bosses/shift-below.register.ts"]: "*", [P + "bosses/shift-kit.ts"]: "*" });
 

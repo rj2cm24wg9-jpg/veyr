@@ -21,11 +21,52 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
   beaten him the game no longer leads to an empty ring.
 - **Another version:** the host is told too when a console with another version wants to come in.
+- **Hearthfen** is the village of the browser game, house for house: thatch and shingle, the bell, the smithy, the market, painted
+  signs, lamp posts, fences and yards, three gates.
+- **The ground** has the browser game's own earth, stones, moss and ruts, trodden where people walk.
+- **The day goes by:** dawn, noon, evening and night, a minute and a half to the hour, with the browser game's sun, moon, stars, clouds and haze.
+  Lamps burn after dark.
+- **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
+- **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
+- **Weather:** rain, storms, mist and snow come and go over the land by the browser game's own rules. Playing together, each
+  console still goes by its own clock, so the two skies can differ. Roofs, wood and mud turn dark and wet, water stands in the wheel ruts and gives back the sky, drops run off the eaves and
+  none fall under a roof. Snow settles on roofs, trees and grass, and melts. Far off you see the rain coming.
+- **Storms** gather under a dark sky; forked lightning lights the whole village before the thunder comes.
+- **Trees** lean and toss in the browser game's gusts, and a band of light runs over the leaves.
+- **Cookie's ring and the lookout** in the hills are stones with moss on them, no longer boxes.
+- **The copper hill** is grass and bare earth. The pick opens brown earth first, then grey stone, with the ore showing in it. Rain and
+  snow lie on the hill and not in the tunnel.
+- **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for a third of a second,
+  and digging, alone or two at once, no longer makes frames late. Counted on a desktop processor, not on a console yet.
+- **Speed, digging:** rock is worked out about four times as fast. The rock looks the same.
+- **Speed, over land:** walking into new land while the console is still loading no longer stops the game until it is done.
+- **Speed, in the log:** once a minute the log says what the longest late frames were late with.
+- **Your journey:** closing the game while your hero lies dead keeps everything you earned; you wake in Hearthfen. A game cut off in
+  the very moment of saving goes on from the newest save. After Start again the old journey cannot come back by itself, and the new one
+  is saved at once. One spoiled part in a save no longer stops the game from starting.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
+- **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
+  lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
+  turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
+- **Hearthfen:** twelve people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the first made knife.
+  Words, order and pay are the web game's: "Talk · Old Penn", "New quest: ...", "Quest complete · 60 XP · 15 crowns". Two quests
+  send you to other places than there, because the creek and the forest paths are not here yet.
+- **The first hearth** has its rune stone in the forest. X reads what they carved on it.
+- **X goes to what you look at:** between two people it is the one you face. In first person you look at a thing to use it.
+- **Tanic** gives the ember with all of his words, and the game says what to do next: "Show Tanic your knife."
+- **A new level** fills your health and stamina.
+- **The Second Bell** plays as in the web game. The bell with the cut rope rings by itself, once for whoever stands by it, and
+  the miner's wife takes the second bowl off the table when the mine goes quiet. The first copper you break is answered by three knocks,
+  the creek bank slips, and one light leads on: the old digging, the ring in the wheel ruts, the lid of his tin, his stool.
+- **Copper rocks** stand north of the village, where the creek will run, for whoever carries a pick. The water and the footbridge that
+  the words name are not here yet, and the day stands still, so the bell's three daily tolls do not come yet either.
+- **At the bell and the well:** look at the cut rope, then toss a pebble at the bell; a drink gives 15 health.
+- **The Journal** says where to look next.
+- **The noticeboard** is read when you stand up to it and look at it.
 - **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
   rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
   key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,

@@ -74,6 +74,7 @@ func axis(a: JoyAxis, value: float) -> void:
 func start() -> Main:
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
+	m.systems.weather.turn("clear") # the sky is given, like the hour
 	await frames(20)
 	return m
 
@@ -107,6 +108,31 @@ func walk(m: Main, to: Vector3, near := 1.9) -> bool:
 	axis(JOY_AXIS_LEFT_Y, 0.0)
 	await frames(12)
 	return ok
+
+
+## Walks up to somebody, who may be walking too, until X would speak with them and not with a neighbour.
+func meet(m: Main, id: String) -> bool:
+	var who: Villager = m.story.people[id]
+	_others_walk(m, id, true)
+	for i in 12:
+		if prompt(m) == "Talk · " + GameData.npc(id).name:
+			_others_walk(m, id, false)
+			return true
+		if i == 0:
+			await walk(m, who.global_position, 1.4)
+			continue
+		# a neighbour between them waits for the hero to move: step round to another side, as a player would
+		await walk(m, who.global_position + Vector3(0, 0, 1.3).rotated(Vector3.UP, i * 2.1), 0.5)
+		m.player.face((who.global_position - m.player.global_position) * Vector3(1, 0, 1))
+		await frames(6)
+	return false
+
+
+## Stops everybody but one, or lets them go on: a child who runs up as X goes down would be spoken to instead.
+func _others_walk(m: Main, id: String, on: bool) -> void:
+	for v: Villager in m.story.people.values():
+		if v.id != id:
+			v.set_physics_process(on)
 
 
 func prompt(m: Main) -> String:

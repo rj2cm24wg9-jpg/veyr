@@ -300,6 +300,14 @@ is the pack's arrow, re-pivoted to fly tip-first by `web/scripts/weapons01/conve
 
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence; draws the code that carries a player key from a television to a phone.
 
+## Scanned surfaces in the native Godot game
+
+Packed by `native-godot/tools/look/scans.py`. Not required by the licence (CC0 1.0); credited anyway:
+
+- `native-godot/art/look/fabric_color.webp`, `fabric_relief.jpg`: [Medieval Blocks 05](https://polyhaven.com/a/medieval_blocks_05), [Medieval Blocks 03](https://polyhaven.com/a/medieval_blocks_03), [Roof Slates 02](https://polyhaven.com/a/roof_slates_02), [Brown Planks 03](https://polyhaven.com/a/brown_planks_03), [Rough Wood](https://polyhaven.com/a/rough_wood) and [Plastered Stone Wall](https://polyhaven.com/a/plastered_stone_wall) by Rob Tuytel, Poly Haven; [Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled) by Rob Tuytel and Dimitrios Savva, Poly Haven; [Monastery Stone Floor](https://polyhaven.com/a/monastery_stone_floor) by Amal Kumar, Poly Haven; [Bark 007](https://ambientcg.com/a/Bark007) by Lennart Demes, ambientCG.
+- `native-godot/art/look/ground_color.webp`, `ground_relief.jpg`: [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01), [Brown Mud 03](https://polyhaven.com/a/brown_mud_03), [Cobblestone Floor 04](https://polyhaven.com/a/cobblestone_floor_04) and [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02) by Rob Tuytel, Poly Haven; [Leaves Forest Ground](https://polyhaven.com/a/leaves_forest_ground) by Dario Barresi and Dimitrios Savva, Poly Haven; [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel and Rico Cilliers, Poly Haven; [Rock 030](https://ambientcg.com/a/Rock030) and [Moss 002](https://ambientcg.com/a/Moss002) by Lennart Demes, ambientCG.
+- `native-godot/art/look/wood_color.webp`, `wood_relief.jpg`: [Bark 007](https://ambientcg.com/a/Bark007) and [Rock 030](https://ambientcg.com/a/Rock030) by Lennart Demes, ambientCG; [Pine Bark](https://polyhaven.com/a/pine_bark) by Dimitrios Savva, Poly Haven; [Japanese Sycamore](https://polyhaven.com/a/japanese_sycamore) by Charlotte Baglioni, Poly Haven.
+
 ## 3D models in the native Godot game
 
 Every model, its maker, licence, source and changes: `native-godot/data/models.json`. `Models.credits()` gives the same lines for the Credits page in the game's menu.
@@ -310,10 +318,15 @@ Model created with Meshy – CC BY 4.0 License
 - `native-godot/art/people/tanic.glb`: Tanic, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/people/penn.glb`: The Weary Peasant, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/people/corrin.glb`: The Jovial Craftsman, Meshy library (author unknown). Changed for Veyrmarch.
-- `native-godot/art/people/edda.glb`: Village Maiden, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/mabry.glb`: Steadfast Miner, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/harl.glb`: Mineshaft Mouser, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/wife.glb`: Village Maiden, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/people/wren.glb`: Forest Apprentice, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/fire.glb`: Fire Pit, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/hide.glb`: Common Dwelling Tent, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/laid_table.glb`: Abbey Long Table, Weathered Wooden Stool and Wooden Bowl of Stew, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/bowl.glb`: Wooden Bowl of Stew, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/gather/over_rock_copper_a.glb`: Golden Ore Cluster, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/caves/chest.glb`: Woodland Overgrown Chest, Meshy Community (author unknown). Changed for Veyrmarch.
 - `native-godot/art/caves/lantern.glb`: Rustic Lantern, Meshy Community (author unknown). Changed for Veyrmarch.
 
@@ -321,7 +334,7 @@ Not required by the licence (CC0 1.0); credited anyway:
 
 - `native-godot/art/gather/over_rock_flint_a.glb`: [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, Poly Haven.
 - `native-godot/art/gather/over_plant_nettle_a.glb`: [Nettle Plant](https://polyhaven.com/a/nettle_plant) by Rob Tuytel and Rico Cilliers, Poly Haven.
-- `native-godot/art/people/mabry.glb`: Medieval Peasant Woman by Mint.
+- `native-godot/art/people/edda.glb`: Medieval Peasant Woman by Mint.
 - `native-godot/art/people/mara.glb`: Female Welder by Mint.
 - `native-godot/art/people/bramble.glb`: Medieval Town Guard by Mint.
 - `native-godot/art/people/sera.glb`: Elf Archer Character by Mint.

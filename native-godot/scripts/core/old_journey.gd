@@ -14,7 +14,7 @@ static var told := ""
 static func read() -> Dictionary:
 	var old := SaveGame.read(SLOT)
 	told = SaveGame.told
-	if old.is_empty() and FileAccess.file_exists(SaveGame.path(SLOT)):
+	if old.is_empty() and FileAccess.file_exists(SaveGame.path(SLOT)) and not SaveGame.is_shut(SLOT):
 		told = "" # a newer version's: it is left as it is, and the journey that begins here is kept in a place of its own
 	return {} if old.is_empty() else as_realm(old)
 

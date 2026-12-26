@@ -9,6 +9,8 @@ extends Node
 signal changed(part: StringName)
 signal entered
 signal left
+## The journey has been written, or has not (SaveGame.word has the words for the player).
+signal wrote(err: Error)
 ## A line for the player: refusals, finds, small news.
 signal said(text: String)
 ## Something was paid out: {drops, xp_gained, level, full}. The HUD shows it.
@@ -104,6 +106,8 @@ func _process(dt: float) -> void:
 	if _since_beat >= HEARTBEAT:
 		_since_beat = 0.0
 		beat()
+	if _saving >= 0 and WorkerThreadPool.is_task_completed(_saving):
+		_finish_writing()
 	if realm and _since_save >= AUTOSAVE:
 		save()
 
@@ -261,17 +265,24 @@ func path(n: int) -> String:
 
 
 ## What lies in a slot: "empty", "good", "mended" (only the copy before it can be read), "newer" (another version's: it is
-## neither opened nor written over) or "damaged".
+## neither opened nor written over), "shut" (it does not open just now, which says nothing about what is in it) or "damaged".
 func state_of(n: int) -> StringName:
+	return _lying(n).state
+
+
+## The same with what is in it: {state, data}.
+func _lying(n: int) -> Dictionary:
 	var there := false
 	for p: String in [path(n), path(n) + ".bak"]:
-		there = there or FileAccess.file_exists(p)
-		var d := _parse(p)
-		if _is_newer(d):
-			return &"newer"
-		if not d.is_empty():
-			return &"good" if p == path(n) else &"mended"
-	return &"damaged" if there else &"empty"
+		var file := SaveGame._look(p, 20)
+		if file.is == SaveGame.SHUT:
+			return {"state": &"shut", "data": {}}
+		there = there or file.is == SaveGame.DAMAGED
+		if _is_newer(file.data):
+			return {"state": &"newer", "data": {}}
+		if file.is == SaveGame.GOOD:
+			return {"state": &"good" if p == path(n) else &"mended", "data": file.data}
+	return {"state": &"damaged" if there else &"empty", "data": {}}
 
 
 static func _is_newer(d: Dictionary) -> bool:
@@ -331,13 +342,17 @@ func begin(n: int, name_: String, look: Dictionary, aid: Array = []) -> String:
 ## Goes on with the journey in a slot. "" or what is wrong with it; `told` is what the player should hear either way.
 func open(n: int) -> String:
 	told = ""
-	match state_of(n):
+	var lies := _lying(n)
+	match lies.state:
 		&"good":
-			return _take_up(n, Realm.from_text(FileAccess.get_file_as_string(path(n)), _rows()))
+			return _take_up(n, Realm.from_data(lies.data, _rows()))
 		&"mended":
 			var copy := path(n) + ".bak"
 			told = "This journey was mended from its last good copy.\nIt is from %s." % _when(copy)
-			return _take_up(n, Realm.from_text(FileAccess.get_file_as_string(copy), _rows()))
+			return _take_up(n, Realm.from_data(lies.data, _rows()))
+		&"shut":
+			told = SaveGame.STAYS_SHUT
+			return told
 		&"newer":
 			told = "This journey belongs to a newer version of the game. It is left as it is, and what you do now is not saved."
 			return told
@@ -459,6 +474,9 @@ func _finish_writing() -> void:
 	if _saving >= 0:
 		WorkerThreadPool.wait_for_task_completion(_saving)
 		_saving = -1
+		if written != OK:
+			_saved_revision = -1 # it is still to be written
+		wrote.emit(written)
 
 
 ## Beside the old file, and then in its place. Three things are never lost to this: a newer version's save, the last copy that
@@ -468,8 +486,12 @@ static func _write(to: String, data: Dictionary) -> Error:
 	if err != OK:
 		push_error("There is no folder for the journeys: %s" % error_string(err))
 		return err
-	var held := _parse(to)
-	if _is_newer(held if held else _parse(to + ".bak")):
+	var main := SaveGame._look(to)
+	var copy := SaveGame._look(to + ".bak") if main.is != SaveGame.GOOD else {"is": SaveGame.NONE, "data": {}}
+	if SaveGame.SHUT in [main.is, copy.is]:
+		return ERR_FILE_CANT_OPEN # not known to be damaged or old, so not touched: the next save tries again
+	var held: Dictionary = main.data
+	if _is_newer(held if held else copy.data):
 		return ERR_FILE_UNRECOGNIZED
 	var f := FileAccess.open(to + ".tmp", FileAccess.WRITE)
 	if f == null:
@@ -489,12 +511,7 @@ static func _write(to: String, data: Dictionary) -> Error:
 
 
 static func _parse(p: String) -> Dictionary:
-	if not FileAccess.file_exists(p):
-		return {}
-	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(p)) != OK:
-		return {}
-	return json.data if json.data is Dictionary else {}
+	return SaveGame._look(p).data
 
 
 static func _when(p: String) -> String:

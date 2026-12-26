@@ -15,6 +15,11 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   leather and fibre as well as experience.
 - **Your journey** goes on where it stood in 0.2.29.0: level, money, bag, quests, the dug hill and the place you stood. The old file stays
   as it is.
+- **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
+  the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
+  menu) sets it aside if you want a new one.
+- **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
+  damaged save says that it was mended from its last good copy, and the damaged file is kept.
 - **Playing together:** a guest's third blow, riposte and stab in the back count for what they are.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is

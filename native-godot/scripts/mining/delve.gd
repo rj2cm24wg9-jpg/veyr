@@ -33,6 +33,8 @@ func _ready() -> void:
 		player.global_position = player.home
 	else:
 		restore(kept)
+	if SaveGame.told:
+		hud.say(SaveGame.told, 10.0)
 	player.said.connect(hud.say)
 	player.died.connect(_on_died)
 	Pad.action.connect(_on_action)
@@ -64,7 +66,11 @@ func _physics_process(_dt: float) -> void:
 
 func save() -> Error:
 	_since_save = 0.0
-	return SaveGame.write(SLOT, snapshot())
+	var err := SaveGame.write(SLOT, snapshot())
+	var word := SaveGame.word(err)
+	if word:
+		hud.say(word, 8.0)
+	return err
 
 
 func snapshot() -> Dictionary:
@@ -121,7 +127,7 @@ func _on_died() -> void:
 
 func _begin_again() -> void:
 	show_screen("")
-	if saving and (save() != OK or SaveGame.set_aside(SLOT) != OK):
+	if saving and (not SaveGame.is_shut(SLOT) and save() != OK or SaveGame.set_aside(SLOT) != OK):
 		hud.say("The last delve could not be set aside, so nothing was changed.")
 		return
 	player.bag.from_data([])

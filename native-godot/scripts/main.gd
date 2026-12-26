@@ -24,6 +24,7 @@ const NOT_YET := {
 ## The bosses that have a fight here. The rest keep their place in the order.
 const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 45.0
+const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## A step forward is written at once, but not more often than this.
 const SAVE_REST := 10.0
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
@@ -68,6 +69,7 @@ var _yes := ""
 var _since_mark := 0.0
 var _save_soon := false
 var _steps := 0 ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
+var _shut := false ## our journey does not open just now: nothing is written until the game is started anew, or a new one is asked for
 var _news := "" ## what the player has to hear about their save
 
 
@@ -111,6 +113,7 @@ func _ready() -> void:
 	Net.knocked.connect(func(_id: int, _who: String) -> void: Pad.rumble(0.0, 0.3, 0.12))
 	Net.heard.connect(hud.told)
 	Game.paid.connect(_show_pay)
+	Game.wrote.connect(_on_wrote)
 	player.said.connect(hud.say) # and what Game has to say with it
 	player.mined.connect(_on_mined)
 	player.died.connect(_on_died)
@@ -173,9 +176,16 @@ func _open_journey() -> void:
 		&"newer":
 			_news = "This journey belongs to a newer version of the game. It is left as it is, and what you do now is not saved."
 			Game.keeps = false
+		&"shut":
+			_news = SaveGame.STAYS_SHUT
+			_shut = true
+			Game.keeps = false
 		&"empty":
 			if _take_up_old():
 				return
+			if SaveGame.is_shut(OldJourney.SLOT):
+				_shut = true # a journey begun and kept now would stand before the old one for ever
+				Game.keeps = false
 	_new_journey()
 
 
@@ -297,6 +307,15 @@ func save() -> Error:
 func keep() -> void:
 	_make_ready()
 	Game.save()
+
+
+## Whoever asked for the save, the player reads it when it failed.
+func _on_wrote(err: Error) -> void:
+	if err != OK:
+		_since_save = AUTOSAVE - SAVE_AGAIN
+	var word := SaveGame.word(err)
+	if word:
+		hud.say(word, 8.0)
 
 
 func _make_ready() -> void:
@@ -665,10 +684,11 @@ func wake(after := 2.5) -> void:
 func _begin_again() -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
-	if saving and (save() != OK or Game.set_aside(slot) != OK):
+	if saving and (not _shut and save() != OK or Game.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	Net.new_code()
+	_shut = false
 	Game.keepers.erase(KEEPER)
 	_put_away()
 	Game.keeps = saving

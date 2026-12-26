@@ -3,7 +3,8 @@
 //   - It hands out a pipeline library when asked, and then the graphics card is gone.
 //   - It offers no more than a Series S offers an app.
 //   - LocalState\stand-in.txt: "stage loading the title screen" takes the card away at the first thing that is made in its memory while the
-//     app does that, "second 20" twenty seconds after the first pipeline, and with "shader 10" its compiler crashes on every tenth shader.
+//     app does that, "second 20" twenty seconds after the first pipeline, and with "shader 10" its compiler crashes on every tenth shader,
+//     with "compute" on every one that is for computing and not for drawing: such a one is what a console's has crashed on.
 //     With "memory 64" the card stays, but for one second there is no memory for uploads of 64 KB or more.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
@@ -73,6 +74,7 @@ static struct Table *tables[8]; // The debug layer has its own.
 static SRWLOCK tables_lock = SRWLOCK_INIT;
 
 static LONG pipelines, lose_after_seconds, crash_each, refuse_from_kb;
+static BOOL crash_on_compute;
 static char lose_in_stage[64];
 
 static ID3D12CommandQueue *queue; // The last one made.
@@ -127,9 +129,9 @@ static DWORD WINAPI lose_later(void *p_device) {
 	return 0;
 }
 
-static void count_pipeline(ID3D12Device5 *p_device) {
+static void count_pipeline(ID3D12Device5 *p_device, BOOL p_is_compute) {
 	const LONG number = InterlockedIncrement(&pipelines);
-	if (crash_each && number % crash_each == 0) {
+	if ((crash_each && number % crash_each == 0) || (crash_on_compute && p_is_compute)) {
 		*(volatile int *)NULL = 0;
 	}
 	if (number == 1 && lose_after_seconds > 0) {
@@ -189,18 +191,48 @@ static HRESULT STDMETHODCALLTYPE create_pipeline_library(ID3D12Device5 *p_this, 
 	return result;
 }
 
+// A description of this kind is a row of parts, each with its type in front. Those that can stand before the shader for computing:
+static BOOL is_compute(const D3D12_PIPELINE_STATE_STREAM_DESC *p_desc) {
+	static const BYTE sizes[] = {
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE] = 16,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_HS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_GS] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_STREAM_OUTPUT] = 40,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_INPUT_LAYOUT] = 24,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_IB_STRIP_CUT_VALUE] = 8,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY] = 8,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_NODE_MASK] = 8,
+		[D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_FLAGS] = 8,
+	};
+	const char *part = p_desc->pPipelineStateSubobjectStream, *end = part + p_desc->SizeInBytes;
+	while (part < end) {
+		const UINT type = *(const UINT *)part;
+		if (type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_CS) {
+			return ((const D3D12_SHADER_BYTECODE *)(part + 8))->pShaderBytecode != NULL;
+		}
+		if (type >= sizeof(sizes) || !sizes[type]) {
+			break;
+		}
+		part += sizes[type];
+	}
+	return FALSE;
+}
+
 static HRESULT STDMETHODCALLTYPE create_graphics(ID3D12Device5 *p_this, const D3D12_GRAPHICS_PIPELINE_STATE_DESC *p_desc, REFIID p_id, void **r_pipeline) {
-	count_pipeline(p_this);
+	count_pipeline(p_this, FALSE);
 	return theirs(p_this)->CreateGraphicsPipelineState(p_this, p_desc, p_id, r_pipeline);
 }
 
 static HRESULT STDMETHODCALLTYPE create_compute(ID3D12Device5 *p_this, const D3D12_COMPUTE_PIPELINE_STATE_DESC *p_desc, REFIID p_id, void **r_pipeline) {
-	count_pipeline(p_this);
+	count_pipeline(p_this, TRUE);
 	return theirs(p_this)->CreateComputePipelineState(p_this, p_desc, p_id, r_pipeline);
 }
 
 static HRESULT STDMETHODCALLTYPE create_state(ID3D12Device5 *p_this, const D3D12_PIPELINE_STATE_STREAM_DESC *p_desc, REFIID p_id, void **r_pipeline) {
-	count_pipeline(p_this);
+	count_pipeline(p_this, is_compute(p_desc));
 	return theirs(p_this)->CreatePipelineState(p_this, p_desc, p_id, r_pipeline);
 }
 
@@ -351,6 +383,7 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 		lose_after_seconds = strncmp(order, "second ", 7) ? 0 : atoi(order + 7);
 		crash_each = strncmp(order, "shader ", 7) ? 0 : atoi(order + 7);
 		refuse_from_kb = strncmp(order, "memory ", 7) ? 0 : atoi(order + 7);
+		crash_on_compute = !strcmp(order, "compute");
 		take_over(*r_device, change_device);
 		say("A device is made. Order: %s", *order ? order : "none");
 		ID3D12InfoQueue *layer = NULL;

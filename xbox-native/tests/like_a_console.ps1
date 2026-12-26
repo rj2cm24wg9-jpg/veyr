@@ -3,6 +3,7 @@
 # The package is taken apart and put together again with the stand-in for the console's driver (stand_in.c); nothing else in it changes.
 #   -Order    what the stand-in shall do, see there: when it takes the graphics card away, the app must say so and stay open;
 #             with 'shader 10' its compiler crashes on every tenth shader, and the game must go on without them;
+#             with 'compute' on all that are not for drawing, and the land must still be there and be lit;
 #             with 'memory 64' there is no memory for large uploads for a second, and the game must lose no more than those.
 #   -Listen   Direct3D's debug layer is on, and must have no error to tell.
 param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Tools, [Parameter(Mandatory)][string]$Name, [string]$Order, [string]$Arguments, [switch]$Listen, [int]$Seconds = 240)
@@ -16,7 +17,7 @@ if ($LASTEXITCODE) { throw 'makeappx could not take the package apart' }
 & "$package\make.ps1" -Version $version -Exe parts -Engine parts\veyrmarch_engine.dll -Pck parts\Veyrmarch.pck -Add "$Tools\d3d12.dll" -Out again
 
 $with = @{ Folder = 'again'; Name = $Name; Seconds = $Seconds; Arguments = $Arguments; StandIn = $Order; Engine = $true }
-if ($Order -and $Order -notlike 'shader *' -and $Order -notlike 'memory *') { $with.Loss = $true }
+if ($Order -like 'stage *' -or $Order -like 'second *') { $with.Loss = $true }
 if ($Listen) {
   $with.Arguments = "$Arguments --verbose --gpu-validation".Trim()
   $ear = Start-Process "$Tools\listen.exe" -ArgumentList 'Veyrmarch.exe', '120', "$Name-said.txt" -PassThru -NoNewWindow -RedirectStandardOutput "$Name-heard.txt"
@@ -33,10 +34,19 @@ if ($Listen) {
 if ($failed) { throw $failed }
 if (-not ($own -match '^A device is made')) { throw 'The app did not use the stand-in.' }
 if ($with.Loss -and -not ($own -match '^As ordered')) { throw 'The graphics card was lost, but not by order.' }
-if ($Order -like 'shader *') {
+if ($Order -like 'shader *' -or $Order -eq 'compute') {
   $refused = @(Select-String "proof\$Name-logs\start.log" -Pattern 'The graphics driver refused the shader (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value.TrimEnd(',') })
   "---- $($refused.Count) times a shader was refused: $(($refused | Sort-Object -Unique) -join ', ')"
   if (-not $refused) { throw 'No shader was refused.' }
+}
+if ($Order -eq 'compute') {
+  # A part of the photo with only land in it. On all these machines the window comes up at the same place.
+  $photo = New-Object Drawing.Bitmap "$pwd\proof\$Name.png"
+  $points = foreach ($x in 100..800) { if ($x % 10 -eq 0) { foreach ($y in 25..55) { $c = $photo.GetPixel($x, 10 * $y); [Math]::Max($c.R, [Math]::Max($c.G, $c.B)) } } }
+  $photo.Dispose()
+  $black = @($points | Where-Object { $_ -lt 16 }).Count / $points.Count
+  '---- the land: {0:p0} of it black, brightness {1:n0} of 255' -f $black, ($points | Measure-Object -Average).Average
+  if ($black -gt 0.5) { throw 'The land is black.' }
 }
 if ($Order -like 'memory *') {
   # The engine says a lost upload in two lines: no memory, and nothing to write to. The second one alone: it did not even ask, and never will.

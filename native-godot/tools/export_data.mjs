@@ -15,6 +15,7 @@ import { existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileS
 import { createRequire, registerHooks } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildLand, landTable } from "./land.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const DATA = join(here, "../data");
@@ -439,8 +440,9 @@ export async function build() {
 
   // ---- gathering and mining. Hearthfen's node places live in the overworld builder, so it is run.
   const THREE = await import(pathToFileURL(join(findModules(), "three/build/three.module.js")).href);
-  const overworld = await web(W + "overworld.ts");
-  const built = overworld.buildOverworld(new Proxy({}, { get: () => new THREE.MeshStandardMaterial() }), { gate: () => false });
+  const land = await buildLand(web, THREE);
+  const built = land.built;
+  await table("over_land", [W + "overworld.ts", W + "layout.ts", "game/engine/terrain.ts"], () => landTable(land, zones.ZONES.over.bounds), { x: "local", rows: (d) => d.trees.length });
   await table("gather_nodes", [D + "world.ts", W + "overworld.ts"], (m) => m.NODE_DEFS.map((d) => {
     if (d.x !== undefined) return d;
     const at = built.nodes.find((n) => n.id === d.id);

@@ -1,8 +1,8 @@
 class_name QuestPlaces
 extends Node3D
-## What the quests send people to look at, on the live map's own spots: Penn's hives, the stone of the first hearth, the timber
-## patch on the Kingsbridge, the ruined shrine and the goblins' camp on stilts. Rocks, skeps, the camp's fire and its hides
-## are models (data/models.json); the bridge, the huts and the posts are built here, for want of a model that fits.
+## What the quests send people to look at, on the live map's own spots: Penn's hives, the stone of the first hearth, the ruined
+## shrine and the goblins' camp on stilts; the Kingsbridge is the land's own (scripts/world/land_marks.gd). Rocks, skeps,
+## the camp's fire and its hides are models (data/models.json); the huts and the posts are built here.
 
 const HIVES: Array[Vector2] = [Vector2(19, -12.5), Vector2(21, -14), Vector2(22.6, -11.6), Vector2(20.2, -15.8)]
 const HEARTH := "s_over_first" ## the live game's rune stone where the first hearth was lit
@@ -35,17 +35,16 @@ static func make(shape_: WildsShape) -> QuestPlaces:
 	return q
 
 
-## The point on the ground, in the village or out in the hills.
+## The point on the ground, in the village or out in the forest.
 func ground(web: Vector2) -> Vector3:
 	var at := GameData.from_web(web.x, web.y)
-	at.y = maxf(0.0, shape.height(at.x, at.z))
+	at.y = shape.height(at.x, at.z)
 	return at
 
 
 func _ready() -> void:
 	_hives()
 	_hearth()
-	_bridge()
 	_shrine()
 	_camp()
 
@@ -101,38 +100,6 @@ func _process(dt: float) -> void:
 	_age += dt
 	_rune.position.y = _rune_high + 0.06 * sin(_age * 2.0)
 	(_rune.material_override as StandardMaterial3D).albedo_color.a = 0.55 + 0.35 * sin(_age * 3.0)
-
-
-func _bridge() -> void:
-	var here := ground(BRIDGE)
-	Kit.put(self, Kit.box(Vector3(9.0, 0.03, 24.0)), here + Vector3(0, 0.02, 0), Color("38405a"))
-	var stone: Array = []
-	var planks: Array = []
-	var fallen: Array = []
-	for s: float in [-1.0, 1.0]:
-		stone.append([Kit.box(Vector3(3.6, 1.0, 5.2)), Transform3D(Basis(), Vector3(s * 5.3, 0.5, 0))])
-		Kit.block(self, Vector3(3.6, 1.0, 5.2), here + Vector3(s * 5.3, 0.5, 0))
-		for z: float in [-1.0, 1.0]:
-			stone.append([Kit.box(Vector3(3.6, 0.8, 0.45)), Transform3D(Basis(), Vector3(s * 5.3, 1.4, z * 2.45))])
-			Kit.block(self, Vector3(3.6, 0.8, 0.45), here + Vector3(s * 5.3, 1.4, z * 2.45))
-			for k in 3:
-				fallen.append(_rock(Vector3(s * (1.6 + k * 0.9), -0.15, z * (4.6 + (k % 2) * 1.1)), k + int(s * 2 + z + 3), 1.3 - 0.25 * k))
-		# the way up: long and low
-		var slope := Basis(Vector3.BACK, -s * atan(1.0 / 4.0))
-		stone.append([Kit.box(Vector3(4.3, 0.4, 5.2)), Transform3D(slope, Vector3(s * 9.0, 0.3, 0))])
-		var ramp := Kit.block(self, Vector3(4.3, 0.4, 5.2), here + Vector3(s * 9.0, 0.3, 0))
-		ramp.basis = slope
-	for i in 11:
-		planks.append([Kit.box(Vector3(0.58, 0.12, 4.4)), Transform3D(Basis(Vector3.UP, (i % 2) * 0.05), Vector3(-3.2 + i * 0.64, 0.95 - sin(i / 10.0 * PI) * 0.1, 0))])
-	for z: float in [-1.0, 1.0]:
-		planks.append([Kit.box(Vector3(7.2, 0.08, 0.08)), Transform3D(Basis(), Vector3(0, 1.75, z * 2.1))])
-		for k in 3:
-			planks.append([Kit.box(Vector3(0.14, 1.0, 0.14)), Transform3D(Basis(), Vector3((k - 1) * 3.0, 1.3, z * 2.1))])
-		Kit.block(self, Vector3(7.2, 1.4, 0.2), here + Vector3(0, 1.4, z * 2.25))
-	_put(stone, here, Kit.STONE)
-	_many("stone", here, fallen)
-	_put(planks, here, PLANK)
-	Kit.block(self, Vector3(7.4, 0.9, 4.6), here + Vector3(0, 0.5, 0))
 
 
 ## Six broken columns, one beam still up, an altar with a candle burning, and a ring of standing stones round it all: the

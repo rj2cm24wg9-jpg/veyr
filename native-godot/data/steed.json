@@ -1,0 +1,4 @@
+{
+"steed":{"GALLOP_STAM":6,"RIDER_HIP":0.2,"SADDLE_Y":0.92,"STEED_CALL":0.7,"STEED_HEIGHT":1.9,"STEED_LEVEL":5,"STEED_SPEED":{"trot":7.6,"gallop":10.8},"STEED_TURN":5.5},
+"game_play_steed":{"COAT":11569770,"URL":"/models/animal_horse.glb"}
+}

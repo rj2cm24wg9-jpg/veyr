@@ -1,0 +1,5 @@
+{
+"deer":{"sight":26,"wary":0.55,"panic":7,"flee":14,"safe":34,"roam":9,"kin":14,"walk":0.7,"graze":[6,14],"wander":[3,6],"idle":[2,5],"rest":[14,26],"alert":[2.2,3.6],"run":[4,7]},
+"rabbit":{"sight":14,"wary":0.8,"panic":4,"flee":7,"safe":18,"roam":5,"kin":8,"walk":0.9,"graze":[3,8],"wander":[0.5,1.2],"idle":[1,3],"rest":[5,10],"alert":[1.5,4],"run":[2.5,4],"bursts":[0.55,0.35]},
+"wolf":{"sight":30,"wary":0.7,"panic":0,"flee":0,"safe":40,"roam":7,"kin":16,"walk":0.8,"graze":[4,8],"wander":[4,8],"idle":[3,6],"rest":[16,30],"alert":[1.4,2.4],"run":[3,4],"territory":20,"shadow":13,"hunger":[150,300],"feed":[14,22]}
+}

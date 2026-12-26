@@ -12,7 +12,7 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
 - **In main at 11:40 UTC:** steps 1 to 4, the saves, digging for two and the caves (`a6a594aad`).
 - **Newest order, 11:19 UTC, as the merging session reports it.** Package 1 is 0.2.51.0, main at `1a765b4f7`, steps 1 to 4. Package 2: 4b, 4c,
   the caves, the captions, then step 6 with the clothes. Package 3: 5b, 7, 5e, 8, then what else is finished.
-- **Where each lane stands, in the order of the notes (26 December, 12:15 UTC).** Main is `9a80edb79`; package 2 is `6a901f0ed`, green on GitHub.
+- **Where each lane stands, in the order of the notes (26 December, 12:15 UTC).** Main is `6a901f0ed`: package 2, whole.
 
   | Lane | Newest | Where |
   | --- | --- | --- |
@@ -20,7 +20,7 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
   | Mining and caves | `59f9b769c` | In main. Darkness and ore, `9a77a6eba`: package 3 |
   | Building and crafting | `3c060db71` | Package 3, queued |
   | Combat that reads | `be230214b` | Package 3, not tried here |
-  | Cookie, Bram | `23091b07a`, both in one | Package 3, after the fix above |
+  | Cookie, Bram | `0a4b0ec37`, both in one | Package 3 |
   | Saves | `3b0796c4c` | First fix in main, the second in package 2 |
   | Captions | `19941f9d7` | In main: `bf0d05fc9` |
   | Playing together, the heroes | `bb63735ae`, `6bb409aed` | Package 2. `6fd0c354e` and the weapon models `da9b2f07e`: package 3 |
@@ -34,8 +34,10 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
   0 failed.
 - **Any change to `CREDITS.md`, `tools/`, `Docs/art/` or `Docs/programme/` on main starts the web game's check too.** The caves did, at 11:39 UTC.
   Such a merge goes in when nothing else waits for a machine.
-- **Package 3, tried on package 2:** `fb91dd9b1` (HUD, Hearthfen and building in one), `ddbdfda66` (weapon models), `c61366e0c` (dark caves):
-  15,456 checks, 0 failed. With Cookie and Bram `23091b07a`: 15,670 checks, 1 failed, the goblins Bram calls have no name. Their session has it.
+- **Package 2's code is in main whole** (`6a901f0ed`, 12:30 UTC, the very commit that was tested). Its signed build, xbox-native 68, was running then.
+- **Package 3, tried on package 2:** `0a4b0ec37` (Cookie, Bram, HUD, Hearthfen, building), `ddbdfda66` (weapon models), `c61366e0c` (dark caves),
+  `b341a2d1a` (menus): 15,738 checks, 0 failed. Of the menus take the files under `native-godot/` only: its branch brings a web file that is in
+  no row, and the map check goes red.
 - On GitHub `godot` takes 2 to 3 minutes after each piece, and `xbox-native` with the signed package 5 to 9.
 - **0.2.33.0 and 0.2.40.0, both from main, are not to be installed:** the same game, silent at a normal start, and without step 3.
 

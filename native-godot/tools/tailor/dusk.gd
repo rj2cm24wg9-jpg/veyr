@@ -1,5 +1,7 @@
 extends SceneTree
-## Offline wardrobe for the five PersonData rigs. Run from a clean hero checkout:
+## Alternate Painted Dusk wardrobe for the five PersonData rigs.
+## Use the native Godot art at b06a829fb (see Docs/art/RIGHTS_PEOPLE.md).
+## Preserve the source project's maker notices. Stage outside the project:
 ## godot --headless --script /absolute/path/dusk.gd -- /empty/staging/art/heroes
 ## Original patterns, locks and swatches. Only the retained anatomy and joints
 ## are used for fitting. No new surface, texture lookup or runtime script.
@@ -14,10 +16,12 @@ var fit: Resource
 var scale_factor: float
 var bulk: float
 var part: int
+var section: int
+var swatches: Array[Vector2i]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size()!=1 or not args[0].is_absolute_path() or not DirAccess.get_files_at(args[0]).is_empty():
+	if args.size()!=1 or not args[0].is_absolute_path() or not DirAccess.dir_exists_absolute(args[0]) or not DirAccess.get_files_at(args[0]).is_empty():
 		push_error("Supply an empty staging folder, outside the source art")
 		quit(1)
 		return
@@ -33,6 +37,10 @@ func _initialize() -> void:
 		bulk=1.0 if who in ["edric","aldric"] else 0.93 if who=="hallam" else 0.85
 		# Extract only face, scalp, forearms, hands, eyes and neck.
 		trim(skin,fit,[0,1,2,3,4,5])
+		if not reserve_swatches():
+			push_error("No clear dye space on "+who)
+			quit(1)
+			return
 		for suffix in ["base","normal","orm"]:
 			if not atlas(who,suffix,skin):
 				quit(1)
@@ -55,7 +63,15 @@ func trim(m: Resource,f: Resource,keep: Array) -> void:
 	var sections:=PackedInt32Array()
 	var ids:=PackedInt32Array()
 	var source:=PackedInt32Array()
-	for i in range(0,m.sections.size(),3):
+	var index:=PackedInt32Array()
+	index.resize(m.normal.size())
+	index.fill(-1)
+	# Keep the face last so the new beard extends its contiguous vertex
+	# range. A closed visor hides both the face and its locks.
+	var order:=range(0,m.sections.size(),3)
+	if m==skin and m.sections[0]==0:
+		order.append(order.pop_front())
+	for i in order:
 		var id:int=m.sections[i]
 		var start:int=m.sections[i+1]
 		var size:int=m.sections[i+2]
@@ -69,6 +85,7 @@ func trim(m: Resource,f: Resource,keep: Array) -> void:
 				faces[j]+=ids.size()-start
 			m.faces[id][level]=faces
 		for j in size:
+			index[start+j]=ids.size()
 			ids.append(start+j)
 			for k in 4:
 				source.append(4*(start+j)+k)
@@ -86,11 +103,32 @@ func trim(m: Resource,f: Resource,keep: Array) -> void:
 		if not keep.has(int(str(key).get_slice(":",0))): f.ways.erase(key)
 		else:
 			var indices:PackedInt32Array=f.ways[key][0]
-			for j in indices.size(): indices[j]=ids.find(indices[j])
+			for j in indices.size(): indices[j]=index[indices[j]]
 			f.ways[key][0]=indices
 
-# Repack atlas islands belonging to the retained sections only. Reserve the
-# empty top strip for enamel, cloth, copper and leather, including roughness.
+# Reserve whole tiles away from retained skin and eyes on each individual
+# atlas. All three maps share UVs. Include padding at the smallest map size.
+func reserve_swatches() -> bool:
+	swatches.clear()
+	var used:={}
+	for levels in skin.faces.values():
+		var idx:PackedInt32Array=levels[0]
+		for i in range(0,idx.size(),3):
+			var r:=Rect2(skin.uv[idx[i]],Vector2.ZERO)
+			for k in [1,2]: r=r.expand(skin.uv[idx[i+k]])
+			r=r.grow(8.0/1024)
+			for y in range(floori(r.position.y*16),ceili(r.end.y*16)):
+				for x in range(floori(r.position.x*16),ceili(r.end.x*16)):
+					used[Vector2i(x,y)]=true
+	for y in range(1,15):
+		for x in range(1,15):
+			if not used.has(Vector2i(x,y)): swatches.append(Vector2i(x,y))
+			if swatches.size()==PAINT.size(): return true
+	return false
+
+func pigment_uv(pigment:int,u:float,v:float) -> Vector2:
+	return (Vector2(swatches[pigment])+Vector2(.2+.6*u,.2+.6*v))/16.0
+
 func atlas(who:String,suffix:String,m:Resource) -> bool:
 	var file:=who+"_"+suffix+".webp"
 	var original:=Image.load_from_file(ProjectSettings.globalize_path("res://art/heroes/"+file))
@@ -108,8 +146,15 @@ func atlas(who:String,suffix:String,m:Resource) -> bool:
 		for i in PAINT.size():
 			var c:=Color(PAINT[i])
 			if suffix=="normal": c=Color("8080ff")
-			if suffix=="orm": c=Color("ff65cc") if i in [4,5] else Color("ffdf00")
-			image.fill_rect(Rect2i(i*size.x/16,size.y/16,size.x/16,size.y/8),c)
+			if suffix=="orm": c=Color("ff6500") if i in [4,5] else Color("ffdf00")
+			var tile:=Rect2i(swatches[i]*(size/16),size/16)
+			image.fill_rect(tile,c)
+			if suffix=="base":
+				# Broken twill highlights, baked into the existing colour map.
+				for y in tile.size.y:
+					for x in tile.size.x:
+						var thread:=.028*cos(.44*x+.7*y)+.04*sin(.22*y-.07*x)+.025*cos(.13*x)
+						image.set_pixelv(tile.position+Vector2i(x,y),Color(c.r*(1+thread),c.g*(1+thread),c.b*(1+thread)))
 	return image.save_webp(target.path_join(file),true)==OK
 
 func begin(id:int) -> void:
@@ -118,6 +163,8 @@ func begin(id:int) -> void:
 		skin.faces[id]=[]
 		for level in skin.steps.size()+1: skin.faces[id].append(PackedInt32Array())
 		skin.sections.append_array([id,skin.normal.size(),0])
+	section=skin.sections.size()-3
+	assert(skin.sections[section]==id and skin.sections[section+1]+skin.sections[section+2]==fit.at.size())
 
 # Cross sections ordered from hem to collar. Each row is centre, two radii,
 # joint, second joint, blend fraction and pigment. Pleats follow the warp.
@@ -125,7 +172,17 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 	var u:=Vector3.RIGHT.slide(axis).normalized()
 	var v:=u.cross(axis)
 	var first:int=fit.at.size()
-	for j in rows.size():
+	# Split UVs at cloth/leather boundaries so triangles never sample
+	# intervening colours or adjacent parts of the character.
+	var rings:=[]
+	var strips:=[]
+	for j in rows.size()-1:
+		var paint:int=rows[j][6]
+		if j==0 or rows[j-1][6]!=paint: rings.append([j,paint])
+		strips.append(rings.size()-1)
+		rings.append([j+1,paint])
+	for ring:Array in rings:
+		var j:int=ring[0]
 		var row:Array=rows[j]
 		for i in n:
 			var a:=TAU*i/n
@@ -134,19 +191,18 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 			var p:Vector3=row[0]+pleat*radial
 			fit.at.append(p)
 			skin.normal.append(radial.normalized())
-			skin.uv.append(Vector2((row[6]+0.35+0.3*float(i)/n)/16.0,0.10+0.05*float(j)/rows.size()))
+			skin.uv.append(pigment_uv(ring[1],float(i)/n,float(j%2)))
 			skin.bones.append_array([row[3],row[4],0,0])
 			skin.weights.append_array([1.0-row[5],row[5],0.0,0.0])
 			skin.kind.append_array([0,0,0,0])
 			fit.mark.append_array([0,0,0,dye])
-	var sec:=0
-	for i in range(0,skin.sections.size(),3):
-		if skin.sections[i]==part: sec=i
-	skin.sections[sec+2]+=n*rows.size()
+	skin.sections[section+2]+=n*rings.size()
 	for level in skin.faces[part].size():
 		var stride:=2 if level>0 and n>=10 else 1
+		if level>=2 and n%4==0: stride=4
+		if level>=2 and n==6: stride=2
 		var faces:PackedInt32Array=skin.faces[part][level]
-		for j in rows.size()-1:
+		for j:int in strips:
 			for i in range(0,n,stride):
 				var a:=first+j*n+i
 				var b:=first+j*n+(i+stride)%n
@@ -197,32 +253,35 @@ func tailor() -> void:
 		var c:=Vector3(x*bulk,h*scale_factor,.165*bulk)
 		var bone:=11 if brooch else 9
 		tube(c,c+Vector3.BACK*.058,[[0,.042,.043,0,6],[.5,.048,.047,0,4],[.72,.042,.041,0,5],[.73,.031,.03,0,6],[1,.012,.012,0,5],[1,.001,.001,0,5]],bone,bone,0,8)
-	for side:int in [0,1]:
-		var arm:=13+side*21
-		var leg:=1+side*4
-		var hand:=joint[arm+2]
-		var elbow:=joint[arm+1]
-		begin(11)
-		tube(joint[arm],elbow,[[1.06,.082,.081,.6,7],[.94,.09,.09,.38,1],[.72,.096,.098,.04,0],[.63,.101,.102,0,4],[.59,.102,.105,0,2],[.32,.119,.117,0,2],[0,.118,.115,0,3],[-.18,.071,.071,0,2]],arm,arm+1,4)
-		begin(12)
-		tube(elbow,hand,[[.79,.05,.05,1,6],[.75,.061,.061,1,4],[.7,.063,.063,1,7],[.51,.078,.077,1,7],[.48,.076,.076,1,4],[.41,.084,.083,1,1],[.3,.079,.08,1,0],[.16,.093,.093,.97,1],[-.14,.084,.083,.51,0]],arm,arm+1)
-		begin(30)
-		tube(joint[leg],joint[leg+1],[[.92,.083,.087,.25,12],[.74,.096,.098,0,13],[.48,.105,.116,0,12],[.2,.117,.129,0,13],[-.15,.121,.136,0,12]],leg,leg+1,6)
-		begin(32)
-		tube(joint[leg],joint[leg+1],[[1.19,.073,.074,1,12],[1.06,.086,.087,.79,13],[1,.085,.09,.52,12],[.95,.093,.092,.35,13],[.86,.089,.093,.2,12]],leg,leg+1,6)
-		var knee:=joint[leg+1]
-		var heel:=joint[leg+2]
-		begin(31)
-		tube(knee,heel,[[.97,.06,.06,0,12],[.4,.079,.083,0,12],[.11,.075,.075,0,13]],leg+1,leg+2,6)
-		begin(40)
-		tube(knee,heel,[[.95,.075,.076,.54,6],[.74,.069,.075,.1,7],[.7,.079,.085,0,8],[.61,.076,.083,0,6],[.37,.092,.1,0,7],[.31,.101,.106,0,4],[.27,.104,.112,0,7],[.21,.102,.109,0,8],[.2,.075,.075,0,6]],leg+1,leg+2)
-		begin(41)
-		var foot:=[]
-		for r in [[.009,.073,.001,.001,6],[.01,.073,.084,.163,6],[.036,.073,.085,.163,6],[.043,.073,.084,.16,8],[.082,.071,.08,.157,7],[.105,.043,.073,.127,7],[.15,0,.071,.08,6],[.168,0,.06,.07,7]]:
-			foot.append([Vector3(heel.x,r[0],heel.z+r[1]*bulk),r[2]*bulk,r[3]*bulk,leg+2,leg+3,0, r[4]])
-		weave(foot,16,7)
+	# Group both sides of each slot together for armour cuts.
+	for piece:int in [11,12,30,32,31,40,41]:
+		begin(piece)
+		for side:int in [0,1]:
+			var arm:=13+side*21
+			var leg:=1+side*4
+			var hand:=joint[arm+2]
+			var elbow:=joint[arm+1]
+			if piece==11:
+				tube(joint[arm],elbow,[[1.06,.082,.081,.6,7],[.94,.09,.09,.38,1],[.72,.096,.098,.04,0],[.63,.101,.102,0,4],[.59,.102,.105,0,2],[.32,.119,.117,0,2],[0,.118,.115,0,3],[-.18,.071,.071,0,2]],arm,arm+1,3)
+			if piece==12:
+				tube(elbow,hand,[[.79,.05,.05,1,6],[.75,.061,.061,1,4],[.7,.063,.063,1,7],[.51,.078,.077,1,7],[.48,.076,.076,1,4],[.41,.084,.083,1,1],[.3,.079,.08,1,0],[.16,.093,.093,.97,1],[-.14,.084,.083,.51,0]],arm,arm+1)
+			if piece==30:
+				tube(joint[leg],joint[leg+1],[[.92,.083,.087,.25,12],[.74,.096,.098,0,13],[.48,.105,.116,0,12],[.2,.117,.129,0,13],[-.15,.121,.136,0,12]],leg,leg+1)
+			if piece==32:
+				tube(joint[leg],joint[leg+1],[[1.19,.073,.074,1,12],[1.06,.086,.087,.79,13],[1,.085,.09,.52,12],[.95,.093,.092,.35,13],[.86,.089,.093,.2,12]],leg,leg+1)
+			var knee:=joint[leg+1]
+			var heel:=joint[leg+2]
+			if piece==31:
+				tube(knee,heel,[[.97,.06,.06,0,12],[.4,.079,.083,0,12],[.11,.075,.075,0,13]],leg+1,leg+2)
+			if piece==40:
+				tube(knee,heel,[[.95,.075,.076,.54,6],[.74,.069,.075,.1,7],[.7,.079,.085,0,8],[.61,.076,.083,0,6],[.37,.092,.1,0,7],[.31,.101,.106,0,4],[.27,.104,.112,0,7],[.21,.102,.109,0,8],[.2,.075,.075,0,6]],leg+1,leg+2)
+			if piece==41:
+				var foot:=[]
+				for r in [[.009,.073,.001,.001,6],[.01,.073,.084,.163,6],[.036,.073,.085,.163,6],[.043,.073,.084,.16,8],[.082,.071,.08,.157,7],[.105,.043,.073,.127,7],[.15,0,.071,.08,6],[.168,0,.06,.07,7]]:
+					foot.append([Vector3(heel.x,r[0],heel.z+r[1]*bulk),r[2]*bulk,r[3]*bulk,leg+2,leg+3,0, r[4]])
+				weave(foot,16)
 
-# Five fitted rows. The hem swings with the rear skirt joint and the yoke
+# Seven fitted rows. The hem swings with the rear skirt joint and the yoke
 # follows the spine. The stepped inlay is worked into the same surface.
 func fall() -> void:
 	var rows:=[[.792,.201,.245,53,0,.22],[.816,.206,.24,53,0,.25],
@@ -245,7 +304,7 @@ func fall() -> void:
 					var y:float=r[0]+maxf(0,1.12-r[0])*(.21*x*x+.29*maxf(0,1.0-4*absf(x)))
 					fit.at.append(Vector3(x*r[1]*bulk,y*scale_factor,z*bulk))
 					skin.normal.append(Vector3(x*.6-.48*sin(x*PI*4),0,-1).normalized())
-					skin.uv.append(Vector2((pigment+.43+.14*(h-i))/16.0,.11+.02*(k-j)))
+					skin.uv.append(pigment_uv(pigment,h-i,k-j))
 					skin.bones.append_array([r[3],r[4],0,0])
 					skin.weights.append_array([1.0-r[5],r[5],0,0])
 					skin.kind.append_array([0,0,0,0])
@@ -261,6 +320,6 @@ func beard() -> void:
 			var t:=i/8.0
 			var root:=Vector3(side*(.012+.063*t),1.628+.081*t*t,.148-.087*t*t)
 			var point:=Vector3(side*(.006+.072*t),1.49+.11*t+.012*sin(32*t),.183-.08*t*t)
-			tube(root,point,[[1,.001,.001,0,13],[.7,.014,.019,0,14],[.38,.022,.026,0,15 if i%3==0 else 14],[.15,.021,.022,0,14],[0,.009,.015,0,13]],32,32,8,7)
+			tube(root,point,[[1,.001,.001,0,13],[.7,.014,.019,0,14],[.38,.022,.026,0,15 if i%3==0 else 14],[.15,.021,.022,0,14],[0,.009,.015,0,13]],32,32,4,8)
 		for i in 3:
-			tube(Vector3(0,1.663+i*.002,.155),Vector3(.064*side,1.614+i*.008,.154-i*.006),[[1,.001,.001,0,13],[.56,.014,.014,0,15],[.23,.015,.016,0,14],[0,.007,.007,0,14]],32,32,8,7)
+			tube(Vector3(0,1.663+i*.002,.155),Vector3(.064*side,1.614+i*.008,.154-i*.006),[[1,.001,.001,0,13],[.56,.014,.014,0,15],[.23,.015,.016,0,14],[0,.007,.007,0,14]],32,32,4,8)

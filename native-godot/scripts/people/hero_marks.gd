@@ -12,6 +12,12 @@ const POINTS := 16
 const LIFE := 0.2
 const LIGHT := Color("fff0dc")
 const HEAVY := Color("ffc890")
+## the arc where a blow lands (Flashes.arc): how long it is seen, how strong, how far round it goes either way
+const ARC_LIFE := 0.16
+const ARC_LIGHT := 0.7
+const ARC_ROUND := 1.2
+const ARC := Color("ffe6b8")
+const ARC_COOKIE := Color("ffb0a0")
 ## the marks' places beside the body: over the shield arm, and over the sword drawn back
 const SHIELD := Vector3(0.5, 1.25, 0.25)
 const SWORD := Vector3(-0.55, 1.75, 0)
@@ -35,6 +41,11 @@ var _dt := 0.0
 var _held := ""
 var _foot := Vector3.ZERO ## the blade as it lies in the hand
 var _point := Vector3.ZERO
+var _arc := MeshInstance3D.new()
+var _arc_paint := _glow()
+var _arc_left := 0.0
+var _arc_from := Transform3D.IDENTITY
+var _arc_size := Vector3.ONE
 var _mark := MeshInstance3D.new()
 var _paint := _flat()
 var _broken := 0.0 ## seconds left of a broken guard's stagger
@@ -50,7 +61,10 @@ func _init(figure: HeroFigure, player: Player = null) -> void:
 	_air.top_level = true
 	_air.material_override = _glow()
 	_mark.material_override = _paint
-	for m: MeshInstance3D in [_air, _mark]:
+	_arc.mesh = _sickle()
+	_arc.top_level = true
+	_arc.material_override = _arc_paint
+	for m: MeshInstance3D in [_air, _arc, _mark]:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		m.hide()
@@ -92,7 +106,13 @@ func _process(dt: float) -> void:
 		_acts = _figure.acts
 		_at = 0.0
 	else:
+		var was := _at
 		_at += dt
+		if was < _figure.act_lands and _at >= _figure.act_lands and _cuts():
+			_flash_arc()
+	if _arc_left > 0.0:
+		_arc_left -= dt
+		_show_arc()
 	_dt += dt
 	_broken = maxf(0.0, _broken - dt)
 	_show_guard()
@@ -103,11 +123,61 @@ func _process(dt: float) -> void:
 ## Is the blade cutting now? From a little before the blow lands to a little after it.
 func cutting() -> bool:
 	var f := _figure
-	if _player.first_person or _player.hp <= 0.0 or f.act_for <= 0.0 or not CUTS.has(f.act) or not _measure():
+	if not _cuts():
 		return false
 	var lands := f.act_lands / f.act_for
 	var t := _at / f.act_for
 	return t > lands * 0.45 and t < minf(0.95, lands + 0.3)
+
+
+## A blow with something that cuts the air, seen from outside.
+func _cuts() -> bool:
+	return _player and not _player.first_person and _player.hp > 0.0 and _figure.act_for > 0.0 and CUTS.has(_figure.act) and _measure()
+
+
+## The blow lands: an arc of light over all it reaches, bright at the edge that leads. It stays where it was struck.
+func _flash_arc() -> void:
+	var it := GameData.item(_held)
+	var down := _figure.act in [&"light3", &"heavy", &"charge"]
+	var turned := Vector3(0.95, -PI / 2, PI / 4) if down else Vector3(-PI / 2, 0, -PI / 2)
+	_arc_from = _figure.global_transform.orthonormalized() * Transform3D(Basis.from_euler(turned), Vector3(0, 1.15, 0))
+	var wide := float(it.get("range", 2.0)) * 0.8
+	_arc_size = Vector3(wide, -wide if down or _figure.act == &"light2" else wide, wide)
+	_arc_paint.albedo_color = ARC_COOKIE if _held == "wpn_cookie_blade" else ARC
+	_arc_left = ARC_LIFE
+	_show_arc()
+
+
+func _show_arc() -> void:
+	_arc.visible = _arc_left > 0.0 and not _player.first_person
+	var t := 1.0 - maxf(0.0, _arc_left) / ARC_LIFE
+	_arc.global_transform = _arc_from.scaled_local(_arc_size * (1.0 + 0.15 * t / absf(_arc_size.x)))
+	_arc_paint.albedo_color.a = (1.0 - t) * ARC_LIGHT
+
+
+## A ring's piece, clear toward the hand and at its tail.
+static func _sickle() -> ArrayMesh:
+	var at := PackedVector3Array()
+	var light := PackedColorArray()
+	var order := PackedInt32Array()
+	for i in 21:
+		var along := i / 20.0
+		for k in 4:
+			var out := k / 3.0
+			var way := Vector2.from_angle((along * 2.0 - 1.0) * ARC_ROUND) * lerpf(0.62, 1.0, out)
+			at.append(Vector3(way.x, way.y, 0))
+			light.append(Color(1, 1, 1, pow(out, 1.3) * pow(along, 1.2) * minf(1.0, (1.0 - along) * 9.0)))
+			if i < 20 and k < 3:
+				var n := i * 4 + k
+				order.append_array([n, n + 1, n + 4, n + 1, n + 5, n + 4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = at
+	arrays[Mesh.ARRAY_COLOR] = light
+	arrays[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## The far end of what is held, and a third of the way to it. False for empty hands, and for a bow, which cuts nothing.

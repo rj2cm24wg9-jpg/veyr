@@ -301,20 +301,26 @@ func test_marks_from_behind() -> void:
 	p.figure.play_for(&"light1", Player.SWING_TIME, Player.HIT_AT)
 	var most := 0
 	var far := 0.0
+	var lit := 0
 	for i in 60:
 		await frames(1)
 		most = maxi(most, marks._ages.size())
+		if marks._arc.visible:
+			lit += 1
+			check(lit > 1 or absf(i / 60.0 - Player.HIT_AT) < 0.05, "the arc flashes as the blow lands")
 		if marks._ages.size() > 1:
 			far = maxf(far, marks._swept[1].distance_to(marks._swept[3]))
 	check(most >= 6 and most <= HeroMarks.POINTS, "a sword leaves a trail of %d" % most)
 	check(far > 0.05, "along the way its point went")
 	check(not marks._air.visible, "which fades")
+	check(lit >= 8 and lit <= 11, "the arc is seen for %d frames" % lit)
+	check(absf(absf(marks._arc_size.x) - float(GameData.item("wpn_iron_sword").range) * 0.8) < 0.01, "as wide as the sword reaches")
 	check(marks._point.length() > 0.5 and marks._point.length() < 1.3, "the point of a sword is %.2f from the hand" % marks._point.length())
 	for quiet: Array in [["wpn_iron_sword", &"mine"], ["wpn_hunting_bow", &"light1"], ["", &"light1"]]:
 		p.figure.person.hold(quiet[0], "")
 		p.figure.play_for(quiet[1], Player.SWING_TIME, Player.HIT_AT)
 		await frames(12)
-		check(marks._ages.is_empty(), "no trail for %s with '%s'" % [quiet[1], quiet[0]])
+		check(marks._ages.is_empty() and not marks._arc.visible, "no trail for %s with '%s'" % [quiet[1], quiet[0]])
 	p.figure.stop()
 	var body := p.figure.person
 	body.hold("wpn_iron_sword", "arm_oak_shield")
@@ -354,7 +360,7 @@ func test_marks_from_behind() -> void:
 	p.set_first_person(true)
 	p.figure.play_for(&"light1", Player.SWING_TIME, Player.HIT_AT)
 	await frames(12)
-	check(marks._ages.is_empty(), "OwnHands has first person")
+	check(marks._ages.is_empty() and not marks._arc.visible, "OwnHands has first person")
 	p.queue_free()
 
 

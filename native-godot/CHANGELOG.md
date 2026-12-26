@@ -35,7 +35,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
-- **Fighting, seen from behind:** your blade leaves a fading streak of light where it cuts. A guard that runs out of breath cracks
+- **Fighting, seen from behind:** your blade leaves a fading streak of light where it cuts, and an arc flashes over
+  all it reaches as the blow lands. A guard that runs out of breath cracks
   beside your shield arm, further and further, and bursts when it breaks. After a parry an amber glint hangs over your sword for as
   long as the harder answer is there to take. Your hero shows it too: the shield sinks as breath runs out, throws a parried blow
   aside while the weapon goes back over the shoulder, and is flung wide when the guard breaks.

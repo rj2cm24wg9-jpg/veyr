@@ -518,6 +518,9 @@ static func _cloth_material() -> Material:
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		m.roughness = 0.72
+		# the low sun comes out stronger there and would burn a hand white; between what sun and shade ask for
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			m.albedo_color = Color(0.74, 0.74, 0.74)
 		_cloth = _nearer(m)
 	return _cloth
 

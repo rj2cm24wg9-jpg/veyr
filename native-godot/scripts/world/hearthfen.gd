@@ -102,6 +102,7 @@ func _floor(hill: Vector3, half: Vector2) -> void:
 	var x1 := hill.x + half.x
 	var z0 := hill.z - half.y
 	var z1 := hill.z + half.y
+	var floor_ := SurfaceTool.new() # one shape, so that the ground is one draw
 	for r: Rect2 in [
 		Rect2(-HALF, -HALF, x0 + HALF, HALF * 2), Rect2(x1, -HALF, HALF - x1, HALF * 2),
 		Rect2(x0, -HALF, x1 - x0, z0 + HALF), Rect2(x0, z1, x1 - x0, HALF - z1),
@@ -109,7 +110,8 @@ func _floor(hill: Vector3, half: Vector2) -> void:
 		var size := Vector3(r.size.x, FLOOR_DEEP, r.size.y)
 		var at := Vector3(r.get_center().x, -FLOOR_DEEP / 2, r.get_center().y)
 		Kit.block(self, size, at)
-		Look.put(self, Kit.box(size), Transform3D(Basis(), at), Look.land())
+		floor_.append_from(Kit.box(size), 0, Transform3D(Basis(), at))
+	Look.put(self, floor_.commit(), Transform3D(), Look.land()).name = "Floor"
 	for s: float in [-1.0, 1.0]:
 		# the village floor runs on into the hills; the walk ends far out in them
 		var end := WildsShape.LIMIT
@@ -184,20 +186,26 @@ func _grow(hill: Vector3, half: Vector2) -> void:
 
 func _ring() -> void:
 	Look.land().set_shader_parameter("ring", Vector3(ring.x, ring.z, 11.0))
+	var stones: Array[Transform3D] = []
 	for i in 12:
 		var a := TAU * i / 12.0
 		var at := ring + Vector3(sin(a), 0, cos(a)) * 12.0
-		Kit.put(self, Kit.box(Vector3(1.0, 1.6 + (i % 3) * 0.5, 0.7)), at + Vector3(0, 0.8, 0), Kit.STONE, Vector3(0.08, a, 0.05))
+		var size := Vector3(1.25, 2.0 + (i % 3) * 0.5, 0.95)
+		stones.append(Transform3D(Basis.from_euler(Vector3(0.08, a, 0.05)) * Basis.from_scale(size), at + Vector3(0, size.y / 2 - 0.4, 0)))
 		if i % 3 == 1:
 			Kit.lamp(self, ring + Vector3(sin(a), 0, cos(a)) * 10.8, 2.6, 9.0, 0.0, &"lamps")
+	Look.rocks(self, stones).name = "RingStones"
 
 
 ## A lit cairn in the hills past Cookie's ring, to be seen from the wood's edge and walked to.
 func _lookout() -> void:
 	lookout = GameData.from_web(LOOKOUT_AT.x, LOOKOUT_AT.y)
 	lookout.y = wilds.shape.height(lookout.x, lookout.z)
+	var cairn: Array[Transform3D] = []
 	for i in 4:
-		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
+		var size := Vector3(2.5 - i * 0.45, 0.9, 2.3 - i * 0.4)
+		cairn.append(Transform3D(Basis(Vector3.UP, i * 1.9) * Basis.from_scale(size), lookout + Vector3(0, 0.25 + i * 0.65, 0)))
+	Look.rocks(self, cairn).name = "Cairn"
 	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
 	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0, 0.0, &"lamps")
 

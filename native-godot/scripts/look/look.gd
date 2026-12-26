@@ -90,6 +90,33 @@ static func many(mesh_: Mesh, at: Array[Transform3D], look: Material) -> MultiMe
 	return shown(mm, look)
 
 
+## Rocks of the woods' own shape set up by hand, `at` a box each, middle and size, as one draw. A tall one stands on its end.
+static func rocks(parent: Node3D, at: Array[Transform3D]) -> MultiMeshInstance3D:
+	var shape := mesh("floor", "boulder_4_1")
+	var own := shape.get_aabb()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.use_colors = PaintedDusk.older # there a colour nobody gave is black, not white
+	mm.mesh = shape
+	mm.instance_count = at.size()
+	var stands: Array[Transform3D] = []
+	for i in at.size():
+		var size := at[i].basis.get_scale()
+		var end := Basis(Vector3.RIGHT, -PI / 2) if size.y > size.x else Basis()
+		var lies := Transform3D(end, Vector3.ZERO) * own
+		var fit := Transform3D(Basis.from_scale(Vector3.ONE / lies.size), -lies.get_center() / lies.size)
+		stands.append(at[i] * fit * Transform3D(end, Vector3.ZERO))
+		mm.set_instance_transform(i, stands[i])
+		mm.set_instance_custom_data(i, Color(1, 1, 1, 0.82 + 0.06 * (i * 5 % 7)))
+		if mm.use_colors:
+			mm.set_instance_color(i, Color.WHITE)
+	var n := shown(mm, grown())
+	n.set_meta("stands", stands) # without a screen the engine keeps none
+	parent.add_child(n)
+	return n
+
+
 static func shown(mm: MultiMesh, look: Material) -> MultiMeshInstance3D:
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm

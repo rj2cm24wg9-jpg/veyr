@@ -12,7 +12,7 @@ shows it in the game.
 | --- | --- | --- | --- | --- |
 | Hearthfen: houses, bell, forge, market, board, lamps, fences, palisade | `art/world/village.glb`, 63,811 triangles | the web game's own builders, run by `tools/look` | the project's own | It is the same village. Of the Drive models looked at (smithy, bakery, tower, stable, carts, workbench, anvil, grindstone, lantern) none is a thing the web game has at that place, or it is cruder close by; anvil, lantern, crates and cart are still to be compared in the game |
 | Trees | `art/world/trees.glb`, 17 shapes in 3 steps, 61,312 triangles | the web game's own growers, run by `tools/look` | the project's own | The web game's trees: leaves in sprays, real limbs. Drive's one tree over 10 MB ("Solitary Pine") was not opened |
-| Bushes, boulders, logs, stumps, ferns, flowers, mushrooms | `art/world/floor.glb`, 13,278 triangles | as the trees | the project's own | As the trees |
+| Bushes, boulders, logs, stumps, ferns, flowers, mushrooms; the rocks of Cookie's ring and of the cairn | `art/world/floor.glb`, 13,278 triangles | as the trees | the project's own | As the trees |
 | Fallen limbs that give wood | `art/gather/over_prop_limb_a.glb`, 1,400 triangles | Drive: "Moss Covered Fallen Log", Meshy Community; finished in Blender (`tools/models/gather.py`) | CC BY 4.0, credited in the game | From Drive |
 | Flint | `art/gather/over_rock_flint_a.glb`, 2,520 triangles | Drive: "Rock 09", Jenelle van Heerden, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
 | Nettles that give fibre | `art/gather/over_plant_nettle_a.glb`, 2,938 triangles | Drive: "Nettle Plant", Rob Tuytel and Rico Cilliers, Poly Haven; finished in Blender | CC0 1.0 | From Drive |
@@ -28,7 +28,7 @@ shows it in the game.
 | The miner's wife's table, stool and two bowls | `art/places/laid_table.glb`, `bowl.glb`, 2,550 and 400 triangles | Drive: Meshy (3); cut to size and baked in Blender (`tools/places/laid_table.py`) | CC BY 4.0, credited in the game | From Drive |
 | The lid of his tin | `art/places/lid.glb`, 688 triangles | The project's own, from the web game | The project's own | Web game's |
 | The bell with its cut rope, the old digging, wheel ruts, chalk hand and light | `art/places/second_bell.glb`, 19 to 1,190 triangles each | The web game's own shapes, written out by its code (`tools/story/second_bell.mjs`). Drive has no bell and nothing like the digging | The project's own | Web game's |
-| The bridge, huts on stilts, the ring of stones, the cairn | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
+| The bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
 | The hero, one of five people, and friends in co-op | `art/heroes/` (`tools/heroes`), 5 bodies | Bodies: MakeHuman and its community. Clothes: six Meshy models from the project's Drive. Boots of two, and the armour: Mint. Shaped and dressed in Blender | CC0 1.0; clothes CC BY 4.0, credited in the game (`PersonLook.CREDITS`) | Evidence, file by file: `Docs/art/RIGHTS_PEOPLE.md` |
 | Nine suits of armour | `art/heroes/` | The web game: figures by Mint (mint.gg), cut out, fitted and recoloured in Blender | CC0 1.0 | The web game's own suits |
 | Goblins, Cookie with his music box and toys | `scripts/combat/foe.gd`, `scripts/combat/cookie_foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's |

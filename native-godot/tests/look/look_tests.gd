@@ -165,6 +165,30 @@ func test_the_land_is_painted_as_the_original_is() -> void:
 	check(absf(c.r8 - 0x66) < 14 and absf(c.g8 - 0x70) < 14 and absf(c.b8 - 0x40) < 14, "the village's ground is painted %s" % c.to_html(false))
 
 
+## Four slabs leave the pit of the copper hill open. They are one draw: each of its own costs up to four a frame.
+func test_the_village_floor_is_one_draw() -> void:
+	var w := await _village()
+	var land := w.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.material_override == Look.land())
+	check(land.size() == 1 and land[0].mesh.get_surface_count() == 1, "the floor is %d shapes" % land.size())
+	var box: AABB = land[0].mesh.get_aabb()
+	check(box.size.is_equal_approx(Vector3(Hearthfen.HALF * 2, Hearthfen.FLOOR_DEEP, Hearthfen.HALF * 2)) and is_zero_approx(box.end.y), "it lies as it did: %s" % box)
+	w.free()
+
+
+## The twelve stones round Cookie's ring and the cairn on the hill: rocks in two draws, each on its spot and standing on the ground.
+func test_ring_and_cairn_are_rocks() -> void:
+	var w := await _village()
+	for k: Array in [["RingStones", w.ring, 12, 13.2], ["Cairn", w.lookout, 4, 2.0]]:
+		var n := w.get_node(k[0]) as MultiMeshInstance3D
+		check(n != null and n.multimesh.instance_count == k[2] and n.material_override == Look.grown(), k[0] + " wears the look of the woods")
+		for i in n.multimesh.instance_count:
+			var box: AABB = n.get_meta("stands")[i] * n.multimesh.mesh.get_aabb()
+			var off := box.get_center() - (k[1] as Vector3)
+			check(Vector2(off.x, off.z).length() < k[3], "%s %d is in its place: %s" % [k[0], i, off])
+			check(k[0] == "Cairn" or (box.position.y < 0.0 and box.end.y > 1.4 and box.end.y < 2.9), "%s %d stands on the ground: %s" % [k[0], i, box])
+	w.free()
+
+
 func test_the_ways_are_free() -> void:
 	var w := await _village()
 	var road := func(x: float, z: float) -> Vector3: return GameData.from_web(x, z)
@@ -450,7 +474,7 @@ func test_the_land_is_dressed() -> void:
 		var m := n as MeshInstance3D
 		check(not (m.mesh is PrismMesh), "no greybox roof is left: %s" % m.get_path())
 	var under := w.find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return (n as MeshInstance3D).material_override == Look.land())
-	check(under.size() >= 4, "the ground wears the land's own look: %d pieces" % under.size())
+	check(under.any(func(n: Node) -> bool: return n.name == "Floor"), "the ground wears the land's own look: %d pieces" % under.size())
 	# one light for each lamp and fire the browser game has, none of which throws a shadow
 	var lights := w.find_children("*", "OmniLight3D", true, false)
 	var notes: Dictionary = (load("res://art/world/village.json") as JSON).data

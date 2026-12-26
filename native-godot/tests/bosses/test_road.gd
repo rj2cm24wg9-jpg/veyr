@@ -1,0 +1,39 @@
+extends Suite
+## The way from one boss to the next: his prizes, his flag, the card, the mark, and the next one waiting where he lives.
+
+
+func test_from_cookie_to_the_next() -> void:
+	var m := await start()
+	var p := m.player
+	p.progress.finish_first_loop()
+	p.progress.live("knocks")
+	for stage: String in ["read", "talked", "ember"]:
+		p.progress.mark(stage)
+	m._objective()
+	same(m._road().title, "Answer Cookie", "the road leads to Cookie")
+	same(m.lair("cookie"), m.world.ring, "in his ring")
+	var had := p.progress.crowns
+	m.boss.take_hit(999999, p.global_position)
+	await frames(3)
+	same([p.bag.count_of("wpn_cookie_blade"), p.bag.count_of("wpn_cookie_pick"), p.bag.count_of("key_cookie_core")], [1, 1, 1], "his prizes")
+	same(p.progress.crowns - had, 80, "and his crowns")
+	same(p.progress.next_boss(), "bram", "Bram is next")
+	var card := m._road()
+	check(card.title.contains("Bram"), "and the card says so: %s" % card.title)
+	if Main.BUILT.has("bram"):
+		check(m.boss is BossFoe and m.boss.boss_id == "bram", "he waits")
+		check(m.world.places.has("bram") and m.lair("bram").distance_to(GameData.from_web(40, 114) + Vector3(0, m.lair("bram").y, 0)) < 0.5, "at the old stones")
+		await frames(120)
+		check(m.boss.global_position.distance_to(m.lair("bram")) < 1.5, "and stays there while nobody is near: %s" % m.boss.global_position)
+		m.boss.take_hit(999999, p.global_position)
+		await frames(3)
+		check(p.progress.flags.has("bram") and p.bag.count_of("wpn_bram_maul") == 1, "his maul and his flag")
+		same(p.progress.next_boss(), "shift_below", "and then the Shift Below")
+	var kept := m.snapshot()
+	await stop(m)
+	m = await start()
+	m.restore(kept)
+	m._call_foes()
+	await frames(3)
+	check(m.player.progress.flags.has("cookie") and (m.boss == null or not is_instance_valid(m.boss) or m.boss.boss_id != "cookie"), "it is kept: Cookie does not stand up again")
+	await stop(m)

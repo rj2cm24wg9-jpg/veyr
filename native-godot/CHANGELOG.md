@@ -4,6 +4,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning
+  look across the ring, and tin toys that he rings for. At the end he climbs his music box, toys fall where you stand, and he throws
+  himself down at you. Every blow is drawn on the ground first; when he is dizzy, strike. Leave the ring and he starts over. Friends in
+  a shared world see the same moves.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.

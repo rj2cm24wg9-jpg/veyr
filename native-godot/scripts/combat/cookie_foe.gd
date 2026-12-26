@@ -41,7 +41,7 @@ func _ready() -> void:
 	super()
 	_build_arms()
 	_build_box()
-	_beam = Kit.put(self, Kit.tube(1.0, 1.0, 1.0, 8), Vector3.ZERO, Kit.AMBER, Vector3.ZERO, 7.0)
+	_beam = Kit.put(self, Kit.tube(1.0, 1.0, 1.0, 8), Vector3.ZERO, Color("ff9a3c"), Vector3.ZERO, 1.6)
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.hide()
 
@@ -204,7 +204,7 @@ func _show_beam() -> void:
 		return
 	var from := Vector3(0, 2.05, -0.5)
 	var way := Vector3(0, 0.3 - (global_position.y - _box.global_position.y), -float(moves.beam.r)) - from
-	var thick := 0.03 if state == TELL else 0.15 + sin(_clock * 60.0) * 0.03
+	var thick := 0.03 if state == TELL else 0.09 + sin(_clock * 60.0) * 0.02
 	_beam.transform = Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())).scaled_local(Vector3(thick, way.length(), thick)), from + way * 0.5)
 
 

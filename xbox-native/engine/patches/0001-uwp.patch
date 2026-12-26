@@ -1062,3 +1062,26 @@ index 6ad85ed..20cc0c1 100644
  	env->sdfgi_cascades = p_cascades;
  	env->sdfgi_min_cell_size = p_min_cell_size;
  	env->sdfgi_use_occlusion = p_use_occlusion;
+diff --git a/thirdparty/freetype/include/freetype/ftimage.h b/thirdparty/freetype/include/freetype/ftimage.h
+index 61de54e..392ae9d 100644
+--- a/thirdparty/freetype/include/freetype/ftimage.h
++++ b/thirdparty/freetype/include/freetype/ftimage.h
+@@ -471,7 +471,18 @@ FT_BEGIN_HEADER
+ 
+   /* */
+ 
++#if defined( _MSC_VER ) && !defined( __clang__ )
++  /* Veyrmarch: this compiler fetches four bytes to look at one (in the     */
++  /* cubic part of FT_Outline_Decompose), past the end of an outline's      */
++  /* tags. Where nothing follows them, that is a crash. A volatile read of  */
++  /* one byte stays one.                                                    */
++#define FT_CURVE_TAG( flag )                                     \
++          ( ( *(const volatile unsigned char*)&(flag) & 0x01 )   \
++              ? 0x01                                             \
++              : ( *(const volatile unsigned char*)&(flag) & 0x03 ) )
++#else
+ #define FT_CURVE_TAG( flag )  ( ( flag & 0x01 ) ? 0x01 : ( flag & 0x03 ) )
++#endif
+ 
+   /* see the `tags` field in `FT_Outline` for a description of the values */
+ #define FT_CURVE_TAG_ON            0x01

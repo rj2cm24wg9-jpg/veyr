@@ -3,11 +3,11 @@ extends Control
 ## A button as it looks on an Xbox controller, or the key when the keyboard is in use. It follows the player's own
 ## layout and changes the moment they pick up the other device.
 
-const INK := Color("1c1720")
-const BONE := Color("e8e0d0")
+const INK := Ui.SOOT
+const BONE := Ui.BONE
 const EDGE := Color("8f8796")
-## A, B, X, Y in the controller's colours, dimmed for dusk.
-const FACE := [Color("8fae5c"), Color("c4574c"), Color("5d8fb8"), Color("d2a548")]
+## A, B, X, Y in the controller's own colours, as the notes give them.
+const FACE := [Color("6fae4a"), Color("d2473e"), Color("3f7fd0"), Color("e3b03a")]
 const SHORT := {4: "LB", 5: "RB", 6: "LT", 7: "RT", 10: "L3", 11: "R3"}
 const HIGH := 36.0
 

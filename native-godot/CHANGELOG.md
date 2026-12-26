@@ -4,49 +4,38 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+Both consoles need this version: it does not play together with 0.2.29.0 or older.
+
 - **Fighting:** four amber slivers close on a goblin or Cookie about to strike and meet in a star: raise the shield (LT) as they meet
   and the blow is parried. A plaque then says "Strike now" with the time that is left, and your next blow hits 1.6 times as hard,
   twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
 - **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
   and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
+- **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
+  they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
+  left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
+- **Picking up** flint and wood is seen: the hero goes down on one knee for it, also with a weapon in hand. Before, nothing moved.
+- **Friends** show what they are at over their name (Needs help, Up again, Fighting, Mining, Gathering, Tending), and an arrow with
+  name and distance says where they are when they are out of sight.
+- **Playing together:** on a slow home network the rock no longer jumps back after a guest's swing, and a guest's blow or ember is no
+  longer lost because the host had not yet heard where they stand.
+- **A lost connection** is found again sooner: a guest who hears nothing for four seconds joins again by themselves, and after a
+  short gap in the network nobody is cut off any more when it is already back.
+- **When the host closes the world** or goes to the Xbox home screen, the guest is told, also when their picture stutters just then.
+- **Cookie with a friend:** he belongs to whoever struck him or stood in his ring, as in the browser game, not to a friend at home in
+  the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
+  beaten him the game no longer leads to an empty ring.
+- **Another version:** the host is told too when a console with another version wants to come in.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
-- **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
-  graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this
-  version starts there. Not proven on a console yet.
-- **Start:** on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
-- **Start:** a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
-- **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
-- **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
-  Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
-- **Three caves** to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper
-  Pick. A hoard and a rune stone in each, names and warnings as you go in, and more caves under them.
-- **Things to gather** are real models: a mossy fallen log, split flint, nettles.
-- **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
-- **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,
-  fight the same foes and bosses, dig the same hill, go home with what you earned. `TOGETHER.md` has the two-console test.
-- **Writing to friends:** LB + D-pad up. Nine ready lines, or a letter board made for a controller. On or off in Options, Sound.
-- **Hearthfen's people** are real figures that stand, look at you, walk and talk; the camp's fire and shelters, the shrine and
-  Penn's hives are models too.
-- **Hearthfen:** ten people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
-  first made knife.
-- **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
-  left, the hotbar below, controller buttons drawn on every page.
 - **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
   rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
   key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,
   the picks and the three knocks from under the hill, and music for a calm and for a fight.
 - **Sound:** in a game started the normal way most of the village stayed silent (0.2.29.0). It is heard now.
-- **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
-- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Options, Screen,
-  Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
-  bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
-- **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
-  without a button press. A cry or a line half said is not finished on return.
-- **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. Free recordings play in their
   place, chosen to sound like them: birds and wind are heard again, and swings, wounds, parries, the anvil and the quest horn are
   real sounds instead of made ones. Crickets, rain and the stream are ready for the night, the weather and the river.
@@ -54,7 +43,6 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
 - **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.
 - **Start:** after a crash in play the next start opens the report page by itself and shows what happened: a photo of it is enough.
-- **Speed:** the picture's size and detail follow the console's own frame time.
 - **Controller lost and back:** a button still held when the controller comes back does nothing until it is let go and pressed
   again. Before, a held B closed the "controller lost" page by itself and a held trigger struck. Lost inside a menu, the first press
   only says that you are there: it no longer makes, buys or closes whatever was lit. Not proven on a console yet.
@@ -63,6 +51,80 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **LB with another button:** pressed in the same moment they are LB and that button. Before, LB + B could be a dodge instead of
   healing, and step the hotbar as well.
 - **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
+- **The five people** each wear clothes of their own: a quilted coat, a hooded tunic, a leather jerkin, a waistcoat, a laced tunic with a
+  sash. The menu's Credits page names whose work they are.
+- **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for a third of a second,
+  and digging, alone or two at once, no longer makes frames late. Counted on a desktop processor, not on a console yet.
+- **Speed, digging:** rock is worked out about four times as fast. The rock looks the same.
+- **Speed, over land:** walking into new land while the console is still loading no longer stops the game until it is done.
+- **Speed, in the log:** once a minute the log says what the longest late frames were late with.
+- **Your journey:** closing the game while your hero lies dead keeps everything you earned; you wake in Hearthfen. A game cut off in
+  the very moment of saving goes on from the newest save. After Start again the old journey cannot come back by itself, and the new one
+  is saved at once. One spoiled part in a save no longer stops the game from starting.
+- **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
+  Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
+- **A cave** to walk into: Moss Hollow, behind a wall of ore that wants a Copper Pick, with a hoard and a rune stone in it and names
+  and warnings as you go in. Fernhollow Burrow and the Bramble Grotto are made as well but cannot be reached yet: they open with
+  Hearthfen's real land.
+- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Settings, Interface,
+  Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
+  bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
+- **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
+  without a button press. A cry or a line half said is not finished on return.
+
+## 0.2.29.0 (26 December 2026)
+
+Both consoles need this version: it does not play together with 0.2.18.0 or older.
+
+- **Start and play:** what stopped two other Godot games on a real Xbox is kept away from ours: one part of the game at a time gives
+  work to the graphics card, no memory shared with it, no lighting that the console's shader compiler crashes on. A shader the
+  console refuses costs one effect, not the game. Not proven on a console yet.
+- **Picture:** up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, as in the browser game and the design.
+- **Start and play:** if the graphics card does not answer for 5 seconds, `start.log` says so. If it is lost, also in the middle of
+  play, the report page comes up.
+- **The hero** is one of the browser game's five people, a real figure, in the armour that is equipped.
+- **Playing together:** two to four consoles on the same home network share a world: type its six-letter code or find it in the
+  list, see each other, fight the same foes and bosses, dig the same hill, go home with what you earned. The host is asked before
+  anybody comes in. Whoever loses the connection has forty seconds to come back to their place. `TOGETHER.md` has the two-console test.
+- **Playing together:** a friend no longer stands still for seconds when the home network gets slower for a moment.
+- **Friends** look as they do on their own console: the same person, armour and weapon, with the web game's ring at their feet and
+  its party list, with the world's name and code, at the top left.
+- **Sound:** Hearthfen is heard. Steps change with the ground; swings, shields, wounds and the pick in the rock sound from where
+  they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, and her music box runs down
+  as she does. Wind, the forge, the bell with no rope, three knocks from under the hill, and music for a calm and for a fight. Birds and
+  crickets are among the recordings that wait for their licence, so a package has none yet.
+- **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
+- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Settings, Interface,
+  Subtitles turns it off.
+- **Settings** are the ones in the design, on five pages: Controller, Picture, Interface, Sound, Play together. The sound sliders now
+  change the sound: before, they did nothing. A setting that does nothing yet is not shown.
+- **Running:** press L3 once to run; it ends when the stick comes back. Settings, Controller, Hold to sprint brings the old way back.
+- **Changing buttons:** the page says where each button went. Attack, block and sprint are held down, so they cannot go behind LB.
+- **Letters and colours** of menus and HUD are the design's: Cinzel for titles and names, Alegreya Sans for the rest.
+- **Saves:** every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall. A journey mended from its
+  last good copy says so and from when it is; one that cannot be read is set aside and said to be, never silently replaced.
+
+## 0.2.18.0 (25 December 2026)
+
+- **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
+  graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this
+  version starts there. Not proven on a console yet.
+- **Start:** on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
+- **Start:** a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
+- **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
+- **Things to gather** are real models: a mossy fallen log, split flint, nettles.
+- **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
+- **Playing together:** two to four consoles on the same home network share a world: find it or type its address.
+- **Writing to friends:** LB + D-pad up. Nine ready lines, or a letter board made for a controller.
+- **Hearthfen's people** are real figures that stand, look at you, walk and talk; the camp's fire and shelters, the shrine and
+  Penn's hives are models too.
+- **Hearthfen:** ten people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
+  first made knife.
+- **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
+  left, the hotbar below, controller buttons drawn on every page.
+- **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
+  free recordings play in their place.
+- **Speed:** the picture's size and detail follow the console's own frame time.
 
 ## 0.2.9.0 and before
 

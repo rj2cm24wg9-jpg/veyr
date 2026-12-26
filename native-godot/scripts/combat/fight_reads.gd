@@ -8,6 +8,7 @@ const HERO := {"feel": {"hold": 0.055, "shake": 0.1}, "riposte": {"hold": 0.12, 
 const CHEST := Vector3(0, 1.3, 0)
 const FLINCH := 0.16 ## seconds a struck foe rocks back, to be seen only
 const ROCK := 0.22
+const MOST := 0.025 / 0.08 ## past this the view shakes no harder, whatever the blow (Game.ts, jolt)
 
 static var read: Dictionary = GameData.table("guard").hero_guard
 static var cue: Dictionary = GameData.table("guard").parry_cue
@@ -120,7 +121,7 @@ func _process(_dt: float) -> void:
 	signs.stars = stars()
 	signs.tell(line())
 	if _him is Player: # its camera knows nothing of Fx.shake
-		var jolt := Fx.shake * 0.3
+		var jolt := minf(MOST, Fx.shake) * 0.3
 		_him.camera.h_offset = randf_range(-jolt, jolt)
 		_him.camera.v_offset = randf_range(-jolt, jolt)
 
@@ -213,7 +214,7 @@ func _feel(n: int, how: String) -> void:
 			Pad.rumble(0.3, 0.2, 0.08)
 		"hit":
 			Fx.flash(Color("8a1010"), minf(0.35, 0.12 + n * 0.01))
-			Fx.shake_by(0.18 + n * 0.01)
+			Fx.shake_by(minf(1.0, 0.18 + n * 0.01))
 			Pad.rumble(minf(1.0, 0.35 + n * 0.02), 0.4, 0.16)
 	if n > 0:
 		Fx.number("−%d" % n, _him.global_position + Vector3(0, 2.0, 0), "hurt")

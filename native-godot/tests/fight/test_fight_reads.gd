@@ -131,3 +131,13 @@ func test_a_star_only_for_a_blow_that_reaches_us() -> void:
 	m.player.global_position += Vector3(9, 0, 9)
 	same(_reads(m).stars().size(), 0, "none once we have stepped away")
 	await stop(m)
+
+
+func test_no_blow_shakes_the_view_away() -> void:
+	var m := await start()
+	m.player.hurt.emit(99999, "hit")
+	await frames(2)
+	check(absf(m.player.camera.h_offset) < 0.1 and absf(m.player.camera.v_offset) < 0.1, "the view stays on the hero: %s" % m.player.camera.h_offset)
+	await frames(60)
+	near(m.player.camera.h_offset, 0.0, 0.001, "and is still again within a second")
+	await stop(m)

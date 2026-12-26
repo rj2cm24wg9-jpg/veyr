@@ -1,13 +1,13 @@
 class_name Story
 extends Node3D
-## Hearthfen's people and what they ask. Main tells it what happened and asks it three things: what X would do before
-## somebody, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
+## Hearthfen's people and what they ask. Main tells it what happened and asks it three things: who and what X could turn to
+## here, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
 
-const PEOPLE: Array[String] = ["mara", "penn", "bramble", "sera", "corrin", "v2", "v3", "child1"]
-const REACH := 3.0
+const PEOPLE: Array[String] = ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2", SecondBell.WIFE]
 const TICK := 0.2
 const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
 const CAMP_BACK := 75.0 ## walked this far off from an empty camp, it fills again
+const READ_REACH := 2.2
 
 var main: Main
 var people: Dictionary = {} ## id -> Villager
@@ -15,7 +15,9 @@ var places: QuestPlaces
 var camp: Array[SliceFoe] = []
 
 var _since := 0.0
-var _turn: Dictionary = {} ## who -> how many times they have been spoken to
+var _decks: Dictionary = {} ## who -> what they have not said yet
+var _last: Dictionary = {} ## who -> what they said last
+var _told: Dictionary = {} ## who -> the bosses whose fall they have spoken of
 var _level := 1
 var _fill := true ## the camp has not been filled since this journey was opened
 
@@ -31,8 +33,9 @@ func _ready() -> void:
 	places = QuestPlaces.make(main.world.wilds.shape)
 	add_child(places)
 	for id in PEOPLE:
-		people[id] = Villager.make(id, main.player)
+		people[id] = Villager.make(id, main.player, places.ground)
 		add_child(people[id])
+	GameData.table("strings") # read now, and not when the first of them is said
 	main.player.progress.changed.connect(_signs)
 	main.player.bag.changed.connect(_signs)
 	begin()
@@ -41,13 +44,17 @@ func _ready() -> void:
 ## A journey starts, is loaded, or begins again.
 func begin() -> void:
 	_level = main.player.progress.level()
-	_turn.clear()
+	_decks.clear()
+	_last.clear()
+	_told.clear()
 	_fill = true
 	_clear_camp()
 	_signs()
 
 
 func _process(dt: float) -> void:
+	main.world.tanic = people.tanic.global_position
+	_listen()
 	_since += dt
 	if _since < TICK:
 		return
@@ -60,16 +67,31 @@ func _process(dt: float) -> void:
 		if QuestBook.active(p, id):
 			_after(id, QuestBook.pass_step(p, main.player.bag, id, _here()))
 	hand_over()
-	if new_level() != "":
-		main.hud.finished("Level %d" % _level, "Health %d, stamina %d, ember %d" % [p.max_hp(), p.max_stamina(), p.max_mana()], "Your blows land harder", 5.0)
+	var up := new_level()
+	if up:
+		main.hud.finished(up.get_slice(" · ", 0), up.substr(up.find(" · ") + 3), "", 5.0)
 		Sound.play(&"reward")
 
 
-## "Level 3 reached", once for each time it is, or "": whoever shows a banner of its own says it there.
+## "Level 3 · Health 118 · Stamina 106", once for each level reached, or "": whoever shows a banner of its own says it there.
+## A new level makes whole again, in a shower of gold.
 func new_level() -> String:
-	var up := main.player.progress.level() > _level
-	_level = main.player.progress.level()
-	return "Level %d reached" % _level if up else ""
+	var hero := main.player
+	var up := hero.progress.level() > _level
+	_level = hero.progress.level()
+	if not up:
+		return ""
+	hero.hp = hero.progress.max_hp()
+	hero.stamina = hero.progress.max_stamina()
+	Fx.burst(40, hero.global_position + Vector3(0, 1.2, 0), 3.0, Color("ffd86a"), 1.2, 0.22, 3.0, -0.5)
+	return "Level %d · Health %d · Stamina %d" % [_level, hero.hp, hero.stamina]
+
+
+## Whoever is being spoken with stands and faces the hero, and half a second longer.
+func _listen() -> void:
+	var who := "" if main._lines.is_empty() else main._speaker
+	for v: Villager in people.values():
+		v.talk = 999.0 if who and GameData.npc(v.id).name == who else minf(v.talk, 0.5)
 
 
 func fell(f: SliceFoe) -> void:
@@ -95,30 +117,23 @@ func hand_over() -> void:
 
 # ------------------------------------------------------------------ what Main asks
 
-## What X would do before whoever is nearest, or {}. Whoever has work to give or to pay for comes before those who only
-## pass the time, and `other` says that somebody Main knows stands here, before whom small talk gives way.
-func near(other := false) -> Dictionary:
-	var best: Villager = null
-	var far := INF
+## Who can be spoken with from here and what can be read, for Main._in_reach.
+func in_reach() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var here := main.player.global_position
 	for v: Villager in people.values():
-		var d := v.global_position.distance_to(main.player.global_position)
-		if d > REACH:
-			continue
-		var business := _business(v.id)
-		if other and not business:
-			continue
-		if not business:
-			d += REACH
-		if d < far:
-			far = d
-			best = v
-	if best == null:
-		return {}
-	var label := "Speak to %s" % GameData.npc(best.id).name
-	var ready := _ready_for(best.id)
-	if ready and QuestBook.step(main.player.progress, ready).k == "give":
-		label = "Give %s the %s" % [GameData.npc(best.id).name, str(GameData.item(QuestBook.step(main.player.progress, ready).item).name).to_lower()]
-	return {"label": label, "act": _speak.bind(best)}
+		if v.global_position.distance_to(here) < Main.TALK_REACH:
+			var act := main._tanic if v.id == "tanic" else main.second_bell.talk if v.id == SecondBell.WIFE else _speak.bind(v)
+			out.append({"at": v.global_position, "tall": 1.94, "wide": 0.38, "label": "Talk · " + GameData.npc(v.id).name, "act": act})
+	var stone := places.ground(Vector2(places.hearth.x, places.hearth.z))
+	if stone.distance_to(here) < READ_REACH and not main.player.progress.marks.has(places.hearth.id):
+		out.append({"at": stone, "label": said("buildInteracts", 1), "act": _read})
+	return out
+
+
+## The words of the live game's own code (Game.ts), by the function they stand in and their place there.
+static func said(where: String, nth: int) -> String:
+	return GameData.table("strings")["game/Game.ts"]["mountGame." + where][nth]
 
 
 ## The followed quest's card, or {} when the road itself is followed.
@@ -141,31 +156,38 @@ func place() -> Variant:
 			var n := QuestBook.count(p, main.player.bag, p.follow)
 			if n[0] >= n[1]:
 				return people[s.npc].global_position
-			if s.item == "mat_copper":
+			var at: Variant = main.nearest(s.item)
+			if at == null and s.item == "mat_copper": # the hill has some when the creek's rocks have given all
 				return GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
-			return main.nearest(s.item)
+			return at
 	return null
 
 
-## The noticeboard and the journal: every quest that can be had here, each {id, name, about, state}.
+## The live noticeboard's list, as far as it can be walked here, and after it whatever else has been taken or answered,
+## which the journal wants: each {id, name, about, state}.
 func notices() -> Array[Dictionary]:
 	var p := main.player.progress
 	var out: Array[Dictionary] = []
-	for id in QuestBook.HERE:
+	var listed := {}
+	for o: Dictionary in GameData.table("loops").first_ten.ORDER:
+		if o.id in QuestBook.HERE:
+			listed[o.id] = o
+	for id: String in listed.keys() + QuestBook.HERE.filter(func(q: String) -> bool: return not listed.has(q) and p.quests.has(q)):
 		var d := QuestBook.def(id)
-		var who: Dictionary = GameData.npc(d.giver)
-		var row := {"id": id, "name": d.name, "state": "", "about": "Ask %s." % who.name}
+		var row := {"id": id, "name": d.name, "state": "", "about": ""}
 		if QuestBook.done(p, id):
 			row.state = "answered"
-			row.about = "Paid %s." % QuestBook.pay_words(id)
 		elif QuestBook.active(p, id):
 			var n := QuestBook.count(p, main.player.bag, id)
 			row.state = "taken"
 			row.about = QuestBook.step(p, id).text + ("   %d / %d" % n if not n.is_empty() else "")
-		elif not QuestBook.known(p, id):
-			row.state = "after Tanic's notice"
-		elif not QuestBook.may(p, id):
-			row.state = "from level %d" % d.level
+		else:
+			var o: Dictionary = listed[id]
+			row.about = "“%s”\n%s. %s.\nPays %s" % [o.get("plea", d.offer[0]), o.who, o.where, QuestBook.pay_words(id)]
+			if not QuestBook.known(p, id):
+				row.state = "after Tanic's notice"
+			elif not QuestBook.may(p, id):
+				row.state = "when you reach level %d" % d.level
 		out.append(row)
 	return out
 
@@ -177,80 +199,102 @@ func follow(id: String) -> void:
 
 # ------------------------------------------------------------------ talking
 
+## What they say, as the live game puts it (quests.ts npcBusiness): first about an open quest that is waiting on them, then
+## what they would ask, then small talk.
 func _speak(v: Villager) -> void:
 	var p := main.player.progress
 	var who: String = GameData.npc(v.id).name
 	var at := v.global_position
-	v.body.talk(5.0)
-	var ready := _ready_for(v.id)
-	if ready:
-		var said: Array = QuestBook.def(ready).thanks if QuestBook.at_last(p, ready) else [QuestBook.step(p, ready).text]
-		main._talk(who, at, said, func() -> void: _after(ready, QuestBook.pass_step(p, main.player.bag, ready, _here(), v.id)))
+	var open := _about(v.id)
+	if open:
+		var s := QuestBook.step(p, open)
+		var pass_ := func() -> void:
+			if _after(open, QuestBook.pass_step(p, main.player.bag, open, _here(), v.id)) == "done":
+				main._talk(who, at, QuestBook.def(open).thanks)
+		if not _ready_for(v.id):
+			main._talk(who, at, ["%s. You have %d of %d." % ([s.text] + QuestBook.count(p, main.player.bag, open))])
+		elif s.k == "give":
+			main._talk(who, at, ["You hand over %d %s." % [s.n, GameData.item(s.item).name]], pass_)
+		else:
+			pass_.call()
 		return
 	for id in QuestBook.HERE:
-		if QuestBook.def(id).giver != v.id:
-			continue
-		if QuestBook.may(p, id):
+		if QuestBook.def(id).giver == v.id and QuestBook.may(p, id):
 			main._talk(who, at, QuestBook.def(id).offer, _take_up.bind(id), "I'll do it")
 			return
-		if QuestBook.active(p, id):
-			main._talk(who, at, [QuestBook.def(id).offer[-1]], follow.bind(id))
-			return
-	main._talk(who, at, [_small_talk(v.id)])
+	main._talk(who, at, _small_talk(v.id))
+
+
+## Read once, as in the live game.
+func _read() -> void:
+	main.player.progress.mark(places.hearth.id)
+	main.hud.say(places.hearth.text, 9.0)
+	Sound.play(&"quest")
 
 
 func _take_up(id: String) -> void:
 	if QuestBook.take_up(main.player.progress, id):
-		main.hud.finished(QuestBook.def(id).name, "Pays " + QuestBook.pay_words(id), "Journal: follow another quest, or the road", 5.0)
+		main.hud.say("New quest: " + QuestBook.step(main.player.progress, id).text, 5.0)
 		Sound.play(&"quest")
 
 
-func _after(id: String, what: String) -> void:
+## Tells what passing a step brought, and gives it back: "", "step" or "done".
+func _after(id: String, what: String) -> String:
 	if what == "":
-		return
+		return what
 	Pad.rumble(0.15, 0.3, 0.12)
 	if what == "step":
-		main.hud.say("%s: %s." % [QuestBook.def(id).name, QuestBook.step(main.player.progress, id).text], 5.0)
+		main.hud.say(QuestBook.step(main.player.progress, id).text, 5.0)
 		Sound.play(&"quest")
-		return
+		return what
 	var p := main.player.progress
 	var last := new_level()
 	hand_over()
 	if not p.owed.is_empty():
 		last += (". " if last else "") + "You can carry no more of these yet. The rest is kept for you."
-	elif last == "":
-		last = "%d of %d Hearthfen notices answered" % [_answered(), QuestBook.HERE.size()]
-	main.hud.finished(QuestBook.def(id).name + " done", "Earned " + QuestBook.pay_words(id), last)
+	main.hud.finished(QuestBook.def(id).name, "Quest complete · " + QuestBook.pay_words(id, " "), last)
 	Sound.play(&"reward")
 	if main.saving:
 		main.save()
+	return what
 
 
-func _answered() -> int:
-	return QuestBook.HERE.filter(func(id: String) -> bool: return QuestBook.done(main.player.progress, id)).size()
-
-
-## News of the last boss to fall, once, then whatever is on their mind.
-func _small_talk(id: String) -> String:
+## What they say when there is no business, by the live game's rules (Game.ts talkTo): news of the last boss to fall, once
+## from each of them, then their lines. Sera and the children say all of theirs; the rest one at a time, none again before
+## all are said, and never the same twice running.
+func _small_talk(id: String) -> Array:
+	var flags := main.player.progress.flags
 	var kind := "villager" if id in ["v1", "v2", "v3"] else ("child" if id.begins_with("child") else id)
-	var lines: Dictionary = GameData.table("npc_reactions").content.MORE_LINES
+	var more: Dictionary = GameData.table("npc_reactions").content.MORE_LINES
+	var lines: Array = more.childAfter if kind == "child" and flags.has("cookie") else more[kind]
+	if kind != "sera" and kind != "child":
+		if not _decks.get(id, []):
+			_decks[id] = lines.duplicate()
+			_decks[id].shuffle()
+			if _decks[id][-1] == _last.get(id, ""):
+				_decks[id].reverse()
+		_last[id] = _decks[id].pop_back()
+		lines = [_last[id]]
+	var fallen := GameData.boss_order.filter(func(b: String) -> bool: return flags.has(GameData.bosses[b].flag))
 	var news: Dictionary = GameData.table("npc_reactions").npc_reactions.BOSS_NEWS.get(kind, {})
-	var said: Array = []
-	for b in GameData.boss_order:
-		if main.player.progress.flags.has(GameData.bosses[b].flag) and news.has(b):
-			said = [news[b]]
-	said = said + (lines.childAfter if kind == "child" and main.player.progress.flags.has("cookie") else lines[kind])
-	var n: int = _turn.get(id, 0)
-	_turn[id] = n + 1
-	return said[n % said.size()]
+	if fallen and news.has(fallen[-1]) and _told.get(id, "") != fallen[-1]:
+		_told[id] = fallen[-1]
+		return [news[fallen[-1]]] + lines
+	return lines
 
 
-## The quest this person can take the next step of right now, or "".
-func _ready_for(npc: String) -> String:
+## The open quest whose step is about this person, or "".
+func _about(npc: String) -> String:
 	for id in QuestBook.HERE:
-		if QuestBook.active(main.player.progress, id) and QuestBook.met(main.player.progress, main.player.bag, id, _here(), npc) and QuestBook.step(main.player.progress, id).get("npc", "") == npc:
+		if QuestBook.step(main.player.progress, id).get("npc", "") == npc:
 			return id
 	return ""
+
+
+## That quest, if its step can be taken right now, or "".
+func _ready_for(npc: String) -> String:
+	var id := _about(npc)
+	return id if id and QuestBook.met(main.player.progress, main.player.bag, id, _here(), npc) else ""
 
 
 func _offers(npc: String) -> bool:
@@ -262,6 +306,7 @@ func _business(npc: String) -> bool:
 
 
 func _signs() -> void:
+	places.glow(not main.player.progress.marks.has(places.hearth.id))
 	for v: Villager in people.values():
 		v.show_sign(Villager.PAY if _ready_for(v.id) else (Villager.OFFER if _offers(v.id) else Villager.NOTHING))
 

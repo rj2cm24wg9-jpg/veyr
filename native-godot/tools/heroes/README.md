@@ -12,6 +12,7 @@ armour as they lie on each of the five, and the moves. Nothing in that folder is
 | 5 | `thin.mjs` | Four lighter versions of each, at most 1.5, 4, 10 and 25 mm off |
 | 6 | `bake.gd` | Writes the `.res` files the game loads |
 | 7 | `pictures.mjs`, then import again | Sets how the graphics card's pictures are compressed |
+| 8 | `run.mjs --only held`, its `.webp` files to `art/held`, import, `pictures.mjs`, import, `bake_held.gd` | Weapons, tools and shields; each found model has its row in `data/models.json` |
 
 Steps 1 and 2 need Blender 5.3 with the MPFB 2.0.18 add-on and its packs: `Docs/art/CHARACTER_PIPELINE.md`.
 

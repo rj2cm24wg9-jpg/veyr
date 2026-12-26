@@ -42,6 +42,18 @@ func test_the_key_in_cookies_back_is_told_every_time() -> void:
 	_done()
 
 
+## A goblin strikes again well within six seconds, and with the sound off its blow has to be read every time.
+func test_a_blow_is_told_every_time() -> void:
+	for kind: String in ["growl", "draw"]:
+		await _hear([kind])
+		await frames(100)
+		var left: float = _words._rows[0].left
+		await _hear([kind])
+		check(_words._rows[0].left > left + 1.0, "%s, the next blow" % kind)
+		same(_words.shown().size(), 1, "%s, in one line" % kind)
+		_done()
+
+
 func test_what_comes_from_under_the_hill() -> void:
 	var here := Sound.ear()
 	same(SoundCaptions.kind_of(&"thud", here + Vector3.DOWN * 3.6), "knocks", "three knocks")

@@ -16,7 +16,9 @@ import { __STANCE } from "/src/game/engine/hall.ts";
 import { Poser, buildRealisticHuman, poseHuman } from "/src/game/engine/rig.ts";
 import { hitWindow } from "/src/game/engine/anim/markers.ts";
 import { advanceHumanGait, gaitCadence, strideAmp } from "/src/game/engine/procedural-locomotion.ts";
-import { secondHold, styleOf, weaponModel } from "/src/game/play/weapons.ts";
+import { GLB_HELD, secondHold, styleOf, weaponModel } from "/src/game/play/weapons.ts";
+import { resolveWeapons01Held, weapons01Steel, weapons01Url } from "/src/game/engine/weapons01.ts";
+import { PLAY_ITEMS } from "/src/game/data/items.ts";
 
 type Any = any; // private fields are read here on purpose
 export const PEOPLE: PersonId[] = ["hallam", "edric", "aldric", "corin", "isolde"];
@@ -259,11 +261,72 @@ async function moves(who: PersonId, hold: string, shield: boolean) {
   return `${id}: ${list.length} clips, ${size}`;
 }
 
+// --------------------------------------------------------------------------------------------------------- held things
+
+/** Everything that lies in a hand, as the browser game shows it above Low: `plain` shapes have a colour and a shine at every point, the others a picture. */
+async function held() {
+  const ids = Object.values(PLAY_ITEMS as Any).filter((d: Any) => (d.slot === "main" && d.id !== "wpn_fists") || d.moveset === "shield").map((d: Any) => d.id as string), models = new Map<string, THREE.Object3D>(), steel = new Map<string, Any>();
+  for (const id of ids) {
+    // the Stump Shield is the wooden one of weapons.ts (WOODEN), which is not handed out
+    const file = resolveWeapons01Held({ id }), own: Any = file ? { url: weapons01Url(file.file), ...file.fit } : id === "arm_stump_shield" ? { url: "/models/shared_shield_round_wood.glb", rot: [0, 0, 0], at: [0, -0.28, 0.012], scale: 0.7 } : GLB_HELD[id];
+    if (!own) { models.set(id, weaponModel(id)); continue; }
+    const body = (await loadGobkit(own.url)).scene.clone(true), out = new THREE.Group();
+    body.rotation.set(own.rot[0], own.rot[1], own.rot[2]); body.scale.setScalar(own.scale); body.position.set(own.at[0], own.at[1], own.at[2]);
+    models.set(id, out.add(body)); steel.set(id, weapons01Steel(own.url));
+  }
+  // the painted ones take the place of their stand-ins once they are loaded: until nothing has changed for three seconds
+  const state = () => [...models.values()].map((m) => { let k = ""; m.traverse((o) => (k += o.uuid[0] + o.uuid[1] + o.uuid[2] + o.uuid[3])); return k; }).join();
+  for (let was = state(), calm = 0; calm < 12; ) { await new Promise((r) => setTimeout(r, 250)); const now = state(); calm = now === was ? calm + 1 : 0; was = now; }
+  const raw = new Raw(), list: Any = {}, gl = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: false }), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  gl.outputColorSpace = THREE.LinearSRGBColorSpace;
+  /** a picture as numbers of its own kind, `code` having the last word on them */
+  const paint = async (name: string, size: number, maps: Record<string, Any>, code: string) => {
+    gl.setSize(size, size, false);
+    const none = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); none.needsUpdate = true;
+    const uniforms = Object.fromEntries(Object.entries(maps).map(([k, v]) => [k, { value: v ?? none }]));
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, depthTest: false, vertexShader: "varying vec2 at; void main() { at = vec2(uv.x, 1.0 - uv.y); gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: Object.keys(maps).map((k) => `uniform sampler2D ${k};`).join("") + "varying vec2 at; vec3 painted(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); } void main() { " + code + " }" }));
+    gl.render(new THREE.Scene().add(quad), cam);
+    const blob: Blob = await new Promise((r) => gl.domElement.toBlob((b) => r(b!), "image/webp", 0.92));
+    const res = await fetch("/__save/" + name + ".webp", { method: "POST", body: blob }); if (!res.ok) throw new Error(name + " not saved");
+  };
+  for (const [id, model] of models) {
+    model.updateMatrixWorld(true);
+    const parts: Any[] = [], meshes: THREE.Mesh[] = [];
+    model.traverse((o: Any) => { if (o.isMesh) meshes.push(o); });
+    if (!meshes.length) throw new Error(id + " is nothing");
+    for (const [k, m] of meshes.entries()) {
+      const g = m.geometry, mat = m.material as Any, key = `${id}/${k}`, n = g.attributes.position.count, turn = new THREE.Matrix3().getNormalMatrix(m.matrixWorld), v = new THREE.Vector3(), at = new Float32Array(n * 3), up = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(g.attributes.position as Any, i).applyMatrix4(m.matrixWorld).toArray(at, i * 3); v.fromBufferAttribute(g.attributes.normal as Any, i).applyMatrix3(turn).normalize().toArray(up, i * 3); }
+      raw.put(key + "/at", at); raw.put(key + "/normal", up);
+      raw.put(key + "/face", Int32Array.from(g.index ? g.index.array : { length: n }, (x: Any, i) => (g.index ? x : i)));
+      if (mat.map) {
+        if (parts.some((p) => p.map)) throw new Error(id + " has two pictures");
+        raw.put(key + "/uv", Float32Array.from({ length: n * 2 }, (_, i) => g.attributes.uv.getComponent(i >> 1, i & 1)));
+        const size = Math.min(1024, mat.map.image.width), s = steel.get(id), tone = `vec4 c = texture2D(map, at); c.rgb *= vec3(${mat.color.toArray().map((x: number) => x.toFixed(4))}); ` + (s ? `float high = max(c.r, max(c.g, c.b)), blue = (c.b - c.r) / max(high, 0.001), steel = smoothstep(0.05, 0.2, blue) * (1.0 - smoothstep(${s.cold.toFixed(2)}, ${(s.cold + 0.1).toFixed(2)}, blue)) * smoothstep(0.004, 0.016, high); ` : "float steel = 0.0; ");
+        await paint(id + "_base", size, { map: mat.map }, tone + `c.rgb = mix(c.rgb, min(vec3(0.7), dot(c.rgb, vec3(0.3, 0.59, 0.11)) * ${(s?.light ?? 1).toFixed(2)} * vec3(1.03, 1.0, 0.95)), steel); gl_FragColor = vec4(painted(c.rgb), 1.0);`);
+        const shine = !!(s || mat.roughnessMap || mat.metalnessMap || mat.aoMap);
+        if (shine) await paint(id + "_orm", size, { map: mat.map, r: mat.roughnessMap, m: mat.metalnessMap, o: mat.aoMap }, tone + `gl_FragColor = vec4(texture2D(o, at).r, mix(texture2D(r, at).g * ${mat.roughness.toFixed(3)}, 0.42, steel), mix(texture2D(m, at).b * ${mat.metalness.toFixed(3)}, 0.85, steel), 1.0);`);
+        if (mat.normalMap) await paint(id + "_normal", size, { n: mat.normalMap }, "gl_FragColor = vec4(texture2D(n, at).rgb, 1.0);");
+        parts.push({ map: true, shine, normal: !!mat.normalMap, rough: mat.roughness, metal: mat.metalness, glow: mat.emissiveMap ? mat.emissiveIntensity : 0 });
+      } else {
+        const c = g.attributes.color, col = new Float32Array(n * 3), p = g.attributes.pbr, k3 = new THREE.Color(), glows = !!mat.emissive && mat.emissive.getHex() !== 0 && mat.emissiveIntensity > 0;
+        for (let i = 0; i < n; i++) { k3.copy(mat.vertexColors && c ? v.fromBufferAttribute(c as Any, i) && k3.setRGB(v.x, v.y, v.z) : mat.color); if (mat.vertexColors && c) k3.multiply(mat.color); k3.convertLinearToSRGB().toArray(col, i * 3); }
+        raw.put(key + "/colour", col);
+        raw.put(key + "/metal", Uint8Array.from({ length: n }, (_, i) => ((p ? p.getY(i) : (mat.metalness ?? 0)) > 0.4 ? 1 : 0)));
+        parts.push({ map: false, glow: glows ? mat.emissiveIntensity : 0, light: glows ? mat.emissive.clone().convertLinearToSRGB().toArray() : [0, 0, 0] });
+      }
+    }
+    list[id] = parts;
+  }
+  return `held: ${models.size} things, ${Object.values(list).filter((p: Any) => p.some((x: Any) => x.map)).length} painted, ${await raw.save("held", { things: list })}`;
+}
+
 const pairs = PEOPLE.flatMap((who) => Object.keys(HOLDS).flatMap((h) => (h === "bow" ? [[who, h, false]] : [[who, h, false], [who, h, true]]) as [PersonId, string, boolean][]));
 const jobs: Record<string, () => Promise<string>> = {
   ...Object.fromEntries(PEOPLE.map((w) => ["person_" + w, () => person(w)])),
   ...Object.fromEntries(LETTERS.map((l) => ["suit_" + l, () => suit(l)])),
   ...Object.fromEntries(pairs.map(([w, h, s]) => [`moves_${w}_${h}${s ? "_shield" : ""}`, () => moves(w, h, s)])),
+  held,
   colours: async () => {
     const lin = (hex: number) => new THREE.Color(hex).toArray();
     return new Raw().save("colours", {

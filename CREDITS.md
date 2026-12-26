@@ -310,18 +310,23 @@ Model created with Meshy – CC BY 4.0 License
 - `native-godot/art/people/tanic.glb`: Tanic, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/people/penn.glb`: The Weary Peasant, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/people/corrin.glb`: The Jovial Craftsman, Meshy library (author unknown). Changed for Veyrmarch.
-- `native-godot/art/people/edda.glb`: Village Maiden, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/mabry.glb`: Steadfast Miner, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/harl.glb`: Mineshaft Mouser, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/people/wife.glb`: Village Maiden, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/people/wren.glb`: Forest Apprentice, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/fire.glb`: Fire Pit, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/hide.glb`: Common Dwelling Tent, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/caves/chest.glb`: Woodland Overgrown Chest, Meshy Community (author unknown). Changed for Veyrmarch.
 - `native-godot/art/caves/lantern.glb`: Rustic Lantern, Meshy Community (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/laid_table.glb`: Abbey Long Table, Weathered Wooden Stool and Wooden Bowl of Stew, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/bowl.glb`: Wooden Bowl of Stew, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/gather/over_rock_copper_a.glb`: Golden Ore Cluster, Meshy library (author unknown). Changed for Veyrmarch.
 
 Not required by the licence (CC0 1.0); credited anyway:
 
 - `native-godot/art/gather/over_rock_flint_a.glb`: [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, Poly Haven.
 - `native-godot/art/gather/over_plant_nettle_a.glb`: [Nettle Plant](https://polyhaven.com/a/nettle_plant) by Rob Tuytel and Rico Cilliers, Poly Haven.
-- `native-godot/art/people/mabry.glb`: Medieval Peasant Woman by Mint.
+- `native-godot/art/people/edda.glb`: Medieval Peasant Woman by Mint.
 - `native-godot/art/people/mara.glb`: Female Welder by Mint.
 - `native-godot/art/people/bramble.glb`: Medieval Town Guard by Mint.
 - `native-godot/art/people/sera.glb`: Elf Archer Character by Mint.

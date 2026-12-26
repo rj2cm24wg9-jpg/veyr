@@ -42,6 +42,8 @@ keepStorage();
 applyFlags();
 applyHudText();
 applyPlatform();
+// the page's own watch over this download (index.html) can stand down
+(window as { __veyrUp?: boolean }).__veyrUp = true;
 const root = createRoot(document.getElementById("root")!);
 // `?ui=sheet` draws the component sheet instead of the game (U-01).
 if (new URLSearchParams(location.search).get("ui") === "sheet") {

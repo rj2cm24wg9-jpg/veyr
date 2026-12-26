@@ -99,10 +99,10 @@ export default function App() {
             g.dispose();
           };
         } catch (e) {
-          setError(String((e as Error)?.message ?? e));
+          setError(`This device could not start WebGL: ${String((e as Error)?.message ?? e)}`);
         }
       })
-      .catch((e) => setError(String(e)));
+      .catch(() => setError("The game could not be downloaded. Check the connection. Your saves are not touched."));
     return () => {
       alive = false;
       dispose?.();
@@ -138,7 +138,7 @@ export default function App() {
           {/* a .vm-qr box inside: the controller must be able to work it, or a console that fails here has no way on */}
           <div className="vm-qr">
             <div className="vm-qr-card">
-              <p>This device could not start WebGL: {error}</p>
+              <p>{error}</p>
               <button className="vm-mbtn primary" autoFocus onClick={() => location.reload()}>Start again</button>
             </div>
           </div>
@@ -153,7 +153,7 @@ export default function App() {
         api?.press("bag");
       }} />
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
-      <StallGuard />
+      <StallGuard api={api} />
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
       {!loadingZone && hud?.mode === "play" && !hud.home?.building && !hud.banner && !hud.tip && !hud.prompt && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>

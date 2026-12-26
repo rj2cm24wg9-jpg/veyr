@@ -361,6 +361,9 @@ export type GameApi = {
   /** Turn the previewed character, in radians (drag on the selection screen). */
   spinPreview: (dx: number) => void;
   toTitle: () => void;
+  /** What giving up on the zone being waited for would do, in words for a button; null when nothing can be given up. */
+  loadingExit: () => string | null;
+  leaveLoading: () => void;
   cancelMouse: (attack: boolean, block: boolean) => void;
   setStick: (x: number, y: number) => void;
   setSprint: (on: boolean) => void;
@@ -2690,7 +2693,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!p) {
       p = (async () => {
         zoneLoadStage.set(z, "chunk");
-        const [builder, { buildCaveMouths }] = await Promise.all([load(), import("./world/caveMouths")]);
+        // everything it needs is here before anything is built: a zone left half made would be entered without its foes and doors
+        const [builder, { buildCaveMouths }] = await Promise.all([load(), import("./world/caveMouths"), ...Object.values(BOSSES).filter((d) => d.zone === z).map((d) => BOSS_FACTORIES[d.id]?.())]);
         npcQuality.detail = quality === "low" ? 0 : 1; // zone builders read it too (mire_battlement.ts)
         zoneLoadStage.set(z, "build");
         const b = await builder(zoneEnv(z));
@@ -2737,15 +2741,33 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function loadTravelZone(z: ZoneId): Promise<boolean> {
     const load = ensureZone(z);
-    if (zoneLoads.get(z) !== load || loadingZone === z) return load;
+    if (zoneLoads.get(z) !== load) return load;
+    if (loadingZone === z && zoneWait) return zoneWait;
     loadingZone = z;
     push();
-    void load.then(() => {
-      if (loadingZone !== z) return;
+    const wait = (zoneWait = orLeft(load));
+    void wait.then(() => {
+      if (zoneWait !== wait) return;
+      zoneWait = null;
       loadingZone = null;
       push();
     });
-    return load;
+    return wait;
+  }
+  let zoneWait: Promise<boolean> | null = null;
+  /** ends the wait for a zone the player is looking at */
+  let leaveZone: (() => void) | null = null;
+  /** A zone's load, or false once the player gives up on it. The download goes on: the next try may find it done. */
+  function orLeft(load: Promise<boolean>): Promise<boolean> {
+    return new Promise((done) => {
+      const leave = () => end(false);
+      const end = (ok: boolean) => {
+        if (leaveZone === leave) leaveZone = null;
+        done(ok);
+      };
+      leaveZone = leave;
+      void load.then(end);
+    });
   }
 
   const mobKey = new Map<Mob, string>();
@@ -4730,9 +4752,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!o || !mapHere || id === mapHere || !discovered.has(id)) return;
     mode = "play";
     push();
-    heartbeat()
-      .then(() => rpc<{ zone: ZoneId; x: number; z: number }>("vm_travel", { p_shrine: id }))
-      .then(async (r) => {
+    const to = SHRINES.find((s) => s.id === id)?.zone;
+    // the land first: the realm moves you at once, and must not do so for a place that never arrives
+    (to ? loadTravelZone(to) : Promise.resolve(true))
+      .then(async (ok) => {
+        if (online !== o || P.dead) return;
+        if (!ok) return say("The way is blocked. Try again in a moment.");
+        await heartbeat();
+        const r = await rpc<{ zone: ZoneId; x: number; z: number }>("vm_travel", { p_shrine: id });
         if (online !== o) return;
         if (!(await loadTravelZone(r.zone))) return say("That road is not open yet.");
         fadeThen(() => {
@@ -4769,7 +4796,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.action !== "none" && P.action !== "gather") return waystoneRefusal("Finish what you're doing before travelling.");
     travelling = true;
     try {
-      if (!await ensureZone(zone)) return waystoneRefusal("That road is not open yet.");
+      if (!await loadTravelZone(zone)) return waystoneRefusal("That road is not open yet.");
       if (online !== o || P.dead) return;
       if (!recallSafe()) return waystoneRefusal("The Home Stone won't answer during combat.");
       await (o.realm.backend as SoloBackend).moveByWaystone(o.charId, o.worldId, { zone, ...at });
@@ -4863,8 +4890,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         say("The road unrolls…");
         void loadTravelZone(p.to).then((ok) => {
           travelling = false;
-          if (ok) travel(p);
-          else say("The way is blocked. Try again in a moment.");
+          if (ok) return travel(p);
+          say("The way is blocked. Try again in a moment.");
+          // off the road's edge, or the next frame would set out again
+          const w = toWorld(p.from, p.x, p.z);
+          const d = Math.hypot(P.x - w.x, P.z - w.z) || 1;
+          if (p.edge && P.zone === p.from && d < p.r) {
+            P.x += ((P.x - w.x) / d) * (p.r - d + 0.4);
+            P.z += ((P.z - w.z) / d) * (p.r - d + 0.4);
+          }
         });
         return;
       }
@@ -9592,6 +9626,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       titleCam();
       push();
     },
+    loadingExit: () => !leaveZone ? null : mode === "dead" ? "Wake in Hearthfen" : mode === "play" || mode === "map" ? "Turn back" : "Leave this world",
+    leaveLoading: () => leaveZone?.(),
     cancelMouse(attack, block) {
       if (attack) {
         P.holding = false;
@@ -9937,7 +9973,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (mem.x !== null && mem.z !== null) {
         const zone = savedZone(mem.zone ?? (mem.dungeon ? "castle" : "over"), !realm.solo);
         if (zone && !zones.has(zone)) {
-          const ready = await ensureZone(zone);
+          const ready = await orLeft(ensureZone(zone));
           if (disposed || !isCurrent()) return;
           if (!ready) throw new Error(`Couldn't load ${ZONES[zone].name}. Try entering the world again.`);
         }

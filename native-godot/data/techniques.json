@@ -1,0 +1,10 @@
+{
+"bloodrush":{"id":"bloodrush","discipline":"melee","name":"Bloodrush","level":5,"mark":"beast","rank":1,"text":"A kill makes your next blow within 5 seconds a certain critical."},
+"reaping":{"id":"reaping","discipline":"melee","name":"Reaping Arc","level":12,"mark":"warden","rank":1,"text":"The third blow of a light chain sweeps half as wide again and reaches further, catching everything around you."},
+"shockguard":{"id":"shockguard","discipline":"guard","name":"Shockguard","level":6,"mark":"hand","rank":1,"text":"A parry staggers every foe within 3 metres, not only the one you turned."},
+"laststand":{"id":"laststand","discipline":"guard","name":"Last Stand","level":10,"mark":"buried","rank":2,"text":"A blow that would kill you leaves you on one health and untouchable for a moment. Once every 3 minutes."},
+"cinderstep":{"id":"cinderstep","discipline":"ember","name":"Cinder Step","level":8,"mark":"ember","rank":1,"text":"Rolling through an attack scatters cinders that burn every foe within 2.5 metres."},
+"kindled":{"id":"kindled","discipline":"ember","name":"Kindled Blade","level":14,"mark":"ember","rank":2,"text":"Casting Ember kindles your weapon for 6 seconds: the next blow that lands bursts into fire around the foe."},
+"slipstream":{"id":"slipstream","discipline":"way","name":"Slipstream","level":6,"mark":"step","rank":1,"text":"Rolling through an attack gives the roll's stamina back and a short burst of speed."},
+"glint":{"id":"glint","discipline":"way","name":"Seeker's Eye","level":9,"mark":"trail","rank":1,"text":"Hidden caches and unread rune stones within 45 metres show on the minimap."}
+}

@@ -1,0 +1,5 @@
+{
+"trinket_ward":{"LASTS":{"on":1.5,"off":0.8,"kept":0.55},"NOTES":3,"PANES":9,"SIDES":28},
+"worn_trinket":{"ASIDE":0.24,"BRONZE":[168,110,64],"CUFF":[0,62,0],"GEMS":{"trk_home_amethyst_ring":[[134,82,196],[196,156,240],[168,110,64]],"trk_home_sapphire_amulet":[[36,82,186],[92,144,232],[186,192,200]],"trk_home_ruby_amulet":[[176,28,42],[244,120,116],[188,142,66]]},"GOLD":[188,142,66],"NOTE":[[206,150,66],[255,224,150]],"PIVOT":[0,0.062,0],"PLACES":{"trk_hound_bell":{"bone":"hips","at":[-0.265,0.07,-0.17],"swings":true},"trk_home_sapphire_amulet":{"bone":"chest","at":[0,0,0]},"trk_home_ruby_amulet":{"bone":"chest","at":[0,0,0]},"trk_home_amethyst_ring":{"bone":"handR","at":[0,0,0]}},"RED":[158,46,38],"SILK":[156,102,204],"SILVER":[186,192,200],"WORN_TRINKETS":["trk_hound_bell","trk_home_sapphire_amulet","trk_home_ruby_amulet","trk_home_amethyst_ring"]},
+"cookie_gifts":{"BLADE_GRIP":0.128,"BRASS":[196,142,66],"COOKIE_BLADE_URL":"/models/shared_weapon_sword_cookie.glb","COOKIE_PICK_URL":"/models/shared_tool_pickaxe_cookie.glb","DARK":[44,34,30],"IVORY":[214,198,168],"PICK_GRIP":0.12,"RED":[168,62,50],"WORN":[150,104,46]}
+}

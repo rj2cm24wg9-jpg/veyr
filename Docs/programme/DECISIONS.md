@@ -5,7 +5,7 @@ Every decision is **open** until the owner records a choice here. Only the owner
 | ID | Question | Options | Recommendation (not approval) | Status | Owner's choice | Date | Reason |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | How do Marks and Talents fit together? | (a) keep both; (b) remove Talents; (c) evidence-gated Disciplines | (c) | open | — | — | — |
-| D2 | Which platform is production? | Web / Unity / hybrid | Web; freeze Unity; re-evaluate after the gate (Q-07 deferred) | open | — | — | — |
+| D2 | Which platform is production? | Web / Unity / hybrid | Web; freeze Unity; re-evaluate after the gate (Q-07 deferred) | approved | None of the three: Godot, for Xbox first. The web game is the backup and the reference | 25 Dec 2026 | The owner's words: "From this point onwards, Godot is the permanent primary engine for Veyrmarch, and Xbox is our primary target platform. All future development should build upon the Godot version." |
 | D3 | Should `main` become the production branch? | (a) merge PR #1 (fast-forward), switch Vercel to `main`; (b) keep deploying from the Devin branch | (a) after P0-03a evidence | open | — | — | — |
 | D4 | What art direction for characters? | (a) KayKit proportions; (b) custom stylised-real base | (b) for the player and named NPCs; KayKit for crowds | open | — | — | — |
 | D5 | What art budget? | £0 / modest commissions / an outsourced team | Modest: the player base and rig first; boss models only after their mechanics are playable | open | — | — | — |

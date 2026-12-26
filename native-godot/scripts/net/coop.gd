@@ -309,7 +309,7 @@ func _puppet(paper: Array) -> void:
 	f.asked.connect(func(foe: SliceFoe, n: int, _from: Vector3) -> void:
 		if not foe.burnt: # a blow comes from where we stand
 			stand_here()
-		Net.send(&"burn" if foe.burnt else &"hit", [foe.number, n] if foe.burnt else [foe.number, n, false]))
+		Net.send(&"burn" if foe.burnt else &"hit", [foe.number, n] if foe.burnt else [foe.number, n, foe.heavy]))
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
@@ -538,6 +538,8 @@ static func _stands(foe: Node3D) -> bool:
 ## A friend's blow lands on a foe of ours.
 func _strike(f: Friend, foe: Node3D, n: int, heavy: bool, fire: bool) -> void:
 	if foe is SliceFoe:
+		foe.burnt = fire
+		foe.heavy = heavy
 		foe.take_hit(n, f.trail.last)
 		return
 	var b := Blow.of(n, f.trail.last, "friend:%d" % f.id, heavy, fire)

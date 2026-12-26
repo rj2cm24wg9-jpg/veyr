@@ -116,6 +116,23 @@ func test_a_parry_opens_him_only_to_the_beak() -> void:
 	await stop(m)
 
 
+func test_a_heavy_blow_from_behind_stops_him() -> void:
+	var m := await start()
+	var b := await face_him(m, Vector3(0, 0, 5))
+	do(b, "spin")
+	var him := OldFoe.on(b)
+	var back := b.global_position + b.global_basis.z * 2.0
+	var had := b.hp
+	same(him.take(Blow.of(20, back, "me")), 20, "a light one does not")
+	same(b.move, "spin", "he goes on")
+	same(him.take(Blow.of(20, back, "me", true)), 26, "a heavy one is worth more")
+	same([b.move, b.state, had - b.hp], ["", SliceFoe.RECOVER, 46.0], "and breaks off what he was at")
+	check(await until(b, SliceFoe.CHASE) in range(55, 75), "for a second")
+	same(him.take(Blow.of(20, b.global_position - b.global_basis.z * 2.0, "me", false, true)), 30, "and he is weak to fire")
+	him.free()
+	await stop(m)
+
+
 func test_the_three_phases() -> void:
 	var m := await start()
 	var p: VillageHero = m.player

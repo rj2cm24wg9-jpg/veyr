@@ -219,6 +219,57 @@ func test_a_parry_opens_him() -> void:
 	await stop(m)
 
 
+## A blow as the hero's own, heavy or of fire, from his face or from behind: what the hero is told it took.
+func _strikes(b: Bram, heavy: bool, fire := false, behind := false) -> int:
+	var him := OldFoe.on(b)
+	var took := him.take(Blow.of(20, b.global_position + -b.global_basis.z * (-2.0 if behind else 2.0), "me", heavy, fire))
+	him.free()
+	return took
+
+
+func test_a_heavy_blow_from_behind_staggers_him() -> void:
+	var m := await _to_bram()
+	var b: Bram = await _face_him(m, 5.0)
+	same([_strikes(b, false), _strikes(b, false, false, true), _strikes(b, true), _strikes(b, true, true)], [20, 20, 20, 30], "steel, and an ember for half as much again")
+	same([b.hp, b.now], [510.0, Bram.STALK], "none of which moves him")
+	same([_strikes(b, true, false, true), b.hp, b.now], [26, 484.0, Bram.HURT], "a heavy blow into his back does")
+	b._go(Bram.CHARGE, 1.0)
+	_strikes(b, true, false, true)
+	same(b.now, Bram.CHARGE, "not out of a charge")
+	b._go(Bram.LEAP_TELL, 1.0)
+	same([_strikes(b, true, false, true), b.now], [20, Bram.LEAP_TELL], "nor on his way into the air")
+	b._go(Bram.STALK, 1.0)
+	_strikes(b, true, false, true)
+	check(await _until(b, Bram.STALK, 60), "and he is himself again soon")
+	await stop(m)
+
+
+func test_heavy_blows_wear_his_footing_down() -> void:
+	var m := await _to_bram()
+	var b: Bram = await _face_him(m, 5.0)
+	var web: Dictionary = GameData.table("boss_moves").poise.bram
+	var blows := 0
+	while b.now != Bram.STAGGER and blows < 20:
+		_strikes(b, true)
+		blows += 1
+	same(blows, ceili(float(web.max) / float(web.heavy)), "as many as in the web game")
+	same(_strikes(b, false), 26, "then he stands open")
+	b._go(Bram.STALK, 1.0)
+	b._cool = 99.0
+	for i in 12:
+		b.hp = 600.0
+		_strikes(b, true)
+	same(b.now, Bram.STALK, "and it does not give again at once")
+	b._braced = 0.0
+	b._footing = 50.0
+	b._unstruck = 0.0
+	await frames(170)
+	near(b._footing, 50.0, 0.01, "a moment's rest gives nothing back")
+	await frames(70)
+	check(b._footing > 55.0, "a longer one does: %.1f" % b._footing)
+	await stop(m)
+
+
 func test_he_pays_once_and_it_is_kept() -> void:
 	Main.saving = true
 	var m := await _to_bram()

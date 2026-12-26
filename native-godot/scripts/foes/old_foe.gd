@@ -63,9 +63,15 @@ func take(b: Blow) -> int:
 	if not foe.alive():
 		return 0
 	foe.burnt = b.fire
-	foe.take_hit(b.damage, b.from)
+	foe.heavy = b.heavy
+	var much := foe.worth(b.damage, b.from)
+	if much == 0:
+		return 0
+	if key and foe.in_the_back(b.from):
+		Fx.number("Back-stitch!", foe.global_position + Vector3(0, 3.6, 0), "crit")
+	foe.take_hit(b.damage, b.from) # it reckons the same for itself, or the host does
 	_read()
-	return b.damage
+	return much
 
 
 ## A friend's foe is the host's to stagger.

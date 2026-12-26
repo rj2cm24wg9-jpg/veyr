@@ -11,6 +11,8 @@ that package left it: what was earned since is kept, but only this version and l
   each weapon has its own reach and speed. A blow met at the last moment opens the foe for a riposte, a stab in the back counts more,
   and a guard without breath breaks. Health mends by itself once nobody has hit you for six seconds, and running costs breath only in
   a fight. The camera stands further back, as it does there.
+- **Cookie and Bram** can be caught out as in the browser game: a heavy blow into the back is worth more and breaks off what they were
+  at, though not in the air or in a charge. Heavy blows wear Bram's footing down until he drops open. An ember hurts both of them more.
 - **Foes** of the browser game stand in the land, where they stand there: wolves in the forest, three goblins and a redcap at the camp
   on stilts with their warlord close by, soldiers by the castle road. They have the browser game's bodies, circle you, take turns,
   call each other and run when hurt; each blow is painted on the ground before it lands. They pay what they pay there, and stand

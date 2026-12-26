@@ -5,11 +5,11 @@ extends SliceFoe
 ## costs is web/src/game/play/bosses/bram.ts; the numbers it shares are read from data/boss_fights.json and boss_moves.json.
 ## He is a SliceFoe to everybody else: `state` says what kind of moment it is, `now` which.
 
-enum { DORMANT, INTRO, STALK, WIND, SWING, CHARGE_TELL, CHARGE, LEAP_TELL, LEAP, SLAM, REST, ENRAGE, STAGGER }
+enum { DORMANT, INTRO, STALK, WIND, SWING, CHARGE_TELL, CHARGE, LEAP_TELL, LEAP, SLAM, REST, ENRAGE, STAGGER, HURT }
 
 const KIND := {
 	DORMANT: IDLE, INTRO: CHASE, STALK: CHASE, WIND: TELL, SWING: STRIKE, CHARGE_TELL: TELL, CHARGE: STRIKE, LEAP_TELL: TELL,
-	LEAP: STRIKE, SLAM: RECOVER, REST: RECOVER, ENRAGE: RECOVER, STAGGER: RECOVER,
+	LEAP: STRIKE, SLAM: RECOVER, REST: RECOVER, ENRAGE: RECOVER, STAGGER: RECOVER, HURT: RECOVER,
 }
 const GREETING := "You cut the old wood. Now the old wood cuts back."
 const RAGES := "The forest rages!"
@@ -23,6 +23,7 @@ const LEAP_WIDE := 2.8
 ## A parry in this game leaves a foe open for a second longer; his takes 0.4 more to shake off.
 const PARRIED := 1.4
 const LIES := 20.0
+const COMMITTED: Array[int] = [DORMANT, INTRO, ENRAGE, LEAP, SLAM, CHARGE] ## nothing breaks these off
 
 var now := DORMANT
 var phase := 1
@@ -40,6 +41,9 @@ var _aim_at := Vector3.ZERO
 var _from := Vector3.ZERO
 var _caught: Array[Node3D] = []
 var _pressed := 0.0
+var _footing := 0.0 ## heavy blows wear it down; at nothing he reels (web BossPoise)
+var _unstruck := 0.0
+var _braced := 0.0 ## seconds in which it does not give
 var _roots: Array = [] ## [where, seconds left, how wide, how long, damage or 0, mark]
 var _called: Array[SliceFoe] = []
 var _lane: MeshInstance3D
@@ -97,7 +101,7 @@ func hear(r: PackedFloat32Array) -> void:
 	_aim_at = centre + Vector3((code >> 8 & 127) - 64, 0, int(clock) / 16 - 64) / 60.0 * float(_boss.r)
 	max_hp = maxf(1.0, r[7])
 	hp = clampf(r[6], 1.0, max_hp)
-	var next := clampi(code & 15, DORMANT, STAGGER)
+	var next := clampi(code & 15, DORMANT, HURT)
 	if next != now:
 		_go(next, _long(next))
 	_clock = fmod(clock, 16.0)
@@ -113,15 +117,61 @@ func _long(s: int) -> float:
 		LEAP_TELL: return _fight.LEAP_TELL
 		LEAP: return _fight.LEAP_AIR
 		INTRO: return 3.0
+		HURT: return 0.75
 	return 1.0
 
 
 func take_hit(n: int, from: Vector3) -> void:
-	if now in [DORMANT, INTRO, ENRAGE]:
+	var much := worth(n, from)
+	if much == 0:
 		return
-	super(n, from)
+	var back := in_the_back(from)
+	super(n if puppet else much, from)
 	if state != DEAD and not puppet:
+		if back and now != STAGGER and not now in COMMITTED:
+			_go(HURT, _long(HURT))
+		elif not back and _gives_way() and not now in COMMITTED and not now in [STAGGER, HURT]:
+			Fx.number("Poise broken!", global_position + Vector3(0, 2.6, 0), "crit")
+			_go(STAGGER, float(_poise().stagger))
 		Fx.burst(8, global_position + Vector3(0, 1.4, 0) + (from - global_position).normalized() * 0.5, 3.5, Color("ffe6b8"), 0.35, 0.12)
+
+
+func worth(n: int, from: Vector3) -> int:
+	if state == DEAD or now in [DORMANT, INTRO, ENRAGE]:
+		return 0
+	return maxi(1, roundi(n * (FIRE if burnt else STITCH if in_the_back(from) else 1.0) * (1.3 if now == STAGGER else 1.0)))
+
+
+func in_the_back(from: Vector3) -> bool:
+	return super(from) and not now in [LEAP_TELL, LEAP]
+
+
+func _poise() -> Dictionary:
+	return GameData.table("boss_moves").poise.bram
+
+
+func _most_footing() -> float:
+	return roundf(float(_poise().max) * (1.0 + float(_poise().grow) * (phase - 1)))
+
+
+## A blow wears his footing down. True when it breaks.
+func _gives_way() -> bool:
+	if _braced > 0.0:
+		return false
+	_unstruck = 0.0
+	_footing = minf(_footing, _most_footing()) - float(_poise().heavy if heavy and not burnt else _poise().light)
+	if _footing > 0.0:
+		return false
+	_footing = _most_footing()
+	_braced = float(_poise().immune)
+	return true
+
+
+func _find_footing(dt: float) -> void:
+	_braced = maxf(0.0, _braced - dt)
+	_unstruck += dt
+	if _unstruck >= float(_poise().regenAfter):
+		_footing = minf(_most_footing(), _footing + float(_poise().regen) * dt)
 
 
 func parried() -> void:
@@ -173,6 +223,7 @@ func _physics_process(dt: float) -> void:
 	if _standing().all(func(h: Node3D) -> bool: return _off(h) > float(_boss.reach)):
 		_reset()
 		return
+	_find_footing(dt)
 	_think(dt)
 	_marks()
 
@@ -200,6 +251,9 @@ func _reset() -> void:
 	hp = max_hp
 	phase = 1
 	_pressed = 0.0
+	_footing = _most_footing()
+	_unstruck = 0.0
+	_braced = 0.0
 	_push = Vector3.ZERO
 	_going = Vector3.ZERO
 	_go(DORMANT, 1.0)
@@ -233,6 +287,9 @@ func _go(s: int, long: float) -> void:
 			_shake(0.5)
 		STAGGER:
 			Sound.play(&"parry", mouth)
+		HURT:
+			Fx.number("Staggered!", global_position + Vector3(0, 2.6, 0), "crit")
+			Sound.play(&"parry", mouth)
 		ENRAGE:
 			Sound.play(&"roar", mouth)
 			_shake(0.35)
@@ -260,7 +317,7 @@ func _rest(t: float) -> void:
 func _think(dt: float) -> void:
 	_choose()
 	var foe: Node3D = target if is_instance_valid(target) and target.hp > 0.0 and _off(target) < float(_boss.r) + 1.5 else null
-	if now in [STALK, REST, STAGGER]:
+	if now in [STALK, REST, STAGGER, HURT]:
 		if phase == 1 and hp <= max_hp * 0.5:
 			phase = 2
 			_go(ENRAGE, 1.5)
@@ -367,7 +424,7 @@ func _think(dt: float) -> void:
 				_face(to, 3.0, dt)
 			if over:
 				_rest(0.0)
-		STAGGER:
+		STAGGER, HURT:
 			if over:
 				_rest(0.2)
 	_push *= exp(-7.0 * dt)
@@ -572,7 +629,7 @@ func _process(dt: float) -> void:
 			quick = 30.0
 		REST:
 			hold = BramBody.LAND[mini(maxi(_blow - 1, 0), 2)] if _clock < 0.25 else BramBody.CARRY
-		STAGGER:
+		STAGGER, HURT:
 			hold = BramBody.REEL
 			quick = 12.0
 	if state == DEAD:

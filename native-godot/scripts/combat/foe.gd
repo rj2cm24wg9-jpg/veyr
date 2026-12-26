@@ -3,6 +3,10 @@ extends CharacterBody3D
 ## One fighter with one honest blow: it closes in, shows the blow for `tell` seconds, strikes where it was aiming, then
 ## stands open. Goblins and Cookie both run on this; only their numbers and shape differ. Bram (bram.gd) has moves of his own.
 
+const BACK := 2.1 ## radians off the way it looks (web hitFlags)
+const FIRE := 1.5 ## what an ember is worth on a great foe (web bossHit)
+const STITCH := 1.3 ## and a heavy blow into its back
+
 signal fell(foe: SliceFoe)
 ## A puppet was struck: its host has to say what that did.
 signal asked(foe: SliceFoe, damage: int, from: Vector3)
@@ -22,6 +26,8 @@ var company: Array[Node3D] = []
 var number := 0
 ## Whether what strikes it now is fire: a guest's console tells the host which of the two it was.
 var burnt := false
+## Whether it is a heavy blow, told the same way.
+var heavy := false
 ## On a guest's console: the host moves it, and here it is only drawn.
 var puppet := false
 var trail := NetTrail.new()
@@ -236,6 +242,18 @@ func _follow() -> void:
 		global_position = at.pos
 		rotation.y = at.yaw
 	_pose()
+
+
+## What a blow of `n` from there takes of it as it stands now. 0: nothing touches it.
+func worth(n: int, _from: Vector3) -> int:
+	return n
+
+
+## Whether what strikes it now is a heavy blow into its back.
+func in_the_back(from: Vector3) -> bool:
+	var to := (from - global_position) * Vector3(1, 0, 1)
+	var ahead := -global_basis.z * Vector3(1, 0, 1)
+	return heavy and not burnt and to.length() > 0.01 and ahead.angle_to(to) > BACK
 
 
 func take_hit(n: int, from: Vector3) -> void:

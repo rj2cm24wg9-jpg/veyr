@@ -140,7 +140,11 @@ func _jump(to: Vector3, high: float, time: float) -> void:
 
 ## Up there a blade hardly reaches it.
 func _price(n: float) -> float:
-	return n * 0.5 if _on_box else super(n)
+	return n * (1.0 if burnt else 0.5) if _on_box else super(n)
+
+
+func in_the_back(from: Vector3) -> bool:
+	return super(from) and not _on_box
 
 
 func _falling() -> Node3D:
@@ -201,6 +205,8 @@ func _show(k: float, dt: float) -> void:
 			if dizzy:
 				lean = 0.15
 				sway = sin(_clock * 5.0) * 0.26
+			elif move == "" and _safe <= 0.0: # struck in the back
+				lean = -0.5 * maxf(0.0, 1.0 - _clock / REEL)
 	_spin = _spin + dt * 16.0 if turning else lerp_angle(_spin, 0.0, minf(1.0, dt * 6.0))
 	var soon := minf(1.0, dt * 16.0)
 	_body.rotation = Vector3(lerpf(_body.rotation.x, lean, soon), _spin, lerpf(_body.rotation.z, sway, soon))

@@ -19,6 +19,7 @@ enum How { FAN, RUSH, LEAP, SPIN, RAY, CALL }
 
 const PAUSE := [0.0, 0.6, 0.4, 0.3] ## breath between moves, by phase
 const CHANGE := 1.6 ## seconds a new phase takes, when nothing hurts it
+const REEL := 1.1 ## seconds a heavy blow into its back costs it
 const LOST := 45.0 ## nobody is near enough to see it walk home
 
 ## Where each of them lives, by id: main says it, on a guest's console as well.
@@ -510,8 +511,35 @@ func _in_lane(h: Node3D, long: float, half: float) -> bool:
 func take_hit(n: int, from: Vector3) -> void:
 	if puppet or state == DEAD:
 		super(n, from)
-	elif _safe <= 0.0:
-		super(maxi(1, roundi(_price(n))), from)
+	else:
+		var much := worth(n, from)
+		var back := in_the_back(from) and state != IDLE
+		if much > 0:
+			super(much, from)
+			if back and state != DEAD:
+				_reel(REEL)
+
+
+func worth(n: int, from: Vector3) -> int:
+	if state == DEAD or _safe > 0.0:
+		return 0
+	return maxi(1, roundi(_price(n * (FIRE if burnt else STITCH if in_the_back(from) else 1.0))))
+
+
+## Not in the air, nor on the way there.
+func in_the_back(from: Vector3) -> bool:
+	return super(from) and _air.is_empty() and not (state in [TELL, STRIKE] and int(moves.get(move, {}).get("how", How.CALL)) == How.LEAP)
+
+
+## Whatever it was at is broken off.
+func _reel(seconds: float) -> void:
+	_unmark()
+	move = ""
+	dizzy = false
+	_caught.clear()
+	_cool = (0.3 + float(PAUSE[phase])) * float(_tune().get("pace", 1.0))
+	_rest = seconds
+	_enter(RECOVER)
 
 
 func fall() -> void:

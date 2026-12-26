@@ -249,7 +249,11 @@ func _puppet(paper: Array) -> void:
 	f.number = paper[0]
 	f.fell.connect(main._on_fell)
 	# a blow comes from where we stand; anything else was thrown
-	f.asked.connect(func(foe: SliceFoe, n: int, from: Vector3) -> void: Net.send(&"hit" if from == main.player.global_position else &"burn", [foe.number, n]))
+	f.asked.connect(func(foe: SliceFoe, n: int, from: Vector3) -> void:
+		var hit := from == main.player.global_position
+		if hit:
+			stand_here()
+		Net.send(&"hit" if hit else &"burn", [foe.number, n]))
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
@@ -333,9 +337,16 @@ func _show_ourselves() -> void:
 			Net.send(&"look", now)
 
 
+## Where we are, the sure way, just ahead of what the host judges by it: the quick word of it may be late, or lost.
+func stand_here() -> void:
+	if not Net.is_host():
+		Net.send(&"hero", Friend.report(main.player))
+
+
 ## We threw the ember.
 func _on_thrown(b: EmberBolt) -> void:
 	if is_instance_valid(b) and (arrived or not visiting):
+		stand_here()
 		Net.send(&"ember", [b.global_position, b.way] + ([Net.me()] if Net.is_host() else [])) # a guest is told who threw it
 
 
@@ -348,6 +359,7 @@ func _give_world(id: int) -> void:
 ## Our own swing went into the rock.
 func _on_swung(where: Vector3, radius: float, tier: int) -> void:
 	_dug_at = Time.get_ticks_msec()
+	stand_here()
 	Net.send(&"dig", [where, radius, tier])
 
 

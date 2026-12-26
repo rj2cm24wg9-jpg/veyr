@@ -26,7 +26,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   as she does. Wind, birds, the forge, the bell with no rope, three knocks from under the hill, and music for a calm and for a fight.
 - **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
 - **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. It follows the
-  Subtitles setting.
+  Subtitles setting. A warning is never pushed off the screen by a bell or a bird.
 - **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
   free recordings play in their place.

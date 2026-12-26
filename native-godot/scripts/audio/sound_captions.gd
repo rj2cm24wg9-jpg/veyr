@@ -11,6 +11,8 @@ const WORDS := {
 	"wail": ["A wail", 10.0], "draw": ["A bowstring, drawn back", 3.0], "box": ["A music box", 40.0], "bell": ["A bell", 6.0],
 	"thunder": ["Thunder", 20.0], "wolf": ["A wolf, far off", 60.0], "owl": ["An owl, far off", 90.0], "crow": ["Crows, far off", 90.0],
 }
+## What means danger. Anything else makes way for these, never the other way round (web: audio/cues.ts).
+const WARNINGS: Array[String] = ["growl", "howl", "shriek", "screech", "chitter", "gurgle", "roar", "wail", "draw"]
 const SHOWN := 3.2
 const FADE := 0.5
 const MOST := 3
@@ -22,6 +24,7 @@ class Row:
 	var plate: PanelContainer
 	var label: Label
 	var left := 0.0
+	var warns := false
 
 
 var _rows: Array[Row] = []
@@ -106,12 +109,24 @@ func _on_heard(cue: StringName, at: Variant) -> void:
 	if not WORDS.has(kind) or _clock - _told.get(kind, -1000.0) < float(WORDS[kind][1]):
 		return
 	_told[kind] = _clock
-	var row := _rows[0]
-	for r in _rows:
-		if r.left < row.left:
-			row = r
+	var warns := WARNINGS.has(kind)
+	var row := _makes_way()
+	if row.left > 0.0 and row.warns and not warns:
+		return
+	row.warns = warns
 	row.label.text = str(WORDS[kind][0]) + (side(at) if at is Vector3 else "")
 	row.left = SHOWN
+
+
+## A free row, else the oldest that is no warning, else the oldest.
+func _makes_way() -> Row:
+	var row := _rows[0]
+	for r in _rows:
+		if r.left <= 0.0:
+			return r
+		if (row.warns and not r.warns) or (row.warns == r.warns and r.left < row.left):
+			row = r
+	return row
 
 
 ## Where a place is from here, in words; nothing when it is in front.

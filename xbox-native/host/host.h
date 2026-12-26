@@ -13,6 +13,7 @@
 #include <winrt/base.h>
 
 #include "../shared/veyr_host.h"
+#include "last_start.h"
 
 namespace paths {
 extern std::wstring package, local, cache, temp;
@@ -27,21 +28,16 @@ bool exists(const std::wstring &p_path);
 
 // journal.cpp: the log, how far this start came, and what the last one left behind.
 namespace journal {
-struct LastStart {
-	bool known = false;
-	bool ok = true;
-	std::string version, stage, why;
-	std::string crash; // Text of crash.txt, when that start ended in a crash.
-	std::vector<std::string> log; // Its last lines.
-};
 extern LastStart last;
 
 void open(const std::string &p_version); // Reads `last`, then starts a new record.
 void line(std::string_view p_text, bool p_error);
 std::vector<std::string> tail(size_t p_lines);
 void stage(const std::string &p_what);
+void playing(); // The first pictures are there.
+void ok(); // Put away by the player, or come to its end: nothing went wrong.
+void back(); // In use again after that.
 void again(); // The report has been read; from here on it counts again.
-void ok(); // Started, or put away by the player: nothing went wrong.
 void fatal(const std::string &p_why);
 std::string why(); // What fatal() was told.
 void watch_crashes(); // Writes logs\crash.txt when the app dies.
@@ -67,11 +63,6 @@ std::vector<std::string> missing_imports(const std::wstring &p_dll); // Why a DL
 } // namespace machine
 
 // report.cpp: the screen that says what is wrong, for a television and a pad.
-struct Report {
-	std::string title, summary;
-	std::vector<std::string> details;
-	bool can_start = true;
-};
 enum class Choice { START, CLOSE };
 Choice show_report(const Report &p_report);
 

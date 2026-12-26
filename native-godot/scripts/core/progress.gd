@@ -12,7 +12,7 @@ var xp := 0
 var crowns := 0
 var flags: Array[String] = []
 var beats: Array[String] = []
-## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard.
+## The first loop's own flags, by the live game's names: talked, ember. "read" is the noticeboard; a rune stone is its id.
 var marks: Array[String] = []
 ## Every other quest: id -> {s, b, done} (see QuestBook); which one is followed, "" for the road; who has been beaten;
 ## and what is earned but found no room in the pack yet, id -> how many.

@@ -26,6 +26,7 @@ const AUTOSAVE := 60.0
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 2.4
+const GATHER_REACH := 2.2
 ## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
 const GATHER_MOST := 10
 
@@ -227,51 +228,55 @@ func _on_pad_lost() -> void:
 		show_screen("pause")
 
 
-## What X would do here.
+## What X would do here: of all that is in reach the one that `Reach` puts first.
 func _near() -> Dictionary:
-	var p := player.progress
-	var here := player.global_position
 	if player.hp <= 0.0:
 		return {}
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
-	var tanic := here.distance_to(world.tanic) < TALK_REACH
-	# while the first loop waits on Tanic, nobody talks over him
-	var somebody := {} if tanic and _stage() in ["read", "speak", "return"] else story.near(tanic or here.distance_to(world.wife) < 3.2)
-	if not somebody.is_empty():
-		return somebody
-	if tanic:
-		return {"label": "Talk · Tanic", "act": _tanic}
-	if _at_the_board():
+	var best := {}
+	var least := INF
+	for thing in _in_reach(player.global_position):
+		var off := Reach.score(player, thing.at, thing.get("tall", 1.6), thing.get("wide", 0.78))
+		if off < least:
+			least = off
+			best = thing
+	# as in the live game, the board is read when nothing else is in reach
+	if best.is_empty() and _at_the_board():
 		return {"label": "Read the noticeboard", "act": func() -> void:
 			show_screen("board")
-			p.mark("read")
+			player.progress.mark("read")
 			_objective()}
+	return best
+
+
+## Everything there is to do from here, each {at, label, act}, and its size where that is not a stone's.
+func _in_reach(here: Vector3) -> Array[Dictionary]:
+	var p := player.progress
+	var out := story.in_reach()
 	if here.distance_to(world.wife) < 3.2:
 		if p.can_live("home"):
-			return {"label": "Give her the lid", "act": func() -> void: _live("home", "home")}
-		if p.can_live("hand"):
-			return {"label": "Look up at the door", "act": func() -> void: _live("hand", "hand")}
-		return {"label": "The miner's wife", "act": func() -> void:
-			p.live("bowl")
-			hud.say("\n".join(GameData.story.wife), 9.0)
-			_objective()}
+			out.append({"at": world.wife, "label": "Give her the lid", "act": func() -> void: _live("home", "home")})
+		elif p.can_live("hand"):
+			out.append({"at": world.wife, "label": "Look up at the door", "act": func() -> void: _live("hand", "hand")})
+		else:
+			out.append({"at": world.wife, "label": "The miner's wife", "act": func() -> void:
+				p.live("bowl")
+				hud.say("\n".join(GameData.story.wife), 9.0)
+				_objective()})
 	if here.distance_to(world.digging) < 2.6 and p.can_live("lunch"):
-		return {"label": "An old digging", "act": func() -> void:
+		out.append({"at": world.digging, "tall": 0.4, "wide": 0.8, "label": "An old digging", "act": func() -> void:
 			p.live("lunch")
 			hud.say("\n".join(GameData.story.words.lunch), 10.0)
-			_objective()}
+			_objective()})
 	if here.distance_to(world.lid) < 2.2 and p.can_live("lid"):
-		return {"label": "Search the wheel ruts", "act": func() -> void: _live("lid", "found")}
+		out.append({"at": world.lid, "label": "Search the wheel ruts", "act": func() -> void: _live("lid", "found")})
 	if here.distance_to(world.bell) < 2.6:
-		return {"label": "The bell", "act": func() -> void: hud.say("\n".join(GameData.story.words.rope), 7.0)}
-	var best: GatherNode = null
+		out.append({"at": world.bell, "label": "The bell", "act": func() -> void: hud.say("\n".join(GameData.story.words.rope), 7.0)})
 	for n in world.nodes:
-		if n.left > 0 and here.distance_to(n.global_position) < (2.4 if best == null else here.distance_to(best.global_position)):
-			best = n
-	if best != null:
-		return {"label": best.words(), "act": _gather.bind(best)}
-	return {}
+		if n.left > 0 and here.distance_to(n.global_position) < GATHER_REACH:
+			out.append({"at": n.global_position, "tall": 0.65, "wide": 0.48, "label": n.words(), "act": _gather.bind(n)})
+	return out
 
 
 ## Standing up to the noticeboard and looking at it, by the live game's rule (world/noticeboard-sight.ts): 3.4 m from the eye,
@@ -324,16 +329,25 @@ func _on_crafted(r: Dictionary) -> void:
 			if player.bag.stacks[i].def == r.out and player.bag.equip(i):
 				break
 	show_screen("")
-	hud.say("%s made." % r.name, 5.0)
+	var in_hand: bool = player.bag.equipped("main").get("id", "") == r.out
+	hud.say(str(r.name) + Story.said("craftOnce", 5) + (Story.said("craftOnce", 6) if in_hand else ""), 5.0)
+	if r.out == "wpn_stone_knife":
+		Sound.play(&"quest")
+		get_tree().create_timer(1.8).timeout.connect(func() -> void:
+			if _lines.is_empty():
+				hud.say(Story.said("craftOnce", 7), 5.0))
 
 
 func _tanic() -> void:
 	var said: Dictionary = GameData.table("npc_reactions").content.MORE_LINES
 	match _stage():
 		"read", "speak":
-			_talk("Tanic", world.tanic, said.tanicHello, func() -> void: player.progress.mark("talked"))
+			_talk("Tanic", world.tanic, said.tanicHello, func() -> void:
+				player.progress.mark("talked")
+				hud.say(Story.said("talkTo", 2), 5.0)
+				Sound.play(&"quest"))
 		"return":
-			_talk("Tanic", world.tanic, said.tanicKnife + [GameData.table("npc_reactions").content.LINES.learned], _first_loop_done)
+			_talk("Tanic", world.tanic, said.tanicKnife + [Story.said("talkTo", 3)] + said.tanicAfter, _first_loop_done)
 		"gather", "make":
 			_talk("Tanic", world.tanic, [said.tanicHello[2]])
 		_:
@@ -347,6 +361,8 @@ func _first_loop_done() -> void:
 	var level := story.new_level()
 	var next: String = _next().title
 	hud.finished("First notice done", FirstLoop.data().PAY, ("%s. Next: %s" % [level, next]) if level else "Next: " + next)
+	# the live game names its own flame button here
+	hud.say("%s · %s" % [Story.said("talkTo", 4).get_slice(" · ", 0), Pad.label("ember")], 6.0)
 	Sound.play(&"reward")
 	Fx.ring(player.global_position, 3.0, Color("ff8a30"), 0.8)
 	Fx.burst(24, player.global_position + Vector3.UP, 3.0, Color("ffb45e"), 0.9, 0.2, 2.0, 2.0)

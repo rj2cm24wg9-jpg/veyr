@@ -35,6 +35,7 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 	check(m.hud._who.text == "Tanic" and m.hud._line.text.begins_with("You're awake."), "he speaks: " + m.hud._line.text)
 	same(prompt(m), "Go on", "X hears more")
 	same(await hear_out(m), 3, "three lines")
+	same(m.hud._line.text, "New task: gather flint and wood", "and the task is said")
 	same([title(m), m.hud._mark.at != null], ["Gather flint", true], "step 3")
 
 	check(await walk(m, GameData.from_web(0.5, 10)) and await walk(m, gate), "out by the north gate")
@@ -58,6 +59,9 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 	await tap(JOY_BUTTON_A)
 	same([p.bag.count_of("wpn_stone_knife"), p.bag.count_of("mat_flint"), m.hud.screen], [1, 0, ""], "A makes it, and it is paid for")
 	same(p.bag.equipped("main").get("id", ""), "wpn_stone_knife", "straight into an empty hand")
+	same(m.hud._line.text, "Stone Knife crafted and equipped", "as the live game tells it")
+	await frames(120)
+	same(m.hud._line.text, "Show Tanic your knife.", "and what to do with it")
 	same(title(m), "Return to Tanic", "step 5")
 	check(m.world.tanic.distance_to(m.hud._mark.at) < 0.1, "and the mark is over him again")
 
@@ -65,7 +69,11 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 	same(prompt(m), "Talk · Tanic", "prompt")
 	same([p.progress.xp, p.progress.crowns], [0, 0], "nothing is paid before he has seen it")
 	await tap(JOY_BUTTON_X)
+	var lines: Dictionary = GameData.table("npc_reactions").content.MORE_LINES
+	same(m._lines.slice(0, 3) + m._lines.slice(4), lines.tanicKnife + lines.tanicAfter, "he looks at it, and sends the hero on")
+	check(m._lines[3].begins_with("Tanic presses a warm coal into your palm. Ember."), "with the ember between: " + m._lines[3])
 	await hear_out(m)
+	same(m.hud._line.text, "Learned Ember · LB + X", "and how it is thrown")
 	same([p.progress.xp, p.progress.crowns, p.progress.marks.has("ember")], [80, 10, true], "80 XP, 10 crowns and the ember")
 	check(m.hud._banner.visible, "the pay is shown")
 	same(title(m), "Take a pick to the copper hill", "and the road goes on")
@@ -309,4 +317,34 @@ func test_the_deep_can_craft_and_says_where_it_is() -> void:
 	same(m.hud.screen, "craft", "opens")
 	await tap(JOY_BUTTON_A)
 	same([p.bag.count_of("wpn_stone_knife"), m.hud.screen], [1, ""], "and makes")
+	await stop(m)
+
+
+## The cases of the live game's own test (web/src/game/perspective.test.ts): its x is to the side, its z ahead.
+func test_first_person_goes_by_the_look() -> void:
+	var rank := func(x: float, z: float, down := 0.0, tall := 1.8) -> float: return Reach.aim(z, absf(x), down, 1.67, tall, 0.35)
+	same([rank.call(0.0, -1.0), rank.call(1.0, 0.0), rank.call(0.0, 1.0, 0.0, 0.5)], [INF, INF, INF], "not behind, not beside, not over it")
+	check(rank.call(0.0, 1.0, 0.95, 0.5) < INF, "what lies on the ground wants a look down")
+	check(rank.call(0.0, 2.0) < rank.call(0.4, 1.0), "what is looked at comes before what is nearer")
+	var m := await start()
+	var p := m.player
+	var n: GatherNode = m.world.nodes[0]
+	p.set_first_person(true)
+	p.global_position = n.global_position + Vector3(0, 0.1, 1.5)
+	p.face(Vector3.FORWARD)
+	await frames(20)
+	same(prompt(m), "", "over it")
+	p.look(0.0, -0.75)
+	await frames(3)
+	same(prompt(m), n.words(), "down at it")
+	var wall := Kit.block(m, Vector3(3, 3, 0.1), p.global_position + Vector3(0, 1.0, -0.7))
+	await frames(3)
+	same(prompt(m), "", "not through a wall")
+	wall.free()
+	p.face(Vector3.BACK)
+	await frames(3)
+	same(prompt(m), "", "with their back to it")
+	p.set_first_person(false)
+	await frames(3)
+	same(prompt(m), n.words(), "from behind the hero it is enough to stand there")
 	await stop(m)

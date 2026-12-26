@@ -236,25 +236,47 @@ func test_a_save_from_elsewhere_does_no_harm() -> void:
 	await stop(m)
 
 
-func test_nobody_walks_through_a_wall() -> void:
+## Everybody gets to all of their live stops on their own feet, stands in nothing on the way, and looks where they go.
+func test_everybody_gets_round_the_village() -> void:
 	var m := await start()
 	var q := PhysicsShapeQueryParameters3D.new()
-	var body := CapsuleShape3D.new()
-	body.radius = 0.3
-	body.height = 1.6
-	q.shape = body
-	q.exclude = [m.player.get_rid()]
+	var girth := CapsuleShape3D.new()
+	girth.radius = Villager.GIRTH - 0.03
+	girth.height = 1.3
+	q.shape = girth
+	q.collision_mask = 1
+	var eyes := Node3D.new() # of somebody who looks on, and is never in the way
+	m.add_child(eyes)
 	for v: Villager in m.story.people.values():
-		var met: Array = []
-		for i in v._stops.size():
-			var a := GameData.from_web(v._stops[i].x, v._stops[i].z)
-			var b := GameData.from_web(v._stops[(i + 1) % v._stops.size()].x, v._stops[(i + 1) % v._stops.size()].z)
-			var n := ceili(a.distance_to(b) / 0.2)
-			for k in n + 1:
-				q.transform.origin = a.lerp(b, float(k) / n) + Vector3(0, 1, 0)
-				if not m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-					met.append(Vector2(-q.transform.origin.x, -q.transform.origin.z).snapped(Vector2(0.1, 0.1)))
-		check(met.is_empty(), "%s walks into something at %s" % [v.id, str(met)])
+		same(v._stops, GameData.npc(v.id).stops, v.id + " has the live game's own stops")
+		v.hero = eyes
+		var been := {}
+		var inside := []
+		var steps := 0
+		var held := 0
+		var askew := 0
+		var longest := 0
+		while been.size() < v._stops.size() and steps < 9000:
+			var stop := v._to
+			var at := v.global_position
+			eyes.global_position = at + Vector3(0, 0, 20)
+			v._wait = 0.0
+			v._physics_process(1.0 / 60.0)
+			steps += 1
+			var went := v.global_position - at
+			if v._to != stop:
+				var off := (GameData.from_web(v._stops[stop].x, v._stops[stop].z) - at).length()
+				check(off < Villager.BESIDE, "%s is at stop %d, not %.1f m from it" % [v.id, stop, off])
+				been[stop] = true
+			elif went.length() < 0.004:
+				held += 1
+			askew = askew + 1 if went.length() > 0.004 and absf(angle_difference(v.rotation.y, atan2(-went.x, -went.z))) > 0.5 else 0
+			longest = maxi(longest, askew)
+			q.transform.origin = v.global_position + Vector3(0, 1, 0)
+			if not m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+				inside.append(Vector2(-v.global_position.x, -v.global_position.z).snapped(Vector2(0.1, 0.1)))
+		same([been.size(), inside.slice(0, 5)], [v._stops.size(), []], "%s has been to every stop, through nothing" % v.id)
+		check(held < 30 and longest < 40, "%s does not walk on the spot (%d steps), nor sideways for longer than a turn takes (%d)" % [v.id, held, longest])
 	await stop(m)
 
 
@@ -262,7 +284,7 @@ func test_nobody_blocks_a_gate() -> void:
 	var m := await start()
 	var sera: Villager = m.story.people.sera
 	sera.global_position = GameData.from_web(1, 31)
-	sera.set_process(false)
+	sera.set_physics_process(false)
 	m.player.global_position = GameData.from_web(1, 35) + Vector3(0, 0.1, 0)
 	check(await walk(m, GameData.from_web(1, 26), 1.0), "through the north gate, with Sera standing in it")
 	await stop(m)
@@ -430,12 +452,45 @@ func test_everybody_of_the_live_village_is_here() -> void:
 	await stop(m)
 
 
-func test_tanic_is_never_talked_over() -> void:
+## The live game's rule (Game.ts, nearestInteract): distance, and 0.6 m more for each radian the hero is turned away.
+func test_x_goes_to_whoever_the_hero_looks_at() -> void:
 	var m := await start()
-	m.player.global_position = m.world.tanic + Vector3(2, 0.1, 0)
-	(m.story.people.child1 as Villager).global_position = m.player.global_position + Vector3(0.8, 0, 0)
-	await frames(5)
-	same(prompt(m), "Talk · Tanic", "a child at your elbow does not take his place")
+	var tanic: Villager = m.story.people.tanic
+	var child: Villager = m.story.people.child1
+	for v: Villager in m.story.people.values():
+		v._wait = INF
+	m.player.global_position = m.world.tanic + Vector3(1.9, 0.1, 0)
+	child._put(m.player.global_position + Vector3(1.0, -0.1, 0))
+	child.set_physics_process(false)
+	for first: bool in [false, true]:
+		m.player.set_first_person(first)
+		for who: Villager in [tanic, child]:
+			var way := who.global_position - m.player.global_position
+			m.player.face(way)
+			m.player.body.rotation.y = atan2(-way.x, -way.z)
+			await frames(3)
+			same(prompt(m), "Talk · " + GameData.npc(who.id).name, "looked at, %s" % ("through their own eyes" if first else "from behind"))
+	await stop(m)
+
+
+func test_the_first_hearth_can_be_read() -> void:
+	var m := await after_tanic(200)
+	var p := m.player
+	QuestBook.take_up(p.progress, "q_first_hearth")
+	await put(m, Vector2(-33.0, 63.7))
+	same(QuestBook.step(p.progress, "q_first_hearth").text, "Look on the ruined shrine", "found")
+	same(prompt(m), "Read the rune stone", "prompt")
+	check(m.story.places._rune.visible, "with a light in it")
+	await tap(JOY_BUTTON_X)
+	check(m.hud._line.text.begins_with("\"Here the first hearth was lit, and the fen named for it."), "what they carved: " + m.hud._line.text)
+	await frames(3)
+	check(prompt(m) == "" and not m.story.places._rune.visible, "read once, and the light is out")
+	var kept := p.progress.to_data()
+	await stop(m)
+	m = await start()
+	m.player.progress.from_data(kept)
+	m.story.begin()
+	check(not m.story.places._rune.visible, "and so it stays")
 	await stop(m)
 
 
@@ -453,6 +508,16 @@ func test_everybody_has_a_body_with_feet_on_the_ground() -> void:
 				for side: String in ["l", "r"]:
 					low[clip] = minf(low[clip], body._bones.get_bone_global_pose(body._bones.find_bone("foot." + side)).origin.y)
 		check(absf(low.Look - low.Idle) < 0.03 and absf(low.Talk - low.Idle) < 0.03, "%s does not float: %s" % [id, low])
+		# the toes reach further ahead of the ankles than the heels behind them, and ahead is where the villager looks
+		var ankle := body._bones.get_bone_global_rest(body._bones.find_bone("foot.l")).origin.z
+		var foot := {"toe": 0.0, "heel": 0.0}
+		for n: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+			for at: Vector3 in n.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if at.y < 0.06:
+					foot.toe = maxf(foot.toe, at.z - ankle)
+					foot.heel = maxf(foot.heel, ankle - at.z)
+		var ahead: Vector3 = (m.story.people[id].global_basis.inverse() * body._bones.global_basis * Vector3.BACK).normalized()
+		check(foot.toe > foot.heel + 0.03 and ahead.z < -0.9, "%s looks ahead: %s, %s" % [id, foot, ahead])
 	await stop(m)
 
 
@@ -463,19 +528,20 @@ func test_they_walk_and_talk_as_in_the_live_game() -> void:
 	m.player.global_position = far
 	for row: Array in [["tanic", 1.1, "Walk"], ["mara", 1.35, "Walk"], ["penn", 0.9, "Walk"], ["v3", 0.7, "Walk"], ["child1", 2.6, "Run"], ["child2", 2.4, "Run"], ["v1", 3.2, "Run"]]:
 		var v: Villager = m.story.people[row[0]]
-		v._to = 1 # Harl's is more than 14 m off, and he runs there
-		while float(v._stops[v._to].wait) == 0.0:
-			v._to += 1
-		v.global_position = GameData.from_web(v._stops[0].x, v._stops[0].z)
+		v._put(GameData.from_web(v._stops[0].x, v._stops[0].z))
+		v._set_out(1) # Harl's is more than 14 m off: a run
 		await frames(2)
-		var was := v.global_position
-		await frames(30)
-		var pace := v.global_position.distance_to(was) / 0.5
+		var gone := 0.0
+		for i in 30:
+			var was := v.global_position
+			await frames(1)
+			gone += v.global_position.distance_to(was)
+		var pace := gone / 0.5
 		check(absf(pace - row[1]) < 0.02 and v.body.state == row[2], "%s goes at %.2f m/s: %s, want %s" % [row[0], pace, v.body.state, row])
 
 	var corrin: Villager = m.story.people.corrin
-	corrin.global_position = GameData.from_web(corrin._stops[0].x, corrin._stops[0].z)
-	corrin._to = 0
+	corrin._put(GameData.from_web(corrin._stops[0].x, corrin._stops[0].z))
+	corrin._set_out(0)
 	corrin._wait = 60.0
 	await frames(60)
 	same(corrin.body.state, "Look", "Corrin stands in his own way")
@@ -485,7 +551,7 @@ func test_they_walk_and_talk_as_in_the_live_game() -> void:
 	check(_faces(corrin, m.player), "he turns to whoever comes near")
 	await tap(JOY_BUTTON_X)
 	corrin._wait = 0.0
-	corrin._to = 1
+	corrin._set_out(1)
 	var stood := corrin.global_position
 	m.player.global_position = corrin.global_position + Vector3(1.6, 0.1, 0)
 	await frames(60)
@@ -501,7 +567,7 @@ func test_tanic_walks_his_lane() -> void:
 	var tanic: Villager = m.story.people.tanic
 	m.player.progress.mark("read")
 	m.player.global_position = m.world.spawn + Vector3(0, 0.1, 0)
-	tanic._to = 1
+	tanic._set_out(1)
 	await frames(90)
 	check(tanic.global_position.distance_to(GameData.from_web(-6.2, 9.5)) > 1.0, "he walks")
 	check(m.world.tanic.distance_to(tanic.global_position) < 0.1 and m.world.tanic.distance_to(m.hud._mark.at) < 0.1, "and the mark walks with him")

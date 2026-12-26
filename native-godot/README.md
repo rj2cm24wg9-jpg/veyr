@@ -87,9 +87,11 @@ controller events in `tests/loop/loop_tests.tscn`.
 
 ## The village
 
-Ten of Hearthfen's people walk their live rounds, and say what they say in the live game: a quest's own words, then news of the last
-boss to fall, once each, then their lines. Their longer conversations, the guards and the background villagers are still to come. A gold stone over a head is work to offer, an ember one is work that can be
-paid. X hears them out and agrees; walking off does not. Words, steps, levels and pay are the live game's (`data/quests.json`).
+Eleven of Hearthfen's people walk their live rounds, the miner's wife stands at her door. They say what they say in the live game: a
+quest's own words, then news of the last boss to fall, once each, then their lines. Their longer conversations, the guards and the
+background villagers are still to come. A gold stone over a head is work to offer, an ember one is work that can be paid. X hears them
+out and agrees; walking off does not. Between two things X goes to the nearer, and to the one in front before the one behind; in first
+person to what is looked at (`scripts/play/reach.gd`). Words, steps, levels and pay are the live game's (`data/quests.json`).
 
 | Quest | From | Opens | What it asks | Pays |
 | --- | --- | --- | --- | --- |
@@ -102,9 +104,9 @@ paid. X hears them out and agrees; walking off does not. Words, steps, levels an
 Several can be open at once. The journal chooses which one the card and the mark follow, or the road. Pay that finds no room in
 the pack is kept, saved, and handed over when there is some. Sera's wolves wait for a wolf, and the rest for their places. The
 rules are `scripts/story/quest_book.gd`, the people and talk `story.gd`, the places `quest_places.gd`; Main and Hud only ask.
-Played by controller events in `tests/story/story_tests.tscn`. The noticeboard lists what the live one lists. What still differs from the live game: the place words of three
-quests, because the creek, the old veins and the forest paths are not here yet; the first hearth stone, which the live game names but
-does not show; no redcap at the stilt camp; and whoever fights the camp from afar has found it.
+Played by controller events in `tests/story/story_tests.tscn`. The noticeboard lists what the live one lists. What still differs from
+the live game: the place words of three quests, because the creek, the old veins and the forest paths are not here yet; no redcap at
+the stilt camp; whoever fights the camp from afar has found it; and the world does not stand still while somebody talks.
 
 ## What is here
 

@@ -1,11 +1,11 @@
 class_name QuestPlaces
 extends Node3D
-## What the quests send people to look at, on the live map's own spots: Penn's hives, the first hearth stone, the timber
+## What the quests send people to look at, on the live map's own spots: Penn's hives, the stone of the first hearth, the timber
 ## patch on the Kingsbridge, the ruined shrine and the goblins' camp on stilts. Rocks, skeps, the camp's fire and its hides
 ## are models (data/models.json); the bridge, the huts and the posts are built here, for want of a model that fits.
 
 const HIVES: Array[Vector2] = [Vector2(19, -12.5), Vector2(21, -14), Vector2(22.6, -11.6), Vector2(20.2, -15.8)]
-const HEARTH := Vector2(-34, 62)
+const HEARTH := "s_over_first" ## the live game's rune stone where the first hearth was lit
 const BRIDGE := Vector2(82, 0)
 const SHRINE := Vector2(40, 114)
 const CAMP := Vector2(-42, 96)
@@ -18,12 +18,20 @@ const SEEN := 170.0
 const PLANK := Color("a08a6c")
 
 var shape: WildsShape
+var hearth: Dictionary ## that stone's row: where it stands and what is carved on it
+
+var _rune: MeshInstance3D
+var _rune_high := 0.0
+var _age := 0.0
 
 
 static func make(shape_: WildsShape) -> QuestPlaces:
 	var q := QuestPlaces.new()
 	q.shape = shape_
 	q.name = "QuestPlaces"
+	for f: Dictionary in GameData.table("explore").explore.FINDS:
+		if f.id == HEARTH:
+			q.hearth = f
 	return q
 
 
@@ -55,21 +63,42 @@ func _hives() -> void:
 	_put(wood, here, Kit.TIMBER)
 
 
+## A slab on a flat foot, with a ring of light in its face, turned as in the live game (Game.ts, buildFind).
 func _hearth() -> void:
-	var here := ground(HEARTH)
-	var rocks: Array = [Transform3D(Basis().scaled(Vector3(2.2, 2.9, 2.2)), Vector3(0, -1.0, 0))]
-	for i in 9:
-		var a := TAU * i / 9.0
-		rocks.append(_rock(Vector3(cos(a) * 1.9, -0.1, sin(a) * 1.9), i, 0.6))
-	_many("stone", here, rocks)
-	# a flame cut in its face. Neither the live game nor the notes say what was carved there
-	var face := 0.42
-	var cut: Array = [
-		[Kit.tube(0.0, 0.17, 0.6, 5), Transform3D(Basis(), Vector3(0, 0.95, face + 0.02))], [Kit.tube(0.0, 0.1, 0.35, 5), Transform3D(Basis(Vector3.BACK, 0.35), Vector3(-0.2, 0.84, face))],
-		[Kit.tube(0.0, 0.1, 0.35, 5), Transform3D(Basis(Vector3.BACK, -0.35), Vector3(0.2, 0.84, face))],
-	]
-	_put(cut, here, Kit.SOOT)
-	Kit.block(self, Vector3(1.6, 1.8, 1.1), here + Vector3(0, 0.9, 0))
+	var here := ground(Vector2(hearth.x, hearth.z))
+	var turn := Basis(Vector3.UP, fmod(hearth.x * 7.3 + hearth.z * 3.1, 6.28) + PI)
+	_many("stone", here, [
+		Transform3D(turn.scaled_local(Vector3(1.44, 2.85, 1.31)), Vector3(0, -0.37, 0)),
+		Transform3D(turn.scaled_local(Vector3(1.85, 0.48, 2.25)), Vector3(0, -0.12, 0)),
+	])
+	Kit.block(self, Vector3(1.0, 2.4, 0.7), here + Vector3(0, 1.2, 0), turn.get_euler().y)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.165
+	ring.outer_radius = 0.235
+	ring.rings = 14
+	ring.ring_segments = 6
+	_rune = Kit.put(self, ring, here + turn * Vector3(0, 1.35, 0.33), Color("8fd8ff"))
+	_rune_high = _rune.position.y
+	_rune.basis = turn * Basis(Vector3.RIGHT, PI / 2)
+	_rune.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rune.visibility_range_end = SEEN
+	var light := StandardMaterial3D.new()
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	light.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	light.albedo_color = Color("8fd8ff")
+	_rune.material_override = light
+
+
+## The ring of light breathes until the stone has been read.
+func glow(on: bool) -> void:
+	_rune.visible = on
+	set_process(on)
+
+
+func _process(dt: float) -> void:
+	_age += dt
+	_rune.position.y = _rune_high + 0.06 * sin(_age * 2.0)
+	(_rune.material_override as StandardMaterial3D).albedo_color.a = 0.55 + 0.35 * sin(_age * 3.0)
 
 
 func _bridge() -> void:

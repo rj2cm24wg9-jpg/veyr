@@ -109,13 +109,13 @@ func walk(m: Main, to: Vector3, near := 1.9) -> bool:
 	return ok
 
 
-## Walks up to somebody, who may be walking too.
+## Walks up to somebody, who may be walking too, until X would speak with them and not with a neighbour.
 func meet(m: Main, id: String) -> bool:
 	var who: Villager = m.story.people[id]
-	for i in 8:
-		if m.player.global_position.distance_to(who.global_position) < 2.2:
+	for i in 12:
+		if prompt(m) == "Talk · " + GameData.npc(id).name:
 			return true
-		await walk(m, who.global_position, 1.7)
+		await walk(m, who.global_position, 1.4)
 	return false
 
 

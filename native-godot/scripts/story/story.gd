@@ -1,12 +1,13 @@
 class_name Story
 extends Node3D
-## Hearthfen's people and what they ask. Main tells it what happened and asks it three things: what X would do before
-## somebody, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
+## Hearthfen's people and what they ask. Main tells it what happened and asks it three things: who and what X could turn to
+## here, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
 
 const PEOPLE: Array[String] = ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2"]
 const TICK := 0.2
 const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
 const CAMP_BACK := 75.0 ## walked this far off from an empty camp, it fills again
+const READ_REACH := 2.2
 
 var main: Main
 var people: Dictionary = {} ## id -> Villager
@@ -32,8 +33,9 @@ func _ready() -> void:
 	places = QuestPlaces.make(main.world.wilds.shape)
 	add_child(places)
 	for id in PEOPLE:
-		people[id] = Villager.make(id, main.player)
+		people[id] = Villager.make(id, main.player, places.ground)
 		add_child(people[id])
+	GameData.table("strings") # read now, and not when the first of them is said
 	main.player.progress.changed.connect(_signs)
 	main.player.bag.changed.connect(_signs)
 	begin()
@@ -115,24 +117,23 @@ func hand_over() -> void:
 
 # ------------------------------------------------------------------ what Main asks
 
-## What X would do before whoever is nearest, or {}. Whoever has work to give or to pay for comes before those who only
-## pass the time, and `other` says that somebody Main knows stands here, before whom small talk gives way.
-func near(other := false) -> Dictionary:
-	var best: Villager = null
-	var far := INF
+## Who can be spoken with from here and what can be read, for Main._in_reach.
+func in_reach() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var here := main.player.global_position
 	for v: Villager in people.values():
-		var d := v.global_position.distance_to(main.player.global_position)
-		if d > Main.TALK_REACH or v.id == "tanic": # who is Main's
-			continue
-		var business := _business(v.id)
-		if other and not business:
-			continue
-		if not business:
-			d += Main.TALK_REACH
-		if d < far:
-			far = d
-			best = v
-	return {"label": "Talk · " + GameData.npc(best.id).name, "act": _speak.bind(best)} if best else {}
+		if v.global_position.distance_to(here) < Main.TALK_REACH:
+			var act := main._tanic if v.id == "tanic" else _speak.bind(v)
+			out.append({"at": v.global_position, "tall": 1.94, "wide": 0.38, "label": "Talk · " + GameData.npc(v.id).name, "act": act})
+	var stone := places.ground(Vector2(places.hearth.x, places.hearth.z))
+	if stone.distance_to(here) < READ_REACH and not main.player.progress.marks.has(places.hearth.id):
+		out.append({"at": stone, "label": said("buildInteracts", 1), "act": _read})
+	return out
+
+
+## The words of the live game's own code (Game.ts), by the function they stand in and their place there.
+static func said(where: String, nth: int) -> String:
+	return GameData.table("strings")["game/Game.ts"]["mountGame." + where][nth]
 
 
 ## The followed quest's card, or {} when the road itself is followed.
@@ -223,6 +224,13 @@ func _speak(v: Villager) -> void:
 	main._talk(who, at, _small_talk(v.id))
 
 
+## Read once, as in the live game.
+func _read() -> void:
+	main.player.progress.mark(places.hearth.id)
+	main.hud.say(places.hearth.text, 9.0)
+	Sound.play(&"quest")
+
+
 func _take_up(id: String) -> void:
 	if QuestBook.take_up(main.player.progress, id):
 		main.hud.say("New quest: " + QuestBook.step(main.player.progress, id).text, 5.0)
@@ -297,6 +305,7 @@ func _business(npc: String) -> bool:
 
 
 func _signs() -> void:
+	places.glow(not main.player.progress.marks.has(places.hearth.id))
 	for v: Villager in people.values():
 		v.show_sign(Villager.PAY if _ready_for(v.id) else (Villager.OFFER if _offers(v.id) else Villager.NOTHING))
 

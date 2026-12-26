@@ -16,16 +16,21 @@ signal parted(id: int)
 signal got(from: int, what: StringName, data: Variant)
 signal heard(who: String, text: String)
 signal said(text: String)
+## Host: somebody new wants to come in, and waits for `answer`.
+signal knocked(id: int, who: String)
 
 enum { ALONE, HOST, JOINING, GUEST }
 
 ## Raise this whenever what is sent changes: two different versions must refuse each other, not misread each other.
-const PROTO := 1
+const PROTO := 2
 ## An Xbox app may not use ports 57344 to 65535, and fixed ones belong between 1025 and 49151.
 const PORT := 28765
 const FIND_PORT := 28766
 const SEATS := 4
-const NAME_MAX := 16
+const NAME_MAX := 18
+## A world's code, as the web game's server makes them: no letter or number that reads like another.
+const CODE := 6
+const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const TEXT_MAX := 120
 const FILE := "user://net.cfg"
 const HELLO_TIME := 6.0
@@ -33,6 +38,15 @@ const JOIN_TIME := 5.0
 const AGAIN := 3.0
 ## How long a lost connection is tried again: a router needs most of a minute to start.
 const PATIENCE := 60.0
+## How long the seat of somebody whose connection dropped is kept, and they come back to it unasked.
+const SEAT_KEPT := 40.0
+## How long the host may take to say yes or no.
+const ANSWER := 60.0
+## How long a world is looked for by its code.
+const SEEK := 7.0
+const SAME_VERSION := "Both consoles need the same version of the game."
+const FULL := "That world already has four players."
+const HOST_GONE := "The host has gone. Your character is safe."
 ## What a guest may write: so many lines at once, then one each so many seconds.
 const LINES := 5.0
 const LINE_EVERY := 1.6
@@ -44,6 +58,10 @@ var state := ALONE
 var roster: Dictionary = {}
 var my_name := "Wanderer"
 var last_address := ""
+## The code of our own world. It stays the same until a new journey begins.
+var code := ""
+## Host: who waits at the door, by network id: {name, key, seconds}.
+var asking: Dictionary = {}
 var port := PORT
 var find_port := FIND_PORT
 var finder: NetFinder
@@ -60,6 +78,11 @@ var _clock := 0.0
 var _lost := -1.0 ## seconds since the connection was lost, or -1
 var _key := "" ## tells the host that whoever knocks is the one it still believes to be here
 var _keys: Dictionary = {} ## host: id -> theirs
+var _kept: Dictionary = {} ## host: key -> {seat, left} of those whose connection dropped
+var _seeking := "" ## the code of the world we look for
+var _asked := false ## the host has been asked about us, and has not answered yet
+var _realm := "" ## the last world we shared, for while the connection is down
+var _their_code := ""
 var _again := 0.0
 var _waiting: Dictionary = {} ## host: connected, not yet let in -> seconds
 var _purse: Dictionary = {} ## host: id -> {left, at}
@@ -108,6 +131,22 @@ func me() -> int:
 	return _id
 
 
+## The world we share: its host's. In the web game a world is named so until its maker gives it another name.
+func realm() -> String:
+	if roster.has(1):
+		_realm = named(name_of(1))
+	return _realm
+
+
+static func named(host: String) -> String:
+	return "%s's Realm" % host
+
+
+## The code friends can join the world we are in with.
+func world_code() -> String:
+	return code if state == HOST else _their_code
+
+
 func name_of(id: int) -> String:
 	return str(roster.get(id, {}).get("name", "Somebody"))
 
@@ -118,12 +157,14 @@ func name_of(id: int) -> String:
 func open() -> String:
 	if state != ALONE:
 		return "You are already playing together."
+	if code == "":
+		new_code()
+	_host_id = "%08x%08x" % [randi(), randi()]
 	if not _open_door():
 		return "The world could not be opened: this console would not give the game its network port."
 	state = HOST
 	_id = 1
 	_lost = -1.0
-	_host_id = "%08x%08x" % [randi(), randi()]
 	roster = {1: {"name": my_name, "seat": 0}}
 	changed.emit()
 	entered.emit()
@@ -140,10 +181,12 @@ func _open_door() -> bool:
 		_enet = null
 		return false
 	multiplayer.multiplayer_peer = _enet
+	for key: String in _kept:
+		_kept[key].left = SEAT_KEPT
 	finder.answer = func() -> Dictionary:
-		return {"id": _host_id, "name": my_name, "players": roster.size(), "max": SEATS, "port": port, "proto": proto}
+		return {"id": _host_id, "name": my_name, "players": roster.size(), "max": SEATS, "port": port, "proto": proto, "code": code}
 	err = finder.listen()
-	note("opened as \"%s\" on %s, UDP port %d; %s" % [my_name, ", ".join(addresses()), port,
+	note("opened as \"%s\", code %s, on %s, UDP port %d; %s" % [my_name, code, ", ".join(addresses()), port,
 		"answering searches on %d" % find_port if err == OK else "searches will not find it (port %d: %s)" % [find_port, error_string(err)]])
 	return true
 
@@ -161,6 +204,49 @@ func join(address: String) -> String:
 	return _reach()
 
 
+## Joins the world with this code, wherever on the network it is. "" or what is wrong.
+func join_code(typed: String) -> String:
+	if state != ALONE:
+		return "You are already playing together."
+	var wanted := plain_code(typed)
+	if wanted.length() != CODE:
+		return "A world code is six letters and numbers."
+	if not finder.looking() and finder.look() != OK:
+		return "This console could not start a connection. Is it on the network?"
+	_seeking = wanted
+	_lost = -1.0
+	_again = 0.0
+	_clock = 0.0
+	state = JOINING
+	note("looking for the world %s" % wanted)
+	changed.emit()
+	return ""
+
+
+## What was typed, as a code is written.
+static func plain_code(typed: String) -> String:
+	var out := ""
+	for c in typed.to_upper():
+		if c >= "A" and c <= "Z" or c >= "0" and c <= "9":
+			out += c
+	return out
+
+
+## A code nobody has used: another journey is another world.
+func new_code() -> void:
+	code = ""
+	for i in CODE:
+		code += CODE_LETTERS[randi() % CODE_LETTERS.length()]
+	write()
+
+
+## What we are waiting for while we join, for the player.
+func waiting_for() -> String:
+	if _seeking:
+		return "Looking for that world..."
+	return "Waiting for the host to let you in..." if _asked else "Knocking at %s..." % last_address
+
+
 ## {host, port}, or {} if it is no IPv4 address.
 func parse(address: String) -> Dictionary:
 	var parts := address.strip_edges().split(":")
@@ -173,6 +259,8 @@ func parse(address: String) -> Dictionary:
 
 func _reach() -> String:
 	finder.stop()
+	_seeking = ""
+	_asked = false
 	var where := parse(last_address)
 	_drop()
 	_enet = ENetMultiplayerPeer.new()
@@ -209,15 +297,36 @@ func send_away(id: int) -> void:
 		_out(id)
 
 
+## Host: lets in whoever knocked, or not.
+func answer(id: int, yes: bool) -> void:
+	if state != HOST or not asking.has(id):
+		return
+	var a: Dictionary = asking[id]
+	asking.erase(id)
+	note("%s (%d) is %s" % [a.name, id, "let in" if yes else "refused"])
+	if not yes:
+		_turn_down(id, "%s did not let you in." % my_name)
+	elif roster.size() + _kept.size() >= SEATS:
+		_turn_down(id, FULL)
+	else:
+		_let_in(id, a.name, a.key)
+	changed.emit()
+
+
 func _over(why: String) -> void:
 	_drop()
 	finder.stop()
 	state = ALONE
 	roster = {}
 	_lost = -1.0
+	_again = 0.0
 	_waiting.clear()
 	_purse.clear()
 	_keys.clear()
+	_kept.clear()
+	asking.clear()
+	_seeking = ""
+	_asked = false
 	lines.clear()
 	closed.emit(why)
 	changed.emit()
@@ -271,7 +380,7 @@ func _hello(d: Dictionary) -> void:
 	_waiting.erase(id)
 	if not d.get("proto") is int or d.proto != proto:
 		note("turned %d away: their version is %s, ours %d" % [id, d.proto if d.get("proto") is int else "unknown", proto])
-		_turn_down(id, "The two consoles have different versions of the game. Install the same package on both.")
+		_turn_down(id, SAME_VERSION)
 		return
 	# back before we noticed that they were gone: the one we still see is only what is left of them
 	var key := str(d.get("key", "")).left(40)
@@ -279,32 +388,66 @@ func _hello(d: Dictionary) -> void:
 	if old != null:
 		note("%s (%d) knocks again as %d" % [name_of(old), old, id])
 		_enet.disconnect_peer(old)
-		_out(old, false)
-	if roster.size() >= SEATS:
+		_drop_out(old, false)
+	# a seat kept for somebody else is not free, but one who has a seat here is not kept from it either
+	if roster.size() + _kept.size() - int(_kept.has(key)) >= SEATS:
 		note("turned %d away: full" % id)
-		_turn_down(id, "That world already has four players.")
+		_turn_down(id, FULL)
 		return
+	var who := clean(str(d.get("name", "")), NAME_MAX)
+	who = who if who else "Wanderer"
+	if _kept.has(key):
+		_let_in(id, who, key)
+		return
+	# the same console knocks again: the one that knocked before has gone
+	for other: int in asking.keys():
+		if key and asking[other].key == key:
+			asking.erase(other)
+	asking[id] = {"name": who, "key": key, "seconds": 0.0}
+	note("%s (%d) wants to join" % [who, id])
+	_wait.rpc_id(id)
+	knocked.emit(id, who)
+	changed.emit()
+
+
+func _let_in(id: int, who: String, key: String) -> void:
 	var taken := roster.values().map(func(r: Dictionary) -> int: return r.seat)
 	var seat := 1
+	if _kept.has(key):
+		seat = _kept[key].seat
+		_kept.erase(key)
+	for k: String in _kept:
+		taken.append(_kept[k].seat)
 	while taken.has(seat):
-		seat += 1
-	roster[id] = {"name": _free_name(str(d.get("name", ""))), "seat": seat}
+		seat = seat % (SEATS - 1) + 1
+	roster[id] = {"name": _free_name(who), "seat": seat}
 	_keys[id] = key
 	note("%s came in (%d, seat %d)" % [name_of(id), id, seat])
-	_welcome.rpc_id(id, roster)
+	_welcome.rpc_id(id, roster, code)
 	_tell_roster()
 	joined.emit(id)
 	changed.emit()
-	_news(("%s has joined." if old == null else "%s is back.") % name_of(id))
+	_news("%s joined the world." % name_of(id))
+
+
+## The host is being asked: no hurry on our side.
+@rpc("authority", "call_remote", "reliable")
+func _wait() -> void:
+	if state == JOINING:
+		_asked = true
+		note("the host is being asked")
+		changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _welcome(r: Dictionary) -> void:
+func _welcome(r: Dictionary, its_code: String) -> void:
 	if state != JOINING:
 		return
 	state = GUEST
+	_asked = false
 	_id = multiplayer.get_unique_id()
 	_lost = -1.0
+	_their_code = plain_code(its_code).left(CODE)
 	roster = r
 	note("let in by %s as %d after %.1f s; here: %s" % [name_of(1), me(), _clock, ", ".join(roster.values().map(func(x: Dictionary) -> String: return x.name))])
 	changed.emit()
@@ -338,13 +481,16 @@ func _bye(how: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if state == HOST:
 		note("%s (%d) says goodbye (%s)" % [name_of(id), id, "aside" if how == "aside" else "left"])
-	elif state == GUEST and id == 1:
+		if how != "aside":
+			_out(id) # of their own will: no seat is kept
+	elif state in [GUEST, JOINING] and id == 1:
 		if how == "aside":
 			note("the host has put the game aside")
+			_lost = maxf(_lost, 0.0) # we were at the door at least, and knock again
 			_retry()
 		else:
 			note("the host closed the world")
-			_over("%s has closed their world." % name_of(1))
+			_over(HOST_GONE)
 
 
 ## A reason first, and then the door: it closes once the other console has said that the reason arrived.
@@ -357,7 +503,24 @@ func _on_gone(id: int) -> void:
 	if state != HOST:
 		return
 	_waiting.erase(id)
-	_out(id)
+	if asking.erase(id):
+		changed.emit()
+	_drop_out(id)
+
+
+## Their connection is gone, but they may be back: their seat waits a while.
+func _drop_out(id: int, told := true) -> void:
+	if roster.has(id) and _keys.get(id, ""):
+		_kept[_keys[id]] = {"seat": roster[id].seat, "left": SEAT_KEPT}
+	_out(id, told)
+
+
+## Host: it is our own door that goes, and everybody may come back to where they were.
+func _keep_seats() -> void:
+	asking.clear()
+	for id: int in _keys:
+		if _keys[id] and roster.has(id):
+			_kept[_keys[id]] = {"seat": roster[id].seat, "left": SEAT_KEPT}
 
 
 ## Nothing more is sent to whoever is out, though their connection may take a moment longer to end.
@@ -372,7 +535,7 @@ func _out(id: int, told := true) -> void:
 		parted.emit(id)
 		changed.emit()
 		if told:
-			_news("%s has left." % who)
+			_news("%s left the world." % who)
 
 
 func _on_failed() -> void:
@@ -388,6 +551,7 @@ func _on_lost() -> void:
 	elif state == HOST:
 		# a send that fails (the router restarts, the cable is out) ends the whole door, and nobody else is told
 		note("the network went away under our open world")
+		_keep_seats()
 		_alone(HOST)
 		_waiting.clear()
 		_drop()
@@ -404,10 +568,10 @@ func _retry() -> void:
 	_alone(JOINING)
 	_drop()
 	if not was_in:
-		_over("No world answered at %s. Is it open, and are both consoles on the same network?" % last_address)
+		_over(HOST_GONE if _asked else "No world answered at %s. Is it open, and are both consoles on the same network?" % last_address)
 		return
 	if _lost > PATIENCE:
-		_over("The connection to your friend was lost.")
+		_over(HOST_GONE)
 		return
 	if _lost < 0.0:
 		_lost = 0.0
@@ -436,8 +600,10 @@ func _process(dt: float) -> void:
 		if _again > 0.0:
 			_again -= dt
 			if _again <= 0.0 and _reach() != "":
-				_over("The connection to your friend was lost.")
-		elif _clock > JOIN_TIME:
+				_over(HOST_GONE)
+		elif _seeking:
+			_look_for_code()
+		elif _clock > (ANSWER + JOIN_TIME if _asked else JOIN_TIME):
 			_on_failed()
 	elif state == HOST and _lost >= 0.0:
 		_again -= dt
@@ -445,6 +611,7 @@ func _process(dt: float) -> void:
 			_again = AGAIN
 			if _open_door():
 				_lost = -1.0
+				_again = 0.0
 				said.emit("Your world is open again.")
 				changed.emit()
 			elif _lost > PATIENCE:
@@ -456,12 +623,37 @@ func _process(dt: float) -> void:
 				note("%d never said hello" % id)
 				_waiting.erase(id)
 				_enet.disconnect_peer(id)
+		for id: int in asking.keys():
+			asking[id].seconds += dt
+			if asking[id].seconds > ANSWER:
+				answer(id, false)
+		for key: String in _kept.keys():
+			_kept[key].left -= dt
+			if _kept[key].left <= 0.0:
+				_kept.erase(key)
 	if shared():
 		_since_report += dt
 		if _since_report > REPORT:
 			_since_report = 0.0
 			for l in links():
 				note(l)
+
+
+## Whoever answers our search with the code we were given is where we knock.
+func _look_for_code() -> void:
+	for w: Dictionary in finder.worlds.values():
+		if w.code == _seeking:
+			if w.proto != proto:
+				_over(SAME_VERSION)
+				return
+			last_address = "%s:%d" % [w.address, w.port]
+			write()
+			if _reach() != "":
+				_over("This console could not start a connection. Is it on the network?")
+			return
+	if _clock > SEEK:
+		note("nobody answers to %s" % _seeking)
+		_over("No world has that code.")
 
 
 func _tell_roster() -> void:
@@ -533,7 +725,7 @@ func write_line(text: String) -> String:
 	if text == "":
 		return ""
 	if not Settings.value("text_chat"):
-		return "Written messages are off. Options, Sound turns them on."
+		return "Text chat is off. Settings, Play together turns it on."
 	if not shared():
 		return "Nobody is here to read that."
 	if state == HOST:
@@ -660,12 +852,16 @@ func read() -> void:
 		var n := clean(str(kept.get_value("net", "name", "")), NAME_MAX)
 		my_name = n if n else my_name
 		last_address = str(kept.get_value("net", "address", ""))
+		code = plain_code(str(kept.get_value("net", "code", "")))
+		if code.length() != CODE:
+			code = ""
 
 
 func write() -> void:
 	var kept := ConfigFile.new()
 	kept.set_value("net", "name", my_name)
 	kept.set_value("net", "address", last_address)
+	kept.set_value("net", "code", code)
 	kept.save(file)
 
 
@@ -680,11 +876,14 @@ func rename(to: String) -> void:
 ## The console takes the sockets away from a game that is put aside, so they are given back in good order and opened again.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
+		if _seeking or state == JOINING and _lost < 0.0:
+			leave() # not in anywhere yet, so there is nothing to come back to
 		_wake = state
 		_sought = finder.looking()
 		if state != ALONE:
 			note("put aside")
 			_farewell("aside")
+			_keep_seats()
 			_alone(ALONE)
 			_drop()
 		finder.stop()
@@ -703,6 +902,6 @@ func _notification(what: int) -> void:
 		else:
 			_lost = 0.0
 			if _reach() != "":
-				_over("The connection to your friend was lost.")
+				_over(HOST_GONE)
 	elif what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE] and state != ALONE:
 		_farewell("closed")

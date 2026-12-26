@@ -52,14 +52,14 @@ The shipping game's own layout, read from `web/src/game/`.
 | LB / RB | hotbar | [ and ] |
 | LB held + B | heal | H |
 | LB held + X | throw the ember, once Tanic has given it | Q |
-| L3 / R3 | sprint / first or third person | Shift / V |
+| L3 / R3 | run, until the stick comes back / first or third person | Shift / V |
 | D-pad up / down / left | bag / crafting / journal | I / O / L |
 | LB held + D-pad up | write to friends | Enter |
-| Menu | pause: save, options, controls, play together, begin again | Esc |
+| Menu | pause: save, settings, controls, play together, credits, start again; or the answer to a friend at the door | Esc |
 | View, D-pad right, LB + A, Y, D-pad down | gear, map, steed, build, earthworks: mapped, and say "not in the native prototype yet" | |
 
-Options, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
-action that was there takes the old place. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
+Settings, Controller page: every action except Menu, View and LB can move to any button, or to LB held with a button; the
+action that was there takes the old place, and the page says so. Attack, block and sprint are held down, so they never go behind LB. Dead zones, camera curve, trigger point and stick swap are there too. In a menu
 A chooses, B goes back and LB / RB turn the page, whatever the layout in play. Prompts show the button or the key, by what
 was touched last. Holding the D-pad or a stick in a menu goes on moving. If the controller in use goes away, the game pauses
 and says so. The rules are in `scripts/input/pad_layout.gd`; a new prompt is `PadGlyph.of("interact")`.
@@ -80,7 +80,7 @@ top left says the step, what is still wanted and where; the gold mark stands ove
 4. **Make a Stone Knife** on the crafting screen. It goes straight into an empty hand.
 5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper hill and Cookie.
 
-Falling wakes the hero in Hearthfen with everything still carried. **Menu, Begin again** sets the journey aside and starts from
+Falling wakes the hero in Hearthfen with everything still carried. **Menu, Start again** sets the journey aside and starts from
 the first step, with the ground whole and every foe standing. A journey saved before the loop existed keeps its place: one that
 had already heard the knocks or beaten Cookie counts it as done. Rules: `scripts/play/first_loop.gd`. Played from end to end by
 controller events in `tests/loop/loop_tests.tscn`.

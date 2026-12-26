@@ -1,7 +1,7 @@
 extends Node
 ## Playing together with nothing but a controller: this process is one console, driven by its buttons alone, and a second
 ## process is the friend. With a folder it also takes pictures (needs a screen or xvfb):
-##   godot --path native-godot res://tests/net/page_tests.tscn -- shots=/absolute/folder
+##   godot --fixed-fps 60 --path native-godot res://tests/net/page_tests.tscn -- shots=/absolute/folder
 
 var _checks := 0
 var _failed := 0
@@ -161,9 +161,11 @@ func friend_until(what: String, holds: Callable) -> void:
 
 func shot(name_: String) -> void:
 	if _shots:
-		await frames(20)
+		RenderingServer.render_loop_enabled = true
+		await frames(6)
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(_shots.path_join(name_ + ".png"))
+		RenderingServer.render_loop_enabled = false
 
 
 func _ready() -> void:
@@ -171,6 +173,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("shots="):
 			_shots = a.trim_prefix("shots=")
+			# only what is kept is drawn: without a graphics card everything else takes minutes. Needs --fixed-fps 60.
+			RenderingServer.render_loop_enabled = false
 	Main.saving = false
 	# with no screen the window is square, and everything fits a square
 	get_window().size = Vector2i(1280, 720)
@@ -242,16 +246,33 @@ func _open() -> void:
 	ok(get_tree().paused, "alone, the world waits")
 	await choose("Open my world")
 	same(Net.state, Net.HOST, "open")
-	ok(says("Your world is open") and says("Here: Ash"), "and the page says so", texts())
+	ok(Net.code.length() == 6 and texts().has(Net.code) and says("Give this code to your friends") and says("Here: Ash"), "and the page says so, with the code to give away", texts())
 	ok(get_tree().paused, "with nobody in it yet, it still waits")
+	# two at the door: the first gives up, and the thumb already on its way must not let the second one in
+	Net.asking = {50: {"name": "Xan", "key": "x", "seconds": 0.0}, 51: {"name": "Yve", "key": "y", "seconds": 0.0}}
+	Net.changed.emit()
+	await reach("Let Xan in")
+	Net.asking.erase(50)
+	Net.changed.emit()
+	await frames(2)
+	same(lit().text, "Not now", "nobody is let in unread")
+	Net.asking.clear()
+	Net.changed.emit()
+	await choose("Advanced")
 	await choose("Connection details")
-	ok(says("Ports: UDP"), "the details are one press away", texts())
+	ok(says("Ports: UDP"), "the details are two presses away", texts())
 	await press(JOY_BUTTON_B)
-	same(title(), "Play together", "and B comes back")
+	same(title(), "Advanced", "B comes back")
+	await press(JOY_BUTTON_B)
+	same(title(), "Play together", "step by step")
 
 
 func _friend_comes() -> void:
 	await friend(["join", "127.0.0.1"])
+	await until("a friend knocks, and the page asks", func() -> bool: return says("Bea wants to join"))
+	ok(get_tree().paused and Net.roster.size() == 1, "nobody is in yet")
+	await shot("3_knock")
+	await choose("Let Bea in")
 	await until("a friend comes in and the page says so", func() -> bool: return says("Here: Ash, Bea"))
 	ok(not get_tree().paused, "from then on the world does not wait for us")
 	await friend(["stand", Vector3(0.6, 0.1, 18.5), Vector3.BACK])
@@ -262,7 +283,7 @@ func _friend_comes() -> void:
 	same(title(), "The world goes on", "which is honest about time")
 	await press(JOY_BUTTON_B)
 	same(_main.hud.screen, "", "and out")
-	await until("the friend's health is on the screen", func() -> bool: return _main.hud._party.get_child_count() == 1)
+	await until("the friend's health is on the screen", func() -> bool: return _main.hud._party_rows.get_child_count() == 1)
 
 
 func _write() -> void:
@@ -357,10 +378,23 @@ func _behind_a_menu() -> void:
 	await press(JOY_BUTTON_START)
 	same([title(), get_tree().paused], ["Paused", true], "alone, the menu stops the world")
 	await friend(["join", "127.0.0.1"])
-	await until("a friend comes: it goes on, and the menu says so", func() -> bool: return title() == "The world goes on" and not get_tree().paused)
+	await until("whoever left has to ask again, and the menu says so", func() -> bool: return _main.hud._notice.text == "Bea wants to join")
+	await press(JOY_BUTTON_B)
+	ok(_main.hud._door.is_visible_in_tree() and _main.hud.screen == "", "and so does the game itself")
+	await shot("7_door")
+	await press(JOY_BUTTON_START)
+	same([_main.hud.screen, lit().text], ["together", "Let Bea in"], "Menu leads straight to the answer")
+	await press(JOY_BUTTON_A)
+	same([_main.hud.screen, Net.roster.size(), _main.hud._door.visible], ["", 2, false], "one press, and back to the game")
+	await friend(["aside", true])
+	await until("their console goes to its home screen", func() -> bool: return Net.roster.size() == 1)
+	await press(JOY_BUTTON_START)
+	same([title(), get_tree().paused], ["Paused", true], "and the world waits again")
+	await friend(["aside", false])
+	await until("back by themselves: it goes on, and the menu says so", func() -> bool: return title() == "The world goes on" and not get_tree().paused)
 	await frames(2)
-	ok(_main.hud._notice.text == "Bea has joined.", "with the news", _main.hud._notice.text)
-	await until("and they are drawn", func() -> bool: return _main.hud._party.get_child_count() == 1)
+	ok(_main.hud._notice.text == "Bea joined the world.", "with the news", _main.hud._notice.text)
+	await until("and they are drawn", func() -> bool: return _main.hud._party_rows.get_child_count() == 1)
 	await press(JOY_BUTTON_B)
 
 
@@ -381,16 +415,23 @@ func _send_away() -> void:
 
 func _join() -> void:
 	await friend(["open"])
-	await until("the friend's world is found", func() -> bool: return says("Bea's world"))
+	await until("the friend's world is found", func() -> bool: return says("Bea's Realm"))
 	await shot("7_found")
-	await choose("Bea's world")
-	await until("one press joins it, and there we stand", func() -> bool: return _main.coop.arrived and _main.hud.screen == "")
-	await press(JOY_BUTTON_START)
-	await choose("Play together")
-	ok(says("You are in Bea's world"), "the page says whose world it is", texts())
-	await choose("Go back to my own world")
-	await until("and one leaves it", func() -> bool: return Net.state == Net.ALONE and not _main.coop.visiting)
-	await until("the world is found again", func() -> bool: return says("Bea's world")) # the rows stand still from then on
+	await choose("Bea's Realm")
+	await until("one press knocks", func() -> bool: return says("Waiting for the host to let you in..."))
+	await _is_let_in("and there we stand")
+	await _go_back()
+	var code: String = (await friend(["see"])).code
+	await choose("Enter world code")
+	ok(page()._board._shown.text.begins_with("Six letters and numbers"), "a word on what a code is", page()._board._shown.text)
+	ok(_reads(), "to be read there", page()._board._shown.lines_skipped)
+	await shot("8_code")
+	await spell(code)
+	same(written(), code, "every letter of it is on the board")
+	await choose("Join")
+	await _is_let_in("a code joins as well")
+	await _go_back()
+	await choose("Advanced")
 	await choose("Join by address")
 	ok(written().begins_with("127.0.0.1") or written().contains("."), "the address it had is offered", written())
 	while written() not in ["", "(no board)"]:
@@ -399,7 +440,28 @@ func _join() -> void:
 	same(written(), "127.0.0.1", "numbers and dots")
 	await shot("8_address")
 	await choose("Join")
-	await until("an address joins as well", func() -> bool: return _main.coop.arrived and _main.hud.screen == "")
+	await _is_let_in("and an address")
+
+
+## Whether what stands on the board's plate is drawn, and not only there.
+func _reads() -> bool:
+	var plate := page()._board._shown
+	return plate.lines_skipped < plate.get_line_count()
+
+
+func _is_let_in(what: String) -> void:
+	await friend_until("the friend is asked", func(d: Dictionary) -> bool: return d.asking == ["Ash"])
+	await friend(["allow", true])
+	await until(what, func() -> bool: return _main.coop.arrived and _main.hud.screen == "")
+
+
+func _go_back() -> void:
+	await press(JOY_BUTTON_START)
+	await choose("Play together")
+	ok(says("You are in Bea's Realm"), "the page says whose world it is", texts())
+	await choose("Go back to my own world")
+	await until("and one leaves it", func() -> bool: return Net.state == Net.ALONE and not _main.coop.visiting)
+	await until("the world is found again", func() -> bool: return says("Bea's Realm")) # the rows stand still from then on
 
 
 func _fits() -> void:
@@ -407,7 +469,7 @@ func _fits() -> void:
 		for safe: int in [0, 10]:
 			Settings.put("hud_scale", size)
 			Settings.put("safe_area", safe)
-			for view: String in ["main", "talk", "write", "name", "address", "details"]:
+			for view: String in ["main", "talk", "write", "name", "code", "advanced", "address", "details"]:
 				_main.show_screen("together")
 				page().go(view)
 				await frames(4)
@@ -417,7 +479,7 @@ func _fits() -> void:
 				var what := "%s at %d%%, edge %d%%" % [view, size, safe]
 				ok(inside.encloses(_main.hud._panel.get_global_rect()), what + ": the page is inside", [inside, _main.hud._panel.get_global_rect()])
 				var wide: Rect2 = _main.hud._scroll.get_global_rect().grow(1.0)
-				if view in ["write", "name", "address"]:
+				if view in ["write", "name", "code", "address"]:
 					ok(_main.hud._list.size.y <= _main.hud._scroll.size.y + 1.0, what + ": every letter is in sight", [_main.hud._list.size.y, _main.hud._scroll.size.y])
 				if view == "write":
 					var board: PadBoard = page()._board
@@ -437,7 +499,7 @@ func _fits() -> void:
 			await frames(4)
 			var log_: Rect2 = _main.hud._chat.get_global_rect()
 			ok(not log_.intersects(_main.hud._slots.get_global_rect()), "chat clear of the hotbar at %d%%, %d%%" % [size, safe], log_)
-	Settings.reset("Screen")
+	Settings.reset("Interface")
 
 
 func _off() -> void:
@@ -448,4 +510,4 @@ func _off() -> void:
 	await frames(10)
 	same(Net.lines.size(), had, "written messages switched off: nothing is read")
 	ok(Net.write_line("hello") != "", "nor sent, and it says why", Net.write_line("hello"))
-	Settings.reset("Sound")
+	Settings.reset("Play together")

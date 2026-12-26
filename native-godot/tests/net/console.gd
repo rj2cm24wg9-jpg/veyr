@@ -61,7 +61,7 @@ func see() -> Dictionary:
 	var p := main.player
 	var friends := {}
 	for f: Friend in main.coop.friends.values():
-		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "shown": f.visible}
+		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "worn": f.dress[1] if f.dress else "", "shown": f.visible, "drawn": f.figure.person.code, "fares": f.fares()}
 	var foes := {}
 	for n: int in main.coop.foes:
 		var f: SliceFoe = main.coop.foes[n]
@@ -73,6 +73,8 @@ func see() -> Dictionary:
 		"rock": hash(main.world.site.field.density), "ground": main.coop.ground, "paused": get_tree().paused, "said": said,
 		"lines": Net.lines, "shown": main.hud._chat.get_children().map(func(c: Node) -> String: return c.get_meta("words")),
 		"group": get_tree().get_nodes_in_group("foes").size(), "screen": main.hud.screen,
+		"asking": Net.asking.values().map(func(a: Dictionary) -> String: return a.name), "code": Net.world_code(), "seat": int(Net.roster.get(Net.me(), {}).get("seat", -1)),
+		"waits": Net.waiting_for() if Net.state == Net.JOINING else "", "party": [main.hud._party.visible, main.hud._party_head.get_child(0).text, main.hud._party_head.get_child(1).text],
 		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home, "camp": main.story.camp.size(),
 	}
 
@@ -87,6 +89,35 @@ func open() -> String:
 
 func join(a: String) -> String:
 	return Net.join(a)
+
+
+func join_code(code: String) -> String:
+	return Net.join_code(code)
+
+
+## The host's answer to whoever has waited longest at the door.
+func allow(yes: bool) -> void:
+	Net.answer(Net.asking.keys()[0], yes)
+
+
+## As if the forty seconds were over.
+func forget_seats() -> void:
+	Net._kept.clear()
+
+
+func put_on(item: String) -> void:
+	var bag := main.player.bag
+	bag.add(item, 1)
+	for i in bag.stacks.size():
+		if bag.stacks[i].def == item and not bag.stacks[i].equipped:
+			bag.equip(i)
+			return
+
+
+## As after a reconnection that was given up half-way, at a place where nobody is.
+func stale() -> void:
+	Net.last_address = "127.0.0.9"
+	Net._again = 0.5
 
 
 func leave() -> void:

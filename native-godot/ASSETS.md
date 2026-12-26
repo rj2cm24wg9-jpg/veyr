@@ -16,7 +16,9 @@ shows it in the game.
 | Hearthfen's ten people | `art/people/` 9 bodies, 4,062 to 10,000 triangles | Drive and the web game: 5 by Meshy, 4 by Mint; rigged and given clips in Blender (`tools/people`) | CC BY 4.0, credited in the game; CC0 1.0 | From Drive. The four by Mint stand in Mint's own free library (github.com/mintdotgg/free-3d-models, `catalog.json`), which Mint releases under CC0 (mint.gg/3d-model-licenses) |
 | The stilt camp's fire and shelters, the shrine and hearth stones, Penn's hives | `art/places/` 4, 382 to 2,600 triangles | Drive: Meshy (2), Poly Haven (1); the project's own (1); finished in Blender (`tools/places`) | CC BY 4.0, credited in the game; CC0 1.0; the project's own | From Drive |
 | Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
-| Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
+| The hero, one of five people, and friends in co-op | `art/heroes/` (`tools/heroes`), 5 bodies | The web game: MakeHuman and its community, shaped and dressed in Blender | CC0 1.0; **open** for the tunic, trousers and boots and for Aldric's beard (Rehman Polanski: the pack says CC0, one of its files AGPL3; Charlie decides) | The web game's own heroes. Evidence: `Docs/art/RIGHTS_PEOPLE.md` |
+| Nine suits of armour | `art/heroes/` | The web game: figures by Mint (mint.gg), cut out, fitted and recoloured in Blender | CC0 1.0 | The web game's own suits |
+| Goblins, Cookie | `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Hills, trees, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
@@ -24,9 +26,11 @@ shows it in the game.
 
 | What | Name and place | Source | Licence |
 | --- | --- | --- | --- |
-| Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
+| Title picture, HUD, controller buttons, the ring at a friend's feet | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
 | App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |
-| Letters | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
+| Titles and names | Cinzel 600, `scripts/ui/fonts/cinzel-600.woff2` | The web game's own copy (github.com/NDISCOVER/Cinzel) | SIL OFL 1.1, `LICENSE-Cinzel.txt` beside it; credited in the game |
+| All other words | Alegreya Sans 500 and 700, `scripts/ui/fonts/` | The web game's own copy (github.com/huertatipografica/Alegreya-Sans) | SIL OFL 1.1, `LICENSE-AlegreyaSans.txt` beside it; credited in the game |
+| Letters those two do not have | Godot's built-in Open Sans | Godot 4.8 | Apache 2.0 or SIL OFL 1.1 (Godot's `COPYRIGHT.txt`) |
 
 ## Sound
 

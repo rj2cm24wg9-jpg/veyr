@@ -10,9 +10,26 @@ const SOUND := [
 ]
 
 
+## Not models of their own but parts, joined and changed until they fit: CREDITS.md and Docs/art/RIGHTS_PEOPLE.md have every one.
+const HEROES := [
+	["head", "The five people and their armour"],
+	["line", "Bodies, faces and skins: the MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) and MargaretToigo, static.makehumancommunity.org. Changed for this game."],
+	["line", "Tunic, trousers, boots and Aldric's beard: Rehman Polanski, MakeHuman community. Changed for this game."],
+	["line", "Armour: from figures by Mint (mint.gg/free-3d-models). CC0, public domain. Changed for this game."],
+]
+## Their licences go into the package with them: scripts/ui/fonts/LICENSE-*.txt.
+const LETTERS := [
+	["head", "Letters"],
+	["line", "Cinzel. Copyright 2020 The Cinzel Project Authors (github.com/NDISCOVER/Cinzel). SIL Open Font License 1.1 (scripts.sil.org/OFL)."],
+	["line", "Alegreya Sans. Copyright 2013 The Alegreya Sans Project Authors (github.com/huertatipografica/Alegreya-Sans). SIL Open Font License 1.1 (scripts.sil.org/OFL)."],
+]
+
+
 static func rows() -> Array:
 	var out := Models.credits()
+	out.append_array(HEROES)
 	out.append_array(SOUND)
+	out.append_array(LETTERS)
 	out.append(["head", "Engine"])
 	out.append(["line", "This game uses Godot Engine, available under the following licence:"])
 	out.append(["line", Engine.get_license_text().strip_edges()])

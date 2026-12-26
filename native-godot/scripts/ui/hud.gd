@@ -11,12 +11,16 @@ signal saved
 signal restarted
 signal crafted(recipe: Dictionary)
 
-const INK := Color("1c1720")
-const BONE := Color("e8e0d0")
-const GOLD := Color("c79a45")
-## Gold for words: the darker one is for lines and edges.
-const BRIGHT := Color("e9bd68")
+const INK := Ui.SOOT
+const BONE := Ui.BONE
+const GOLD := Ui.GOLD
+const BRIGHT := Ui.GOLD
 const PLATE_SIDE := 8
+## How fast a stick reads on, pixels a second, as in the web game (padMenu.ts).
+const READ_ON := 1100.0
+## A short line stays this long (Notion, Systems 4.2).
+const HAIL := 3.6
+const LOST := "The controller was lost. Turn it on again to carry on."
 ## A screen opened from the pause menu, and the row there that leads to it. B goes back to that row.
 const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, "again": 6}
 ## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
@@ -74,6 +78,12 @@ var _held_style := _box(0.72, 1.0, 2, 4, 2)
 var _empty_style := _box(0.4, 0.25, 1, 0, 0)
 var _left: VBoxContainer
 var _party := VBoxContainer.new()
+var _party_head := HBoxContainer.new()
+var _party_note := Label.new()
+var _party_rows := VBoxContainer.new()
+## Somebody wants to come into our world, and which button leads to the answer.
+var _door := PanelContainer.new()
+var _door_who := Label.new()
 var _chat := ChatLog.new()
 
 
@@ -99,17 +109,18 @@ func _ready() -> void:
 	_mark.from = player
 	safe.add_child(page)
 	_frame.visible = false
-	_bar(_health, Color("a8433c"), Vector2(260, 20))
-	_bar(_breath, Color("8f9a4f"), Vector2(220, 12))
-	_bar(_mana, Color("d9803a"), Vector2(180, 10))
-	_bar(_boss, Color("a8433c"), Vector2(440, 16))
+	_bar(_health, Ui.BLOOD, Vector2(260, 20))
+	_bar(_breath, Ui.MOSS, Vector2(220, 12))
+	_bar(_mana, Ui.VIOLET, Vector2(180, 10))
+	_bar(_boss, Ui.BLOOD, Vector2(440, 16))
 	var left := _stack(page, Control.PRESET_TOP_LEFT)
 	left.add_theme_constant_override("separation", 10)
 	left.add_child(_health)
 	left.add_child(_breath)
 	left.add_child(_mana)
-	_party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # as wide as our own health
+	_party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # as wide as the step below it: a name and a code have to fit
 	left.add_child(_party)
+	_make_party()
 	_left = left
 	page.add_child(_chat)
 	_chat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -122,6 +133,10 @@ func _ready() -> void:
 	left.add_child(_card)
 	left.add_child(_worth)
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
+	for l: Label in [_boss_name, _who]:
+		l.add_theme_font_override("font", Ui.SERIF)
+	for l: Label in [_boss_name, _who, _line, _prompt]:
+		l.add_theme_font_size_override("font_size", Ui.HUD)
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_boss_name)
 	top.add_child(_boss)
@@ -132,6 +147,18 @@ func _ready() -> void:
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	_banner.add_child(_banner_rows)
 	top.add_child(_banner)
+	var door := HBoxContainer.new()
+	door.add_theme_constant_override("separation", 10)
+	door.add_child(_door_who)
+	door.add_child(PadGlyph.fixed(Pad.NAMES.find("Menu"), "Escape"))
+	var see := Label.new()
+	see.text = "Answer"
+	door.add_child(see)
+	_plate(_door, door)
+	_door.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	top.add_child(_door)
+	_door.visible = false
+	Net.changed.connect(_knock)
 	var low := _stack(page, Control.PRESET_CENTER_BOTTOM)
 	low.alignment = BoxContainer.ALIGNMENT_END
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -154,6 +181,7 @@ func _ready() -> void:
 	_prompt_row.visible = false
 	low.add_child(_prompt_row)
 	_slots.alignment = BoxContainer.ALIGNMENT_CENTER
+	_slots.add_theme_constant_override("separation", 4) # as HudLayout reckons
 	_make_slots()
 	low.add_child(_slots)
 	_dot.text = "·"
@@ -175,7 +203,8 @@ func _ready() -> void:
 	var inner := VBoxContainer.new()
 	inner.add_theme_constant_override("separation", 10)
 	_panel.add_child(inner)
-	_title.add_theme_font_size_override("font_size", 30)
+	_title.add_theme_font_size_override("font_size", Ui.TITLE)
+	_title.add_theme_font_override("font", Ui.SERIF)
 	_title.add_theme_color_override("font_color", BRIGHT)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
@@ -229,7 +258,7 @@ func _process(dt: float) -> void:
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
 		var news := _line_left > 0.0 and _who.text == ""
-		_notice.text = "The controller is not connected." if Pad.missing else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
+		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and screen != "together" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
 		_fit_list()
 		MenuFocus.keep(_list)
 		if _asking():
@@ -241,15 +270,20 @@ func _process(dt: float) -> void:
 			_bring -= 1
 			_scroll.ensure_control_visible(_was_focus)
 		# either stick reads on where there is nothing to choose, and the camera stick everywhere
-		var push := Input.get_axis("look_up", "look_down")
+		var push := Pad.reading_on()
 		if _was_focus == null:
 			push = clampf(push + Input.get_axis("ui_up", "ui_down"), -1.0, 1.0)
 		if push:
-			_scroll.scroll_vertical += roundi(push * 700.0 * dt)
+			_scroll.scroll_vertical += roundi(push * READ_ON * dt)
 
 
 func _exit_tree() -> void:
 	Pad.menu = false
+
+
+func _knock() -> void:
+	_door_who.text = "%s wants to join" % Net.asking.values()[0].name if not Net.asking.is_empty() else ""
+	_door.visible = _door_who.text != ""
 
 
 ## A D-pad arrow that opened a screen also moves through it. It closes the screen only when it had nowhere to go.
@@ -265,7 +299,7 @@ func _edges() -> void:
 	# narrow enough to stay clear of the boss bar in the middle
 	_worth.custom_minimum_size.x = fit.side
 	_card.custom_minimum_size.x = fit.side
-	_party.custom_minimum_size.x = minf(260.0, fit.side)
+	_party.custom_minimum_size.x = fit.side
 	# the larger the text, the narrower that column, and a line of a friend's would be a tower of single words
 	_chat.custom_minimum_size.x = maxf(fit.side, minf(320.0, get_viewport().get_visible_rect().size.x * 0.42 - size.x))
 	_boss.custom_minimum_size.x = fit.boss
@@ -339,36 +373,78 @@ func _fit_chat() -> void:
 	_chat.room = foot - _left.size.y - 12.0
 
 
-## How the friends in this world fare.
-func party(friends: Array) -> void:
-	if friends.size() != _party.get_child_count():
-		for c in _party.get_children():
-			_party.remove_child(c)
+func _make_party() -> void:
+	_party.add_theme_constant_override("separation", 3)
+	_party_rows.add_theme_constant_override("separation", 3)
+	for i in 2:
+		var l := Label.new()
+		l.add_theme_font_size_override("font_size", Ui.SMALL)
+		l.add_theme_color_override("font_color", GOLD if i else Ui.DUST)
+		l.add_theme_font_override("font", Ui.SERIF)
+		if i == 0:
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_party_head.add_child(l)
+	_party_note.add_theme_color_override("font_color", Ui.DUST)
+	for c: Control in [_party_head, _party_note, _party_rows]:
+		_party.add_child(c)
+	party([])
+
+
+## The world we share, under its name and code, and how the friends in it fare: a name, where they are, and their health.
+func party(friends: Array, realm := "", code := "") -> void:
+	_party.visible = realm != ""
+	if realm == "":
+		friends = []
+	(_party_head.get_child(0) as Label).text = realm
+	(_party_head.get_child(1) as Label).text = code
+	_party_note.visible = friends.is_empty() and code == Net.code and Net.is_host()
+	_party_note.text = "Alone here. Share code %s." % code
+	if friends.size() != _party_rows.get_child_count():
+		for c in _party_rows.get_children():
+			_party_rows.remove_child(c)
 			c.queue_free()
 		for f in friends:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
-			var l := Label.new()
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			l.clip_text = true
-			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			l.add_theme_font_size_override("font_size", HudLayout.TEXT)
-			var b := ProgressBar.new()
-			_bar(b, Color("a8433c"), Vector2(90, 10))
-			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(l)
-			row.add_child(b)
-			_party.add_child(row)
+			_party_rows.add_child(_party_row())
 	for i in friends.size():
 		var f: Friend = friends[i]
-		(_party.get_child(i).get_child(0) as Label).text = f.who
-		var bar := _party.get_child(i).get_child(1) as ProgressBar
+		var row := _party_rows.get_child(i)
+		var fares := f.fares()
+		(row.get_node("Words/Who") as Label).text = f.who
+		(row.get_node("Words/Where") as Label).text = fares if fares else "Hearthfen"
+		row.modulate = Color(1, 1, 1, 0.5) if fares == "away" else Color("e8a08a") if fares == "down" else Color.WHITE
+		var bar := row.get_node("Health") as ProgressBar
 		bar.max_value = f.max_hp
 		bar.value = f.hp
 
 
+func _party_row() -> VBoxContainer:
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	var words := HBoxContainer.new()
+	words.name = "Words"
+	var who := Label.new()
+	who.name = "Who"
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var where := Label.new()
+	where.name = "Where"
+	where.add_theme_color_override("font_color", Ui.DUST)
+	for l: Label in [who, where]:
+		l.add_theme_font_size_override("font_size", Ui.SMALL)
+		l.add_theme_constant_override("line_spacing", -2)
+		words.add_child(l)
+	var b := ProgressBar.new()
+	b.name = "Health"
+	_bar(b, Color("9cc06a"), Vector2(90, 6))
+	b.size_flags_horizontal = Control.SIZE_FILL
+	row.add_child(words)
+	row.add_child(b)
+	return row
+
+
 ## `who` stands over it in gold when somebody is speaking.
-func say(text: String, seconds := 4.0, who := "") -> void:
+func say(text: String, seconds := HAIL, who := "") -> void:
 	_line.text = text
 	_who.text = who
 	_who.visible = who != ""
@@ -401,13 +477,15 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 	for c in _banner_rows.get_children():
 		_banner_rows.remove_child(c)
 		c.queue_free()
-	for r: Array in [[title, 30, BRIGHT], [pay, 20, BONE], [next, HudLayout.TEXT, StepCard.DIM]]:
+	for r: Array in [[title, Ui.TITLE, BRIGHT], [pay, Ui.HUD, BONE], [next, Ui.SMALL, StepCard.DIM]]:
 		var l := Label.new()
 		l.text = r[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.add_theme_font_size_override("font_size", r[1])
 		l.add_theme_color_override("font_color", r[2])
+		if r[0] == title:
+			l.add_theme_font_override("font", Ui.SERIF)
 		_banner_rows.add_child(l)
 	_banner_left = seconds
 
@@ -547,13 +625,13 @@ func open(which: String) -> void:
 				_text(d.name + ("   (fallen)" if player.progress.flags.has(d.flag) else ""))
 		"pause":
 			held()
-			_button("Return to Hearthfen", resumed.emit)
+			_button("Return", resumed.emit)
 			_button("Save", saved.emit)
-			_button("Options", open.bind("options"))
+			_button("Settings", open.bind("options"))
 			_button("Controls", open.bind("controls"))
 			_button("Play together", open.bind("together"))
 			_button("Credits", open.bind("credits"))
-			_button("Begin again", open.bind("again"))
+			_button("Start again", open.bind("again"))
 		"controls":
 			_title.text = "Controls"
 			_controls()
@@ -564,20 +642,22 @@ func open(which: String) -> void:
 				if part[0] == "head":
 					(_list.get_child(-1) as Label).add_theme_color_override("font_color", BRIGHT)
 		"again":
-			_title.text = "Begin again?"
+			_title.text = "Start again?"
 			_text("A new journey starts from nothing. This one is saved first and set aside.")
 			_button("Keep this journey", back)
 			_button("Begin a new journey", restarted.emit)
 		"options":
-			_title.text = "Options"
+			_title.text = "Settings"
 			var options := SettingsPage.new()
 			options.turned.connect(func() -> void:
-				_frame.visible = Settings.PAGES[options.page] == "Screen"
+				_frame.visible = Settings.PAGES[options.page] == "Interface"
 				# brightness and the rest are chosen by looking at the picture
 				_shade.color.a = 0.0 if Settings.PAGES[options.page] == "Picture" else 0.55)
+			options.told.connect(func(text: String) -> void: say(text, 6.0))
 			_list.add_child(options)
 		"together", "talk":
 			var page := TogetherPage.make("main" if which == "together" else "talk", Vector2(_list_room.x, _list_room.y - LEGEND - 6.0))
+			page.at_door = which == "together" and from == "" and not Net.asking.is_empty()
 			page.done.connect(resumed.emit)
 			page.turned.connect(func() -> void:
 				_title.text = page.title()
@@ -728,7 +808,7 @@ func _plate(plate: PanelContainer, words: Control) -> void:
 static func _box(dark: float, gold: float, edge: int, side: int, top: int) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = Color(INK, dark)
-	b.border_color = Color(GOLD, gold)
+	b.border_color = Color(Ui.COPPER.lerp(GOLD, gold), minf(1.0, gold + 0.25) if gold > 0.0 else 0.0)
 	b.set_border_width_all(edge)
 	b.set_corner_radius_all(4)
 	b.content_margin_left = side
@@ -777,11 +857,11 @@ func _bar(b: ProgressBar, color: Color, size: Vector2) -> void:
 
 
 func _theme() -> Theme:
-	var t := Theme.new()
-	t.default_font_size = 19
+	var t := Ui.theme().duplicate() as Theme
+	t.default_font_size = Ui.BODY
 	t.set_stylebox("panel", "PanelContainer", _box(0.95, 0.55, 1, 14, 12))
 	var lit := _box(1.0, 1.0, 2, 12, 6)
-	lit.bg_color = Color("3a2f3c")
+	lit.bg_color = Ui.SOOT_LIT
 	for state: String in ["normal", "hover", "pressed"]:
 		t.set_stylebox(state, "Button", _box(0.5, 0.22, 1, 12, 6) if state == "normal" else lit)
 	# the lit row has to be found at a glance from across the room: filled, with a thick edge

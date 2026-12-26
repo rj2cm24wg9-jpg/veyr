@@ -4,8 +4,9 @@ extends Node
 ## console moves their hero, and alone says whether a blow was dodged, parried or taken. Guests keep what they earn (items,
 ## experience, story). Their own hill and the place they stood are put by while they visit, and never written over.
 
-const HERO_EVERY := 0.05
-const FOES_EVERY := 0.066
+## Fifteen and ten times a second, as the notes have it (Systems, section 9.2).
+const HERO_EVERY := 1.0 / 15.0
+const FOES_EVERY := 0.1
 const SUM_EVERY := 5.0
 const FOE_REPORT := 8
 ## Slack for what a guest saw a moment late.
@@ -37,7 +38,7 @@ var _hits: Dictionary = {} ## host: [id, foe number] -> msec
 var _embers := {} ## friend -> when they last threw one
 var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
 var _mended: Dictionary = {} ## host: id -> msec
-var _held := ""
+var _worn: Array = [] ## what we last told of who we are and what we wear
 
 
 func _ready() -> void:
@@ -48,7 +49,7 @@ func _ready() -> void:
 	Net.parted.connect(_on_parted)
 	Net.got.connect(_on_got)
 	main.world.site.swung.connect(_on_swung)
-	main.player.bag.changed.connect(_look)
+	main.player.bag.changed.connect(_show_ourselves)
 	main.child_entered_tree.connect(func(n: Node) -> void:
 		if n is EmberBolt and not n is FriendBolt:
 			_on_thrown.call_deferred(n)) # once it is where it starts from
@@ -80,7 +81,7 @@ func heroes() -> Array[Node3D]:
 
 func _on_entered() -> void:
 	_drop_friends()
-	_held = ""
+	_worn = []
 	if Net.is_host():
 		main.hold() # back from being put aside, perhaps with nobody left
 		return
@@ -104,8 +105,9 @@ func _on_joined(id: int) -> void:
 		_give_world(id)
 		for other: int in friends:
 			if other != id:
-				Net.send(&"look", [other, friends[other].held], id)
-		Net.send(&"look", [1, _weapon()], id)
+				if friends[other].dress:
+					Net.send(&"look", [other, friends[other].dress], id)
+		Net.send(&"look", [1, _dress()], id)
 
 
 func _on_parted(id: int) -> void:
@@ -252,7 +254,7 @@ func _on_struck(friend: Friend, foe: SliceFoe, damage: int) -> void:
 # ------------------------------------------------------------------ telling
 
 func _process(dt: float) -> void:
-	main.hud.party(friends.values())
+	_tell_party()
 	# while the connection is down the hill we stand in is only a picture of our friend's
 	main.player.may_dig = not visiting or arrived and Net.state == Net.GUEST
 	if friends.is_empty() or visiting and not arrived:
@@ -260,7 +262,7 @@ func _process(dt: float) -> void:
 	_hero_wait -= dt
 	if _hero_wait <= 0.0:
 		_hero_wait = HERO_EVERY
-		var mine := Friend.report(main.player, main.hud.screen != "")
+		var mine := Friend.report(main.player)
 		if not Net.is_host():
 			Net.send(&"hero", mine, 0, true)
 		else:
@@ -285,15 +287,26 @@ func _process(dt: float) -> void:
 		Net.send(&"sum", hash(main.world.site.field.density))
 
 
-func _weapon() -> String:
-	return str(main.player.bag.equipped("main").get("id", ""))
+## The friends beside us, under the name and the code of the world we share (the web game's party list, App.tsx).
+func _tell_party() -> void:
+	if Net.state == Net.ALONE or Net.state == Net.JOINING and not visiting:
+		main.hud.party([])
+	elif Net.state == Net.JOINING or Net.shut():
+		main.hud.party(friends.values(), Net.realm(), "Reconnecting…")
+	else:
+		main.hud.party(friends.values(), Net.realm(), Net.world_code())
 
 
-## What we hold, whenever that changes.
-func _look() -> void:
-	var now := _weapon()
-	if now != _held:
-		_held = now
+func _dress() -> Array:
+	var look: Variant = main.player.get("look") # who was chosen in the character creator, once there is one
+	return Friend.dress_of(look if look is Dictionary else {}, main.player.bag)
+
+
+## Who we are, what we wear and what we hold, whenever that changes.
+func _show_ourselves() -> void:
+	var now := _dress()
+	if now != _worn:
+		_worn = now
 		if Net.is_host():
 			Net.send(&"look", [1, now])
 		else:
@@ -336,8 +349,8 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 				f.hear(data)
 				f.heard = data
 		&"look":
-			if data is String and (data == "" or GameData.items.has(data)):
-				f.hold(data)
+			if Friend.can_wear(data):
+				f.wear(data)
 				for other: int in friends:
 					if other != f.id:
 						Net.send(&"look", [f.id, data], other)
@@ -446,8 +459,8 @@ func _from_host(what: StringName, data: Variant) -> void:
 				if foes.has(n):
 					(foes[n] as SliceFoe).hear(data[n])
 		&"look":
-			if _list(data, [TYPE_INT, TYPE_STRING]) and friends.has(data[0]):
-				(friends[data[0]] as Friend).hold(data[1])
+			if _list(data, [TYPE_INT, TYPE_ARRAY]) and friends.has(data[0]) and Friend.can_wear(data[1]):
+				(friends[data[0]] as Friend).wear(data[1])
 		&"ember":
 			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]) and (data[0] as Vector3).is_finite() and (data[1] as Vector3).is_normalized():
 				FriendBolt.seen(main, data[0], data[1])
@@ -501,8 +514,8 @@ func _arrive(d: Dictionary) -> void:
 	arrived = true
 	ground = ""
 	main.hold()
-	_held = ""
-	_look()
+	_worn = []
+	_show_ourselves()
 	if main.hud.together() == "main": # but not under the thumbs of somebody who writes
 		main.show_screen("")
 	Net.note("the world is here: %d foes, %d places dug" % [foes.size(), main.world.site.field.edits.size()])

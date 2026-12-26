@@ -77,13 +77,20 @@
   "eyes": "green",
   "eyebrows": "eyebrow006",
   "hair": "long01",
+  "falls": {
+   "tuck": [
+    0.06,
+    -0.045
+   ]
+  },
   "beard": null,
   "even": true,
   "shell_beard": {
    "faces": 340
   },
   "stubble": 1.15,
-  "moust": 1.0
+  "moust": 1.0,
+  "strand": 1.5
  },
  "aldric": {
   "macro": {
@@ -122,8 +129,17 @@
   "eyes": "bluegreen",
   "eyebrows": "eyebrow009",
   "hair": "short04",
-  "beard": "rehmanpolanski_beard_viking",
-  "moustache": "rehmanpolanski_moustache_viking",
+  "beard": null,
+  "shell_beard": {
+   "layers": 4,
+   "faces": 400,
+   "cheek": 0.004,
+   "chin": 0.007,
+   "tile": 0.075
+  },
+  "stubble": 0.9,
+  "moust": 1.0,
+  "locks": {},
   "scars": [
    [
     [
@@ -147,6 +163,11 @@
     ],
     0.0018
    ]
+  ],
+  "grizzled": [
+   0.6,
+   0.57,
+   0.55
   ]
  },
  "corin": {
@@ -181,6 +202,7 @@
   "eyebrows": "eyebrow001",
   "hair": "short01",
   "beard": null,
+  "collar": 0.17,
   "stubble": 0
  },
  "isolde": {
@@ -218,9 +240,12 @@
   "eyes": "grey",
   "eyebrows": "eyebrow010",
   "hair": "braid01",
+  "falls": {
+   "over": 0.06
+  },
   "beard": null,
   "relief": 0.3,
-  "strand": 0.45
+  "strand": 1.35
  },
  "_ref": {
   "macro": {

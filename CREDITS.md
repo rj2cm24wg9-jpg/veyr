@@ -53,7 +53,27 @@ Basis: owner's library-plus-Terms policy decision of 11 Dec 2026 14:38 plus Mesh
 - shared_player_archer_a.glb — the body a player is given when the five people (below) cannot be loaded; until 24 Dec 2026 every player's body: Meshy low-poly archer, Blender-decimated 8,088 → 4,043 tris, one 2048 px texture re-encoded KTX2 (ETC1S); Meshopt compression + quantisation; pivoted to y=0 in metres; 11 Mixamo clips (Idle_6, Idle_11, Walking, Running, Dead, Double_Combo_Attack, Left_Slash, Right_Hand_Sword_Slash, Draw_and_Shoot_from_Back, Fall_Dead_from_Abdominal_Injury, dying_backwards). Local player wears it as the RealSkin (engine/realskin.ts retarget); remote players use engine/models.ts (loadMeshyPlayer / makeMeshyPlayer / poseMeshyPlayer) and play/remote.ts dress.
 - shared_npc_anim_talk.glb — derived; gestures authored in-house in Blender 5.3 from the archer's Idle_11. Clips-only Talk donor used to retarget gestures onto Meshy NPCs, on the same CC-BY-4.0 Meshy library-plus-Terms basis as the archer.
 
-## The five playable people — MakeHuman and its community
+## The five playable people in the game (Godot): their clothes — Meshy (CC BY 4.0) and Mint (CC0 1.0)
+
+Model created with Meshy – CC BY 4.0 License (https://creativecommons.org/licenses/by/4.0/)
+
+Made with: Meshy — https://www.meshy.ai. Basis: the owner's decision of 11 Dec 2026, not proof per file. The maker of each file is not known.
+Cut out of the models, fitted to one person each, cut into sections and partly recoloured by `tools/asset-pipeline/characters/outfits.py`
+and `build_people.py`; they are inside `native-godot/art/heroes/<person>.res` and the pictures beside it. Every file with its evidence: `Docs/art/RIGHTS_PEOPLE.md`.
+
+- Hallam's quilted coat — "Midnight Quilted Gambeson", Meshy Community
+- Edric's hooded tunic, breeches and boots — "The Wayfarer", Meshy Community
+- Aldric's leather jerkin — "Leather Adventurer Tunic", Meshy Community
+- the shirts of Aldric and Isolde — "Linen Lace Up Tunic", Meshy Community
+- Corin's waistcoat, shirt, breeches and shoes — "The Weary Peasant", Meshy Community
+- Isolde's tunic, sash, breeches and boots — "The Iron Wanderer", Meshy Community
+- the boots of Hallam and Aldric — "Medieval Archer Character" and "Medieval Peasant Farmer", Mint, https://mint.gg/free-3d-models, CC0 1.0 (not required by the licence; credited anyway)
+- the plain trousers under every outfit — MargaretToigo, MakeHuman community, CC0 1.0 (not required; credited anyway)
+
+Bodies, faces, hair, joints and skins are those of the next section; Aldric's beard is the project's own work, its locks drawn with the
+MakeHuman team's hair picture `ponytail01` (CC0). Nothing by Rehman Polanski is in the game.
+
+## The five playable people — MakeHuman and its community (bodies and faces in the game; the browser version whole)
 
 Hallam, Edric, Aldric, Corin and Isolde: `web/public/models/shared_player_{hallam,edric,aldric,corin,isolde}_a.glb` and the `_lod1.glb`
 beside each. Shaped, dressed and cut into sections for Veyrmarch by `tools/asset-pipeline/characters/build_people.py`.
@@ -63,7 +83,7 @@ Every part, with its evidence and what was changed: `Docs/art/RIGHTS_PEOPLE.md`.
 | --- | --- | --- |
 | Bodies, faces, joints and weights; eyes, brows, lashes and hair of all five; the skins of Hallam, Edric and Aldric | MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier), https://static.makehumancommunity.org | CC0 1.0. Not required by the licence; credited anyway |
 | The skins of Corin and Isolde | MargaretToigo, packs `skins02` and `skins01` of the MakeHuman community | CC0 by the pack's index; the files themselves say nothing |
-| Tunic, trousers and boots of all five; Aldric's beard and moustache | Rehman Polanski, packs `suits02` and `bodyparts05` of the MakeHuman community | **Open.** The pack's index and the `.mhclo` file say CC0; the `.obj` file of the same part says AGPL3. The author has not been asked; the owner decides |
+| **Browser version only:** tunic, trousers and boots of all five; Aldric's beard and moustache | Rehman Polanski, packs `suits02` and `bodyparts05` of the MakeHuman community | **Open.** The pack's index and the `.mhclo` file say CC0; the `.obj` file of the same part says AGPL3. The author has not been asked. Held by the owner on 26 Dec 2026, and replaced in the game |
 | Edric's beard, the stubble, Aldric's scars | Made for Veyrmarch | Own work |
 
 ## The nine suits of armour — Mint (CC0 1.0)

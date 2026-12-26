@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url)), { WEB: web, FROM: from, OU
 const basis = resolve(web, "node_modules/three/examples/jsm/libs/basis");
 // private parts the page has to reach, handed out in memory only
 const OPEN = {
-  "src/game/engine/people.ts": "\nexport { fitsOf as __fitsOf, wornBy as __wornBy, cloth as __cloth, STRANDS as __STRANDS, PAINTED as __PAINTED, OUTFIT as __OUTFIT, WOOL as __WOOL, HAIR_GREY as __HAIR_GREY };\n",
+  "src/game/engine/people.ts": "\nexport { fitsOf as __fitsOf, wornBy as __wornBy, cloth as __cloth, STRANDS as __STRANDS, HAIR_GREY as __HAIR_GREY };\n",
   "src/game/engine/hall.ts": "\nexport { STANCE as __STANCE };\n",
 };
 

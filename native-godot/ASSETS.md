@@ -20,14 +20,14 @@ shows it in the game.
 | Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Trees | `art/world/trees.glb`, 17 shapes in 3 steps, 61,312 triangles | the web game's own growers, run by `tools/look` | the project's own | The web game's trees: leaves in sprays, real limbs. Drive's one tree over 10 MB ("Solitary Pine") was not opened |
-| Bushes, boulders, logs, stumps, ferns, flowers, mushrooms | `art/world/floor.glb`, 13,278 triangles, `art/world/beds.glb`, 20,061 triangles | as the trees | the project's own | As the trees |
+| Bushes, boulders, logs, stumps, ferns, flowers, mushrooms | `art/world/floor.glb`, 13,278 triangles | as the trees | the project's own | As the trees |
 | Hills, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 
 ## Pictures and letters
 
 | What | Name and place | Source | Licence |
 | --- | --- | --- | --- |
-| Walls, roofs, wood, cloth, iron, bark, the ground and its rock | `art/look/fabric_*`, `ground_*`, `wood_*` | 22 scans, 19 from Poly Haven and 3 from ambientCG, graded and packed by `tools/look/scans.py`; each is named in `CREDITS.md` | CC0 1.0 |
+| Walls, roofs, wood, bark, the ground and its rock | `art/look/fabric_*`, `ground_*`, `wood_*` | 19 scans, 16 from Poly Haven and 3 from ambientCG, graded and packed by `tools/look/scans.py`; each is named in `CREDITS.md` | CC0 1.0 |
 | Leaves, ferns, clouds, the plan of Hearthfen, the colours, roads and growth of the land | `art/look/leaves.webp`, `fern.webp`, `clouds.png`, `hearthfen_plan.png`, `over_*.png` | drawn by the web game's own code (`tools/look`) | the project's own |
 | The painted signs | `art/look/signs.png` | drawn by the web game's own code in Cinzel and Alegreya Sans | the project's own; the letters SIL OFL 1.1 |
 | Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |

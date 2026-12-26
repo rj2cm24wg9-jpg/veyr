@@ -5,7 +5,6 @@ import type { Decal, Shape } from "../engine/fx";
 import {
   Poser, buildHuman, buildQuad, buildRockingHorse, characterMaterial, poseHorse, poseHuman, poseQuad, type HumanAction, type QuadAction, type Rig,
 } from "../engine/rig";
-import { again } from "../engine/again";
 import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
 import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts, paintVertices } from "../engine/partmerge";
@@ -13,25 +12,17 @@ import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
-import { foeArm } from "./foe-arms";
-import { Lash } from "./lash";
 import { buildRabbit } from "./rabbit";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { poiseFor, poiseHit, poiseTick, type Poise } from "../systems/combat/poise";
 import { reactDone, reactOffset, reactSide, type ReactSide } from "../systems/combat/react";
 import { FLASH_TIME, flashLevel, matterOf, struckLook, type StruckLook } from "../systems/combat/struck";
-import { softEdges } from "../engine/softedge";
 import { StruckPaint } from "../engine/struckpaint";
-import { CORPSES, DEER_BODIES, FIGURES, FIGURE_BODIES, HOUND_BODY, KENNEL_BODY, REACH, WOLF_BODY } from "../engine/beasts.ts";
-import { blowClip, calmClip, CORPSE, DEER, FANG, HOUND, noticeClip, SPIDER, type BeastClips } from "./clips";
-import { hangCollar } from "./collar";
-import { hangStandard } from "./standard";
-import { deadStandardTex } from "../engine/textures";
 import { ff } from "../../ui/flags";
 import { CLEAVE_PIERCE, guardFactor } from "../systems/combat/axe";
-import { companyTint, shadeTint, wildlifeVariant } from "./wildlife";
-import { groundActor, loadGobkit, gobkitReady } from "./gobkit";
+import { shadeTint, wildlifeVariant } from "./wildlife";
+import { GOB, GOB_MORE, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 import {
   approachDist, attackGate, canTransition, chaseIntent, flankSide, pickAttack, pickTarget, profileOf, retreatDecision, retreatTime, spacingPush, type Profile,
   backTurned, cooldownRate, firstStrikeDelay, moraleOnDeath, noticeRange, retreatHeading,
@@ -538,7 +529,7 @@ function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshStanda
     return { rig: { group: holder, mesh: null as unknown as THREE.SkinnedMesh, bones: {}, rest: {}, sockets: {}, height: 0.4 }, mat, mouse: g };
   }
   rig.mesh.material = mat;
-  if (kind === "goblin") rig.sockets.gripR.add(weaponModel(rng() < 0.5 ? "wpn_stone_knife" : "spear"));
+  if (kind === "goblin") rig.sockets.gripR.add(weaponModel(rng() < 0.5 ? "club" : "spear"));
   if (kind === "redcap") rig.sockets.gripR.add(weaponModel("bigclub"));
   if (kind === "soldier") {
     rig.sockets.gripR.add(weaponModel("musket"));
@@ -731,20 +722,39 @@ function attach(parent: THREE.Object3D | undefined, mat: THREE.Material, parts: 
   return m;
 }
 
+/** A bullwhip in the hand: a short grip and a lash that curls forward and down. */
+function whip(): Part[] {
+  const out: Part[] = [C(0.028, 0.024, 0.32, 0, 0.06, 0, 0x2a1a10, 0, 0, 0, 6)];
+  let x = 0;
+  let y = 0.22;
+  let a = 0.15;
+  for (let i = 0; i < 8; i++) {
+    const len = 0.26;
+    const nx = x + Math.sin(a) * len;
+    const ny = y + Math.cos(a) * len;
+    const r = 0.018 - i * 0.0016;
+    out.push(C(r, r * 0.9, len + 0.02, (x + nx) / 2, (y + ny) / 2, 0, 0x4a3020, 0, 0, -a, 5));
+    x = nx;
+    y = ny;
+    a += 0.28;
+  }
+  return out;
+}
+
 /** Weapons, shields, helmets' plumes, tusks, jaws, weed: everything worn beyond the body. */
 function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
   const S = rig.sockets;
   const Bn = rig.bones;
   switch (kind) {
     case "bandit": {
-      S.gripR?.add(foeArm(pick(["wpn_iron_sword", "wpn_iron_axe", "wpn_stone_knife", "cudgel"])));
+      S.gripR?.add(weaponModel(pick(["wpn_iron_sword", "wpn_iron_axe", "wpn_stone_knife", "cudgel"])));
       // a scarf over the face and leather patches
       attach(Bn.head, mat, [B(0.17, 0.07, 0.05, 0, 0.045, 0.1, 0x5a2a22)]);
       attach(Bn.chest, mat, [B(0.08, 0.07, 0.02, 0.08, -0.02, 0.15, 0x7a5a3a, 0, 0, 0.3), B(0.06, 0.09, 0.02, -0.1, 0.1, 0.148, 0x4a3422, 0, 0, -0.2)]);
       break;
     }
     case "deserter": {
-      S.gripR?.add(foeArm(pick(["wpn_iron_spear", "wpn_iron_mace", "wpn_iron_sword"])));
+      S.gripR?.add(weaponModel(pick(["wpn_iron_spear", "wpn_iron_mace", "wpn_iron_sword"])));
       // a faded Kingdom tabard: slate cloth, a gold band, torn short
       attach(Bn.chest, mat, [B(0.27, 0.36, 0.02, 0, -0.02, 0.165, 0x3a4556), B(0.05, 0.36, 0.022, 0, -0.02, 0.168, 0xb08a3e), B(0.27, 0.32, 0.02, 0, -0.04, -0.16, 0x3a4556)]);
       attach(Bn.hips, mat, [B(0.25, 0.34, 0.02, 0, -0.2, 0.25, 0x344050, -0.08), B(0.05, 0.3, 0.022, 0, -0.18, 0.255, 0xa0803a, -0.08)]);
@@ -774,7 +784,8 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "kennelmaster":
-      S.gripL?.add(foeArm("wpn_iron_mace"));
+      attach(S.gripR, mat, whip());
+      S.gripL?.add(weaponModel("wpn_iron_mace"));
       // a hound-hide mantle and an iron muzzle-mask
       attach(Bn.chest, mat, [E(0.3, 0.1, 0.2, 0, 0.2, -0.02, 0x221e1b), B(0.16, 0.06, 0.04, 0, 0.21, 0.13, 0x8a2420)]);
       attach(Bn.head, mat, [B(0.15, 0.06, 0.04, 0, 0.05, 0.115, 0x45484d), B(0.02, 0.1, 0.045, 0, 0.08, 0.118, 0x45484d)]);
@@ -819,7 +830,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "black_guard": {
-      S.gripR?.add(foeArm("wpn_blackiron_sword"));
+      S.gripR?.add(weaponModel("wpn_blackiron_sword"));
       const holder = new THREE.Group();
       holder.rotation.set(0, Math.PI / 2, 0);
       holder.position.set(0.06, 0.05, -0.1);
@@ -833,20 +844,20 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "keep_knight":
-      S.gripR?.add(foeArm("wpn_steel_greatsword"));
+      S.gripR?.add(weaponModel("wpn_steel_greatsword"));
       attach(Bn.head, mat, [K(0.03, 0.16, 0, 0.36, -0.02, 0x6a1a1c, -0.3, 0, 0, 5)]);
       break;
     case "skeleton":
-      S.gripR?.add(foeArm(pick(["wpn_iron_sword", "wpn_iron_spear", "wpn_iron_axe"])));
+      S.gripR?.add(weaponModel(pick(["wpn_iron_sword", "wpn_iron_spear", "wpn_iron_axe"])));
       attach(Bn.chest, mat, [0, 1, 2, 3].map((i) => B(0.24 - i * 0.03, 0.02, 0.02, 0, 0.12 - i * 0.06, 0.13, 0xe8e0c8)));
       attach(Bn.head, mat, [E(0.024, 0.028, 0.01, 0.042, 0.125, 0.118, 0x1a3a22), E(0.024, 0.028, 0.01, -0.042, 0.125, 0.118, 0x1a3a22)]);
       break;
     case "undead_knight":
-      S.gripR?.add(foeArm("wpn_steel_greatsword"));
+      S.gripR?.add(weaponModel("wpn_steel_greatsword"));
       attach(Bn.head, mat, [E(0.024, 0.02, 0.01, 0.04, 0.12, 0.13, 0x6aff9a), E(0.024, 0.02, 0.01, -0.04, 0.12, 0.13, 0x6aff9a)]);
       break;
     case "standard_bearer": {
-      S.gripR?.add(foeArm("wpn_iron_spear"));
+      S.gripR?.add(weaponModel("wpn_iron_spear"));
       attach(Bn.back ?? Bn.chest, mat, [B(0.04, 2.2, 0.04, 0.1, 0.6, -0.16, 0x3a2a1a), B(0.6, 0.8, 0.02, 0.4, 1.3, -0.16, 0x5a1a1e), B(0.6, 0.06, 0.022, 0.4, 1.7, -0.16, 0xc8a040)]);
       break;
     }
@@ -886,7 +897,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       break;
     }
     case "crypt_dead": {
-      S.gripR?.add(foeArm(pick(["club", "wpn_iron_axe", "wpn_iron_sword"])));
+      S.gripR?.add(weaponModel(pick(["club", "wpn_iron_axe", "wpn_iron_sword"])));
       const rags: Part[] = [];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
@@ -966,56 +977,73 @@ type Worn = {
   urls: string[]; tint?: number;
   /** a tint for one of `urls`, by its place there, where the kind's own does not suit it */
   tints?: Record<number, number>;
-  /** a spirit thins out and is lit round the edge in this colour (engine/spectral.ts) */
-  spirit?: number;
   adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
   gob?: boolean; size?: number; roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number;
   /** NIGHT-01: a creature with its own named clips; the map says which clip plays for each state and attack */
   beast?: BeastClips;
-  /** its other hand is taken, by a shield or a spear held in both: a heavy blow is struck with one hand */
-  shield?: boolean;
 };
+/** NIGHT-01: clip names of a creature model, per state; `atk` names a clip per attack (fallback `tell`/`hit`). */
+type BeastClips = {
+  idle: string; walk: string; run: string; hurt: string; death: string;
+  /** wind-up and strike when no per-attack clip is listed */
+  tell: string; hit: string;
+  atk?: Record<string, [tell: string, hit: string]>;
+  /** idle while it has noticed you (a threat display), and a one-off on noticing (a howl, a roar) */
+  alert?: string; notice?: string;
+  /** idle while it lies in wait */
+  lurk?: string;
+};
+const FANG: BeastClips = { idle: "Idle", walk: "Walk", run: "Run", hurt: "Hit", death: "Death", tell: "Threat", hit: "Bite", alert: "IdlePant", notice: "Howl", atk: { lunge: ["Threat", "Lunge"], bite: ["Bite", "Bite"] } };
+const SPIDER: BeastClips = {
+  idle: "Idle", walk: "Walk", run: "Run", hurt: "Hit", death: "Death", tell: "Threat", hit: "Bite", alert: "Threat", lurk: "Idle",
+  atk: { bite: ["Bite", "Bite"], strike: ["Threat", "Strike"], web: ["WebSpit", "WebSpit"], nip: ["Bite", "Bite"] },
+};
+const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
-  // FIGURES-01: the wolves, the hounds and the deer have coats, bones and clips of their own (tools/asset-pipeline/figures/). A tint only shifts the coat.
-  wolf: { urls: [WOLF_BODY], quad: true, tint: 0xffffff, roughness: 0.9, beast: HOUND },
-  blackwolf: { urls: [WOLF_BODY], quad: true, tint: 0x84796c, roughness: 0.92, beast: HOUND },
-  hound: { urls: [HOUND_BODY], quad: true, tint: 0xf6e8d2, roughness: 0.9, beast: HOUND },
-  kennel_hound: { urls: [KENNEL_BODY], quad: true, tint: 0xffffff, roughness: 0.92, beast: HOUND }, // and the kennelmaster's collar (wear)
-  deer: { urls: DEER_BODIES, quad: true, tint: 0xffffff, roughness: 0.9, beast: DEER },
+  // Existing animal GLBs: keep one shared surface treatment per family and use colour/eyes for reads at distance.
+  // MESHY-19: the wolf visual is the Meshy Low Poly Wolf (CC BY 4.0, library-plus-Terms);
+  // its single clip was renamed to Walk in the shipped GLB. Blackwolf keeps animal_wolf.
+  wolf: { urls: ["/models/shared_mob_wolf_a.glb"], quad: true, tint: 0xc8b6a0, roughness: 0.92 },
+  blackwolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0x6a6878, eyes: 0xff4030, roughness: 0.94, emissive: 0x260408, emissiveIntensity: 0.22 },
+  hound: { urls: ["/models/animal_husky.glb", "/models/shared_mob_amberfang_a.glb"], quad: true, tint: 0xb89878, roughness: 0.9 },
+  kennel_hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0x5a5058, eyes: 0xff7030, roughness: 0.94, emissive: 0x1e0804, emissiveIntensity: 0.18 },
+  deer: { urls: ["/models/animal_stag.glb", "/models/animal_deer.glb"], quad: true, tint: 0xc8a878, roughness: 0.92 },
   horse: { urls: ["/models/animal_horse.glb"], quad: true, tint: 0xb89470, roughness: 0.9 },
-  // MESHY-CREATURES Batch A: the Meshy boar and caiman replace the procedural bodies outright
-  // (CC BY 4.0, library-plus-Terms), rigged and given all seven animal clips by scripts/beasts/
-  // (engine/beasts.ts). The rat of that batch is not worn: Cookie's mice are clockwork and keep
-  // their code-built body with its winding key.
+  // MESHY-CREATURES Batch A: the Meshy rat, boar and caiman replace the procedural
+  // bodies outright (CC BY 4.0, library-plus-Terms). The rat's single clip was
+  // renamed to Walk in the shipped GLB (the MESHY-19 wolf precedent). The boar and the
+  // caiman were rigged and given all seven animal clips by scripts/beasts/ (engine/beasts.ts).
+  // The rat's texture never loads (it is not on models.ts's KTX2 list), so the game keeps the
+  // procedural mouse with its winding key: Cookie's mice are clockwork.
+  mouse: { urls: ["/models/shared_mob_rat_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
   boar: { urls: ["/models/shared_mob_boar_a.glb"], quad: true, tint: 0x9a8a78, roughness: 0.9 },
   croc: { urls: ["/models/shared_mob_caiman_a.glb"], quad: true, tint: 0xffffff, roughness: 0.9 },
-  // FIGURES-01: foes sculpted whole, their coats already painted old (engine/beasts.ts says who wears what)
-  skeleton: { urls: [...FIGURES.skeleton, "/models/shared_mob_raider_a.glb"], tint: 0xffffff },
-  undead_knight: { urls: FIGURES.undead_knight, tint: 0xffffff, shield: true },
-  standard_bearer: { urls: FIGURES.standard_bearer, tint: 0xffffff, shield: true },
-  skel_archer: { urls: FIGURES.skel_archer, tint: 0xffffff },
-  necromancer: { urls: FIGURES.necromancer, tint: 0xffffff },
-  grave_confessor: { urls: FIGURES.grave_confessor, tint: 0xffffff },
-  // half there: a robed dead thing, and a monk and a market woman who have not noticed that they died
-  wraith: { urls: FIGURES.wraith, tint: 0xb8c8ff, fade: 0.66, spirit: 0x8fa4ff, emissive: 0x1c2c58, emissiveIntensity: 0.5 },
-  ghost: { urls: FIGURES.ghost, tint: 0xffffff, fade: 0.66, spirit: 0x8ad8c8 },
-  // the walking dead: grey-green on the ash, dry and yellow in the crypt, wet and blue from the mire
-  zombie: { urls: CORPSES, quad: true, tint: 0xd6dcc8, roughness: 0.92, beast: CORPSE },
-  crypt_dead: { urls: [CORPSES[0], CORPSES[2]], quad: true, tint: 0xd8c49c, roughness: 0.96, beast: CORPSE },
-  drowned: { urls: [CORPSES[2], CORPSES[1]], quad: true, tint: 0x9cc4c0, roughness: 0.42, beast: CORPSE },
-  goblin: { urls: FIGURES.goblin, tint: 0xffffff },
-  redcap: { urls: FIGURES.redcap, tint: 0xffffff },
+  // MESHY-CREATURES Batch A: the Meshy Skeleton Raider joins the skeleton variants.
+  // It carries the stock skeletons' own clips and hand slots, so it fights, falls and holds
+  // its weapon as they do (scripts/beasts/foes.py, engine/beasts.ts).
+  skeleton: { urls: [SK.minion, SK.warrior, SK.rogue, "/models/shared_mob_raider_a.glb"], tints: { 3: 0xffffff } }, // its bones are painted old already
+  necromancer: { urls: [SK.mage] },
+  undead_knight: { urls: [SK.warrior] },
+  standard_bearer: { urls: [SK.warrior], tint: 0xc8b890 },
+  grave_confessor: { urls: [SK.mage], tint: 0xc0a0a0 },
+  // Artwork handover: the Gobkit bodies (CC0) with their own rig and clips. Their weapons are part of the model.
+  crypt_dead: { urls: [GOB.mummy], gob: true, tint: 0xffffff },
+  ghost: { urls: [GOB.ghost], gob: true, tint: 0xffffff, fade: 0.6 },
+  zombie: { urls: [GOB.brute], gob: true, tint: 0xd8e8d0 },
+  drowned: { urls: [ADV.rogue, ADV.hooded], adv: true, tint: 0x5a9a9c, eyes: 0xa0fff0, head: 0.72, roughness: 0.96, emissive: 0x173c38, emissiveIntensity: 0.16 },
+  goblin: { urls: [GOB.minion, GOB_MORE.minionB, GOB_MORE.minionC, GOB_MORE.minionD], gob: true, tint: 0xffffff, size: 0.8 },
+  redcap: { urls: [GOB.orc, GOB_MORE.legionary, GOB_MORE.ironguard, GOB_MORE.chainbrute], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
   bandit: { urls: ["/models/shared_mob_outlaw_ragged_a.glb", "/models/shared_mob_outlaw_cutthroat_a.glb", "/models/shared_mob_pathfinder_a.glb", "/models/shared_mob_outlaw_packman_a.glb"], gob: true, tint: 0xffffff },
-  deserter: { urls: FIGURES.deserter, tint: 0xffffff, shield: true },
-  kennelmaster: { urls: FIGURES.kennelmaster, tint: 0xffffff },
+  deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
+  kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
   // WARLORD-01: the Meshy Ironclad Orc Warlord as a rare elite. Its own colours
   // (tint 0xffffff) and its designed head proportions (head: 1 — no 0.58 shrink).
   // Its clips are Meshy-named, not the shared set; see CLIP_ALIAS below.
   warlord: { urls: ["/models/shared_boss_warlord_ironclad.glb"], tint: 0xffffff, head: 1 },
-  witch: { urls: FIGURES.witch, tint: 0xffffff },
-  black_guard: { urls: FIGURES.black_guard, tint: 0xffffff, shield: true },
-  keep_knight: { urls: FIGURES.keep_knight, tint: 0xffffff },
+  witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
+  black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
+  keep_knight: { urls: [GOB.knight, GOB_MORE.grunt, GOB_MORE.halberdier, GOB_MORE.shieldwall, GOB_MORE.juggernaut], gob: true, tint: 0xffffff },
   // NIGHT-01: the creature pack from the Drive vault (CC0, Gruginski "Fantasy Creatures"), each with its own clip set
   spider: { urls: ["/models/shared_mob_spider_a.glb"], quad: true, tint: 0xffffff, roughness: 0.8, eyes: 0xff3020, beast: SPIDER },
   spiderling: { urls: ["/models/shared_mob_spiderling_a.glb"], quad: true, tint: 0xffffff, roughness: 0.8, beast: { ...SPIDER, atk: { nip: ["Bite", "Bite"] }, alert: "Idle" } },
@@ -1041,6 +1069,9 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
     urls: ["/models/shared_mob_ooze_a.glb"], quad: true, tint: 0xc8ffb0, roughness: 0.3, emissive: 0x142a08, emissiveIntensity: 0.5,
     beast: { idle: "Idle", walk: "Crawl", run: "Crawl", hurt: "Hit", death: "Death", tell: "Lash", hit: "Lash", notice: "Reform" },
   },
+  skel_archer: { urls: [SK.rogue], tint: 0xd8c8a8 },
+  // a robed dead thing half there, not the friendly sheet the restless ghosts wear
+  wraith: { urls: [SK.mage], tint: 0x8fa4d8, fade: 0.55, eyes: 0xbfe0ff, emissive: 0x1c2c58, emissiveIntensity: 0.5 },
   // the caves' own, in the same bodies: a paler spider of the dark, and a smaller bat
   cave_spider: { urls: ["/models/shared_mob_spider_a.glb"], quad: true, tint: 0xb9b4c4, roughness: 0.8, eyes: 0x9fe0ff, beast: SPIDER },
   cave_bat: {
@@ -1064,8 +1095,6 @@ const CLIP_ALIAS: Partial<Record<MobKind, Partial<Record<string, string>>>> = {
     "2H_Melee_Attack_Chop": "Axe_Spin_Attack",
   },
 };
-/** the cloth of the Standard Bearers' standard, shared by them all */
-let standardCloth: THREE.MeshStandardMaterial | null = null, collarIron: THREE.MeshStandardMaterial | null = null;
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
 
@@ -1101,8 +1130,6 @@ export class Mob {
   /** NIGHT-01: spawned by the night director (despawns when no one is near, or at dawn) */
   roamer = false;
   private gob = false;
-  /** the kennelmaster's whip, which hangs and flies by itself (play/lash.ts) */
-  private lash: Lash | null = null;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
   cfg: Cfg;
@@ -1193,7 +1220,6 @@ export class Mob {
     this.rig = made.rig;
     this.mat = made.mat;
     this.mouse = made.mouse;
-    if (kind === "kennelmaster") this.rig.group.add((this.lash = new Lash(this.mat)).mesh);
     if (made.rabbit) this.bunny = this.rig.group.children[0] as THREE.Group;
     this.poser = made.mouse || made.rabbit ? null : new Poser(this.rig);
     if (isWild(kind) && HABITATS[kind].zones.includes(zone)) {
@@ -1224,7 +1250,7 @@ export class Mob {
         const body = modelReady(url);
         const clips = modelReady(anim);
         if (body && clips) this.wear(worn, body, clips);
-        else again(() => Promise.all([loadModel(url), loadModel(anim)])).then(([b, c]) => this.wear(worn, b, c), (e) => console.warn(`[mob] ${kind} keeps its stand-in body:`, e));
+        else Promise.all([loadModel(url), loadModel(anim)]).then(([b, c]) => this.wear(worn, b, c), (e) => console.warn(`[mob] ${kind} keeps its stand-in body:`, e));
       }
     }
   }
@@ -1233,15 +1259,14 @@ export class Mob {
   private wear(worn: Worn, tpl: ModelTemplate, clips: ModelTemplate) {
     if (this.disposed) return;
     const g = this.rig.group;
-    const held = this.rig.sockets.gripR?.children[0], url = worn.urls[this.id % worn.urls.length];
-    for (const c of g.children) c.visible = c === this.lash?.mesh;
+    const held = this.rig.sockets.gripR?.children[0];
+    for (const c of g.children) c.visible = false;
     // Asset Upgrade 4: the loaded GLB takes the same seeded coat shade as the rig fallback,
     // so a wolf/deer/horse keeps its individual colour once its model loads. Tint only —
     // the model's scale (and the mob's collision radius) never changes.
-    const figure = FIGURE_BODIES.includes(url), coat = shadeTint(worn.tints?.[this.id % worn.urls.length] ?? worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade);
-    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad || figure ? 1 : (worn.head ?? 0.58), figure || CORPSES.includes(url) ? companyTint(coat, Math.floor(this.id / worn.urls.length)) : coat, clips);
+    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tints?.[this.id % worn.urls.length] ?? worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
     if (worn.scale) actor.root.scale.setScalar(worn.scale);
-    else if (worn.quad) actor.fit(this.cfg.height * (REACH[url] ?? 1));
+    else if (worn.quad) actor.fit(this.cfg.height);
     if (worn.lift) actor.root.position.y = worn.lift;
     if (worn.gob) groundActor(actor, this.cfg.height * (worn.size ?? 1));
     this.beast = !!worn.quad;
@@ -1249,25 +1274,14 @@ export class Mob {
     this.gob = !!worn.gob;
     if (worn.adv) actor.emptyHands();
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
-    if (worn.fade) actor.fade(worn.fade, worn.spirit);
+    if (worn.fade) actor.fade(worn.fade);
     actor.finish(worn);
-    if (!lowTier() && worn.spirit === undefined) softEdges(actor.root); // a spirit has a light of its own round the edge
     if (lowTier() && worn.quad) paintVertices(actor); // the deer and the stag: one draw, not one per colour
     if (lowTier()) mergeSkinnedParts(actor); // PERF-03 (all model-path mobs; skips multi-material/morph meshes)
     if (held && actor.handR) {
       held.scale.multiplyScalar(MODEL_HEIGHT / this.cfg.height);
       actor.handR.add(held);
       actor.ownGeometry(held);
-    }
-    if (this.kind === "standard_bearer") {
-      standardCloth ??= surface({ map: deadStandardTex(), side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.9 });
-      const banner = hangStandard(actor.root, standardCloth);
-      if (banner) actor.ownGeometry(banner);
-    }
-    if (this.kind === "kennel_hound") {
-      collarIron ??= surface({ vertexColors: true, roughness: 0.55, metalness: 0.45 });
-      const collar = hangCollar(actor.root, collarIron);
-      if (collar) actor.ownGeometry(collar);
     }
     g.add(actor.root);
     this.actor = actor;
@@ -1289,14 +1303,12 @@ export class Mob {
       const from = hit === (per?.[0] ?? c.tell) ? 0.45 : 0.15;
       return a.pose(hit, dt, from + k * (1 - from) * 0.85, 1, 30);
     }
-    const howl = noticeClip(c, this.state, this.noticeT);
-    if (has(howl)) return a.pose(howl!, dt, 1 - this.noticeT / NOTICE_T, 1, 10);
+    if (this.noticeT > 0 && has(c.notice)) return a.pose(c.notice!, dt, 1 - this.noticeT / NOTICE_T, 1, 10);
     if (this.speed > this.cfg.run * 0.6) return a.pose(c.run, dt, undefined, Math.max(0.7, this.speed / (this.cfg.run * 0.85)));
     if (this.speed > 0.2) return a.pose(c.walk, dt, undefined, Math.max(0.6, this.speed / Math.max(0.8, this.cfg.speed)));
     if (this.lurking && has(c.lurk)) return a.pose(c.lurk!, dt, undefined, 0.6, 4);
     if (this.aggro && has(c.alert)) return a.pose(c.alert!, dt, undefined, 1, 6);
-    const [calm, rate] = this.wild && this.state !== "flee" ? calmClip(c, this.wild.state) : [c.idle, 1];
-    a.pose(calm, dt, undefined, rate, 5);
+    a.pose(c.idle, dt, undefined, 1, 5);
   }
 
   private animateModel(a: ModelActor, dt: number, k: number) {
@@ -1325,7 +1337,6 @@ export class Mob {
     // name is absent — the animateGob `clip()` precedent. Unmapped names pass
     // through unchanged, so every other kind poses exactly as before.
     const cn = (name: string) => (a.has(name) ? name : CLIP_ALIAS[this.kind]?.[name] ?? name);
-    if (this.atk) this.swing = blowClip(this.atk.hitPose, MODELS[this.kind]?.shield);
     if (this.state === "dead") a.pose(cn("Death_A"), dt, Math.min(1, this.deadT / a.duration(cn("Death_A"))), 1, 20);
     else if (this.state === "stagger") a.pose(cn("Hit_A"), dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
     else if (this.state === "tell" && this.atk?.tellPose === "cast") a.pose(a.has("Spellcast_Raise") ? "Spellcast_Raise" : "Spellcast_Shoot", dt, k * (a.has("Spellcast_Raise") ? 0.9 : 0.15), 1, 14);
@@ -1333,6 +1344,7 @@ export class Mob {
     else if (this.state === "tell") a.pose(cn(this.swing), dt, k * 0.42, 1, 14);
     else if (this.state === "active") a.pose(cn(this.swing), dt, 0.42 + k * 0.38, 1, 30);
     else {
+      if (this.state === "recover") this.swing = this.cfg.unarmed && a.has("Unarmed_Melee_Attack_Punch_A") ? (rng() < 0.5 ? "Unarmed_Melee_Attack_Punch_A" : "Unarmed_Melee_Attack_Punch_B") : this.kind === "undead_knight" || this.kind === "kennelmaster" ? "2H_Melee_Attack_Chop" : this.id % 2 ? "1H_Melee_Attack_Slice_Diagonal" : rng() < 0.5 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Stab";
       if (this.speed > this.cfg.run * 0.75) a.pose(cn("Running_A"), dt, undefined, this.speed / 4.2);
       else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : cn("Walking_A"), dt, undefined, this.speed / 1.5);
       else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : cn("Idle"), dt, undefined, 1, 5);
@@ -2464,8 +2476,9 @@ export class Mob {
       : this.kind === "mouse" || this.kind === "rabbit" ? 0.5 : this.kind === "croc" || this.kind === "boar" ? 0.9 : 1.1;
     this.phase += (this.speed / stride) * dt * Math.PI;
     if (this.bunny) return this.animateRabbit(this.bunny, dt, t);
-    // The clockwork mouse bobs by itself. A mouse that wore a loaded body would be
-    // driven by animateModel instead: this early return would freeze it in its bind pose.
+    // The procedural mouse bob runs only while no GLB actor has loaded: once
+    // the Meshy rat (MODELS.mouse) wears in, animateModel drives it instead,
+    // and this early return would freeze the rat in its bind pose.
     if (this.mouse && !this.actor) {
       this.mouse.position.y = Math.abs(Math.sin(this.phase * 2)) * 0.05;
       this.mouse.rotation.x = this.state === "tell" ? -0.3 : 0;
@@ -2476,10 +2489,7 @@ export class Mob {
     }
     const poser = this.poser!;
     const k = this.atk && this.state === "tell" ? 1 - Math.max(0, this.t) / this.atk.tell : this.atk && this.state === "active" ? 1 - Math.max(0, this.t) / this.atk.active : 0;
-    if (this.actor) {
-      this.animateModel(this.actor, dt, k);
-      return this.swingLash(dt);
-    }
+    if (this.actor) return this.animateModel(this.actor, dt, k);
     if (QUADS.has(this.kind)) {
       let action: QuadAction = "none";
       let at = 0;
@@ -2536,22 +2546,5 @@ export class Mob {
       const key = this.rig.sockets.back?.getObjectByName("key");
       if (key) key.rotation.z += dt * (this.state === "dead" ? 0 : this.state === "recover" ? 1 : 5);
     }
-    this.swingLash(dt);
-  }
-
-  /** The whip follows whichever hand he has now, along the ground he stands on, and sinks with him. */
-  private swingLash(dt: number) {
-    const g = this.rig.group, hand = this.lash && (this.actor?.handR ?? this.rig.sockets.gripR);
-    if (!this.lash || !hand) return;
-    hand.updateWorldMatrix(true, false);
-    this.lash.follow(hand, g, g.position.y, dt);
-  }
-
-  /** The ground this foe darkens (engine/footshade.ts): metres to either side, and before and behind. Null once it sinks away. */
-  get tread(): readonly [number, number] | null {
-    const r = this.cfg.radius, tall = this.cfg.height;
-    if (this.state === "dead" && (this.wild ? this.stripped : this.deadT > 3.5)) return null;
-    if (this.beast) return [0.6 * r, 0.62 * tall];
-    return this.state === "dead" ? [0.3 * tall, 0.5 * tall] : [0.9 * r, 0.9 * r];
   }
 }

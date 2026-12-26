@@ -1,16 +1,14 @@
 import * as THREE from "three";
 
-type Lit = THREE.Material & { color: THREE.Color; emissive: THREE.Color; emissiveIntensity: number; emissiveMap?: THREE.Texture | null };
+type Lit = THREE.Material & { color: THREE.Color; emissive: THREE.Color; emissiveIntensity: number };
 const to = new THREE.Color();
 
 /**
  * CB-02: a blow lifts the foe's own paint for a moment, so its face, armour and folds stay readable
- * (it used to be painted over with one flat pink). The colours it had before come back exactly,
- * and a body that glows of itself (a wraith, eyes and staffs with a glow map) keeps that glow throughout.
+ * (it used to be painted over with one flat pink). The colours it had before come back exactly.
  */
 export class StruckPaint {
   private base: THREE.Color[] = [];
-  private glows: boolean[] = [];
   private lit = false;
   private mats: Lit[];
   constructor(mats: Lit[]) {
@@ -20,14 +18,12 @@ export class StruckPaint {
   set(k: number, tint = 0xffc890, gain = 2) {
     const on = k > 0;
     if (!on && !this.lit) return;
-    if (!this.lit) this.mats.forEach((m, i) => { (this.base[i] ??= new THREE.Color()).copy(m.color); this.glows[i] = !!m.emissiveMap || m.emissive.getHex() !== 0; });
+    if (!this.lit) this.mats.forEach((m, i) => (this.base[i] ??= new THREE.Color()).copy(m.color));
     this.lit = on;
     for (let i = 0; i < this.mats.length; i++) {
       const m = this.mats[i];
-      if (!this.glows[i]) {
-        m.emissive.setHex(on ? tint : 0x000000);
-        m.emissiveIntensity = 0.07 * k; // enough to show at night, when there is little light to lift
-      }
+      m.emissive.setHex(on ? tint : 0x000000);
+      m.emissiveIntensity = 0.07 * k; // enough to show at night, when there is little light to lift
       m.color.copy(this.base[i]);
       if (on) m.color.lerp(to.setHex(tint).multiply(this.base[i]).multiplyScalar(gain), k);
     }

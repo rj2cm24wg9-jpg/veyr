@@ -9,7 +9,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **The ground** has the browser game's own earth, stones, moss and ruts, trodden where people walk.
 - **The day goes by:** dawn, noon, evening and night, a minute and a half to the hour, with the browser game's sun, moon, stars, clouds and haze.
   Lamps burn after dark.
-- **Trees, bushes, ferns and boulders** are real shapes with leaves that let the light through.
+- **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
+- **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
 - **Start:** the game no longer asks the console for a graphics feature (a Direct3D pipeline library) that makes an Xbox take the
   graphics card away. A stand-in driver that does the same gives 0.2.7.0 exactly the error seen on the Series X, and this
   version starts there. Not proven on a console yet.

@@ -53,7 +53,6 @@ import { FirstLoopOr } from "./ui/FirstLoop";
 import { NoticeboardOr, NoticeboardPrompt } from "./ui/Noticeboard";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink, hasScannedKey } from "./ui/Online";
-import Credits from "./ui/Credits";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
 import { PaintedMap } from "./ui/PaintedMap";
 import { Realm } from "./net/realm";
@@ -154,11 +153,9 @@ const DEFAULT_LOOK: Look = { body: 1, skin: 1, hair: 0, hairColor: 1, coat: 0, b
 function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const mode = hud.mode;
   // a ?join=CODE link opens straight into online play
-  const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online" | "credits">(() => (hasScannedKey() ? "settings" : hasJoinLink() ? "online" : "main"));
+  const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasScannedKey() ? "settings" : hasJoinLink() ? "online" : "main"));
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
-  // the Credits panel opened over Settings on the title screen
-  const [creditsUp, setCreditsUp] = useState(false);
   // M5: Escape backs out of menu screens. The game's window key handler
   // treats Escape as "close", which is a no-op on the title / character
   // screens, so the menu stack handles it here instead. Skipped while typing
@@ -202,12 +199,6 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [screen]);
   useEffect(() => {
     const onPop = () => {
-      if (creditsUp) {
-        // Back closes Credits only: put the Settings entry back
-        setCreditsUp(false);
-        history.pushState({ veyrScreen: "settings" }, "");
-        return;
-      }
       if (mode === "create") {
         api.toTitle();
         setScreen(creating);
@@ -218,20 +209,18 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [mode, creating, creditsUp, api]);
+  }, [mode, creating, api]);
   if (mode === "loading") return null;
   if (mode === "title" || mode === "select") {
     if (screen === "main")
-      return <Main focus={cameFrom.current} toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} toCredits={() => setScreen("credits")} />;
+      return <Main focus={cameFrom.current} toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
     return (
       <>
         {/* the painted key art stays for title screens; the selection screen
             hides it so the live 3D character shows through, as the creator does */}
         {mode === "title" && <div className="vm-keyart back" aria-hidden="true" />}
         {screen === "settings" ? (
-          <Settings hud={hud} api={api} back={() => setScreen("main")} credits={creditsUp} setCredits={setCreditsUp} />
-        ) : screen === "credits" ? (
-          <Credits back={() => setScreen("main")} />
+          <Settings hud={hud} api={api} back={() => setScreen("main")} />
         ) : (
           <Online
             key={screen}
@@ -289,7 +278,7 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   return <Play api={api} hud={hud} />;
 }
 
-function Main({ focus, toOnline, toSingle, toSettings, toCredits }: { focus: "main" | "solo" | "settings" | "online" | "credits"; toOnline: () => void; toSingle: () => void; toSettings: () => void; toCredits: () => void }) {
+function Main({ focus, toOnline, toSingle, toSettings }: { focus: "main" | "solo" | "settings" | "online"; toOnline: () => void; toSingle: () => void; toSettings: () => void }) {
   const standalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone);
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   // The landscape note is advice for portrait screens only — it used to show
@@ -322,9 +311,6 @@ function Main({ focus, toOnline, toSingle, toSettings, toCredits }: { focus: "ma
         <button className="vm-mbtn" onClick={toSettings} autoFocus={focus === "settings"}>
           Settings
         </button>
-        <button className="vm-credits-link" onClick={toCredits} autoFocus={focus === "credits"}>
-          Credits
-        </button>
       </div>
       {ios && !standalone ? (
         <div className="vm-title-foot">For full screen: Share → Add to Home Screen. Play in landscape.</div>
@@ -346,23 +332,10 @@ const QUALITY_NOTE: Record<Quality, string> = {
 const QUALITY_LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High", ultra: "Ultra", cinematic: "Cinematic" };
 const CAMERA_RANGE: Record<keyof typeof VIEW_RANGES, [string, number]> = { fov: ["Field of view", 1], sensitivity: ["Look speed", 5], bob: ["Head bob", 5] };
 
-/** Focus goes back to the Credits button when the panel over it closes. */
-function useCreditsReturn(open: boolean) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const was = useRef(open);
-  useEffect(() => {
-    if (was.current && !open) ref.current?.focus({ preventScroll: true });
-    was.current = open;
-  }, [open]);
-  return ref;
-}
-
-function Settings({ hud, api, back, credits, setCredits }: { hud: Hud; api: GameApi; back: () => void; credits: boolean; setCredits: (open: boolean) => void }) {
+function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void }) {
   const backRef = usePanelFocus<HTMLButtonElement>();
-  const creditsRef = useCreditsReturn(credits);
   return (
-    <>
-    <div className="vm-panel-screen" inert={credits}>
+    <div className="vm-panel-screen">
       <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Settings">
         <div className="vm-panel-head">
           <h2>Settings</h2>
@@ -370,13 +343,9 @@ function Settings({ hud, api, back, credits, setCredits }: { hud: Hud; api: Game
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <SettingsBody hud={hud} api={api} extra={<PlayerKey />} creditsRef={creditsRef} onCredits={() => setCredits(true)} />
+        <SettingsBody hud={hud} api={api} extra={<PlayerKey />} />
       </div>
     </div>
-    {credits && (
-      <Credits back={() => setCredits(false)} />
-    )}
-    </>
   );
 }
 
@@ -397,7 +366,7 @@ function HudTextField() {
   );
 }
 
-function SettingsBody({ hud, api, extra, creditsRef, onCredits }: { hud: Hud; api: GameApi; extra?: React.ReactNode; creditsRef: React.Ref<HTMLButtonElement>; onCredits: () => void }) {
+function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
   const muted = hud.muted;
   const touch = useMedia("(pointer: coarse)");
   const musicMuted = hud.musicMuted;
@@ -511,10 +480,6 @@ function SettingsBody({ hud, api, extra, creditsRef, onCredits }: { hud: Hud; ap
           <button onClick={() => api.perfLog(60)}>Record 60 s</button>
         </div>
         <p>Shows frame times and renderer counts. Record saves a file of one sample a second.</p>
-      </div>
-      <div className="vm-field">
-        <label>Credits</label>
-        <button ref={creditsRef} className="vm-mbtn small vm-credits-open" onClick={onCredits}>Who made what</button>
       </div>
     </div>
   );
@@ -1017,18 +982,15 @@ export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
  * close, letting Resume take focus and hand it back to the opener. */
 function PausePanel({ api, hud }: { api: GameApi; hud: Hud }) {
   const resumeRef = usePanelFocus<HTMLButtonElement>();
-  const [credits, setCredits] = useState(false);
-  const creditsRef = useCreditsReturn(credits);
   return (
-    <>
-    <div className="vm-panel-screen" inert={credits}>
+    <div className="vm-panel-screen">
       <div className="vm-panel vm-game-menu" role="dialog" aria-modal="true" aria-label="Paused">
         <div className="vm-panel-art" style={{ backgroundImage: `url(${zoneArtUrl(hud.zone)})` }} />
         <div className="vm-panel-head">
           <h2>Paused</h2>
         </div>
         {hud.online && !hud.online.solo && <WorldCodeRow hud={hud} />}
-        <SettingsBody hud={hud} api={api} creditsRef={creditsRef} onCredits={() => setCredits(true)} />
+        <SettingsBody hud={hud} api={api} />
         <div className="vm-row vm-menu-actions">
           <button ref={resumeRef} className="vm-mbtn primary" onClick={() => api.press("resume")}>
             Resume
@@ -1047,10 +1009,6 @@ function PausePanel({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       </div>
     </div>
-    {credits && (
-      <Credits back={() => setCredits(false)} />
-    )}
-    </>
   );
 }
 

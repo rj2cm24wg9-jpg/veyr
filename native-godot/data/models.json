@@ -226,17 +226,5 @@
 		"triangles": 13278,
 		"used": "what lies and grows between the trees",
 		"lane": 5
-	},
-	{
-		"file": "res://art/world/beds.glb",
-		"name": "Beds of small plants",
-		"maker": "Veyrmarch",
-		"licence": "project",
-		"source": "web/src/game/engine/kit.ts, run by native-godot/tools/look/shapes.ts",
-		"changes": "",
-		"kind": "set",
-		"triangles": 20061,
-		"used": "undergrowth in the hills",
-		"lane": 5
 	}
 ]

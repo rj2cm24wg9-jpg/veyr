@@ -3,7 +3,7 @@ extends SceneTree
 ##   VEYR_PROBE=<mode> godot --headless --main-pack Veyrmarch.pck -s native_probe.gd
 ## make: writes a rich journey, settings and name (that is how native-saves/0.2.18.0 was made, by that package).
 ## keep: opens what lies in user://, saves it again at once and after some play, and says what the game knows.
-## host, join: two of these share a world over the machine's own network.
+## host, join: two of these share a world over the machine's own network, or are of two versions and must not.
 ## Everything is asked for by name at run time: a part that is not there is an answer, not a script error.
 
 var _said := {}
@@ -68,6 +68,7 @@ func _keep() -> void:
 	for i in 120:
 		await process_frame
 	_said.later = m.snapshot()
+	_said.tall = await _tall(m.player)
 	_node("Settings").write()
 	_said.settings = _json("user://settings.json")
 	if _node("Net"):
@@ -98,31 +99,94 @@ func _damaged(save: GDScript) -> void:
 
 
 func _host() -> void:
-	await _together(func(net: Node) -> String: return net.open())
+	var m := await _together(func(net: Node) -> String: return net.open())
+	if m == null:
+		return
+	_said.hill = m.world.site.field.to_data()
+	_said.tall = await _tall(m.coop.friends.values()[0])
+	# the world stays open until the guest has gone home
+	var net := _node("Net")
+	var until := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < until and net.roster.size() > 1:
+		await process_frame
 
 
+## The guest has dug at home and visits somebody who has dug elsewhere: home must be as it was, also in a save made there.
 func _join() -> void:
-	await _together(func(net: Node) -> String: return net.join("127.0.0.1"))
+	var m := await _together(func(net: Node) -> String: return net.join("127.0.0.1"), [90000, 90001])
+	if m == null:
+		return
+	var until := Time.get_ticks_msec() + 10000
+	while Time.get_ticks_msec() < until and not m.coop.arrived:
+		await process_frame
+	_said.visiting = m.coop.visiting
+	_said.tall = await _tall(m.coop.friends.values()[0])
+	_said.hill = m.world.site.field.to_data()
+	m.player.bag.add("mat_fibre", 1)
+	_said.saved = m.save()
+	_said.during = _json((load("res://scripts/core/save_game.gd") as GDScript).path(m.slot))
+	_node("Net").leave()
+	for i in 30:
+		await process_frame
+	_said.after = m.snapshot()
 
 
-func _together(start: Callable) -> void:
+## The game, once two are in it and see each other; null when that never came about.
+func _together(start: Callable, dug: Array = []) -> Node:
 	var net := _node("Net")
 	if net == null:
 		_said.error = "there is no Net"
-		return
+		return null
 	net.my_name = OS.get_environment("VEYR_NAME")
 	net.port = int(OS.get_environment("VEYR_PORT"))
 	net.find_port = net.port + 1
+	net.closed.connect(func(why: String) -> void: _said.closed = why)
 	var m := _main()
+	for i: int in dug:
+		m.world.site.field.density[i] = 40
+		m.world.site.field.edits[i] = 40
+	_said.home = m.snapshot()
 	_said.error = start.call(net)
-	var until := Time.get_ticks_msec() + 25000
-	while Time.get_ticks_msec() < until and (net.roster.size() < 2 or m.coop.friends.is_empty()):
+	var patience := OS.get_environment("VEYR_PATIENCE")
+	var until := Time.get_ticks_msec() + 1000 * (int(patience) if patience else 25)
+	while Time.get_ticks_msec() < until and not _said.has("closed") and (net.roster.size() < 2 or m.coop.friends.is_empty()):
+		_answer(net)
 		await process_frame
 	_said.roster = net.roster.values().map(func(r: Dictionary) -> String: return r.name)
 	_said.friends = m.coop.friends.size()
-	# stay until the other one has seen it too
-	for i in 90:
+	if _said.friends == 0:
+		return null
+	# until the other one has seen it too
+	for i in 60:
 		await process_frame
+	return m
+
+
+## How much there is to see of the hero or a friend, from their lowest to their highest point, in metres. They are dressed on
+## another thread, so they are given time; a model that is not in the package leaves nothing, and the game goes on without it.
+func _tall(who: Node3D) -> float:
+	var until := Time.get_ticks_msec() + 15000
+	while true:
+		var low := INF
+		var high := -INF
+		for n: MeshInstance3D in who.find_children("*", "MeshInstance3D", true, false):
+			if n.is_visible_in_tree() and n.mesh and n.mesh.get_surface_count() > 0:
+				var box: AABB = n.global_transform * n.mesh.get_aabb()
+				low = minf(low, box.position.y)
+				high = maxf(high, box.end.y)
+		if high - low > 1.2 or Time.get_ticks_msec() > until:
+			return snappedf(maxf(high - low, 0.0), 0.01)
+		await process_frame
+	return 0.0
+
+
+## From 0.2.21.0 on the host is asked before anybody comes in: say yes, and tell who was in before that.
+func _answer(net: Node) -> void:
+	var asking: Variant = net.get("asking")
+	if asking is Dictionary and not asking.is_empty():
+		_said.asked = asking.values().map(func(a: Dictionary) -> String: return a.name)
+		_said.unasked = net.roster.size() - 1
+		net.answer(asking.keys()[0], true)
 
 
 func _script(path: String) -> GDScript:

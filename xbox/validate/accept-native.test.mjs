@@ -10,7 +10,9 @@ import { BASELINE, checkFiles, checkRun, checkSave, checkTogether, lostFrom, rec
 import { md5, pck, root, ship } from "./native-fixtures.mjs";
 import { openNative } from "./validate-native.mjs";
 
-const FILES = Object.entries(BASELINE.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f)));
+/** Every listed file; one that only says where its data lies has that data beside it. */
+const data = (f) => `.godot/${f}.data`, note = (f, to = data(f)) => [f, `[remap]\npath.bptc="res://${to}"\n`];
+const FILES = Object.entries(BASELINE.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))).filter((f) => !f.startsWith("art/heroes/")).flatMap((f) => (/\.(import|remap)$/.test(f) ? [note(f), data(f)] : [f]));
 const exe = (text = "", machine = 0x8664) => { const b = Buffer.alloc(70); b.write("MZ"); b.writeUInt32LE(64, 60); b.writeUInt16LE(machine, 68); return Buffer.concat([b, Buffer.from(text)]); };
 const FIXED = BASELINE.crashFixes.join("\0");
 /** A package as the next one should be; the tests spoil one thing each. */
@@ -46,12 +48,23 @@ test("a file changed after signing is caught", () => {
 
 test("multiplayer, quests and the rest must be there, and not as empty files", () => {
   const drop = (f) => files({ game: FILES.filter((x) => x !== f) }).join();
-  assert.match(drop("scripts/net/coop.gdc"), /^multiplayer is in it: 1 of 7 .*coop/);
+  assert.match(drop("scripts/net/coop.gdc"), /^multiplayer is in it: 1 of 8 .*coop/);
   assert.match(drop("scripts/story/quest_book.gdc"), /^quests and people are in it: 1 of/);
   assert.match(drop("data/people.json"), /^quests and people/);
-  assert.match(drop("scripts/main.gdc"), /^everything else of 0.2.18.0/);
-  assert.match(files({ game: FILES.map((f) => (f === "scripts/net/net.gdc" ? [f, 0] : f)) }).join(), /^multiplayer is in it/);
-  assert.deepEqual(files({ game: FILES.filter((x) => x !== "scripts/main.gdc") }, { ...BASELINE, gone: { "scripts/main.gdc": "renamed" } }), []);
+  assert.match(drop("scripts/main.gdc"), /^everything else of 0.2.24.0/);
+  assert.match(drop("scripts/people/person.gdc"), /^everything else of 0.2.24.0/);
+  assert.match(files({ game: FILES.map((f) => (f === "scripts/net/net.gdc" ? [f, ""] : f)) }).join(), /^multiplayer is in it/);
+  assert.deepEqual(files({ game: FILES.filter((x) => x !== "scripts/main.gdc") }, { ...BASELINE, gone: { ...BASELINE.gone, "scripts/main.gdc": "renamed" } }), []);
+});
+
+test("the game file is whole, and nothing in it points at data that is not there", () => {
+  assert.match(files({ game: [...FILES, ["scripts/new.gdc", "one thing", md5("another")]] }).join(), /^every file of the game is whole: 1 of \d+ are not: scripts\/new.gdc$/);
+  const extra = (...more) => files({ game: [...FILES, ...more] }).join(), said = /^every model, picture and sound has its data: 1 of \d+ have none: art\/x.webp.import$/;
+  assert.equal(extra(note("art/x.webp.import"), data("art/x.webp.import")), "");
+  assert.match(extra(note("art/x.webp.import")), said);
+  assert.match(extra(note("art/x.webp.import"), [data("art/x.webp.import"), ""]), said);
+  assert.match(extra(["art/x.webp.import", "[remap]\nvalid=false\n"]), said);
+  assert.match(extra(["art/x.webp.import", `path.s3tc="res://${data("art/x.webp.import")}"\npath.bptc="res://.godot/gone.ctex"`], data("art/x.webp.import")), said);
 });
 
 test("each of the 61 held recordings is caught, also under another name, until it is released", () => {
@@ -59,9 +72,9 @@ test("each of the 61 held recordings is caught, also under another name, until i
   assert.equal(held.length, 61);
   for (const f of held) assert.ok(BASELINE.held[f], f);
   assert.match(files({ game: [...FILES, ...held.map(imported)] }).join(), /licence is held: 61 of 61/);
-  const [one] = held, renamed = ["audio/new_name.oggvorbisstr", 9, BASELINE.held[one]];
-  assert.match(files({ game: [...FILES, renamed] }).join(), /under another name: 1: .* as audio\/new_name/);
-  assert.deepEqual(files({ game: [...FILES, imported(one), renamed] }, { ...BASELINE, released: { [one]: "Charlie" } }), []);
+  const [one] = held, renamed = ["audio/new_name.oggvorbisstr", "a recording"], base = { ...BASELINE, held: { ...BASELINE.held, [one]: md5("a recording").toString("hex") } };
+  assert.match(files({ game: [...FILES, renamed] }, base).join(), /under another name: 1: .* as audio\/new_name/);
+  assert.deepEqual(files({ game: [...FILES, imported(one), renamed] }, { ...base, released: { [one]: "Charlie" } }), []);
 });
 
 test("sizes and hashes are those of the files", () => {
@@ -73,7 +86,7 @@ test("sizes and hashes are those of the files", () => {
 const saves = new URL("./native-saves/0.2.18.0/", import.meta.url), read = (f) => JSON.parse(readFileSync(new URL(f, saves), "utf8"));
 const old = { save: read("saves/slot_1.json"), settings: read("settings.json"), name: "Ash" };
 /** What a game that keeps everything answers. */
-const answer = () => JSON.parse(JSON.stringify({ path: "user://saves/slot_1.json", saving: true, version: 1, saved: 0, first: old.save, later: old.save, backup: old.save, settings: old.settings, name: "Ash",
+const answer = () => JSON.parse(JSON.stringify({ path: "user://saves/slot_1.json", saving: true, version: 1, saved: 0, first: old.save, later: old.save, backup: old.save, settings: old.settings, name: "Ash", tall: 1.8,
   newer: { read: {}, refused: true, same: true }, damaged: { read: { kept: true }, written: true, copy: { kept: true } }, ...BASELINE.knows }));
 const save = (spoil) => { const r = answer(); spoil(r); return bad(checkSave(r, old)).join("\n"); };
 
@@ -108,10 +121,53 @@ test("the other save safeguards", () => {
   assert.match(checkSave(up, old).find((r) => r.info).note, /0.2.18.0 will refuse these saves/);
 });
 
+/** What two games say after a good visit: the host has dug four points, the guest two others at home. */
+const hill = (n) => ({ n, at: "x".repeat(n) }), world = (fibre) => ({ dig: hill(2), player: { pos: [-1.5, 0.1, 22], progress: { xp: 5, flags: ["cookie"] }, bag: fibre ? [{ def: "mat_fibre", count: fibre }] : [] } });
+const visit = (spoil = () => {}) => {
+  const both = { error: "", roster: ["Ash", "Bea"], friends: 1, tall: 1.8 }, host = { ...both, asked: ["Bea"], unasked: 0, hill: hill(4) }, guest = { ...both, visiting: true, hill: hill(4), home: world(0), saved: 0, during: world(1), after: world(1) };
+  spoil(guest, host);
+  return bad(checkTogether(host, guest)).join("\n");
+};
+
 test("two games must see each other", () => {
-  const good = { error: "", roster: ["Ash", "Bea"], friends: 1 };
-  assert.deepEqual(bad(checkTogether(good, good)), []);
-  for (const r of [{ error: "there is no Net" }, { ...good, roster: ["Bea"] }, { ...good, friends: 0 }]) assert.match(bad(checkTogether(good, r)).join(), /the guest: /);
+  assert.equal(visit(), "");
+  for (const spoil of [(g) => { g.error = "there is no Net"; }, (g) => { g.roster = ["Bea"]; }, (g) => { g.friends = 0; }]) assert.match(visit(spoil), /^two games join each other: the guest: /);
+  assert.match(visit((g, h) => { h.friends = 0; }), /^two games join each other: the host: /);
+  assert.match(bad(checkTogether({ error: "there is no Net" }, { error: "there is no Net" })).join(), /the host: there is no Net; the guest: there is no Net/);
+});
+
+test("a guest is let in, sees the host's hill, and loses nothing of their own", () => {
+  assert.match(visit((g, h) => { delete h.asked; }), /^nobody comes in unasked: the host was not asked$/);
+  assert.match(visit((g, h) => { h.unasked = 1; }), /^nobody comes in unasked: the guest was in before/);
+  for (const spoil of [(g) => { g.tall = 0; }, (g, h) => { h.tall = 0.4; }, (g) => { delete g.tall; }]) assert.match(visit(spoil), /^they can see each other: 0(\.4)? m of a body$/);
+  assert.match(visit((g) => { g.hill = hill(2); }), /^both stand on the same hill/);
+  assert.match(visit((g) => { g.visiting = false; }), /^both stand on the same hill/);
+  assert.match(visit((g) => { g.saved = 1; }), /own world alone: it could not be saved there \(1\)/);
+  assert.match(visit((g) => { g.during.dig = hill(4); }), /own world alone: saved there: dig.n was 2, is 4/);
+  assert.match(visit((g) => { g.after.dig = hill(4); }), /own world alone: back home: dig.n was 2, is 4/);
+  assert.match(visit((g) => { g.during.player.progress.flags = []; }), /saved there: progress.flags.0 was "cookie", is gone/);
+  assert.match(visit((g) => { g.after.player.pos = [40, 0, 22]; }), /back home: the place was -1.5,0.1,22, is 40,0,22/);
+  assert.equal(visit((g) => { g.after.player.pos = [-1.51, 0, 22.01]; }), "");
+  assert.match(visit((g) => { g.during = null; }), /saved there: dig.* is gone/);
+  assert.match(visit((g) => { g.after.player.bag = []; }), /^the guest keeps what they gathered there: mat_fibre was 1, is gone$/);
+  assert.match(visit((g) => { g.during.player.bag = []; }), /^the guest keeps what they gathered there/);
+});
+
+test("the clothes that Charlie holds are caught, on any of the bodies, until they are replaced or released", () => {
+  const worn = Object.keys(BASELINE.clothes.files), said = /^none of the clothes that are held: (\d+) of 21 files: .*"Hold those clothes"/, of = (extra, base) => files({ game: [...FILES, ...extra] }, base).join();
+  assert.equal(worn.length, 21);
+  assert.deepEqual(["aldric", "corin", "edric", "hallam", "isolde"].filter((n) => !worn.includes(`art/heroes/${n}.res`)), []);
+  for (const f of worn) assert.equal(said.exec(of([f.endsWith(".res") ? f : imported(f)]))?.[1], "1", f);
+  assert.equal(said.exec(of(worn.map((f) => (f.endsWith(".res") ? f : imported(f)))))[1], "21");
+  assert.equal(of(["art/heroes/suit_l.res", "art/heroes/aldric_moves.res", "art/people/aldric.res"]), "");
+  const base = (more, clothes) => ({ ...BASELINE, ...more, clothes: { ...BASELINE.clothes, files: { ...BASELINE.clothes.files, "art/heroes/aldric.res": md5("the old tunic").toString("hex") }, ...clothes } });
+  assert.match(of([["art/people/someone.res", "the old tunic"]], base()), /1 of 21 files: art\/heroes\/aldric.res as art\/people\/someone.res/);
+  assert.equal(of([["art/heroes/aldric.res", "the old tunic"]], base({ released: { "art/heroes/aldric.res": "Charlie" } })), "");
+  // dressed anew under the old name: refused until it is written down, and never with the old bytes
+  const remade = base({}, { remade: { "art/heroes/aldric.res": "three CC0 garments, commit abc" } });
+  assert.match(of([["art/heroes/aldric.res", "a new tunic"]], base()), said);
+  assert.equal(of([["art/heroes/aldric.res", "a new tunic"]], remade), "");
+  assert.match(of([["art/heroes/aldric.res", "the old tunic"]], remade), said);
 });
 
 test("the CI run is Lane 6's, holds both halves, and passed every job", () => {
@@ -126,6 +182,8 @@ test("the CI run is Lane 6's, holds both halves, and passed every job", () => {
   for (const [c, what] of Object.entries(BASELINE.commits)) assert.match(ask({}, jobs, { ...holds, [c]: false }), new RegExp(`without ${what}`));
   for (const name of BASELINE.jobs) assert.match(ask({}, jobs.filter((j) => j.name !== name)), new RegExp(`not passed: ${name}`));
   assert.match(ask({}, jobs.map((j) => (j.name.endsWith("plays") ? { ...j, conclusion: "skipped" } : j))), /not passed: like a console: plays/);
+  assert.equal(ask({}, [...jobs, { name: "like a console: a new one", conclusion: "success" }]), "");
+  assert.match(ask({}, [...jobs, { name: "like a console: a new one", conclusion: "failure" }]), /not passed: like a console: a new one/);
 });
 
 test("lostFrom says where", () => {

@@ -46,17 +46,31 @@ export function checkFiles(p, base = BASELINE, now = new Date()) {
   out.push(say("the dependency is whole", map));
   if (hash(p.dep.data) !== base.dependency) out.push({ name: "dependency", ok: true, info: true, note: `another file than ${base.current.version}'s: look on Windows that Microsoft signed it (Properties, Digital Signatures)` });
 
-  const there = p.pck.files, known = Object.entries(base.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f)));
-  const lost = known.filter((f) => !(Number(there.get(f)?.split(" ")[0]) > 0) && !base.gone[f]);
+  const there = p.pck.files, may = Object.keys(base.gone); // a file, or a folder with a / at its end
+  const known = Object.entries(base.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))).filter((f) => !may.some((g) => f === g || (g.endsWith("/") && f.startsWith(g))));
+  const lost = known.filter((f) => !(Number(there.get(f)?.split(" ")[0]) > 0));
   const part = (name, re) => { const all = known.filter((f) => re.test(f)), no = lost.filter((f) => re.test(f)); out.push(say(name, no.length && `${no.length} of ${all.length} are missing or empty: ${few(no)}`, `all ${all.length} files`)); };
   const MP = /^scripts\/net\/|^data\/net_rules/, QUESTS = /^scripts\/story\/|^data\/(quest|dialogues|people|npc|second_bell)/;
   part("multiplayer is in it", MP);
   part("quests and people are in it", QUESTS);
-  part(`everything else of ${base.current.version} is in it`, new RegExp(`^(?!${MP.source.replaceAll("^", "")}|${QUESTS.source.replaceAll("^", "")})`));
+  part(`everything else of ${base.newest.version} is in it`, new RegExp(`^(?!${MP.source.replaceAll("^", "")}|${QUESTS.source.replaceAll("^", "")})`));
+
+  const torn = [...there].filter(([f, v]) => hash(p.pck.read(f), "md5") !== v.split(" ")[1]).map(([f]) => f);
+  out.push(say("every file of the game is whole", torn.length && `${torn.length} of ${there.size} are not: ${few(torn)}`, `${there.size} files`));
+  // a model, picture or sound is a short note that says where its data lies; without the data the game has a hole and says nothing
+  const targets = (f) => [...p.pck.read(f).toString("utf8").matchAll(/^path(?:\.\w+)?="res:\/\/([^"]+)"/gm)].map((m) => m[1]);
+  const notes = [...there.keys()].filter((f) => /\.(import|remap)$/.test(f)), bare = notes.filter((f) => { const to = targets(f); return !to.length || to.some((t) => !p.pck.read(t).length); });
+  out.push(say("every model, picture and sound has its data", bare.length && `${bare.length} of ${notes.length} have none: ${few(bare)}`, `${notes.length} of them`));
 
   const content = new Map([...there].map(([f, v]) => [v.split(" ")[1], f]));
   const own = new Set(heldIn(there, presets).found), again = held.filter((f) => content.has(base.held[f]) && !own.has(f));
   out.push(say("no held recording under another name", again.length && `${again.length}: ${few(again.map((f) => `${f} as ${content.get(base.held[f])}`), 2)}`));
+
+  // clothes are part of a body and its pictures. A body dressed anew may come back under its old name once `remade` says so; the old one may not
+  const { files: worn, remade, why } = base.clothes, bodies = Object.keys(worn).filter((f) => !base.released[f]);
+  const named = heldIn(there, `exclude_filter="${bodies.join(",")}"`).found.filter((f) => !remade[f]), same = bodies.filter((f) => !named.includes(f) && content.has(worn[f]));
+  const on = [...named, ...same.map((f) => `${f} as ${content.get(worn[f])}`)];
+  out.push(say("none of the clothes that are held", on.length && `${on.length} of ${bodies.length} files: ${few(on, 4)}. ${why}`, `none of ${bodies.length} files`));
   return out;
 }
 
@@ -95,6 +109,9 @@ function owned(player) {
   return n;
 }
 
+/** A hero without a body still walks, saves and joins: only looking tells. `tall` is what there is of them to see, in metres. */
+const seen = (name, tall) => say(name, !(tall > 1.2) && `${tall ?? 0} m of a body`, `${tall} m tall`);
+
 const without = (o, ...names) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !names.includes(k)));
 
 /** What the packaged game itself did with a save of the package before it: `r` is what native_probe.gd's "keep" says. */
@@ -112,14 +129,25 @@ export function checkSave(r, old, base = BASELINE) {
   out.push(say("settings and name are kept", lostFrom(old.settings.values, r.settings?.values ?? null) || (r.name !== old.name && `the name is ${r.name}`)));
   const gone = Object.entries(base.knows).flatMap(([kind, ids]) => ids.filter((i) => !r[kind]?.includes(i)).map((i) => `${kind} ${i}`));
   out.push(say("every item, quest, boss and person is known", gone.length && few(gone)));
+  out.push(seen("the hero can be seen", r.tall));
   if (r.version > old.save.version) out.push({ name: "save version", ok: true, info: true, note: `goes from ${old.save.version} to ${r.version}: ${base.current.version} will refuse these saves, so back them up before updating` });
   return out;
 }
 
-/** Two copies of the packaged game, one opening its world and one joining. */
+/** Two copies of the packaged game: one opens the world of an old journey, one comes from a world of its own, saves there and goes home. */
 export function checkTogether(host, guest) {
   const bad = [["the host", host], ["the guest", guest]].filter(([, r]) => r.error || r.roster?.length !== 2 || !r.friends).map(([who, r]) => `${who}: ${r.error || `${r.roster?.length ?? 0} here, ${r.friends ?? 0} seen`}`);
-  return [say("two games join each other", bad.join("; "), "on this computer, not on consoles")];
+  const out = [say("two games join each other", bad.join("; "), "on this computer, not on consoles")];
+  if (bad.length) return out;
+  out.push(say("nobody comes in unasked", !host.asked?.length ? "the host was not asked" : host.unasked && "the guest was in before the host said yes"));
+  out.push(seen("they can see each other", Math.min(host.tall ?? 0, guest.tall ?? 0)));
+  out.push(say("both stand on the same hill", !guest.visiting || !isDeepStrictEqual(guest.hill, host.hill) ? "the guest does not see the host's digging" : ""));
+  const own = (d) => ({ dig: d?.dig, progress: d?.player?.progress }), place = (d) => d?.player?.pos ?? [];
+  const lost = (d) => lostFrom(own(guest.home), own(d)) || (Math.hypot(place(d)[0] - place(guest.home)[0], place(d)[2] - place(guest.home)[2]) < 1 ? "" : `the place was ${place(guest.home)}, is ${place(d)}`);
+  out.push(say("a visit leaves the guest's own world alone", guest.saved !== 0 ? `it could not be saved there (${guest.saved})` : [["saved there", guest.during], ["back home", guest.after]].filter(([, d]) => lost(d)).map(([when, d]) => `${when}: ${lost(d)}`)[0], "hill, place and story"));
+  const more = owned(guest.home.player); more.mat_fibre = (more.mat_fibre ?? 0) + 1;
+  out.push(say("the guest keeps what they gathered there", lostFrom(more, owned(guest.during?.player)) || lostFrom(more, owned(guest.after?.player))));
+  return out;
 }
 
 /** The CI run: `run`, `jobs` and `holds` (commit -> whether the run's commit contains it) are GitHub's own answers. */
@@ -130,8 +158,9 @@ export function checkRun(run, jobs, holds, version, base = BASELINE) {
   out.push(say("the version is that run's", version !== `0.2.${run.run_number}.0` && `${version} is not run ${run.run_number}`));
   const no = Object.entries(base.commits).filter(([c]) => !holds[c]).map(([c, what]) => `${what} (${c.slice(0, 9)})`);
   out.push(say("both halves are merged in it", no.length && `without ${no.join(" and ")}`, Object.values(base.commits).join(" and ")));
-  const failed = base.jobs.filter((n) => !jobs.some((j) => j.name === n && j.conclusion === "success"));
-  out.push(say("every CI job passed", failed.length ? `not passed: ${failed.join(", ")}` : run.conclusion !== "success" && `the run ended as ${run.conclusion}`, `${base.jobs.length} jobs`));
+  // the jobs we know of must be there; whatever else was added must have passed too
+  const names = [...new Set([...base.jobs, ...jobs.map((j) => j.name)])], failed = names.filter((n) => !jobs.some((j) => j.name === n) || jobs.some((j) => j.name === n && j.conclusion !== "success"));
+  out.push(say("every CI job passed", failed.length ? `not passed: ${failed.join(", ")}` : run.conclusion !== "success" && `the run ended as ${run.conclusion}`, `${names.length} jobs`));
   return out;
 }
 
@@ -158,7 +187,7 @@ function askRun(id) {
 function probe(godot, pck, home, env) {
   return new Promise((done, fail) => execFile(godot, ["--headless", "--main-pack", pck, "-s", join(HERE, "native_probe.gd")],
     { env: { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: home, ...env }, timeout: 120000, maxBuffer: 1 << 27, cwd: home }, (error, out, err) => {
-      const said = /^PROBE (.*)$/m.exec(out)?.[1], wrong = /SCRIPT ERROR: .*/.exec(out + err)?.[0];
+      const said = /^PROBE (.*)$/m.exec(out)?.[1], wrong = /SCRIPT ERROR: .*|ERROR: Failed loading resource: .*/.exec(out + err)?.[0];
       if (!said || error || wrong) fail(new Error(`the game (${env.VEYR_PROBE}) ${wrong ?? (error?.killed ? "hung" : "stopped before it answered")}: ${plain((out + err).trim().split("\n").slice(-3).join(" | "))}`));
       else done(JSON.parse(said));
     }));
@@ -171,12 +200,12 @@ async function playIt(p, godot) {
   try {
     const pck = join(work, "Veyrmarch.pck");
     writeFileSync(pck, p.get("Veyrmarch.pck"));
-    const keep = home("keep"), port = String(20000 + (process.pid % 20000));
-    cpSync(OLD_SAVE, join(keep, "VeyrmarchNative"), { recursive: true });
+    const keep = home("keep"), host = home("host"), port = String(20000 + (process.pid % 20000));
+    for (const h of [keep, host]) cpSync(OLD_SAVE, join(h, "VeyrmarchNative"), { recursive: true });
     const old = { save: json(join(OLD_SAVE, "saves", "slot_1.json")), settings: json(join(OLD_SAVE, "settings.json")), name: /^name="(.*)"$/m.exec(readFileSync(join(OLD_SAVE, "net.cfg"), "utf8"))[1] };
     const asked = await Promise.allSettled([
       probe(godot, pck, keep, { VEYR_PROBE: "keep" }),
-      probe(godot, pck, home("host"), { VEYR_PROBE: "host", VEYR_NAME: "Ash", VEYR_PORT: port }),
+      probe(godot, pck, host, { VEYR_PROBE: "host", VEYR_NAME: "Ash", VEYR_PORT: port }),
       probe(godot, pck, home("join"), { VEYR_PROBE: "join", VEYR_NAME: "Bea", VEYR_PORT: port }),
     ]);
     const broke = (rs) => rs.find((r) => r.status === "rejected")?.reason.message;

@@ -1,11 +1,16 @@
 {
- "about": "What the next package of the Godot game is measured against (accept-native.mjs). From the packages of CI runs 51847102125 (0.2.18.0) and 51848283493 (0.2.20.0).",
+ "about": "What the next package of the Godot game is measured against (accept-native.mjs). current: what Charlie may have on a console. newest: Lane 6's newest package that was looked at, and files is what it holds. From the packages of CI runs 51847102125, 51848283493, 51874249152, 51874716506 and 51875425737.",
  "current": {"version":"0.2.18.0","msix":"f349e71a5b818e22bc0db06951844d0f57a7c6288cc8f7feb598f7bc951aeb29","pck":"54173558e81ee9d15faf2059196bbd2509a445183c1dfe7cee9e7a339e4c5875","engine":"134951c59da6cc6215b19157809a8dac8ceb4ea4ec206daa83e3c5020b4877cb"},
- "rejected": [{"version":"0.2.20.0","msix":"51bbc496a4e7b8860361aa5141c5b3788ca1067ead19ceef2f1a21f1fbb4be6b","pck":"c8030447de197a6a418dc366774c09f3ee5d00d875d043aac8c73bf4a2bf4f37","engine":"7d67f143d8fe39988dc53aedcf5cc410a747911ea35fc191aa23def53a3de549","why":"built from the crash-fix branch alone: no multiplayer or quests, and 61 held recordings"}],
+ "newest": {"version":"0.2.24.0","run":51874249152,"commit":"6dc9199c7b415b5f7645fd18c48bd3896b48b2ce","msix":"6a9fabaa9df7060965c4a1565993ae597559a806def4606326222ed1ae66670d","pck":"2f3e4ee01e3d8b158b48b2c9d5c264ec71bcebdc54e80fdafcd56c4f5b3b653c","engine":"52bf816ee16a761a8953d4be1d95e3bb5b80473f3531830b9ab60a02c4a48338"},
+ "rejected": [
+  {"version":"0.2.20.0","msix":"51bbc496a4e7b8860361aa5141c5b3788ca1067ead19ceef2f1a21f1fbb4be6b","pck":"c8030447de197a6a418dc366774c09f3ee5d00d875d043aac8c73bf4a2bf4f37","engine":"7d67f143d8fe39988dc53aedcf5cc410a747911ea35fc191aa23def53a3de549","why":"built from the crash-fix branch alone: no multiplayer or quests, and 61 held recordings"},
+  {"version":"0.2.26.0","msix":"aba46bfab999b4d610ad954d90195c1d1433bb6e4a6978a1fa7fe0e9ef866921","pck":"d34c9aab2ce590f22a828014befec84e0be0ba08b1ef71fc410346389e047bff","engine":"5e97896f579bb3f8eb99d3eadd26423ab0e518b2a84d086d874d955b39214326","why":"built from the crash-fix branch alone: no multiplayer or quests, and 61 held recordings"},
+  {"version":"0.2.27.0","msix":"7a0109eda19a3fceda5ed30ea5623ce446eec281c7636de0d68c38cb198f56f1","pck":"2e10d56b98794d1ebf149cc60ef55f0205826f77f5def8391925f31af0af86c7","engine":"a8c4d28d6a81bf857c91aac9d4f07da7f8ed097158127a8719766b980ce512c6","why":"built from the crash-fix branch alone: no multiplayer or quests, and 61 held recordings"}
+ ],
  "dependency": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
  "commits": {"76bb0eea0b4d88b5abfe886069041a52a2eaab3c":"Lane 6's game","3e27787fd861d2ab96129d51f419afe42834e54a":"the crash fixes"},
  "branch": "claude/sharp-archimedes-g0u5b1",
- "jobs": ["game files","app and report screen","game engine","signed package","like a console: plays","like a console: loses-the-card","like a console: refuses-shaders"],
+ "jobs": ["game files","app and report screen","game engine","signed package","like a console: plays","like a console: loses-the-card","like a console: loses-it-at-the-start","like a console: refuses-shaders"],
  "crashFixes": ["has not answered for 5 seconds","The graphics card has answered","graphics driver refused the shader","picture %d x %d"],
  "held": {
   "audio/amb/amb_crypt.ogg": "6093835295c50c88f41e310ffd802e27",
@@ -70,8 +75,35 @@
   "audio/sfx/thud_2.ogg": "23344f79dac121f025a42aeabe56c22b",
   "audio/sfx/ui_1.ogg": "870caab0bee30d20e1391134f5230ee0"
  },
+ "clothes": {
+  "why": "Charlie, 26 December 2026: \"Hold those clothes\" (the heroes' tunic, trousers and boots and Aldric's beard, Docs/art/RIGHTS_PEOPLE.md)",
+  "files": {
+   "art/heroes/aldric.res": "ecabfd481745e48bb88fc51d221ad1eb",
+   "art/heroes/aldric_base.webp": "9832983c85ebe2617d8d333be27528e6",
+   "art/heroes/aldric_hair.webp": "409ad93aedf1928cee468f8351eff595",
+   "art/heroes/aldric_normal.webp": "27d2df441247264fa00e2cf649f7d949",
+   "art/heroes/aldric_orm.webp": "6bedf9a740e4a1ed3ef4c93075ee20b0",
+   "art/heroes/corin.res": "15eb6a0ecbaa5934c7366dc6dfed3f28",
+   "art/heroes/corin_base.webp": "701faeacefeb675cb36e96a7212ae401",
+   "art/heroes/corin_normal.webp": "e33cedd68fc7be08480e35cd3cff4088",
+   "art/heroes/corin_orm.webp": "2694cfb0d8ff28f0f497cd30f83fe9e9",
+   "art/heroes/edric.res": "01a006addbe6e8271ef59a58607cf513",
+   "art/heroes/edric_base.webp": "1862e98eaa6feefa7d93a04a327207e2",
+   "art/heroes/edric_normal.webp": "a9ec88abfe75561e39ee6a881f9d3688",
+   "art/heroes/edric_orm.webp": "542a8c0894d1616b629bd9f7f5a7561d",
+   "art/heroes/hallam.res": "4d7d14cd6f1c577aa222e293ce99f5ea",
+   "art/heroes/hallam_base.webp": "7af8736b085352f844dbbc25853f461c",
+   "art/heroes/hallam_normal.webp": "cfffb612722b2bf54ab0ffad57b5488f",
+   "art/heroes/hallam_orm.webp": "8453c6593048b150f7a00ca573407f54",
+   "art/heroes/isolde.res": "5d553e224ffe82a08222a8d89905e6f3",
+   "art/heroes/isolde_base.webp": "4cc4a037463a431abb632e49104c5bdd",
+   "art/heroes/isolde_normal.webp": "fa26bc7ef1b7d64bab17085435adc5c8",
+   "art/heroes/isolde_orm.webp": "94ba51d089a45a53723acc06d3772964"
+  },
+  "remade": {}
+ },
  "released": {},
- "gone": {},
+ "gone": {"art/heroes/":"the five bodies wear clothes that are held, so a package may come without this folder"},
  "knows": {
   "items": ["coin_crown","mat_wood","mat_flint","mat_fibre","mat_stone","mat_bone","mat_leather","mat_copper","mat_iron","mat_coal","mat_steel","mat_wheat","mat_meat","mat_hound_hide","mat_boe_fang","mat_bram_heartwood","mat_king_marrow","mat_black_iron","mat_ember_shard","herb_marigold","herb_rotcap","herb_widowsveil","mat_spider_silk","mat_venom_sac","mat_brood_heart","mat_warg_pelt","mat_warg_fang","mat_ashen_fur","mat_bear_pelt","mat_bear_claw","mat_bat_wing","mat_ooze_jelly","mat_wraith_essence","mat_moonbone","wpn_fists","wpn_stone_knife","wpn_stone_pick","wpn_copper_pick","wpn_copper_sword","wpn_iron_sword","wpn_iron_pick","wpn_iron_axe","wpn_iron_mace","wpn_iron_spear","wpn_steel_sword","wpn_steel_dagger","wpn_steel_greatsword","wpn_ember_sword","wpn_blackiron_sword","wpn_ash_staff","wpn_oak_staff","wpn_ironwood_staff","wpn_amethyst_staff","wpn_grave_staff","wpn_heartwood_axe","wpn_crownbreaker_axe","wpn_fangbreaker","wpn_cookie_blade","wpn_cookie_pick","wpn_smacko","wpn_finlay_longsword","wpn_bram_maul","wpn_stevie_flipper","arm_stump_shield","arm_iron_shield","arm_steel_kite","arm_cloth","arm_leather_head","arm_leather_chest","arm_leather_hands","arm_leather_legs","arm_leather_feet","arm_iron_head","arm_iron_chest","arm_iron_hands","arm_iron_legs","arm_iron_feet","arm_steel_head","arm_steel_chest","arm_steel_hands","arm_steel_legs","arm_steel_feet","arm_hound_head","arm_hound_chest","arm_hound_hands","arm_hound_legs","arm_hound_feet","arm_bk_head","arm_bk_chest","arm_bk_hands","arm_bk_legs","arm_bk_feet","trk_hound_bell","cons_bandage","cons_draught","cons_greater_draught","cons_silk_bandage","cons_nightwatch","cons_bear_stew","cons_rot_tonic","cons_bread","cons_roast","cons_stew","key_cookie_core","key_red_collar","key_crown_shard","mat_grave_iron","mat_grave_dust","mat_tallow","mat_ruined_banner","cons_last_rites","wpn_graveiron_sword","wpn_graveiron_axe","wpn_grave_blade","wpn_soulbreaker_pick","arm_gi_head","arm_gi_chest","arm_gi_hands","arm_gi_legs","arm_gi_feet","wpn_steel_spear","wpn_blackiron_mace","wpn_graveiron_dagger","arm_gi_shield","mat_boar_haunch","mat_tin","mat_silver","mat_gold","gem_amethyst","gem_sapphire","gem_ruby","cons_boar_roast","cons_bone_broth","arm_hunter_hands","cons_meat_skewer","cons_jerky","cons_marrow_pie","wpn_stone_hatchet","mat_oak","mat_ironwood","arm_oak_shield","wpn_ironwood_spear","wpn_hunting_bow","wpn_oak_longbow","wpn_horn_recurve","wpn_ironwood_warbow","wpn_ember_bow","mat_dusk_quartz","mat_blightsilver","mat_rimeglass","mat_emberite","mat_veyrheart","wpn_steel_pickaxe","wpn_prospector_pick","wpn_emberite_pick","wpn_veyrheart_pick","wpn_webcutter","wpn_blightsilver_sword","wpn_rimeglass_pike","wpn_emberite_greatsword","arm_delver_head","arm_silk_hands","arm_rimeglass_chest","wpn_silkfang","wpn_chaplain_censer","wpn_rimefang","arm_emberwarden_chest","wpn_heartseeker","arm_home_buckler","wpn_home_forged_blade","wpn_home_forged_axe","cons_home_salve","arm_home_hardened_vest","arm_home_band_shield","wpn_home_tongspear","arm_home_rivet_legs","cons_home_balm","arm_home_hound_boots","mat_bronze_bar","mat_silver_bar","mat_gold_bar","mat_brick","mat_glass","mat_plank","wpn_home_bronze_pick","wpn_home_steel_pick","wpn_home_blackiron_pick","wpn_home_bronze_sword","wpn_home_bronze_mace","wpn_home_silver_sword","wpn_home_silver_spear","wpn_home_gold_greatsword","wpn_home_ruby_blade","arm_home_bronze_shield","arm_home_silver_shield","arm_home_bronze_head","arm_home_bronze_chest","arm_home_bronze_hands","arm_home_bronze_legs","arm_home_bronze_feet","arm_home_silver_head","arm_home_silver_chest","arm_home_silver_hands","arm_home_silver_legs","arm_home_silver_feet","arm_home_gold_head","arm_home_gold_chest","arm_home_gold_hands","arm_home_gold_legs","arm_home_gold_feet","trk_home_amethyst_ring","trk_home_sapphire_amulet","trk_home_ruby_amulet","arm_home_gold_circlet","cons_home_amethyst_tonic","cons_home_ruby_elixir","cons_home_miner_pie","cons_home_flatbread","cons_home_spit_haunch","cons_home_hearth_feast"],
   "quests": ["q_penn","q_mara","q_bridge_timber","q_first_hearth","q_stilt_camp"],
@@ -80,6 +112,7 @@
  },
  "files": {
   "art/gather": ["over_plant_nettle_a.glb.import","over_plant_nettle_a_nettle_plant_diff-nettle_plant_alpha.webp.import","over_plant_nettle_a_nettle_plant_nor_gl.webp.import","over_prop_limb_a.glb.import","over_prop_limb_a_base_color.webp.import","over_prop_limb_a_normal.webp.import","over_rock_flint_a.glb.import","over_rock_flint_a_rock_09_diff.webp.import","over_rock_flint_a_rock_09_nor_gl.webp.import"],
+  "art/heroes": ["aldric.res","aldric_base.webp.import","aldric_hair.webp.import","aldric_moves.res","aldric_normal.webp.import","aldric_orm.webp.import","bk_base.webp.import","bk_normal.webp.import","bk_orm.webp.import","bronze_base.webp.import","bronze_normal.webp.import","bronze_orm.webp.import","corin.res","corin_base.webp.import","corin_hair.webp.import","corin_moves.res","corin_normal.webp.import","corin_orm.webp.import","edric.res","edric_base.webp.import","edric_hair.webp.import","edric_moves.res","edric_normal.webp.import","edric_orm.webp.import","gilded_base.webp.import","gilded_normal.webp.import","gilded_orm.webp.import","grave_base.webp.import","grave_normal.webp.import","grave_orm.webp.import","hallam.res","hallam_base.webp.import","hallam_hair.webp.import","hallam_moves.res","hallam_normal.webp.import","hallam_orm.webp.import","hound_base.webp.import","hound_normal.webp.import","hound_orm.webp.import","iron_base.webp.import","iron_normal.webp.import","iron_orm.webp.import","isolde.res","isolde_base.webp.import","isolde_hair.webp.import","isolde_moves.res","isolde_normal.webp.import","isolde_orm.webp.import","leather_base.webp.import","leather_normal.webp.import","leather_orm.webp.import","silver_base.webp.import","silver_normal.webp.import","silver_orm.webp.import","steel_base.webp.import","steel_normal.webp.import","steel_orm.webp.import","suit_b.res","suit_b_aldric.res","suit_b_corin.res","suit_b_edric.res","suit_b_hallam.res","suit_b_isolde.res","suit_g.res","suit_g_aldric.res","suit_g_corin.res","suit_g_edric.res","suit_g_hallam.res","suit_g_isolde.res","suit_h.res","suit_h_aldric.res","suit_h_corin.res","suit_h_edric.res","suit_h_hallam.res","suit_h_isolde.res","suit_i.res","suit_i_aldric.res","suit_i_corin.res","suit_i_edric.res","suit_i_hallam.res","suit_i_isolde.res","suit_l.res","suit_l_aldric.res","suit_l_corin.res","suit_l_edric.res","suit_l_hallam.res","suit_l_isolde.res","suit_o.res","suit_o_aldric.res","suit_o_corin.res","suit_o_edric.res","suit_o_hallam.res","suit_o_isolde.res","suit_s.res","suit_s_aldric.res","suit_s_corin.res","suit_s_edric.res","suit_s_hallam.res","suit_s_isolde.res","suit_v.res","suit_v_aldric.res","suit_v_corin.res","suit_v_edric.res","suit_v_hallam.res","suit_v_isolde.res","suit_z.res","suit_z_aldric.res","suit_z_corin.res","suit_z_edric.res","suit_z_hallam.res","suit_z_isolde.res"],
   "art/people": ["bramble.glb.import","bramble_coat.webp.import","bramble_relief.webp.import","bramble_shine.webp.import","corrin.glb.import","corrin_coat.webp.import","edda.glb.import","edda_coat.webp.import","mabry.glb.import","mabry_coat.webp.import","mabry_relief.webp.import","mabry_shine.webp.import","mara.glb.import","mara_coat.webp.import","mara_relief.webp.import","mara_shine.webp.import","penn.glb.import","penn_coat.webp.import","penn_relief.webp.import","penn_shine.webp.import","sera.glb.import","sera_coat.webp.import","sera_relief.webp.import","sera_shine.webp.import","tanic.glb.import","tanic_coat.webp.import","wife_coat.webp.import","wren.glb.import","wren_coat.webp.import"],
   "art/places": ["fire.glb.import","fire_coat.webp.import","hide.glb.import","hide_coat.webp.import","skep.glb.import","stone.glb.import","stone_coat.webp.import"],
   "audio/amb": ["fire.ogg.import","leaf_noise.ogg.import","moan_noise.ogg.import","rain_noise.ogg.import","water_noise.ogg.import","wind_noise.ogg.import"],
@@ -94,20 +127,23 @@
   "scenes": ["deep.tscn.remap","main.tscn.remap","player.tscn.remap"],
   "scripts/audio": ["ambience.gdc","sound.gdc","sound_bank.gdc","sound_pool.gdc","soundtrack.gdc","theme_music.gdc","tub_sound.gdc","voices.gdc"],
   "scripts/combat": ["foe.gdc"],
-  "scripts/core": ["combat_rules.gdc","events.gdc","game.gdc","game_data.gdc","interact.gdc","inventory.gdc","models.gdc","pad.gdc","perf.gdc","play.gdc","progress.gdc","save_game.gdc","settings.gdc","spare.gdc","tick.gdc","zones.gdc"],
+  "scripts/core": ["combat_rules.gdc","events.gdc","figure.gdc","game.gdc","game_data.gdc","interact.gdc","inventory.gdc","models.gdc","pad.gdc","perf.gdc","play.gdc","progress.gdc","save_game.gdc","settings.gdc","spare.gdc","tick.gdc","zones.gdc"],
   "scripts/foes": ["foe.gdc","foe_mark.gdc","foes.gdc"],
   "scripts/hero": ["growth.gdc","hero.gdc","moves.gdc","outfit.gdc"],
   "scripts/input": ["pad_layout.gdc"],
   "scripts": ["main.gdc"],
   "scripts/mining": ["deep_field.gdc","deep_rock.gdc","deep_site.gdc","deep_window.gdc","delve.gdc","delver.gdc"],
-  "scripts/net": ["coop.gdc","finder.gdc","friend.gdc","friend_bolt.gdc","net.gdc","trail.gdc"],
+  "scripts/net": ["coop.gdc","finder.gdc","friend.gdc","friend_bolt.gdc","friend_ring.gdc","net.gdc","trail.gdc"],
+  "scripts/people": ["held.gdc","hero_figure.gdc","person.gdc","person_build.gdc","person_cut.gdc","person_data.gdc","person_fit.gdc","person_look.gdc","person_mesh.gdc","person_moves.gdc","person_pose.gdc"],
   "scripts/play": ["blow.gdc","fighter.gdc","first_loop.gdc","fx.gdc","near.gdc","target.gdc"],
   "scripts/player": ["ember_bolt.gdc","player.gdc"],
   "scripts/rules": ["realm.gdc","realm_bag.gdc","realm_boss.gdc","realm_content.gdc","realm_foes.gdc","realm_gather.gdc","realm_home.gdc","realm_members.gdc","realm_quest.gdc","realm_save.gdc","realm_state.gdc","realm_trade.gdc"],
   "scripts/story": ["folk.gdc","quest_book.gdc","quest_places.gdc","story.gdc","villager.gdc"],
-  "scripts/ui": ["chat_log.gdc","credits.gdc","hud.gdc","hud_layout.gdc","menu_focus.gdc","menu_repeat.gdc","pad_board.gdc","pad_glyph.gdc","safe_frame.gdc","settings_page.gdc","step_card.gdc","together_page.gdc","waymark.gdc"],
+  "scripts/ui": ["chat_log.gdc","credits.gdc","hud.gdc","hud_layout.gdc","menu_focus.gdc","menu_repeat.gdc","pad_board.gdc","pad_glyph.gdc","safe_frame.gdc","settings_page.gdc","step_card.gdc","together_page.gdc","ui.gdc","waymark.gdc"],
+  "scripts/ui/fonts": ["LICENSE-AlegreyaSans.txt","LICENSE-Cinzel.txt","alegreya-sans-500.woff2.import","alegreya-sans-700.woff2.import","cinzel-600.woff2.import"],
   "scripts/world": ["curtain.gdc","detail_governor.gdc","dig_field.gdc","dig_mesher.gdc","dig_site.gdc","gather_node.gdc","hearthfen.gdc","kit.gdc","land.gdc","painted_dusk.gdc","still.gdc","terrain_lod.gdc","terrain_mesher.gdc","terrain_stream.gdc","wilds_shape.gdc"],
   "shaders": ["deep_rock.gdshader"],
+  "shaders/people": ["body.gdshader","common.gdshaderinc","hair.gdshader","suit.gdshader"],
   "shaders/play": ["mark.gdshader"]
  }
 }

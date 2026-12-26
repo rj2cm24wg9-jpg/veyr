@@ -1,5 +1,7 @@
 # Godot package 0.2.20.0 against 0.2.18.0
 
+**Older than Lane 6's 0.2.24.0. What holds now is in [ACCEPT_GODOT.md](ACCEPT_GODOT.md).** This page is kept for the comparison.
+
 **Godot is the primary game, Xbox first; the browser game is backup.** Checked 26 Dec 2026 on the files CI made. No version of the
 Godot game is known to run on a console yet, and nothing here proves that one does.
 
@@ -66,38 +68,5 @@ of date, and Lane 6's to change.
 
 ## Console checklist for Charlie
 
-For Lane 6's new package. It works for 0.2.18.0 too, if you want to try that first. **Not for 0.2.20.0.** Never uninstall to get past an error:
-that deletes the saves.
-
-**Install**
-
-1. Device Portal, File explorer, Veyrmarch Godot, LocalState, saves: download `slot_1.json` if it is there.
-2. My games & apps, Add: the `.msix`, then `Microsoft.VCLibs.x64.14.00.appx` as the dependency. Refused? Stop and photograph the message.
-3. Dev Home, Veyrmarch Godot, View details: check the version, and set the type to **Game**.
-
-**Does it run?** Stop at the first "no" and send what is listed below.
-
-| | Do | Expect |
-| --- | --- | --- |
-| 4 | Start it | A title picture, then Hearthfen. Note the seconds |
-| 5 | Stand still for 2 minutes | The picture keeps moving; no crash, no freeze |
-| 6 | Left stick walks, right stick looks | At once, smooth |
-| 7 | RT attack, LT block, B dodge, A target lock | Each works on a quick tap |
-| 8 | Menu, then B | The menu opens and closes; nothing cut off at the edges |
-| 9 | X on a villager, D-pad left | They talk; the journal shows the step |
-| 10 | Y for the pick, RT at the copper hill | Rock breaks and ore reaches the bag (D-pad up) |
-| 11 | Fight a goblin | It takes and gives damage; sound plays |
-| 12 | Play 15 minutes | Say where it stutters |
-
-**Does it keep your game?**
-
-| | Do | Expect |
-| --- | --- | --- |
-| 13 | Menu, save; quit fully (Menu on its tile, Quit); start | Same place, bag, quests |
-| 14 | Xbox button, Home, 20 seconds, back | It carries on |
-| 15 | Start it three times in a row | Hearthfen each time |
-
-**Two consoles:** only after 4 to 15 pass, with the same version on both. Follow "2 - TWO CONSOLE TEST.txt" from that package's folder.
-
-**Send back:** Series X or S, the version, the first step that failed, a photo, and from LocalState, logs: `start.log`, and `crash.txt` if it is
-there. If it does not start, hold **View + Menu** while it opens and photograph the report page.
+It goes with the package now: "3 - CHARLIE TEST.txt", written by the release lane for one or two consoles (`Docs/xbox/godot-next/` on
+`claude/focused-ptolemy-ohwatr`). Whatever happens, never uninstall to get past an error: that deletes the saves.

@@ -54,20 +54,21 @@ export function signatureProblem(msix, entries, cert) {
   return hash("AXPC")?.equals(sha(msix.subarray(0, start))) ? "" : "the packed files are not the ones that were signed";
 }
 
-/** The names in a Godot 4 .pck, with size and MD5. */
+/** The names in a Godot 4 .pck, with size and MD5, and a way to read one of them. */
 export function pckFiles(buf) {
   if (buf.toString("latin1", 0, 4) !== "GDPC") throw new Error("not a Godot game file");
   const format = buf.readUInt32LE(4), engine = [8, 12, 16].map((at) => buf.readUInt32LE(at)).join(".");
   let at = format >= 3 ? Number(buf.readBigUInt64LE(32)) : 96;
-  const out = new Map(), count = buf.readUInt32LE(at);
+  const start = buf.readUInt32LE(20) & 2 ? Number(buf.readBigUInt64LE(24)) : 0, places = new Map(), out = new Map(), count = buf.readUInt32LE(at);
   at += 4;
   for (let i = 0; i < count; i++) {
     const n = buf.readUInt32LE(at), name = buf.toString("utf8", at + 4, at + 4 + n).replace(/\0+$/, "").replace("res://", "");
     at += 4 + n;
     out.set(name, `${buf.readBigUInt64LE(at + 8)} ${buf.toString("hex", at + 16, at + 32)}`);
+    places.set(name, [start + Number(buf.readBigUInt64LE(at)), Number(buf.readBigUInt64LE(at + 8))]);
     at += 36;
   }
-  return { engine, files: out };
+  return { engine, files: out, read: (name) => { const [from, size] = places.get(name) ?? [0, 0]; return buf.subarray(from, from + size); } };
 }
 
 /** Files that export_presets.cfg keeps out of the package. An imported one goes by its name and the MD5 of its path. */

@@ -42,13 +42,16 @@ function signature(files, key) {
 }
 const lengthOf = (files) => Object.entries(files).reduce((n, [name, d]) => n + 30 + Buffer.byteLength(name) + Buffer.from(d).length, 0);
 
-/** Only the list of a game file: a name, or [name, size, MD5]. The files themselves are not in it. */
+/** A game file of small files: a name, which is then its own content, or [name, content, the MD5 the list gives]. */
 export function pck(list) {
-  const head = Buffer.alloc(40); head.write("GDPC"); head.writeUInt32LE(4, 4); head.writeUInt32LE(4, 8); head.writeUInt32LE(8, 12); head.writeBigUInt64LE(40n, 32);
-  const count = Buffer.alloc(4); count.writeUInt32LE(list.length);
-  return Buffer.concat([head, count, ...list.map((x) => {
-    const [name, size = 1, hash = md5(name).toString("hex")] = [x].flat(), n = Buffer.byteLength(name), b = Buffer.alloc(4 + n + 36);
-    b.writeUInt32LE(n, 0); b.write(name, 4); b.writeBigUInt64LE(BigInt(size), 12 + n); b.write(hash, 20 + n, "hex");
+  const files = list.map((x) => { const [name, content = name, hash = md5(content)] = [x].flat(); return { name, data: Buffer.from(content), hash }; });
+  const head = Buffer.alloc(40), all = Buffer.concat(files.map((f) => f.data)), count = Buffer.alloc(4); let from = 0;
+  head.write("GDPC"); [4, 4, 8, 0, 2].forEach((v, i) => head.writeUInt32LE(v, 4 + 4 * i)); head.writeBigUInt64LE(40n, 24); head.writeBigUInt64LE(BigInt(40 + all.length), 32);
+  count.writeUInt32LE(files.length);
+  return Buffer.concat([head, all, count, ...files.map(({ name, data, hash }) => {
+    const n = Buffer.byteLength(name), b = Buffer.alloc(4 + n + 36);
+    b.writeUInt32LE(n, 0); b.write(name, 4); b.writeBigUInt64LE(BigInt(from), 4 + n); b.writeBigUInt64LE(BigInt(data.length), 12 + n); hash.copy(b, 20 + n);
+    from += data.length;
     return b;
   })]);
 }

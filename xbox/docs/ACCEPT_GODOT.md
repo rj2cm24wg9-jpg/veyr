@@ -43,7 +43,8 @@ A `note` is something to read; it does not refuse the package.
 | Whole and signed | Block map and signature fit the files, by the certificate beside it, in date; one VCLibs dependency, whole and new enough |
 | Crash fixes | The engine is not 0.2.18.0's and has the messages the fixes brought |
 | The whole game | Every listed file of 0.2.18.0 is there and not empty: multiplayer, quests and people, and the rest. A build that holds Lane 6's newest game (`6dc9199c7`, 0.2.24.0) must have all of that one's files. A build without it gets a `note` that says what is missing. `art/heroes/` may be missing while its clothes are held |
-| Whole inside | Every file of the game has the content its list says, and every model, picture and sound has its data |
+| Sounds | Each of 0.2.18.0's 140 sounds, its loops and its 18 themes has a recording, and nothing that the game's own list names is missing, except the held ones. Another recording may take a sound's place; a `note` says so |
+| Whole inside | Every file of the game has the content its list says, and every model, picture and sound has its data. New ones are named in a `note`: look up whose they are |
 | Held recordings | None of the 61 ElevenLabs recordings, by path or by content |
 | Held clothes | None of the 21 files with the heroes' tunic, trousers and boots or Aldric's beard, by path or by content. Charlie, 26 Dec 2026: "Hold those clothes" |
 | Its build | The `xbox-native` workflow, with both `76bb0eea` and `3e27787f` in it, and every CI job passed, also those added since. A branch other than `main` or Lane 6's gets a `note` |
@@ -84,8 +85,9 @@ What it measures against is `xbox/validate/native-baseline.json`. Change it only
 | --- | --- |
 | **0.2.33.0**, run 51902626447, `main` | `REFUSED`, 2 failed: silent at a real start, and the check `loses-it-at-the-start` did not run. It is 0.2.18.0's game with sound, caves and the crash fixes: the host is not asked, no friend ring, the older hero. On Windows it passes the build lane's 160 two-console checks, the update over 0.2.18.0 and the way back (run 51904322206 of `xbox-two-consoles`, which also ran this gate and got the same answer) |
 | **0.2.24.0**, run 51874249152, Lane 6 | `REFUSED`, 2 failed: all 21 files with held clothes, and silent at a real start. On Windows it passes the build lane's 192 two-console checks and the update over 0.2.18.0 (run 51877636161 of `xbox-two-consoles`) |
+| **0.2.38.0**, run 51905925579, crash-fix branch with `main` in it | `REFUSED`, 1 failed: silent at a real start. Every CI job passed. With the audio lane's work (`30702cf20`) put into a trial copy of its game, never shared, everything that can be checked on a copy passes, and it is heard |
 | 0.2.35.0, run 51904821865, the performance lane | `REFUSED`: built from an older Lane 6 game, with all 21 files with held clothes, and silent |
-| 0.2.20.0, 0.2.26.0, 0.2.27.0, 0.2.34.0 | `REFUSED`: the crash-fix branch alone. No multiplayer or quests, 61 of 61 held recordings. Opening a 0.2.18.0 save in one and saving **loses quests, marks, kills and owed things** (they stay in `slot_1.json.bak` until the next save) |
+| 0.2.20.0, 0.2.26.0, 0.2.27.0, 0.2.34.0 (and 0.2.36.0, not tried) | `REFUSED`: the crash-fix branch alone. No multiplayer or quests, 61 of 61 held recordings. Opening a 0.2.18.0 save in one and saving **loses quests, marks, kills and owed things** (they stay in `slot_1.json.bak` until the next save) |
 | 0.2.18.0, run 51847102125 | `REFUSED` as its own successor: not newer, without the crash fixes, and silent. Saves, joining and visiting pass |
 | 0.2.24.0 with the 21 files taken out, a trial copy, never shared | `REFUSED`: the hero cannot be loaded and is invisible |
 

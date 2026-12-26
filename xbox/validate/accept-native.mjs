@@ -29,6 +29,18 @@ const aside = (name, note) => ({ name, ok: true, info: true, note });
 const ART = /\.(ogg|wav|mp3|opus|glb|gltf|obj|fbx|res|scn|mesh|png|jpe?g|webp|svg|exr|hdr|dds|ktx2?|woff2?|ttf|otf|ogv|webm)(\.import|\.remap)?$/i;
 
 /** What can be told from the files alone. `newer`: it is built from Lane 6's newest game, so all of that game must be in it. */
+/** The recordings that the game's own list of sounds names, and what can be heard with those that are in the package: by the
+ *  rules of its scripts/audio/sound_bank.gd, a sound plays its layers, or its own ones when a layer has no recording. */
+function soundsOf(pck, full) {
+  const text = pck.read("audio/data/audio.json").toString("utf8"), asked = new Set([...text.matchAll(/"([^"]+\.ogg)"/g)].map((m) => `audio/${m[1]}.import`)), plays = new Set();
+  let list = null; try { list = JSON.parse(text); } catch { /* then nothing plays */ }
+  const has = (f) => full(`audio/${f}.import`), whole = (layers) => layers?.length > 0 && layers.every((l) => l.files.some(([f]) => has(f)));
+  for (const [id, c] of Object.entries(list?.cues ?? {})) if (whole(c.layers) || whole(c.own)) plays.add(id);
+  for (const [id, [f]] of Object.entries(list?.beds ?? {})) if (has(f) || has(list.own_beds?.[id]?.[0])) plays.add(`the loop ${id}`);
+  for (const [id, t] of Object.entries(list?.music?.themes ?? {})) if ([t.base, t.fight].every((x) => !x || has(x[0]))) plays.add(`the theme ${id}`);
+  return { asked, plays };
+}
+
 export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false } = {}) {
   const held = Object.keys(base.held).filter((f) => !base.released[f]);
   const presets = `exclude_filter="${held.join(",")}"`, out = checkNative(p, { presets, now });
@@ -51,13 +63,21 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   if (hash(p.dep.data) !== base.dependency) out.push(aside("dependency", `another file than ${base.current.version}'s: look on Windows that Microsoft signed it (Properties, Digital Signatures)`));
 
   const there = p.pck.files, may = Object.keys(base.gone); // a file, or a folder with a / at its end
-  const listed = Object.entries(base.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))), known = listed.filter((f) => !may.some((g) => f === g || (g.endsWith("/") && f.startsWith(g))));
-  const none = known.filter((f) => !(Number(there.get(f)?.split(" ")[0]) > 0)), later = none.filter((f) => !newer && base.newest.added.includes(f)), lost = none.filter((f) => !later.includes(f));
+  const listed = Object.entries(base.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))), full = (f) => Number(there.get(f)?.split(" ")[0]) > 0;
+  // another recording may take a sound's place: then the game's own list of sounds no longer names the older one
+  const { asked, plays } = soundsOf(p.pck, full), other = listed.filter((f) => /^audio\/.*\.ogg\.import$/.test(f) && !full(f) && !asked.has(f));
+  const known = listed.filter((f) => !other.includes(f) && !may.some((g) => f === g || (g.endsWith("/") && f.startsWith(g))));
+  const none = known.filter((f) => !full(f)), later = none.filter((f) => !newer && base.newest.added.includes(f)), lost = none.filter((f) => !later.includes(f));
   const part = (name, re) => { const all = known.filter((f) => re.test(f) && !later.includes(f)), no = lost.filter((f) => re.test(f)); out.push(say(name, no.length && `${no.length} of ${all.length} are missing or empty: ${few(no)}`, `all ${all.length} files`)); };
   const MP = /^scripts\/net\/|^data\/net_rules/, QUESTS = /^scripts\/story\/|^data\/(quest|dialogues|people|npc|second_bell)/;
   part("multiplayer is in it", MP);
   part("quests and people are in it", QUESTS);
   part(`everything else of ${(newer ? base.newest : base.current).version} is in it`, new RegExp(`^(?!${MP.source.replaceAll("^", "")}|${QUESTS.source.replaceAll("^", "")})`));
+
+  const lack = [...asked].filter((f) => !full(f) && !base.held[f.slice(0, -7)]).map((f) => f.slice(0, -7)), { cues, beds, themes } = base.sounds;
+  const all = [...cues, ...beds.map((s) => `the loop ${s}`), ...themes.map((s) => `the theme ${s}`)], silent = all.filter((s) => !plays.has(s));
+  out.push(say("every sound has its recording", [lack.length && `its list names ${lack.length} that are not in it: ${few(lack)}`, silent.length && `${silent.length} of ${all.length} are silent: ${few(silent)}`].filter(Boolean).join("; "), `${all.length} sounds, loops and themes`));
+  if (other.length) out.push(aside("other recordings than before", `${other.length} of the older ones are out, and its list of sounds has others in their place: ${few(other)}`));
 
   if (later.length) out.push(aside(`an older game than ${base.newest.version}`, `${later.length} of its files are not in yet: ${few(later)}`));
   const fresh = [...there.keys()].filter((f) => ART.test(f) && !f.startsWith(".godot/") && !listed.includes(f));

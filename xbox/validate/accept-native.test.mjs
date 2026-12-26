@@ -12,7 +12,18 @@ import { openNative } from "./validate-native.mjs";
 
 /** Every listed file; one that only says where its data lies has that data beside it. */
 const data = (f) => `.godot/${f}.data`, note = (f, to = data(f)) => [f, `[remap]\npath.bptc="res://${to}"\n`];
-const FILES = Object.entries(BASELINE.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))).filter((f) => !f.startsWith("art/heroes/")).flatMap((f) => (/\.(import|remap)$/.test(f) ? [note(f), data(f)] : [f]));
+const NAMED = Object.entries(BASELINE.files).filter(([d]) => /^audio\//.test(d)).flatMap(([d, names]) => names.filter((f) => f.endsWith(".ogg.import")).map((f) => `${d}/${f}`.slice(6, -7)));
+/** The game's list of sounds: each of 0.2.18.0's with one recording, and the rest of the recordings named as well. */
+const sounds = (spoil = () => {}) => {
+  const j = { cues: {}, beds: {}, own_beds: {}, music: { themes: {}, tracks: {} } }, left = [...NAMED], take = () => left.pop() ?? NAMED[0];
+  for (const id of BASELINE.sounds.cues) j.cues[id] = { layers: [{ files: [[Object.keys(BASELINE.held)[0].slice(6), 1]] }], own: [{ files: [[take(), 1]] }] };
+  for (const id of BASELINE.sounds.beds) j.beds[id] = [take(), 1];
+  for (const id of BASELINE.sounds.themes) j.music.themes[id] = { base: [take(), 1], fight: null };
+  j.music.tracks.more = left;
+  spoil(j);
+  return ["audio/data/audio.json", JSON.stringify(j)];
+};
+const FILES = Object.entries(BASELINE.files).flatMap(([d, names]) => names.map((f) => (d ? `${d}/${f}` : f))).filter((f) => !f.startsWith("art/heroes/")).flatMap((f) => (/\.(import|remap)$/.test(f) ? [note(f), data(f)] : f === "audio/data/audio.json" ? [sounds()] : [f]));
 const exe = (text = "", machine = 0x8664) => { const b = Buffer.alloc(70); b.write("MZ"); b.writeUInt32LE(64, 60); b.writeUInt16LE(machine, 68); return Buffer.concat([b, Buffer.from(text)]); };
 const FIXED = BASELINE.crashFixes.join("\0");
 /** A package as the next one should be; the tests spoil one thing each. */
@@ -71,6 +82,23 @@ test("a sound, picture or model that no game before had is named", () => {
   const said = (...more) => checkFiles(openNative(next({ game: [...FILES, ...more] })), { newer: true }).find((r) => r.name === "new sounds, pictures or models")?.note ?? "";
   assert.equal(said("scripts/new.gdc", "scripts/new.gd.remap", "scenes/new.tscn.remap", "data/new.json"), "");
   for (const f of ["audio/sfx/new_1.ogg.import", "art/new.glb.import", "art/heroes/new.res", "art/new.webp.import", "scripts/ui/fonts/new.woff2.import"]) assert.match(said(note(f), data(f)), new RegExp(`^1 that 0.2.24.0 did not have: ${f}\\. Nobody here knows whose`));
+});
+
+test("every sound has a recording, which may be another one than before", () => {
+  const list = JSON.parse(sounds()[1]), [first] = BASELINE.sounds.cues, was = list.cues[first].own[0].files[0][0], old = `audio/${was}.import`, anew = "audio/free/new.ogg.import";
+  const game = (spoil, less = [], more = []) => next({ game: [...FILES.filter((f) => f[0] !== "audio/data/audio.json" && !less.includes(f[0])), sounds(spoil), ...more] });
+  const wrong = (...o) => bad(checkFiles(openNative(game(...o)), { newer: true })).join("\n"), swap = (j) => { j.cues[first].own[0].files[0][0] = "free/new.ogg"; };
+  const swapped = checkFiles(openNative(game(swap, [old], [note(anew), data(anew)])), { newer: true });
+  assert.deepEqual(bad(swapped), []);
+  assert.match(swapped.find((r) => r.name === "other recordings than before").note, new RegExp(`^1 of the older ones are out, and its list of sounds has others in their place: ${old}$`));
+  const said = (what) => new RegExp(`^every sound has its recording: ${what}`);
+  assert.match(wrong(swap, [old]), said(`its list names 1 that are not in it: audio/free/new.ogg; 1 of 164 are silent: ${first}$`));
+  assert.match(wrong(() => {}, [old]), /1 of \d+ are missing or empty.*\nevery sound has its recording: its list names 1/);
+  for (const spoil of [(j) => { delete j.cues[first]; }, (j) => { j.cues[first].own = []; }, (j) => { delete j.cues[first].own; }]) assert.match(wrong(spoil, [old]), said(`1 of 164 are silent: ${first}$`));
+  assert.match(wrong((j) => { delete j.beds.fire; j.music.themes.title.base[0] = "themes/other.ogg"; delete j.music.themes.boe; }), said("its list names 1 that are not in it: audio/themes/other.ogg; 3 of 164 are silent: the loop fire, the theme title, the theme boe$"));
+  const [held] = Object.keys(BASELINE.held).filter((f) => f.startsWith("audio/sfx/"));
+  assert.equal(wrong((j) => { j.music.tracks.more.push(held.slice(6)); }), ""); // a held recording may be named, and has to be missing
+  for (const text of ["", "{", "[]", "null"]) assert.match(bad(checkFiles(openNative(next({ game: [...FILES.filter((f) => f[0] !== "audio/data/audio.json"), ["audio/data/audio.json", text]] })), { newer: true })).join("\n"), /every sound has its recording: 164 of 164 are silent/);
 });
 
 test("the game file is whole, and nothing in it points at data that is not there", () => {

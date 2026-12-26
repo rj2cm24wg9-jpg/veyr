@@ -69,9 +69,6 @@ func _process(dt: float) -> void:
 func new_level() -> String:
 	var up := main.player.progress.level() > _level
 	_level = main.player.progress.level()
-	if up and main.player.hp > 0.0: # a new level mends, as in the web game
-		main.player.hp = main.player.progress.max_hp()
-		main.player.stamina = main.player.progress.max_stamina()
 	return "Level %d reached" % _level if up else ""
 
 

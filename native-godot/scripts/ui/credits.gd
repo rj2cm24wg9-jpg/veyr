@@ -4,7 +4,7 @@ class_name Credits
 
 const SOUND := [
 	["head", "Sound"],
-	["line", "Steps, blows, tools and weather: Fantozzi, Kenney (kenney.nl), TinyWorlds, rubberduck, CaveboyTup and WuxiaScrub. CC0, public domain. Changed for this game."],
+	["line", "Steps, blows, tools and weather: Fantozzi, Kenney (kenney.nl), TinyWorlds, rubberduck, CaveboyTup, WuxiaScrub, Joseph Sardin (bigsoundbank.com), artisticdude, StarNinjas and Jan Schupke. CC0, public domain. Changed for this game."],
 	["line", "Battle Theme A, Battle Theme B for RPG and Sinister Boss Appears!, by cynicmusic (cynicmusic.com). CC0, public domain. Changed for this game."],
 	["line", "All other sound: made for this game."],
 ]

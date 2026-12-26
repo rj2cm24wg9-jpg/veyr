@@ -1,6 +1,5 @@
 extends Suite
-## What a fight tells the player: a blow at the edges of the picture, how many healing things are left, what felled them;
-## and that a new level mends, as in the web game.
+## What a fight tells the player: a blow at the edges of the picture, how many healing things are left, what felled them.
 
 
 func edge(m: Main) -> HurtEdge:
@@ -89,19 +88,3 @@ func test_foes_have_names() -> void:
 		var f := SliceFoe.make("goblin", Vector3.ZERO, null, id)
 		check(f.called() == GameData.bosses[id].name, id)
 		f.free()
-
-
-func test_a_new_level_mends() -> void:
-	var m := await start()
-	var p := m.player
-	p.hp = 5.0
-	p.stamina = 3.0
-	check(m.story.new_level() == "" and p.hp == 5.0, "not without a level")
-	p.progress.gain(500)
-	check(m.story.new_level() != "", "a level")
-	check(p.hp == p.progress.max_hp() and p.stamina == p.progress.max_stamina(), "full: %s %s" % [p.hp, p.stamina])
-	p.hp = 0.0
-	p.progress.gain(2000)
-	check(m.story.new_level() != "" and p.hp == 0.0, "but it does not raise the fallen")
-	p.hp = 1.0
-	await stop(m)

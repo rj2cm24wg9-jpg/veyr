@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the real game for a person to look at. Needs a screen (or xvfb) and Vulkan or OpenGL, software will do:
-##   godot --path native-godot res://tests/shots.tscn -- /absolute/folder [performance|balanced|quality]
+##   godot --fixed-fps 60 --path native-godot res://tests/shots.tscn -- /absolute/folder [performance|balanced|quality]
 ## It also prints what each view asks of the graphics card. Those are counts, the same on any machine; the time is not.
 
 
@@ -14,6 +14,7 @@ func _ready() -> void:
 		Settings.put("preset", OS.get_cmdline_user_args()[1])
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
+	m.world.wilds.governed = false # frame times on a machine without a graphics card say nothing
 	var p := m.player
 	p.controls = false
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
@@ -33,15 +34,15 @@ func _ready() -> void:
 	await _take(folder, "3_tunnel", p, hill + Vector3(7.5, 0.6, 0.0), Vector3(-1, -0.05, 0.1))
 	p.set_first_person(false)
 	p.swap()
-	# out in the hills, once the land there is drawn
-	for v: Array in [["6_wilds", Vector3(-9, 0, 9)], ["7_look_back", Vector3(4, 0, -9)]]:
-		var at: Vector3 = m.world.lookout + v[1]
-		at.y = m.world.wilds.shape.height(at.x, at.z) + 0.1
+	# out in the land, once it is drawn there: from where, and looking at what, on the web's map
+	for v: Array in [["6_forest", Vector2(5, 48), Vector2(-3, 64)], ["7_kingsbridge", Vector2(62, 1), Vector2(82, 0)], ["14_creek", Vector2(9, 40), Vector2(4, 47)], ["10_green_gate", Vector2(92, 2), Vector2(106, 0)],
+			["11_cookies_hill", Vector2(-2, 146), Vector2(0, 165)], ["12_farms", Vector2(36, 9), Vector2(60, 27)], ["13_look_back", Vector2(3, 38), Vector2(0, 0)]]:
+		var at := m.world.ground(v[1]) + Vector3(0, 0.1, 0)
 		p.global_position = at
 		await get_tree().process_frame
 		if not m.world.wilds.is_settled:
 			await m.world.wilds.settled
-		await _take(folder, v[0], p, at, (m.world.lookout - at) * Vector3(1, 0, 1))
+		await _take(folder, v[0], p, at, (m.world.ground(v[2]) - at) * Vector3(1, 0, 1))
 	p.global_position = m.world.ring + Vector3(0.6, 0.1, 5.5)
 	p.face(Vector3.FORWARD)
 	while m.boss.state != SliceFoe.TELL:
@@ -68,7 +69,13 @@ func _ready() -> void:
 func _take(folder: String, name_: String, p: Player, at: Vector3, way: Vector3, settle := 24) -> void:
 	p.global_position = at
 	p.face(way)
+	# Only the last frames are drawn, which here is most of the time saved. It needs --fixed-fps, and must go if the game
+	# ever has particles that live on the graphics card.
+	RenderingServer.render_loop_enabled = false
 	for i in settle:
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 5:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(folder.path_join(name_ + ".png"))

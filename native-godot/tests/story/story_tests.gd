@@ -29,6 +29,11 @@ func put(m: Main, web: Vector2) -> void:
 	await frames(30)
 
 
+## How high the land is under somebody.
+func _floor(m: Main, who: Node3D) -> float:
+	return m.story.places.ground(Vector2(-who.global_position.x, -who.global_position.z)).y
+
+
 func test_penn_from_asking_to_paying() -> void:
 	var m := await after_tanic()
 	var p := m.player
@@ -128,10 +133,10 @@ func test_the_bridge_is_walked_not_only_marked() -> void:
 	same(title(m), "Inspect the timber patch", "asked")
 	await put(m, Vector2(68, 0))
 	check(await walk(m, GameData.from_web(82, 0), 1.5), "up the ramp and onto the timber")
-	check(p.global_position.y > 0.8, "standing on it: %.2f" % p.global_position.y)
+	check(absf(p.global_position.y - 3.77) < 0.1, "standing on its deck, over the river: %.2f" % p.global_position.y)
 	await frames(15)
 	same(title(m), "Tell Captain Bramble about the bridge", "seen")
-	check(await walk(m, GameData.from_web(70, 0), 2.0) and p.global_position.y < 0.5, "and off again")
+	check(await walk(m, GameData.from_web(62, 0), 2.0) and absf(p.global_position.y - m.world.ground(Vector2(62, 0)).y) < 0.3, "and off again: %.2f" % p.global_position.y)
 	await before(m, "bramble")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
@@ -152,13 +157,13 @@ func test_edda_and_the_camp_on_stilts() -> void:
 	same(m.story.camp.size(), 3, "three goblins there, seen from afar")
 	await frames(120)
 	for f in m.story.camp:
-		check(f.global_position.y > -1.0, "none fell through land that is not there yet")
+		check(absf(f.global_position.y - _floor(m, f)) < 0.6, "none fell through land that is not there yet: %.2f over it" % (f.global_position.y - _floor(m, f)))
 	p.hp = 1.0e6
 	await put(m, Vector2(-42, 90))
 	await frames(15)
 	same([title(m), m.hud._card._shown.needs[0].have], ["Drive off two goblins", 0], "found; those beaten before do not count")
 	for f: SliceFoe in m.story.camp.duplicate().slice(0, 2):
-		var floor_ := m.story.places.ground(Vector2(-f.global_position.x, -f.global_position.z)).y
+		var floor_ := _floor(m, f)
 		check(absf(f.global_position.y - floor_) < 0.6, "on the ground: %s, %.2f" % [f.global_position, floor_])
 		f.take_hit(999, p.global_position)
 	await frames(15)
@@ -353,7 +358,7 @@ func test_the_camp_can_always_be_finished() -> void:
 	m.player.hp = 1.0e6
 	await frames(90)
 	same([m.story.camp.size(), title(m)], [3, "Drive off two goblins"], "and loaded there, with goblins")
-	check(m.story.camp.all(func(f: SliceFoe) -> bool: return f.global_position.y > -1.0), "who stand on the ground")
+	check(m.story.camp.all(func(f: SliceFoe) -> bool: return absf(f.global_position.y - _floor(m, f)) < 0.6), "who stand on the ground")
 	await stop(m)
 
 

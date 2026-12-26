@@ -190,5 +190,17 @@
 		"triangles": 382,
 		"used": "Old Penn's hives",
 		"lane": 4
+	},
+	{
+		"file": "res://art/land/over_land.glb",
+		"name": "Hearthfen's land: bridges, gate, castle front, farms, water and skyline",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/world/overworld.ts, by tools/models/over_land.mjs. Claude 3D build: the live game's own geometry, so each piece stands where it does there; Drive has no model laid out to it",
+		"changes": "",
+		"kind": "set",
+		"triangles": 47559,
+		"used": "everything that stands outside Hearthfen's village",
+		"lane": 1
 	}
 ]

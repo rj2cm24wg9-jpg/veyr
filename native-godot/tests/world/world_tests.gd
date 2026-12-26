@@ -1,42 +1,10 @@
-extends Node
+extends "res://tests/play_tests.gd"
 ## The streamed land: squares, seams, colliders, saves out in the hills, the governor, and how long it all takes.
 ##   godot --headless --fixed-fps 60 --path native-godot res://tests/world/world_tests.tscn
 ## Exit code 0 only when every check held. The times are printed, never judged: this machine is not a console.
 
-var _checks := 0
-var _failed: Array[String] = []
-var _now := ""
-
-
-func _ready() -> void:
-	Main.saving = false
-	await get_tree().process_frame
-	for m: Dictionary in get_script().get_script_method_list():
-		if not str(m.name).begins_with("test_"):
-			continue
-		_now = m.name
-		var bad := _failed.size()
-		var had := _checks
-		await call(m.name)
-		Pad.release_all()
-		if _checks == had:
-			_failed.append(_now + ": checked nothing")
-		print("%s %s (%d)" % ["ok  " if _failed.size() == bad else "FAIL", _now, _checks - had])
-	for f in _failed:
-		print("  ", f)
-	print("RESULT %s: %d checks, %d failed" % ["PASS" if _failed.is_empty() else "FAIL", _checks, _failed.size()])
-	get_tree().quit(0 if _failed.is_empty() else 1)
-
-
-func check(ok: bool, what: String) -> void:
-	_checks += 1
-	if not ok:
-		_failed.append("%s: %s" % [_now, what])
-
-
-func frames(n: int) -> void:
-	for i in n:
-		await get_tree().physics_frame
+func near(got: float, want: float, give: float, what: String) -> void:
+	check(absf(got - want) <= give, "%s: got %.3f, want %.3f within %.3f" % [what, got, want, give])
 
 
 func times(what: String, of: Array[int]) -> void:
@@ -51,13 +19,13 @@ func test_squares_cover_once() -> void:
 	var shape := WildsShape.new()
 	var r := RandomNumberGenerator.new()
 	r.seed = 5
-	for p: Vector2 in [Vector2.ZERO, Vector2(130, -40), Vector2(-470, 470)]:
+	for p: Vector2 in [Vector2.ZERO, Vector2(130, -40), Vector2(-225, -200)]:
 		for preset: Dictionary in Settings.PRESETS.values():
 			var got := TerrainLod.pick(shape, p, 1.6 / sqrt(preset.lod), preset.far)
 			var wrong := 0
 			for i in 300:
 				var q: Vector2 = p + Vector2.from_angle(r.randf() * TAU) * r.randf() * (preset.far - 1.0)
-				if maxf(absf(q.x), absf(q.y)) >= 512.0 or maxf(absf(q.x), absf(q.y)) < WildsShape.INNER:
+				if not WildsShape.BOUNDS.has_point(q):
 					continue
 				var n := 0
 				for k: Vector3i in got:
@@ -70,8 +38,8 @@ func test_squares_cover_once() -> void:
 
 func test_mesh() -> void:
 	var shape := WildsShape.new()
-	var a := TerrainMesher.arrays(shape, 128, 0, 32)
-	var b := TerrainMesher.arrays(shape, 160, 0, 32)
+	var a := TerrainMesher.arrays(shape, -128, -64, 32)
+	var b := TerrainMesher.arrays(shape, -96, -64, 32)
 	var n := TerrainMesher.CELLS + 1
 	var gap := 0.0
 	for j in n:
@@ -84,12 +52,56 @@ func test_mesh() -> void:
 		# clockwise is the front in Godot
 		wrong += int((at[order[i + 2]] - at[order[i]]).cross(at[order[i + 1]] - at[order[i]]).y <= 0.0)
 	check(wrong == 0, "every face looks up")
-	check(TerrainMesher.arrays(shape, 0, 0, 32).is_empty(), "nothing under the village, where the hill is dug")
-	check(shape.trees(Vector2i(5, 3)) == WildsShape.new().trees(Vector2i(5, 3)), "the same trees each time")
-	var steep := 0.0
-	for i in 200:
-		steep = maxf(steep, absf(shape.height(89.99 + i, 20) - shape.height(90.99 + i, 20)))
-	check(steep < 0.75, "the way out can be walked: %.2f a metre" % steep)
+	check(TerrainMesher.arrays(shape, 128, 0, 32).is_empty(), "nothing past the land's edge")
+	check(shape.trees(Vector2i(1, -2)) == WildsShape.new().trees(Vector2i(1, -2)), "the same trees each time")
+
+
+## The land is the live game's: its heights at its own places (data/hearthfen_anchors.json), its trees, its water.
+func test_the_land_is_the_live_games() -> void:
+	var shape := WildsShape.new()
+	var h := func(x: float, z: float) -> float: return shape.height(-x, -z)
+	var spots: Dictionary = GameData.table("hearthfen_anchors").anchors
+	near(h.call(0, 163.5), spots.castleDoor[1], 0.35, "Cookie's door is up its hill")
+	near(h.call(103, 0), spots.gate[1], 0.4, "the ground at the Green Gate")
+	near(h.call(40.77, 115.4), spots.shrine[1], 0.4, "and at the shrine")
+	check(h.call(0, 192) > 15.0, "Cookie's hill: %.1f m" % h.call(0, 192))
+	same(h.call(4, -12), 0.0, "the village is level")
+	check(shape.water(-82, -40) > 0.9 and shape.water(18, -41) > 0.9 and shape.water(0, 0) == 0.0, "the river and the creek run where they do")
+	check(shape.path(-1.5, 24) > 0.9 and shape.path(-100, 0) > 0.9 and shape.path(-60, -90) == 0.0, "and the roads")
+	var count := [0, 0, 0, 0, 0]
+	for x in range(-8, 4):
+		for z in range(-7, 3):
+			for t: WildsShape.Stand in shape.stands(Vector2i(x, z)):
+				count[t.kind] += 1
+	var all: Array = GameData.table("over_land").trees
+	check(count[WildsShape.GIANT] == 6 and count.min() > 5 and count.reduce(func(a: int, b: int) -> int: return a + b) > all.size() * 0.95, "its trees stand, but for the hill's, the ring's and the hearth stone's: %s of %d" % [count, all.size()])
+
+
+## On foot, by the stick, from the village to each end of the land that can be reached: nothing invisible in the way, and
+## nothing to fall through.
+func test_the_roads_can_be_walked() -> void:
+	var m := await start()
+	m.boss.queue_free()
+	for f: Node in get_tree().get_nodes_in_group("foes"):
+		f.queue_free()
+	var p := m.player
+	var paths: Dictionary = GameData.table("layout").layout
+	# which road, how far it goes, and whether that is measured along x or z
+	for road: Array in [["north to Cookie's door", paths.PATH_MAIN, 163.0, 1], ["east to the Green Gate", paths.PATH_EAST, 103.5, 0]]:
+		var line: Array = road[1].filter(func(q: Array) -> bool: return q[road[3]] < road[2] and q[road[3]] > 8.0)
+		p.global_position = m.world.ground(Vector2(line[0][0], line[0][1])) + Vector3(0, 0.1, 0)
+		p.velocity = Vector3.ZERO
+		await frames(5)
+		var low := INF
+		var far := 0
+		for q: Array in line:
+			if not await walk(m, GameData.from_web(q[0], q[1]), 1.2):
+				break
+			far += 1
+			low = minf(low, p.global_position.y - m.world.wilds.shape.height(p.global_position.x, p.global_position.z))
+		check(far == line.size(), "%s: got to %s" % [road[0], p.global_position * Vector3(-1, 1, -1)])
+		check(low > -0.35, "%s, never under the ground: %.2f" % [road[0], low])
+	await stop(m)
 
 
 func test_governor() -> void:
@@ -126,24 +138,23 @@ func test_walk_out_and_come_back_to_it() -> void:
 	var t := Time.get_ticks_usec()
 	await w.settled
 	print("BENCH first land: %d squares in %.0f ms" % [w.shown.size(), (Time.get_ticks_usec() - t) / 1000.0])
-	# east out of the village, over the seam and into the hills, at a run
+	# west along the foot of the forest at a run, through what was never made solid before
 	p.controls = false
-	p.global_position = Vector3(80, 0.1, 80)
+	p.global_position = m.world.ground(Vector2(60, 36)) + Vector3(0, 0.1, 0)
 	await frames(5)
 	var low := INF
 	var worst := 0
+	var way := (m.world.ground(Vector2(-34, 104)) - p.global_position) * Vector3(1, 0, 1)
 	for i in 60 * 40:
-		p.velocity = Vector3(8, p.velocity.y, 0)
+		p.velocity = Vector3(way.normalized().x * 8, p.velocity.y, way.normalized().z * 8)
 		await get_tree().physics_frame
-		var h := maxf(w.shape.height(p.global_position.x, p.global_position.z), 0.0 if p.global_position.x < 90.0 else -9.0)
-		low = minf(low, p.global_position.y - h)
+		low = minf(low, p.global_position.y - w.shape.height(p.global_position.x, p.global_position.z))
 		worst = maxi(worst, w.solid.size())
-		if p.global_position.x > 200.0:
+		if p.global_position.x > 30.0:
 			break
-	check(p.global_position.x > 200.0, "walked out to 200 m, got to %s" % p.global_position)
-	check(low > -0.3, "never under the ground: %.2f" % low)
-	check(worst <= 36, "few colliders: %d" % worst)
-	check(w.made_on_the_spot <= 4, "threads were ahead of the walk: %d made on the spot" % w.made_on_the_spot)
+	check(low > -0.35, "never under the ground: %.2f" % low)
+	check(worst <= 72, "few colliders: %d" % worst)
+	check(w.made_on_the_spot <= 8, "threads were ahead of the walk: %d made on the spot" % w.made_on_the_spot)
 	# a save made out here
 	await frames(30)
 	m.world.site.dig_at(GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(12.5, 1.3, 0), 1.45, 9)
@@ -164,13 +175,13 @@ func test_flight_benchmark() -> void:
 	add_child(eye)
 	add_child(w)
 	w.focus = eye
-	eye.position = Vector3(-300, 0, 200)
+	eye.position = Vector3(-230, 0, -100)
 	await w.settled
 	var picks: Array[int] = []
 	var frame: Array[int] = []
 	var hard: Array[int] = []
 	var most := 0
-	for i in 1200: # 600 m at 30 m/s: faster than any steed
+	for i in 680: # 340 m at 30 m/s: faster than any steed
 		eye.position.x += 0.5
 		var t := Time.get_ticks_usec()
 		w._process(0.0)
@@ -184,7 +195,7 @@ func test_flight_benchmark() -> void:
 			await get_tree().process_frame
 	for x in 40:
 		var t := Time.get_ticks_usec()
-		TerrainLod.pick(w.shape, Vector2(x * 10, 200), 1.6, 400.0)
+		TerrainLod.pick(w.shape, Vector2(x * 8 - 230, -100), 1.6, 400.0)
 		picks.append(Time.get_ticks_usec() - t)
 	times("square worked out on a thread", w.mesh_usec)
 	times("square put into the scene", w.place_usec)

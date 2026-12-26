@@ -39,6 +39,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   third of the time. Counted with two games on a desktop processor, not on a console yet (`tests/perf/measure`).
 - **Speed, first sight:** the first friend to come, and the first armour anybody puts on, no longer hold the picture still: what the
   graphics card needs for them is made behind the title picture.
+- **Speed, over land:** walking into new land while the console is still loading no longer stops the game until the loading is done.
 
 ## 0.2.9.0 and before
 

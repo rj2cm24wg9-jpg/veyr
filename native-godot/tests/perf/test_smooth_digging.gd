@@ -1,4 +1,4 @@
-extends Suite
+extends "res://tests/perf/smooth.gd"
 ## Digging, and laying a friend's rock over ours, without a late frame: the shapes are worked out on worker threads. What
 ## one chunk costs this very machine is the measure, so the limits mean the same on a fast one and a slow one.
 
@@ -10,14 +10,6 @@ func _site() -> DigSite:
 	add_child(s)
 	await frames(2)
 	return s
-
-
-## Milliseconds this thread has worked, whatever else the machine was doing meanwhile. Only Linux tells, and only up to
-## when the thread last paused, so it does; elsewhere the clock has to do.
-static func _worked() -> float:
-	OS.delay_usec(1)
-	var f := FileAccess.open("/proc/thread-self/schedstat", FileAccess.READ)
-	return f.get_line().get_slice(" ", 0).to_int() / 1e6 if f else Time.get_ticks_usec() / 1e3
 
 
 ## Milliseconds of work to shape one full chunk, here and now: the least of a few.
@@ -45,19 +37,6 @@ func _settled(s: DigSite, most := 600, paced := false) -> float:
 		worst = maxf(worst, _worked() - t)
 	check(not s.busy(), "the rock is drawn within %d steps" % most)
 	return worst
-
-
-## Gives the threads that also shape the rock something else to do for more than a second, as loading does.
-func _keep_busy() -> Array[int]:
-	var tasks: Array[int] = []
-	for i in OS.get_processor_count():
-		tasks.append(WorkerThreadPool.add_task(func() -> void: OS.delay_msec(400), false, "something else"))
-	return tasks
-
-
-func _let_go(tasks: Array[int]) -> void:
-	for t in tasks:
-		WorkerThreadPool.wait_for_task_completion(t)
 
 
 ## Every chunk's picture and collider, against the rock itself.

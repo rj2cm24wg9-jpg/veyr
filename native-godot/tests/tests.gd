@@ -648,5 +648,5 @@ func test_leave_and_come_back() -> void:
 	Engine.max_fps = 0 # as fast as this machine goes
 	check(p.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.boss != null, "a new journey starts clean")
 	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside"))
-	same(kept.size(), 1, "and the old one is set aside, not deleted")
+	same(kept.size(), 2, "and the old one is set aside with its last good copy, not deleted")
 	await stop(m)

@@ -13,8 +13,13 @@ and makers and licences are kept by hand in `native-godot/ASSETS.md` and `native
    from either one loses something the other shows.
 2. **Heroes are 127 MB of the larger pack (characters, performance).** Each of the five has a 2048 colour and a 2048 relief
    picture at 5.6 MB each: 56 MB together. How many are in memory at once was not looked at.
-3. **One licence is still open (Charlie).** `ASSETS.md` on that branch marks the heroes' tunic, trousers, boots and Aldric's
-   beard "open", and `art/heroes` is already in its pack. `export_presets.cfg` does not hold it back.
+3. **Held by the owner, 26 December 2026: the heroes' tunic, trousers and boots, and Aldric's beard and moustache.** Their
+   files say both CC0 and AGPL3 (`Docs/art/RIGHTS_PEOPLE.md` on that branch). They must not ship while that is open.
+   They are cut into the five bodies (`art/heroes/<name>.res`) and painted into the same picture sheets, so the
+   `exclude_filter` in `export_presets.cfg` cannot hold them alone: leaving them out leaves out all five heroes. So:
+   - no package with `art/heroes` ships until the parts are replaced, or a written licence line from their maker is filed;
+   - the replacement is the characters lane's: `RIGHTS_PEOPLE.md` names three CC0 garments, not yet fitted or tried;
+   - the nine suits of armour are not part of this hold, but they are worn over these bodies.
 4. `data/boss_moves.json` (21 kB, `main`) is named by a test only, by no script of the game.
 
 ## The packs

@@ -14,6 +14,13 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   name and distance says where they are when they are out of sight.
 - **Playing together:** on a slow home network the rock no longer jumps back after a guest's swing, and a guest's blow or ember is no
   longer lost because the host had not yet heard where they stand.
+- **A lost connection** is found again sooner: a guest who hears nothing for four seconds joins again by themselves, and after a
+  short gap in the network nobody is cut off any more when it is already back.
+- **When the host closes the world** or goes to the Xbox home screen, the guest is told, also when their picture stutters just then.
+- **Cookie with a friend:** he belongs to whoever struck him or stood in his ring, as in the browser game, not to a friend at home in
+  the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
+  beaten him the game no longer leads to an empty ring.
+- **Another version:** the host is told too when a console with another version wants to come in.
 
 ## 0.2.29.0 (26 December 2026)
 

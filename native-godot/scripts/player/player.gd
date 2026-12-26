@@ -464,13 +464,13 @@ func to_data() -> Dictionary:
 
 
 func from_data(d: Dictionary) -> void:
-	bag.from_data(d.get("bag", []))
-	progress.from_data(d.get("progress", {}))
-	var p: Array = d.get("pos", [])
-	if p.size() == 3:
+	bag.from_data(SaveGame.part(d, "bag", []))
+	progress.from_data(SaveGame.part(d, "progress", {}))
+	var p: Array = SaveGame.part(d, "pos", [])
+	if p.size() == 3 and p.all(func(n: Variant) -> bool: return n is float and is_finite(n)):
 		global_position = Vector3(p[0], p[1], p[2])
-	yaw.rotation.y = float(d.get("yaw", 0.0))
-	hp = clampf(float(d.get("hp", 100.0)), 1.0, progress.max_hp())
+	yaw.rotation.y = float(SaveGame.part(d, "yaw", 0.0))
+	hp = clampf(float(SaveGame.part(d, "hp", 100.0)), 1.0, progress.max_hp())
 	stamina = progress.max_stamina()
 	mana = progress.max_mana()
-	set_first_person(bool(d.get("first", false)))
+	set_first_person(SaveGame.part(d, "first", false))

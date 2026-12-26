@@ -4,6 +4,9 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Your journey:** closing the game while your hero lies dead keeps everything you earned; you wake in Hearthfen. A game cut off in
+  the very moment of saving goes on from the newest save. After Start again the old journey cannot come back by itself, and the new one
+  is saved at once. One spoiled part in a save no longer stops the game from starting.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.

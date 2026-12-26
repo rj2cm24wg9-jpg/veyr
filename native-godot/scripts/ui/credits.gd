@@ -8,11 +8,19 @@ const SOUND := [
 	["line", "Battle Theme A, Battle Theme B for RPG and Sinister Boss Appears!, by cynicmusic (cynicmusic.com). CC0, public domain. Changed for this game."],
 	["line", "All other sound: made for this game."],
 ]
+## Their licences go into the package with them: scripts/ui/fonts/LICENSE-*.txt.
+const LETTERS := [
+	["head", "Letters"],
+	["line", "Cinzel. Copyright 2020 The Cinzel Project Authors (github.com/NDISCOVER/Cinzel). SIL Open Font License 1.1 (scripts.sil.org/OFL)."],
+	["line", "Alegreya Sans. Copyright 2013 The Alegreya Sans Project Authors (github.com/huertatipografica/Alegreya-Sans). SIL Open Font License 1.1 (scripts.sil.org/OFL)."],
+]
 
 
 static func rows() -> Array:
 	var out := Models.credits()
+	out.append_array(PersonLook.CREDITS)
 	out.append_array(SOUND)
+	out.append_array(LETTERS)
 	out.append(["head", "Engine"])
 	out.append(["line", "This game uses Godot Engine, available under the following licence:"])
 	out.append(["line", Engine.get_license_text().strip_edges()])

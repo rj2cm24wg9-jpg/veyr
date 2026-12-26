@@ -96,6 +96,11 @@ static func widest() -> float:
 	return _widest
 
 
+## Where the highest of them can begin on a picture `tall` high.
+static func highest(tall: float) -> float:
+	return tall * LOWEST - MOST * (Ui.SANS.get_height(HudLayout.TEXT) + 8.0) - (MOST - 1) * 6.0 - 4.0
+
+
 ## What is on the screen now, from the top.
 func shown() -> Array[String]:
 	var out: Array[String] = []

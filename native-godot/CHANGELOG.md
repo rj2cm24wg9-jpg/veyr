@@ -12,6 +12,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.
+- **Round map** at the top right: foes in red, people in gold, friends in green, animals pale and your goal as a diamond, within 46
+  metres and turned with the camera. It goes away while you fight a boss.
 - **Large text:** a cave's name and warning no longer lie over what friends wrote or over the words for sounds; older lines step aside
   and come back. The gold arrow to your goal fades while it would cover what somebody says, and its distance stays on the screen.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,

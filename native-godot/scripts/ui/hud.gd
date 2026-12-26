@@ -31,6 +31,8 @@ const AT_ONCE := 1000 ## letters of a long page made in one frame: the first of 
 var player: Player
 ## What the map is to show (Main.chart).
 var chart: Callable
+## Who and what is about, for the round map: Radar.about.
+var around: Callable
 var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
@@ -51,6 +53,7 @@ var _worth := Label.new()
 var _worth_left := 0.0
 var _card := StepCard.new()
 var _mark := Waymark.new()
+var _radar := Radar.new()
 var _banner := PanelContainer.new()
 var _banner_rows := VBoxContainer.new()
 var _banner_room := MarginContainer.new() ## keeps it off the words for sounds at the right
@@ -124,6 +127,9 @@ func _ready() -> void:
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_mark)
 	_mark.from = player
+	_radar.from = player
+	_radar.about = func() -> Array: return around.call() if around.is_valid() else []
+	root.add_child(_radar)
 	safe.add_child(page)
 	_frame.visible = false
 	_bar(_health, Ui.BLOOD, Vector2(260, 20))
@@ -279,6 +285,7 @@ func _process(dt: float) -> void:
 	_line_left = maxf(0.0, _line_left - dt)
 	_line_plate.modulate.a = minf(_line_left, 1.0)
 	_line_plate.visible = _line_left > 0.0 and _line.text != ""
+	_radar.follow(around.is_valid() and screen == "" and not _boss.visible, dt)
 	_mark.give_way([_line_plate, _banner])
 	if screen == "":
 		_worth_left = maxf(0.0, _worth_left - dt)
@@ -347,6 +354,10 @@ func _edges() -> void:
 	_banner.custom_minimum_size.x = fit.boss - over
 	_banner_room.add_theme_constant_override("margin_right", ceili(over))
 	_mark.margin = size.x
+	# it ends, with the hour, over the words for sounds
+	var all := get_viewport().get_visible_rect().size
+	_radar.fit(minf(Radar.ACROSS, SoundCaptions.highest(all.y) - size.y - Radar.CLOCK))
+	_radar.position = Vector2(all.x - size.x - _radar.across, size.y)
 	_list_room = fit.list
 	_fit_list()
 	_slot_width = fit.slot

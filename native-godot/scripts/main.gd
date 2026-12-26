@@ -115,6 +115,7 @@ func _ready() -> void:
 	hud.story = story
 	hud.home = home
 	hud.chart = chart
+	hud.around = around
 	player.progress.changed.connect(_objective)
 	player.progress.changed.connect(_note_step)
 	player.bag.changed.connect(_objective)
@@ -679,6 +680,25 @@ func chart() -> Dictionary:
 		if f.live():
 			put.call("ally", f.who, f.global_position)
 	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks}
+
+
+## Who and what is about, for the round map (web: Game.ts radar()).
+func around() -> Array:
+	var out: Array = []
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		if f.alive():
+			var kind := "boss" if f.boss_id else "animal" if f._def.get("flees", false) else "elite" if f.kind in Radar.ELITES else "foe"
+			out.append([kind, f.global_position])
+	out.append(["person", world.tanic])
+	out.append(["person", world.wife])
+	for v: Villager in story.people.values():
+		out.append(["person", v.global_position])
+	for f: Friend in coop.friends.values():
+		if f.live():
+			out.append(["friend", f.global_position])
+	if hud.goal() != null:
+		out.append(["goal", hud.goal()])
+	return out
 
 
 ## Which way the arrow points on a map with the web game's east on the right.

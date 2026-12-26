@@ -84,6 +84,9 @@ func _keep() -> void:
 	var book := _script("res://scripts/story/quest_book.gd")
 	_said.quests = book.get_script_constant_map().get("HERE", []).filter(func(id: String) -> bool: return not data.quest(id).is_empty()) if book else []
 	_said.people = m.story.people.keys().filter(func(id: String) -> bool: return is_instance_valid(m.story.people[id])) if m.get("story") else []
+	if ResourceLoader.exists("res://art/heroes/hallam.res"): # the five wear works that want their makers named
+		var page := _script("res://scripts/ui/credits.gd")
+		_said.credits = " / ".join(page.rows().map(func(row: Array) -> String: return str(row[1]))) if page else ""
 	_newer(save)
 	_damaged(save)
 

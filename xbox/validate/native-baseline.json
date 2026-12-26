@@ -163,7 +163,30 @@
    "art/heroes/isolde_normal.webp": "fa26bc7ef1b7d64bab17085435adc5c8",
    "art/heroes/isolde_orm.webp": "94ba51d089a45a53723acc06d3772964"
   },
-  "remade": {}
+  "remade": {
+  "art/heroes/aldric.res": "Leather Adventurer Tunic and Linen Lace Up Tunic (Meshy, CC BY 4.0); boots of Mint's Medieval Peasant Farmer (CC0); beard made by the project's script; plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/aldric_base.webp": "Leather Adventurer Tunic and Linen Lace Up Tunic (Meshy, CC BY 4.0); boots of Mint's Medieval Peasant Farmer (CC0); beard made by the project's script; plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/aldric_hair.webp": "Beard locks drawn with the MakeHuman team's ponytail01 (CC0). Commit c6a478336",
+  "art/heroes/aldric_normal.webp": "Leather Adventurer Tunic and Linen Lace Up Tunic (Meshy, CC BY 4.0); boots of Mint's Medieval Peasant Farmer (CC0); beard made by the project's script; plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/aldric_orm.webp": "Leather Adventurer Tunic and Linen Lace Up Tunic (Meshy, CC BY 4.0); boots of Mint's Medieval Peasant Farmer (CC0); beard made by the project's script; plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/corin.res": "The Weary Peasant (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/corin_base.webp": "The Weary Peasant (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/corin_normal.webp": "The Weary Peasant (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/corin_orm.webp": "The Weary Peasant (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/edric.res": "The Wayfarer (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/edric_base.webp": "The Wayfarer (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/edric_normal.webp": "The Wayfarer (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/edric_orm.webp": "The Wayfarer (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/hallam.res": "Midnight Quilted Gambeson (Meshy, CC BY 4.0); boots of Mint's Medieval Archer Character (CC0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/hallam_base.webp": "Midnight Quilted Gambeson (Meshy, CC BY 4.0); boots of Mint's Medieval Archer Character (CC0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/hallam_normal.webp": "Midnight Quilted Gambeson (Meshy, CC BY 4.0); boots of Mint's Medieval Archer Character (CC0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/hallam_orm.webp": "Midnight Quilted Gambeson (Meshy, CC BY 4.0); boots of Mint's Medieval Archer Character (CC0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/isolde.res": "The Iron Wanderer and Linen Lace Up Tunic (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/isolde_base.webp": "The Iron Wanderer and Linen Lace Up Tunic (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/isolde_normal.webp": "The Iron Wanderer and Linen Lace Up Tunic (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336",
+  "art/heroes/isolde_orm.webp": "The Iron Wanderer and Linen Lace Up Tunic (Meshy, CC BY 4.0); plain trousers by MargaretToigo (CC0). Commit c6a478336"
+},
+  "credit": ["Model created with Meshy – CC BY 4.0 License", "creativecommons.org/licenses/by/4.0", "Midnight Quilted Gambeson", "The Wayfarer", "Leather Adventurer Tunic", "Linen Lace Up Tunic", "The Weary Peasant", "The Iron Wanderer"]
  },
  "released": {},
  "gone": {"art/heroes/":"the five bodies wear clothes that are held, so a package may come without this folder"},

@@ -297,7 +297,7 @@ test("a guest is let in, sees the host's hill, and loses nothing of their own", 
 });
 
 test("the clothes that Charlie holds are caught, on any of the bodies, until they are replaced or released", () => {
-  const worn = Object.keys(BASELINE.clothes.files), said = /^none of the clothes that are held: (\d+) of 21 files: .*"Hold those clothes"/, all = (extra, base) => files({ game: [...FILES, ...extra] }, base), of = (extra, base) => all(extra, base).filter((x) => x.startsWith("none of the clothes")).join();
+  const worn = Object.keys(BASELINE.clothes.files), said = /^none of the clothes that are held: (\d+) of 21 files: .*"Hold those clothes"/, unmade = { ...BASELINE, clothes: { ...BASELINE.clothes, remade: {} } }, all = (extra, base = unmade) => files({ game: [...FILES, ...extra] }, base), of = (extra, base) => all(extra, base).filter((x) => x.startsWith("none of the clothes")).join();
   assert.equal(worn.length, 21);
   assert.deepEqual(["aldric", "corin", "edric", "hallam", "isolde"].filter((n) => !worn.includes(`art/heroes/${n}.res`)), []);
   for (const f of worn) assert.equal(said.exec(of([f.endsWith(".res") ? f : imported(f)]))?.[1], "1", f);
@@ -307,7 +307,7 @@ test("the clothes that Charlie holds are caught, on any of the bodies, until the
   // saved again in another folder a body is another file, and still wears the same: its name tells
   assert.match(of(["art/people/aldric.res"]), /1 of 21 files: art\/heroes\/aldric\.res as art\/people\/aldric\.res\. /);
   assert.match(of([note("art/people/corin_base.webp.import"), data("art/people/corin_base.webp.import")]), /1 of 21 files: art\/heroes\/corin_base\.webp as art\/people\/corin_base\.webp\.import\. /);
-  const base = (more, clothes) => ({ ...BASELINE, ...more, clothes: { ...BASELINE.clothes, files: { ...BASELINE.clothes.files, "art/heroes/aldric.res": md5("the old tunic").toString("hex") }, ...clothes } });
+  const base = (more, clothes) => ({ ...BASELINE, ...more, clothes: { ...BASELINE.clothes, remade: {}, files: { ...BASELINE.clothes.files, "art/heroes/aldric.res": md5("the old tunic").toString("hex") }, ...clothes } });
   assert.match(of([["art/people/someone.res", "the old tunic"]], base()), /1 of 21 files: art\/heroes\/aldric.res as art\/people\/someone.res/);
   assert.deepEqual(all([["art/heroes/aldric.res", "the old tunic"], ...others], base({ released: { "art/heroes/aldric.res": "Charlie" } })), []);
   // dressed anew under the old name: refused until it is written down, and never with the old bytes
@@ -315,6 +315,14 @@ test("the clothes that Charlie holds are caught, on any of the bodies, until the
   assert.match(of([["art/heroes/aldric.res", "a new tunic"]], base()), said);
   assert.deepEqual(all([["art/heroes/aldric.res", "a new tunic"], ...others], remade), []);
   assert.match(of([["art/heroes/aldric.res", "the old tunic"]], remade), said);
+  // the characters lane replaced them all on 26 December 2026
+  assert.deepEqual(Object.keys(BASELINE.clothes.remade).sort(), worn.toSorted());
+  assert.equal(of(worn.map((f) => (f.endsWith(".res") ? f : imported(f))), BASELINE), "");
+  const page = (credits) => save((r) => { r.credits = credits; }), words = BASELINE.clothes.credit.join(" / ");
+  assert.equal(page(words), "");
+  assert.match(page(words.replace("The Wayfarer", "")), /^the credits page names the makers of the heroes' clothes: not there: The Wayfarer$/);
+  assert.match(page(""), /not there: Model created with Meshy/);
+  assert.match(page(`${words} / Tunic: Rehman Polanski`), /it still names those of the clothes that are held$/);
 });
 
 test("the game is the one of its commit: nothing left out, nothing from elsewhere, nothing changed", () => {

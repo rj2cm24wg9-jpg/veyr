@@ -221,6 +221,10 @@ export function checkSave(r, old, base = BASELINE) {
   out.push(say("settings, moved buttons and name are kept", lostSettings(r, old)));
   const gone = Object.entries(base.knows).flatMap(([kind, ids]) => ids.filter((i) => !r[kind]?.includes(i)).map((i) => `${kind} ${i}`));
   out.push(say("every item, quest, boss and person is known", gone.length && few(gone)));
+  if (r.credits !== undefined) {
+    const missing = base.clothes.credit.filter((w) => !r.credits.includes(w));
+    out.push(say("the credits page names the makers of the heroes' clothes", missing.length ? `not there: ${few(missing)}` : r.credits.includes("Polanski") && "it still names those of the clothes that are held"));
+  }
   out.push(seen("the hero can be seen", r.tall));
   if (r.version > old.save.version) out.push(aside("save version", `goes from ${old.save.version} to ${r.version}: ${base.current.version} will refuse these saves, so back them up before updating`));
   return out;

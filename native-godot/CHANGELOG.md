@@ -6,6 +6,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
+  marked Better, Worse or Same with the reason, and press A to put it on.
+- **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.
+  It marks you, your objective, the people you have come near and your friends. There are no shrines to travel between yet.
 - **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning
   look across the ring, and tin toys that he rings for. At the end he climbs his music box, toys fall where you stand, and he throws
   himself down at you. Every blow is drawn on the ground first; when he is dizzy, strike. Leave the ring and he starts over. Friends in

@@ -17,8 +17,6 @@ const SYSTEMS: Array[String] = [
 const NOT_YET := {
 	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
-	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
-	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
 	"ember magic": {"path": "res://scripts/hero/ember.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd throws it"},
 	"techniques": {"path": "res://scripts/hero/techniques.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd holds the first ones"},
 	"foe spawner": {"path": "res://scripts/foes/spawner.gd", "ticket": "GB-GODOT-12", "lane": 2, "until": "foes/foes.gd puts them in their places"},
@@ -39,6 +37,8 @@ const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 2.4
 const GATHER_REACH := 2.2
+## The land all of this stands in, by the web game's name.
+const ZONE := "over"
 ## By hand, so that wood and flint can never crowd the ore out of a pack that nothing can be dropped from.
 const GATHER_MOST := 10
 
@@ -66,6 +66,7 @@ var home := Home.new()
 var _since_save := 0.0
 ## What somebody is still saying, whose place it is said from, and what happens when it has all been heard.
 var _lines: Array[String] = []
+var _since_mark := 0.0 ## seconds since the map was told where the hero is
 var _speaker := ""
 var _spoken_at := Vector3.ZERO
 var _then := Callable()
@@ -113,6 +114,7 @@ func _ready() -> void:
 	hud.crafted.connect(_craft)
 	hud.story = story
 	hud.home = home
+	hud.chart = chart
 	player.progress.changed.connect(_objective)
 	player.progress.changed.connect(_note_step)
 	player.bag.changed.connect(_objective)
@@ -175,6 +177,10 @@ func _process(dt: float) -> void:
 		break_off() # walked off in the middle: nothing was agreed
 	elif not _lines.is_empty() and hud.quiet():
 		_say_line() # something else was said over it
+	_since_mark += dt
+	if _since_mark > 0.5:
+		_since_mark = 0.0
+		player.progress.walked(ZONE, -here.x, -here.z)
 	_point()
 	var near := _near()
 	hud.prompt(near.get("label", ""))
@@ -277,7 +283,7 @@ func _on_action(a: String, down: bool) -> void:
 		show_screen("together")
 	elif systems.has("builder") and (systems["builder"] as Builder).takes(a):
 		pass
-	elif a in ["bag", "craft", "journal", "pause"]:
+	elif a in ["bag", "craft", "gear", "journal", "map", "pause"]:
 		show_screen(a)
 	elif a == "talk":
 		if player.controls: # the Enter that sent a line must not open the page again
@@ -649,6 +655,35 @@ func _point() -> void:
 			elif BUILT.has(player.progress.next_boss()) and _waits(player.progress.next_boss()):
 				at = lair(player.progress.next_boss())
 	hud.mark(at)
+
+
+## What the map shows: ourselves, where the step on the card is, the people on ground we have walked, and friends.
+func chart() -> Dictionary:
+	var p := player.progress
+	p.walked(ZONE, -player.global_position.x, -player.global_position.z)
+	var marks: Array[Dictionary] = []
+	var put := func(k: String, label: String, at: Vector3) -> void: marks.append({"k": k, "label": label, "x": -at.x, "z": -at.z})
+	put.call("me", "", player.global_position)
+	marks[0].yaw = _on_chart(player.forward())
+	_point()
+	if hud.goal() != null:
+		put.call("goal", str(_next().get("title", "")), hud.goal())
+	var seen := Survey.read(p.survey.get(ZONE, ""))
+	var folk: Array = [["tanic", world.tanic], ["edda", world.wife]]
+	for v: Villager in story.people.values():
+		folk.append([v.id, v.global_position])
+	for f: Array in folk:
+		if Survey.seen(seen, GameData.table("zones")[ZONE].bounds, -f[1].x, -f[1].z):
+			put.call("npc", "The miner's wife" if f[0] == "edda" else str(GameData.npc(f[0]).name), f[1])
+	for f: Friend in coop.friends.values():
+		if f.live():
+			put.call("ally", f.who, f.global_position)
+	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks}
+
+
+## Which way the arrow points on a map with the web game's east on the right.
+static func _on_chart(way: Vector3) -> float:
+	return atan2(-way.x, -way.z)
 
 
 ## In the world of a friend who has beaten him nobody stands in the ring.

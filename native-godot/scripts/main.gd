@@ -5,9 +5,9 @@ extends Node3D
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
 const SYSTEMS: Array[String] = [
+	"res://scripts/story/second_bell.gd",
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
-	"res://scripts/story/second_bell.gd",
 	"res://scripts/world/weather.gd",
 ]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told

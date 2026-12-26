@@ -28,8 +28,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   Lamps burn after dark.
 - **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
 - **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
-- **Weather:** rain, storms, mist and snow come and go over the land by the browser game's own rules, the same sky for whoever plays
-  together. Roofs, wood and mud turn dark and wet, water stands in the wheel ruts and gives back the sky, drops run off the eaves and
+- **Weather:** rain, storms, mist and snow come and go over the land by the browser game's own rules. Playing together, each
+  console still goes by its own clock, so the two skies can differ. Roofs, wood and mud turn dark and wet, water stands in the wheel ruts and gives back the sky, drops run off the eaves and
   none fall under a roof. Snow settles on roofs, trees and grass, and melts. Far off you see the rain coming.
 - **Storms** gather under a dark sky; forked lightning lights the whole village before the thunder comes.
 - **Trees** lean and toss in the browser game's gusts, and a band of light runs over the leaves.
@@ -49,9 +49,6 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   menu) sets it aside if you want a new one.
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
-- **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,
-  fight the same foes and bosses, dig the same hill, go home with what you earned. `TOGETHER.md` has the two-console test.
-- **Writing to friends:** LB + D-pad up. Nine ready lines, or a letter board made for a controller. On or off in Options, Sound.
 - **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
   lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
   turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.

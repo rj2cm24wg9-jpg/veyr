@@ -108,10 +108,12 @@ func hand_over(pay: Array = []) -> void:
 	for r: Array in pay:
 		due[r[0]] = int(due.get(r[0], 0)) + int(r[1])
 	_owed = main.player.progress.owed.duplicate()
+	var up := 2.0 # one above the other, as a foe's spoils
 	for id: String in due:
 		var got := int(due[id]) - int(_owed.get(id, 0))
 		if got > 0:
-			Fx.number("+%d %s" % [got, GameData.item(id).name], main.player.global_position + Vector3(0, 2.0, 0), "xp")
+			Fx.number("+%d %s" % [got, GameData.item(id).name], main.player.global_position + Vector3(0, up, 0), "xp")
+			up += 0.35
 
 
 # ------------------------------------------------------------------ what Main asks

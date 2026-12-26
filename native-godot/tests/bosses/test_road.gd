@@ -16,6 +16,11 @@ func test_from_cookie_to_the_next() -> void:
 	m.boss.take_hit(999999, p.global_position)
 	await frames(3)
 	same([p.bag.count_of("wpn_cookie_blade"), p.bag.count_of("wpn_cookie_pick"), p.bag.count_of("key_cookie_core")], [1, 1, 1], "his prizes")
+	var said := Fx._numbers.filter(func(l: Label3D) -> bool: return l.visible and l.text.contains("Cookie"))
+	said.sort_custom(func(a: Label3D, b: Label3D) -> bool: return a.position.y < b.position.y)
+	check(said.size() >= 2, "each is named over the hero")
+	for i in range(1, said.size()):
+		check(said[i].position.y - said[i - 1].position.y > 0.25, "and can be read: %s over %s" % [said[i].text, said[i - 1].text])
 	var quest: Dictionary = GameData.quest("q_cookie").rewards
 	same(p.progress.crowns - had, 80 + int(quest.crowns), "and his crowns, with the pay of the road's own quest")
 	same(p.progress.next_boss(), "bram", "Bram is next")

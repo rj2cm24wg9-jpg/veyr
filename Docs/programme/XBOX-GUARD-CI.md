@@ -3,9 +3,18 @@
 Godot is the primary game, Xbox first. The workflow files are the build lane's; this page and `tools/xbox-bundle/` are the
 bundling lane's. **Nothing here is in CI yet.** Until it is, the guard runs only by hand, and in validation's own acceptance gate.
 
+**Taken by the build lane, 26 December 2026, in another place than proposed below:** a job "may it ship" in its own
+`xbox-two-consoles.yml`, on the finished package, after validation's gate; both run even if the first says no. That is better: runs of
+`xbox-native` keep their own colour, so the two-console check still starts for lane 6. When this was written the job was not yet
+pushed and had not run on GitHub. That workflow starts by itself after every package only once its file is on `main`.
+
+It reads `tools/xbox-bundle` from this branch as it stands, so **a change here counts at once**. To keep: the folder's path,
+`guard.mjs <pack>`, and the exit codes 0 (nothing held), 1 (held or damaged) and 2 (could not be read). Tell the build lane if the
+folder moves to `main`. The proposal below stays as the fallback; its first, third and fourth "done when" lines hold for either place.
+
 **Why:** 0.2.24.0 passed all eight of its CI jobs with clothes in it that the owner holds back. A green run looked shippable.
 
-## The job
+## The job as first proposed
 
 In `.github/workflows/xbox-native.yml`, between the jobs `game` and `package`:
 

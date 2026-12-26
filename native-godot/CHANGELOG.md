@@ -4,7 +4,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
-## 0.2.28.0 (26 December 2026)
+## 0.2.29.0 (26 December 2026)
 
 Both consoles need this version: it does not play together with 0.2.18.0 or older.
 

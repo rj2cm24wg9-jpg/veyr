@@ -411,7 +411,10 @@ func _embers_fly(ash: Console, bea: Console, g: int) -> void:
 	bea.ask(["throw_ember"])
 	OS.delay_msec(650)
 	ok(bea.ask(["throw_ember"]), "a second one while the first may still be flying")
-	s = until(ash, "both burn", func(d: Dictionary) -> bool: return is_equal_approx(had - foe(d, g).hp, 28.0 * SliceFoe.FIRE))
+	# he may be dizzy from a spin of his own when one of them lands: then that one counts 1.3 times. One alone is never as much as two
+	var burn := roundf(14.0 * SliceFoe.FIRE)
+	var dizzy := roundf(14.0 * SliceFoe.FIRE * 1.3)
+	s = until(ash, "both burn", func(d: Dictionary) -> bool: return had - foe(d, g).hp in [2.0 * burn, burn + dizzy, 2.0 * dizzy])
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 	bea.ask(["heal"])
 

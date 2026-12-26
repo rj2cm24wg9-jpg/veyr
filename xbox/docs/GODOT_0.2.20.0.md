@@ -42,8 +42,7 @@ branch, which split off before the multiplayer game was joined. **What it fixes 
 Every build makes its own certificate. Updating from one to the next has not been tried on a console.
 
 **The Drive copy of 0.2.18.0:** size and the SHA-256 in its `SHA256SUMS.txt` agree with CI's file. I did not download the 62 MB again; compare
-its MD5 with the one above. The folder is still called "game file still to be added" and still holds the "STILL MISSING" note: both are out
-of date, and Lane 6's to change.
+its MD5 with the one above. On 26 Dec the folder is called "Veyrmarch Godot 0.2.18.0 - READY TO INSTALL", and the "STILL MISSING" note is gone.
 
 ### What 0.2.20.0's engine adds
 

@@ -1,10 +1,14 @@
 # May the next Godot package replace 0.2.18.0?
 
-Godot is the primary game and the Xbox comes first; the browser game is only the backup. Lane 6 (`claude/sharp-archimedes-g0u5b1`) is the only
-one that builds and uploads the package. This gate only reads.
+Godot is the primary game and the Xbox comes first; the browser game is only the backup. This gate only reads. It does not say which build goes to
+the console: packages come from `main`, where the lanes meet, or from the branch that integration prep names. Lane 6 no longer packages.
 
-**On 26 Dec 2026 no package passes yet.** Lane 6's newest finished one, 0.2.24.0, passes every line but one: its five heroes wear the clothes that
-Charlie has held. Do not upload or install it.
+**On 26 Dec 2026 no package passes yet.** Do not upload or install any of these:
+
+- **0.2.33.0**, from `main`, is nearest. It makes no sound when it is really started, and `main` does not yet run the check that takes the
+  graphics card away at the start, where Charlie's console lost it. Both repairs are pushed: `claude/great-heisenberg-2wyst2` and
+  `claude/sleepy-gates-05ck02`. With the first one's scripts put into its game file, the game is heard and nothing else changes.
+- **0.2.24.0**, Lane 6's newest finished one, has more of the game, but its five heroes wear the clothes that Charlie has held. It is silent too.
 
 ## Run it
 
@@ -24,8 +28,8 @@ It downloads that run's package into `next-package`, which must be a new folder,
 
 | Last line | Exit | Means |
 | --- | --- | --- |
-| `ACCEPTED` | 0 | Every line passed. Lane 6 may upload it, and Charlie may test it on a console |
-| `REFUSED` | 1 | At least one `FAIL`, or the checks could not be finished. Do not upload or install it; send Lane 6 the output |
+| `ACCEPTED` | 0 | Every line passed. The release lane may upload it, and Charlie may test it on a console |
+| `REFUSED` | 1 | At least one `FAIL`, or the checks could not be finished. Do not upload or install it; send the output to the lane that built it |
 | `NOT DECIDED` | 2 | Nothing failed, but `--run` or `--godot` was left out. That is not a pass |
 
 A `note` is something to read; it does not refuse the package.
@@ -38,14 +42,15 @@ A `note` is something to read; it does not refuse the package.
 | Version | Higher than 0.2.18.0, the number of its own CI run, and not a rejected package (0.2.20.0, 0.2.26.0, 0.2.27.0) or its game file under another number |
 | Whole and signed | Block map and signature fit the files, by the certificate beside it, in date; one VCLibs dependency, whole and new enough |
 | Crash fixes | The engine is not 0.2.18.0's and has the messages the fixes brought |
-| Lane 6's game | The 698 listed files of 0.2.24.0 are there and not empty: multiplayer, quests and people, and the rest. `art/heroes/` may be missing while its clothes are held |
+| The whole game | Every listed file of 0.2.18.0 is there and not empty: multiplayer, quests and people, and the rest. A build that holds Lane 6's newest game (`6dc9199c7`, 0.2.24.0) must have all of that one's files. A build without it gets a `note` that says what is missing. `art/heroes/` may be missing while its clothes are held |
 | Whole inside | Every file of the game has the content its list says, and every model, picture and sound has its data |
 | Held recordings | None of the 61 ElevenLabs recordings, by path or by content |
 | Held clothes | None of the 21 files with the heroes' tunic, trousers and boots or Aldric's beard, by path or by content. Charlie, 26 Dec 2026: "Hold those clothes" |
-| Its build | Lane 6's branch, with both `76bb0eea` and `3e27787f` in it, and every CI job passed, also those added since |
+| Its build | The `xbox-native` workflow, with both `76bb0eea` and `3e27787f` in it, and every CI job passed, also those added since. A branch other than `main` or Lane 6's gets a `note` |
+| A real start | Started by itself, as on a console, it opens a journey of 0.2.18.0, the controller moves the hero and opens the menu, and the game is heard: music, wind or fire, and the hero's steps |
 | Saves | The packaged game opens a journey saved by 0.2.18.0 and keeps bag, quests, marks, kills, owed things, digging, settings and name. It keeps the old save as `.bak`, leaves a newer game's save alone, and recovers from a damaged one |
 | The hero | Hero and friend have a body to look at, and nothing fails to load. With only the held files taken out, the game starts and plays, but the hero is invisible |
-| Multiplayer | On one computer, two copies of the packaged game: the host is asked before anybody comes in, both see each other and the host's digging, and the guest goes home with their own hill, place and story and what they gathered |
+| Multiplayer | On one computer, two copies of the packaged game: the host is asked before anybody comes in (0.2.18.0 did not ask, so an older game gets a `note`), both see each other and the host's digging, and the guest goes home with their own hill, place and story and what they gathered |
 
 **Size and hashes** (SHA-256 and MD5) are printed first and kept in the `--record` file.
 
@@ -77,14 +82,14 @@ What it measures against is `xbox/validate/native-baseline.json`. Change it only
 
 | Package | Answer |
 | --- | --- |
-| **0.2.24.0**, run 51874249152, Lane 6 | `REFUSED`, 1 failed: all 21 files with held clothes. Everything else passes, all eight CI jobs too |
-| 0.2.21.0, run 51873666539, Lane 6 | `REFUSED`: the same 21 files, and three console jobs were cancelled by the next push |
-| 0.2.20.0, 0.2.26.0, 0.2.27.0 | `REFUSED`: the crash-fix branch alone. No multiplayer or quests, 61 of 61 held recordings. Opening a 0.2.18.0 save in one and saving **loses quests, marks, kills and owed things** (they stay in `slot_1.json.bak` until the next save) |
-| 0.2.18.0, run 51847102125 | `REFUSED` as its own successor: not newer, and without the crash fixes. Saves, joining and visiting pass |
+| **0.2.33.0**, run 51902626447, `main` | `REFUSED`, 2 failed: silent at a real start, and the check `loses-it-at-the-start` did not run. The build lane's own check on GitHub gives the same answer. It is 0.2.18.0's game with sound, caves and the crash fixes: the host is not asked, no friend ring, the older hero |
+| **0.2.24.0**, run 51874249152, Lane 6 | `REFUSED`, 2 failed: all 21 files with held clothes, and silent at a real start. On Windows it passes the build lane's 192 two-console checks and the update over 0.2.18.0 (run 51877636161 of `xbox-two-consoles`) |
+| 0.2.20.0, 0.2.26.0, 0.2.27.0, 0.2.34.0 | `REFUSED`: the crash-fix branch alone. No multiplayer or quests, 61 of 61 held recordings. Opening a 0.2.18.0 save in one and saving **loses quests, marks, kills and owed things** (they stay in `slot_1.json.bak` until the next save) |
+| 0.2.18.0, run 51847102125 | `REFUSED` as its own successor: not newer, without the crash fixes, and silent. Saves, joining and visiting pass |
 | 0.2.24.0 with the 21 files taken out, a trial copy, never shared | `REFUSED`: the hero cannot be loaded and is invisible |
 
-**The numbers of the crash-fix packages are higher than 0.2.24.0's.** A console is expected to refuse a lower number over a higher one, so installing
-one of them would block Lane 6's package too, until the app and its saves are gone.
+**A higher number does not mean a better package.** All branches share one count. A console is expected to refuse a lower number over a higher one, so
+installing a crash-fix package would block the real one, until the app and its saves are gone.
 
 0.2.18.0 and 0.2.24.0 do not play together: each side is told to install the same version.
 

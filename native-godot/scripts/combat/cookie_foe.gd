@@ -15,10 +15,10 @@ var _call_in := 5.0
 var _drop_in := 0.5
 var _coat := 0.0
 var _spin := 0.0
-var _arms := Node3D.new()
+var _arms: Node3D
 var _beam: MeshInstance3D
-var _box := StaticBody3D.new()
-var _lid := Node3D.new()
+var _box: StaticBody3D
+var _lid: Node3D
 
 
 func _init() -> void:
@@ -38,6 +38,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# made here, not with him: one who never enters the world leaves nothing behind
+	_arms = Node3D.new()
+	_box = StaticBody3D.new()
+	_lid = Node3D.new()
 	super()
 	_build_arms()
 	_build_box()

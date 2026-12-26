@@ -168,7 +168,7 @@ func called() -> String:
 	var boss := boss_id if boss_id else kind
 	if GameData.bosses.has(boss):
 		return GameData.bosses[boss].name
-	return GameData.table("codex").codex.BEASTS.get(kind, {}).get("name", "")
+	return GameData.table("codex").codex.BEASTS.get("goblin" if kind == "called" else kind, {}).get("name", "")
 
 
 ## A parry leaves it open for a second longer. A friend's arrives a moment after the blow.

@@ -101,6 +101,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   a bandage first, then the weakest thing that heals, and says how many are left. When you fall, you are told what felled you.
 - **A finished quest** is told in a smaller box at the top, and the world shows through it. With the largest letters it no
   longer hides your hero.
+- **Play together, the menu:** a friend who knocks is announced on every page of it. A quick second press of A no longer gives up your own
+  knocking or answers the next friend: a row that slides under the thumb by itself waits a third of a second.
 
 ## 0.2.29.0 (26 December 2026)
 

@@ -421,3 +421,30 @@ func test_the_same_pieces_as_the_web_game() -> void:
 	near(HomeView.deck([0.0, 0.0, 0.0, 0.0, 0.0]).top, float(GameData.table("homestead").homestead.WOOD_DECK_TOP), 0.0001, "a floor on level ground")
 	var up := HomeView.deck([0.0, 0.4, 0.0, 0.0, 0.1])
 	near(up.top, 0.56, 0.0001, "on a slope it is as high as the highest corner")
+
+
+## A save with a broken home opens all the same: only what is broken is lost, and the hero keeps the rest.
+func test_a_spoiled_home_costs_only_itself() -> void:
+	var m := await start()
+	m.player.bag.add("mat_copper", 3, true)
+	var good := m.snapshot()
+	var floor_ := m.home.snap("floor", 16.0, -39.0, 0)
+	for bad: Variant in [null, 7, "x", [], {"p": "x"}, {"pieces": [null, 3, {}, {"kind": "no"}, {"kind": "floor", "x": "a", "z": null}]}, {"pieces": 5, "rc": [3, null, {}]}, {"rc": "x", "chests": [1], "bed": 9}]:
+		m.home.plot.pieces = [floor_]
+		var d: Dictionary = good.duplicate(true)
+		d["home"] = bad
+		m.player.bag.from_data([])
+		m.restore(d)
+		await frames(2)
+		check(m.home.plot.pieces.is_empty(), "nothing of the last home stays: %s" % [bad])
+		check(m.player.bag.count_of("mat_copper") == 3, "the hero has what they had: %s" % [bad])
+		check(m.snapshot().get("home") is Dictionary, "and it can be kept again: %s" % [bad])
+	var kept: Dictionary = good.duplicate(true)
+	kept["home"] = m.home.to_data()
+	kept["player"] = "x"
+	m.home.plot.pieces = [floor_]
+	kept["home"] = m.home.to_data()
+	m.home.from_data({})
+	m.restore(kept)
+	same(m.home.plot.pieces.size(), 1, "and a spoiled hero does not cost the home")
+	await stop(m)

@@ -148,10 +148,12 @@ static func lamp(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, turn 
 	light(parent, stand * Vector3(0, 2.05, 0.6), energy, reach, burns)
 
 
+const FALL := 1.6 ## how lamplight thins out with distance, as in the browser game
+
 ## Lamplight with nothing to be seen holding it. One that burns &"always", as where no sun ever comes, keeps the strength it is
 ## given. &"lamps" burn after dark, and &"fires" at all hours and more by night: scripts/world/painted_dusk.gd says how
 ## strongly, by the browser game's own numbers.
-static func light(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, burns := &"always") -> void:
+static func light(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, burns := &"always") -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = at
 	l.light_color = Color("ff9d4a")
@@ -164,5 +166,6 @@ static func light(parent: Node3D, at: Vector3, energy := 2.2, reach := 9.0, burn
 		l.light_color = Color("ff8a40") if burns == &"fires" else Color("ffb060")
 		l.light_energy = PaintedDusk.burning(burns)
 		l.visible = l.light_energy > 0.0
-		l.omni_attenuation = 2.0
+		l.omni_attenuation = FALL
 	parent.add_child(l)
+	return l

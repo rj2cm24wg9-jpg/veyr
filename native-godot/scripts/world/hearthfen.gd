@@ -87,6 +87,7 @@ func _process(_dt: float) -> void:
 	var eye := get_viewport().get_camera_3d()
 	if eye:
 		Stand.look_round(eye.global_position)
+	grass.hero = wilds.focus
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.

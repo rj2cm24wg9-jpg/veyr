@@ -129,3 +129,15 @@ hour_deck_glow={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+brush_hero={
+"type": "vec4",
+"value": Vector4(0, 0, -10000, 0)
+}
+brush_wake={
+"type": "vec4",
+"value": Vector4(0, 0, -10000, 0)
+}
+brush_tail={
+"type": "vec4",
+"value": Vector4(0, 0, -10000, 0)
+}

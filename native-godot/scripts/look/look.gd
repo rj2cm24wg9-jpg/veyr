@@ -30,7 +30,12 @@ static func grown() -> ShaderMaterial:
 
 ## Whatever was built.
 static func fabric() -> ShaderMaterial:
-	return material("fabric", {"fabric_color": "fabric_color.webp", "fabric_relief": "fabric_relief.jpg", "signs": "signs.png"})
+	return material("fabric", {"fabric_color": "fabric_color.webp", "fabric_relief": "fabric_relief.jpg"})
+
+
+## The village's painted boards and papers.
+static func signs() -> ShaderMaterial:
+	return material("signs", {"signs": "signs.png"})
 
 
 const GROUND := {"ground_color": "ground_color.webp", "ground_relief": "ground_relief.jpg"}

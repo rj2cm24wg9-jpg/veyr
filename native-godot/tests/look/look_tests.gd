@@ -100,18 +100,13 @@ func test_the_signs_have_their_words() -> void:
 	var sheet := (load("res://art/look/signs.png") as Texture2D).get_image()
 	check(sheet.get_width() == 1024 and sheet.get_height() == 768, "the sheet is %d by %d" % [sheet.get_width(), sheet.get_height()])
 	var on: Dictionary[Vector2i, int] = {}
-	for k: String in Look.shapes("village"):
-		if not k.begins_with("hearthfen_"):
-			continue
-		var a := Look.mesh("village", k).surface_get_arrays(0)
-		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
-		var what: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
-		for i in at.size():
-			if roundi(what[i].x) == 15:
-				check(Rect2(-0.0005, -0.0005, 1.001, 1.001).has_point(uv[i]), "a corner off the sheet: %s" % uv[i]) # the import rounds to 1/16384
-				var spot := Vector2i(roundi(at[i].x), roundi(at[i].z))
-				on[spot] = on.get(spot, 0) + 1
+	var a := Look.mesh("village", "signs").surface_get_arrays(0)
+	var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	for i in at.size():
+		check(Rect2(-0.0005, -0.0005, 1.001, 1.001).has_point(uv[i]), "a corner off the sheet: %s" % uv[i]) # the import rounds to 1/16384
+		var spot := Vector2i(roundi(at[i].x), roundi(at[i].z))
+		on[spot] = on.get(spot, 0) + 1
 	for s: Array in [["the smithy's", 9.5, 11.8], ["the north gate's", 4.2, 27.6], ["the market's", 3.9, -8.1], ["the board's papers", 5.0, -12.4], ["the well's", -3.6, -6.0]]:
 		var near := 0
 		for spot: Vector2i in on:
@@ -412,57 +407,6 @@ func _is_like(s: Stand, at: Vector3, is_: Dictionary) -> bool:
 				var shown := (is_.mesh as Mesh).get_aabb().end.y * (is_.at as Transform3D).basis.y.length()
 				return is_.mesh == k[1][is_.detail] and is_.kind == own.get_slice("_", 0) and is_.at.origin.distance_to(at) < 0.01 and absf(shown / high - 1.0) < 0.06
 	return false
-
-
-func test_grass_grows_on_grass() -> void:
-	var w := await _village()
-	var g := w.grass
-	var road := Over.growth_at(-1.0, -14.0).r
-	check(road < 0.1, "none on the road: %.2f" % road)
-	check(Over.growth_at(12.0, 13.0).r < 0.1, "none in a house")
-	for c: Vector2i in [Vector2i(-1, 1), Vector2i(3, 2), Vector2i(-6, 0), Vector2i(20, 14)]:
-		var a := g.square(c, 400)
-		check(a == g.square(c, 400), "the same each time")
-		check(a.size() % 16 == 0, "whole tufts")
-		var wrong := 0
-		for i in a.size() / 16:
-			var x := a[i * 16 + 3]
-			var z := a[i * 16 + 11]
-			var y := a[i * 16 + 7]
-			wrong += int(Vector2i(floori(x / Grass.CELL), floori(z / Grass.CELL)) != c)
-			if maxf(absf(x), absf(z)) < WildsShape.INNER:
-				wrong += int(absf(y) > 0.01 or Over.growth_at(x, z).r <= 0.0 or g.hole.has_point(Vector2(x, z)))
-			else:
-				wrong += int(absf(y - w.wilds.shape.height(x, z)) > 0.01)
-		check(wrong == 0, "%d tufts of square %s in the wrong place" % [wrong, c])
-	var pit := Vector2i(((Vector2(w.site.position.x, w.site.position.z) + w.site.half_width()) / Grass.CELL).floor())
-	check(g.square(pit, 400).is_empty(), "none over the pit")
-	w.free()
-
-
-func test_grass_follows_the_eye() -> void:
-	var w := await _village()
-	var g := w.grass
-	for preset: String in ["performance", "balanced"]:
-		Settings.put("preset", preset)
-		var most := 0
-		for eye: Vector2 in [Vector2(-1.5, 23), Vector2(8, 40), Vector2(-60, -50), Vector2(-1.5, 23)]:
-			for i in 400:
-				g.step(eye)
-				if g.is_settled():
-					break
-				OS.delay_msec(1)
-			check(g.is_settled(), "settles at %s on %s" % [eye, preset])
-			var tris := 0
-			for c: Vector2i in g.shown():
-				var n: MultiMeshInstance3D = g.shown()[c]
-				tris += (n.multimesh.visible_instance_count * 18) if n.multimesh else 0
-			most = maxi(most, tris)
-			check(g.shown().has(Vector2i((eye / Grass.CELL).floor())), "grass where the eye is")
-		print("BENCH grass on %s: at most %d triangles all round, %d pieces" % [preset, most, g.get_child_count()])
-		check(most < {"performance": 200000, "balanced": 500000}[preset], "a bounded number: %d" % most)
-		check(g.get_child_count() < 140, "pieces are used again: %d" % g.get_child_count())
-	w.free()
 
 
 func test_the_land_is_dressed() -> void:

@@ -9,13 +9,29 @@ global uniform vec4 hour_dusk; // the painted dusk's cover, warmth; 1 at dawn; c
 global uniform vec4 hour_moon; // moon, stars, phase; the glow round a lamp
 global uniform vec4 hour_disc; // the painted sun: radius, copper, seen, glow
 global uniform vec4 hour_sun_at; // where it is painted
-global uniform vec4 hour_haze; // the colour of the far air
+global uniform vec4 hour_haze; // the colour of the far air; 1 while the village keeps its morning's order of lamps
 global uniform vec4 hour_drift; // the clouds' way over us, in tiles; seconds for wisps and deck
 global uniform vec4 hour_cloud; // where cloud begins and is thickest in the noise; how much shows; the rim's light
 global uniform vec4 hour_lit; // a cloud's light side and its base, as they look on the screen
 global uniform vec4 hour_shade;
 global uniform vec4 hour_deck; // the grey deck, and the low sun under it
 global uniform vec4 hour_deck_glow;
+
+// How far the lamps of the evening are lit, 0 by day to 1.
+float lamp_level() {
+	return clamp((hour_moon.w - 0.15) / 1.1, 0.0, 1.0);
+}
+
+// Every home has its turn in the evening, the noticeboard's lantern first (0). In the morning they go out the other way about.
+float lit_turn(float turn) {
+	return turn == 0.0 ? turn : mix(turn, 0.25 + 0.75 * turn, hour_haze.w);
+}
+
+// How far the lamp of a home with this turn is lit.
+float home_lit(float turn, float lamps) {
+	float due = 0.02 + lit_turn(turn) * 0.9;
+	return smoothstep(due, due + 0.06, lamps);
+}
 
 const float CLOUD_REACH = 0.24652174; // height of the clouds, 540 m, in tiles of 2300 m, and a little over
 

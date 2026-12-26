@@ -10,7 +10,10 @@ import { LOFT, YardProps } from "/src/game/world/yard-props.ts";
 import { doves } from "/src/game/world/hearthfen-doves.ts";
 import { DOVE_MESH, WING_MESH } from "/src/game/world/hearthfen-doves-meshes.ts";
 import { buildVillageHouse } from "/src/game/world/village-kit.ts";
-import { buildMarket, buildSigns, FEED, unpackMarket } from "/src/game/world/hearthfen-market.ts";
+import { buildMarket, buildSigns, FEED, MARKET, unpackMarket } from "/src/game/world/hearthfen-market.ts";
+import { inReach, walk } from "/src/game/world/hearthfen-lanterns.ts";
+import { corrinStock } from "/src/game/world/hearthfen-stock.ts";
+import { homeTurn } from "/src/game/engine/home-windows.ts";
 import { buildWell } from "/src/game/world/hearthfen-well.ts";
 import { BELL, VILLAGE } from "/src/game/world/layout.ts";
 import { BOARD } from "/src/game/world/noticeboard-sight.ts";
@@ -20,10 +23,10 @@ import "/node_modules/@fontsource/cinzel/latin-700.css";
 import "/node_modules/@fontsource/alegreya-sans/latin-700.css";
 import type { Shape } from "./page.ts";
 
-/** layers of art/look/fabric_*.webp, in order: tools/look/scans.mjs */
-const LAYER = { masonry: 0, ashlar: 1, thatch: 2, shingle: 3, boards: 4, timber: 5, plaster: 6, flags: 7, plain: 8, metal: 9, cloth: 10, bark: 11, glass: 12, lantern: 13, ember: 14, sheet: 15 } as const;
+/** What a thing is made of: up to bark the layers of art/look/fabric_* (tools/look/scans.py), then what needs no scan. */
+const LAYER = { masonry: 0, ashlar: 1, thatch: 2, shingle: 3, boards: 4, timber: 5, plaster: 6, flags: 7, bark: 8, plain: 9, metal: 10, cloth: 11, glass: 12, lantern: 13, ember: 14 } as const;
 /** metres each scan covers */
-const SPAN = [2.4, 2.4, 1.6, 3.4, 1.7, 1, 2.6, 2.4, 1, 1, 1, 1.2, 1, 1, 1, 1];
+const SPAN = [2.4, 2.4, 1.6, 3.4, 1.7, 1, 2.6, 2.4, 1.2, 1, 1, 1, 1, 1, 1];
 /** what the scan of the flags averages, as light (`mean` in scans.py) */
 const FLAGS = [140, 130, 114].map((v) => ((v / 255 + 0.055) / 1.055) ** 2.4);
 /** batch key: layer, metres one unit of its uv covers, brightness */
@@ -54,7 +57,12 @@ const near = (v: number) => Math.round(v * 100) / 100;
 /** The village as web/src/game/world/overworld.ts builds it, call by call, on level ground. */
 export async function village() {
   const ctx = fresh();
-  const homes = HOUSES.map(([x, z, w, d, turn, o]) => buildVillageHouse(ctx, x, z, w, d, turn, o));
+  const hearth = new Map<object, number>(); // each chimney with its home's hour
+  const homes = HOUSES.map(([x, z, w, d, turn, o]) => {
+    const had = ctx.smoke.length, home = buildVillageHouse(ctx, x, z, w, d, turn, o);
+    for (const p of ctx.smoke.slice(had)) hearth.set(p, homeTurn((o as { seed: number }).seed));
+    return home;
+  });
   const second = secondBellSet(ctx, homes[2], BELL.x - 6.5, BELL.z);
   smithy(ctx, 10.5, 7.5, -Math.PI / 2);
   workbench(ctx, 6.6, 15.5, Math.PI - 0.15);
@@ -87,22 +95,30 @@ export async function village() {
   put(ctx, "metal", new THREE.BoxGeometry(0.16, 0.16, 0.06), chest, 0, 0.55, 0.31, 0, 0, 0, 0xb87333);
   ctx.col.box(-8.3, -16, 1.1, 0.7, 0.25 + Math.PI / 2);
   await noticeboard(ctx);
-  const sheet = await signs(ctx), told = await story(ctx, bell, second);
-  const { shapes, kept, worn } = cut(ctx, "hearthfen", CELL);
+  const boards = await signs(ctx), told = await story(ctx, bell, second), lamps = walk(ctx.lamps, MARKET.stall);
+  const { shapes, kept, worn } = cut(ctx, "hearthfen", CELL, true, lamps.map((p) => (hangs(p) ? p : null)));
   const spot = (p: { x: number; y: number; z: number }) => [-p.x, p.y, -p.z].map(near);
   return {
-    shapes: [...shapes, ...told.shapes, ...(await props())],
+    shapes: [...shapes, boards.shape, ...told.shapes, ...(await props())],
     notes: {
-      smoke: ctx.smoke.map(spot), fires: ctx.fires.map(spot), lamps: ctx.lamps.map(spot),
+      smoke: ctx.smoke.map((p) => [...spot(p), hearth.get(p) ?? -1]), // when its fire is built up for the evening; -1 for the forge's
+      fires: ctx.fires.map(spot),
+      // in the order they are lit, and whether they hang within reach
+      lamps: lamps.map((p) => [...spot(p), hangs(p) ? 1 : 0]),
+      // everything with light round it: size, colour, when in the evening it is lit (below 0: no hour of its own) and which lamp it is
+      glows: ctx.glows.map((g) => [...spot(g), g.size, g.color.toString(16).padStart(6, "0"), g.turn ?? -1, lamps.findIndex((p) => p.x === g.x && p.y === g.y && p.z === g.z)]),
       // the loft can be climbed there and has a height; everything else is as high as a person's chest
       solids: [...solids(ctx.col), [-(LOFT.x0 + LOFT.x1) / 2, -(LOFT.z0 + LOFT.z1) / 2, LOFT.x1 - LOFT.x0, LOFT.z1 - LOFT.z0, 0, LOFT.up].map(near)],
       story: told.places, triangles: kept,
     },
-    pictures: { signs: sheet },
+    pictures: { signs: boards.sheet },
     raw: { hearthfen_plan: plan(ctx.col, worn) },
     sizes: { hearthfen_plan: [SIZE, SIZE] },
   };
 }
+
+/** Whether a hand can reach up to a lamp. */
+const hangs = (p: THREE.Vector3) => inReach(p, [p]) === 0;
 
 /** Part of a shape: its corners `from` up to `to`. */
 function only(g: THREE.BufferGeometry, from: number, to: number) {
@@ -116,12 +132,18 @@ function only(g: THREE.BufferGeometry, from: number, to: number) {
   return out;
 }
 
+/** Where Corrin's want stands on the sheet, and the empty place beside the slate that takes the other day's. */
+const WANT = [876, 512, 146, 128], OTHER = [148, 640];
 /**
- * The painted boards, papers, slates and tags, and what hangs or stands about the stall by day: one mesh there, and its
- * sheet. The doves at its end fly, so they are not laid down with the rest.
+ * The painted boards, papers, slates and tags, and what hangs or stands about the stall by day: one mesh there and here, and
+ * its sheet. The doves at its end fly, so they are not laid down with the rest. What Corrin wants changes by the day there,
+ * and the sheet is painted anew: this one has both, hide in its own place and copper beside the slate.
  */
 async function signs(ctx: Ctx) {
   for (const f of ['700 40px "Cinzel"', '700 40px "Alegreya Sans"']) if (!(await document.fonts.load(f)).length) throw new Error("no letters: " + f);
+  corrinStock.day = 1;
+  const odd = (buildSigns(fresh()) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>).material.map!.image as HTMLCanvasElement;
+  corrinStock.day = 0;
   const mesh = buildSigns(ctx) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   // the first frame lays everything where the hour wants it: broad day, with somebody by the stall
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
@@ -129,8 +151,11 @@ async function signs(ctx: Ctx) {
   scene.add(sun);
   mesh.onBeforeRender(null as never, scene, null as never, null as never, null as never, null as never);
   const bird = [DOVE_MESH, WING_MESH, WING_MESH].reduce((n, m) => n + unpackMarket(m).getAttribute("position").count, 0);
-  ctx.batch.add("sheet", mesh.material, only(mesh.geometry, 0, mesh.geometry.getAttribute("position").count - doves() * bird));
-  return mesh.material.map!.image as HTMLCanvasElement;
+  const geo = only(mesh.geometry, 0, mesh.geometry.getAttribute("position").count - doves() * bird), uv = geo.getAttribute("uv"), sheet = mesh.material.map!.image as HTMLCanvasElement;
+  const pen = sheet.getContext("2d")!, [x, y, w, h] = WANT;
+  pen.drawImage(odd, x, y, w, h, OTHER[0], OTHER[1], w, h);
+  const shape: Shape = { name: "signs", geo: geo.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI)), uv: (i) => [uv.getX(i), 1 - uv.getY(i)], uv2: () => [0, 0] };
+  return { shape, sheet };
 }
 
 /** What the Second Bell moves about, each at its own origin, and where it belongs; and the bell itself with its cut rope. */
@@ -304,8 +329,9 @@ function flags(g: THREE.BufferGeometry, r: () => number) {
 /**
  * Everything in a batch as shapes by square of the ground, `turned` half round onto the native map. What lies flat on the
  * ground there is not among them: the patches trodden bare are given back as `worn`, the flags are made into stones.
+ * UV2 is what a corner is made of and, for glass, when it is lit: a home's hour from 0 to 1, 2 and up for one of `lamps`, or -1.
  */
-function cut(ctx: Ctx, name: string, cell: number, turned = true) {
+function cut(ctx: Ctx, name: string, cell: number, turned = true, lamps: (THREE.Vector3 | null)[] = []) {
   const kept: Record<string, number> = {}, cells = new Map<string, { pos: number[]; nor: number[]; uv: number[]; uv2: number[]; col: number[]; idx: number[] }>();
   const c = new THREE.Vector3(), way = turned ? -1 : 1, worn: THREE.BufferGeometry[] = [], r = rng(5);
   const piece = (key: string, g: THREE.BufferGeometry) => {
@@ -321,7 +347,7 @@ function cut(ctx: Ctx, name: string, cell: number, turned = true) {
     const k = `${Math.floor((way * c.x) / cell)}_${Math.floor((way * c.z) / cell)}`;
     let to = cells.get(k);
     if (!to) cells.set(k, (to = { pos: [], nor: [], uv: [], uv2: [], col: [], idx: [] }));
-    const base = to.pos.length / 3;
+    const base = to.pos.length / 3, lamp = lamps.findIndex((q) => q && Math.hypot(c.x - q.x, c.z - q.z) < 0.15 && Math.abs(c.y - q.y) < 0.14);
     for (let i = 0; i < p.count; i++) {
       to.pos.push(way * p.getX(i), p.getY(i), way * p.getZ(i));
       to.nor.push(way * n.getX(i), n.getY(i), way * n.getZ(i));
@@ -330,13 +356,11 @@ function cut(ctx: Ctx, name: string, cell: number, turned = true) {
         layer = u > 150 ? LAYER.cloth : u > 50 ? LAYER.timber : LAYER.plain;
         u -= u > 150 ? 200 : u > 50 ? 100 : 0;
       } else if (key === "window") {
-        layer = u > 15 ? LAYER.lantern : u > 5 ? LAYER.glass : LAYER.lantern;
-        u -= u > 15 ? 20 : u > 5 ? 10 : 0;
-        tone = b; // when its lamp is lit, of all the village's
+        if (u < 5) throw new Error("glass of no kind"); // engine/kit.ts lays every lamp's and window's
+        layer = u > 15 ? LAYER.lantern : LAYER.glass;
+        u -= u > 15 ? 20 : 10;
+        tone = r > 0.99 && gr < 0.01 ? b : lamp < 0 ? -1 : 2 + lamp;
         r = gr = b = 1;
-      } else if (key === "sheet") {
-        layer = LAYER.sheet;
-        v -= 1; // its picture hangs from the top
       } else {
         const [l, tu, tv, t] = OF[key] ?? [LAYER.plain, 1, 1, 1];
         layer = l; tone = t;

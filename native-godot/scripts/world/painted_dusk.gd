@@ -19,6 +19,9 @@ const LUT := 24
 ## What the weather does to the light, 0 to 1 each (GameData.table("world").skies). Whoever makes the weather sets it.
 static var weather: Dictionary = {}
 
+static var evening := 0.0 ## how far the village's lamps are lit, 0 by day to 1
+static var waking := 0.0 ## 1 from when all of them burn until all are out: they go out in the morning's order
+
 static var _burn := {&"lamps": 0.0, &"fires": FIRE.x} ## how strongly lamps and fires burn now
 
 var light := HourLight.new() ## what is shown now
@@ -40,7 +43,6 @@ var _since := LOOK
 var _drift := 0.0
 var _given := Color() ## the light of the shade when it was last painted
 var _given_from := Vector3.UP
-var _lamps_at := -1.0
 var _film := ImageTexture3D.new()
 var _film_tint := Vector3.ZERO
 var _film_rest := Vector3.ZERO
@@ -178,15 +180,15 @@ func _show(at_once: bool) -> void:
 	_sun.light_color = l.sun.linear_to_srgb()
 	_sun.light_energy = l.sun_i / PI
 	_sun.visible = l.sun_i > MOONRISE
+	evening = l.lamps
+	if l.lamps >= 0.99 or l.lamps <= 0.01 or at_once:
+		waking = 1.0 if l.lamps >= 0.99 or (l.lamps > 0.01 and l.morning) else 0.0
 	_sun.basis = Basis.looking_at(-l.key, Vector3.UP if absf(l.key.y) < 0.99 else Vector3.BACK)
 	_air()
 	_picture_of_the_sky()
 	_shade(at_once)
 	_grade(at_once)
 	_stars.visible = l.stars > 0.01
-	if absf(l.lamps - _lamps_at) > 0.01 or at_once:
-		_lamps_at = l.lamps
-		Look.fabric().set_shader_parameter(&"lamps", (0.15 + l.lamps * 1.6) / 1.75)
 	_burn[&"lamps"] = LAMP * smoothstep(0.3, 0.7, l.night)
 	_burn[&"fires"] = FIRE.x + FIRE.y * l.night
 	for kind: StringName in _burn:
@@ -231,7 +233,7 @@ func _picture_of_the_sky() -> void:
 	_tell(&"hour_disc", l.disc)
 	var flat := sqrt((1.0 - l.disc_y * l.disc_y) / maxf(1e-6, s.x * s.x + s.z * s.z))
 	_tell(&"hour_sun_at", Vector4(s.x * flat, l.disc_y, s.z * flat, 0.0))
-	_tell(&"hour_haze", Vector4(l.fog.r, l.fog.g, l.fog.b, 0.0))
+	_tell(&"hour_haze", Vector4(l.fog.r, l.fog.g, l.fog.b, waking))
 	var edge := 0.82 - 0.5 * (0.34 + 0.24 * l.mood)
 	var share := 0.0 if _zone == "keep" else (1.0 - minf(1.0, l.cloud * 1.05)) * (0.18 if _zone == "waste" else 1.0)
 	_tell(&"hour_cloud", Vector4(edge, edge + 0.17, share * (0.55 + 0.45 * day), 0.5 * day))

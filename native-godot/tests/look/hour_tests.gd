@@ -59,8 +59,11 @@ func test_the_light_follows_the_clock() -> void:
 	check(sun.global_basis.z.y > 0.2, "after dark the moon gives the one light with a shadow")
 	var shade := (dusk.light.sky * dusk.light.hemi_i / PI + dusk.light.env_up * dusk.light.env_i).get_luminance()
 	check(shade > 0.02 and dusk._env.ambient_light_energy > 0.5, "the night is not black: %f" % shade)
-	var lamps := get_tree().get_nodes_in_group(&"lamps")
-	check(lamps.size() >= 16 and lamps.all(func(l: Light3D) -> bool: return l.visible and absf(l.light_energy * PI - 10.0) < 0.01), "every lamp burns")
+	await frames(60) # a flame takes 0.9 s to grow
+	var own: Array[Node] = []
+	own.append_array((m.world.find_children("*", "Lamplight", true, false)[0] as Lamplight).lights) # these are lit in turn, and flicker
+	var lamps := get_tree().get_nodes_in_group(&"lamps") + own
+	check(lamps.size() >= 16 + 1 and lamps.all(func(l: Light3D) -> bool: return l.visible and l.light_energy * PI > (7.05 if l in own else 9.99) and l.light_energy * PI < 10.01), "every lamp burns")
 	Game.hour = 12.0
 	await frames(20)
 	check(lamps.all(func(l: Light3D) -> bool: return not l.visible), "and none by day")

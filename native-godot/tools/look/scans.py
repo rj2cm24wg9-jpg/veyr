@@ -2,9 +2,10 @@
 #   python3 -I scans.py CACHE ART [sheet ...]     CACHE keeps the downloads, ART is native-godot/art/look
 #   python3 -I scans.py CACHE ART painted RAW     packs what run.mjs painted: RAW is its OUT/raw
 # A sheet is a column of square layers, one under the other; Godot imports it as an array of textures.
-#   color   .webp, RGB the colour graded to Painted Dusk, A the height of the surface (0 low, 1 proud)
+#   color   .webp, RGB the colour graded to Painted Dusk, A the height of the surface (0 low, 1 proud; not in fabric)
 #   relief  .jpg without colour subsampling: R, G the normal (green up the picture), B the roughness
 # `mean` grades a layer to a colour of the art bible. Without it the layer averages middle grey (MID), and the shader paints it.
+# `web` is the browser game's own grade of the same scan, step for step (tools/asset-pipeline/building-scans.py).
 import io, json, os, sys, urllib.request, zipfile
 import numpy as np
 from PIL import Image
@@ -14,19 +15,16 @@ N = 1024
 MID = 0.36
 
 SHEETS = {
-    # the layers of tools/look/village.ts
+    # the scans of tools/look/village.ts
     "fabric": [
-        dict(name="masonry", ph="medieval_blocks_05", mean=(188, 177, 156), con=.8, chroma=.55, paint=.5, flat=.7),
-        dict(name="ashlar", ph="medieval_blocks_03", mean=(146, 143, 134), con=.95, chroma=.5, paint=.5, flat=.5),
-        dict(name="thatch", ph="thatch_roof_angled", mean=(150, 124, 80), con=.95, chroma=.25, paint=.3, flat=.6),
-        dict(name="shingle", ph="roof_slates_02", mean=(104, 94, 82), con=.85, chroma=.5, paint=.35, flat=.6),
-        dict(name="boards", ph="brown_planks_03", mean=(122, 96, 68), con=.9, chroma=.3, paint=.35, flat=.5),
-        dict(name="timber", ph="rough_wood", mean=(188, 184, 178), con=.8, chroma=.5, paint=.35, flat=.75),
-        dict(name="plaster", ph="plastered_stone_wall", mean=(214, 203, 183), con=.45, chroma=.3, paint=.35, flat=.5),
-        dict(name="flags", ph="monastery_stone_floor", mean=(140, 130, 114), con=.9, chroma=.5, paint=.4, flat=.5),
-        dict(name="plain", ph="clay_plaster", mean=(200, 198, 194), con=.6, chroma=.15, paint=.4, flat=.7),
-        dict(name="metal", ph="rusty_metal_04", mean=(188, 186, 184), con=.6, chroma=.35, paint=.3, flat=.6),
-        dict(name="cloth", ph="hessian_230", mean=(200, 197, 190), con=.8, chroma=.2, paint=.15, flat=.8),
+        dict(name="masonry", ph="medieval_blocks_05", mean=(188, 177, 156), con=.8, chroma=.55, paint=.5, flat=.7, web=True),
+        dict(name="ashlar", ph="medieval_blocks_03", mean=(146, 143, 134), con=.95, chroma=.5, paint=.5, flat=.5, web=True),
+        dict(name="thatch", ph="thatch_roof_angled", mean=(150, 124, 80), con=.85, chroma=.25, paint=.3, flat=.6, web=True),
+        dict(name="shingle", ph="roof_slates_02", mean=(104, 94, 82), con=.8, chroma=.5, paint=.35, flat=.6, web=True),
+        dict(name="boards", ph="brown_planks_03", mean=(122, 96, 68), con=.85, chroma=.3, paint=.35, flat=.5, web=True),
+        dict(name="timber", ph="rough_wood", mean=(188, 184, 178), con=.75, chroma=.5, paint=.35, flat=.75, web=True),
+        dict(name="plaster", ph="plastered_stone_wall", mean=(214, 203, 183), con=.42, chroma=.3, paint=.35, flat=.5, web=True),
+        dict(name="flags", ph="monastery_stone_floor", mean=(140, 130, 114), con=.9, chroma=.5, paint=.4, flat=.5, web=True),
         dict(name="bark", acg="Bark007", mean=(118, 100, 82), con=.9, chroma=.45, paint=.3, flat=.5),
     ],
     "ground": [
@@ -98,22 +96,23 @@ def brushed(a, r=3):  # each pixel takes the calmest of the four squares it is a
     return np.take_along_axis(np.stack([np.roll(ma, s, (0, 1)) for s in at]), k[None], 0)[0]
 
 def layer_of(s):
-    got = scan(s)
+    got, web = scan(s), "web" in s
     a = lin(pixels(got["diff"], "RGB")); l = a @ np.array([.2126, .7152, .0722]); L = np.log(l + .003)
-    L = L - blur(L, N // 12) * s["flat"]; L -= L.mean()
+    L = L - blur(L, N // (10 if web else 12)) * s["flat"]; L -= L.mean()
     tone = a / (l[..., None] + 1e-4); tm = tone.reshape(-1, 3).mean(0)
     tone = 1 + (tone / tm - 1) * s["chroma"]
     o = np.exp(L * s["con"])[..., None] * tone
-    if "ao" in got: o = o * (.55 + .45 * pixels(got["ao"], "L"))[..., None]
+    if "ao" in got and not web: o = o * (.55 + .45 * pixels(got["ao"], "L"))[..., None]
     want = lin(np.array(s["mean"]) / 255.) if "mean" in s else MID * (1 + (tm / tm.mean() - 1) * .3)
     o = o / o.reshape(-1, 3).mean(0) * want
     o = o * (1 - s["paint"]) + brushed(o) * s["paint"]
-    o = np.where(o < .6, o, .6 + .4 * (1 - np.exp(-(o - .6) / .4)))  # a soft shoulder: nothing is clipped white
-    o = o / o.reshape(-1, 3).mean(0) * want
+    if not web:
+        o = np.where(o < .6, o, .6 + .4 * (1 - np.exp(-(o - .6) / .4)))  # a soft shoulder: nothing is clipped white
+        o = o / o.reshape(-1, 3).mean(0) * want
     h = pixels(got["disp"], "L") if "disp" in got else l
     lo, hi = np.percentile(h, 1), np.percentile(h, 99); h = np.clip((h - lo) / max(hi - lo, 1e-3), 0, 1)
     n = np.clip(.5 + (pixels(got["nor"], "RGB")[..., :2] - .5) * s.get("bump", 1.), 0, 1)
-    r = pixels(got["rough"], "L"); r = np.clip(.84 + (r - r.mean()) * 1.1, .35, 1)
+    r = pixels(got["rough"], "L"); r = np.clip(.84 + (r - r.mean()) * 1.1, .5 if web else .35, 1)
     print(f"  {s['name']}: {s.get('ph') or s.get('acg')}, mean {np.round(srgb(o.reshape(-1, 3).mean(0)) * 255).astype(int).tolist()}, height {lo:.2f} to {hi:.2f}", flush=True)
     by = lambda x: (np.clip(x, 0, 1) * 255 + .5).astype("uint8")
     return by(np.dstack([srgb(o), np.maximum(h, 1 / 255)])), by(np.dstack([n, r]))
@@ -137,6 +136,7 @@ if __name__ == "__main__":
     for sheet in sys.argv[3:] or SHEETS:
         print(sheet, flush=True)
         with ProcessPoolExecutor(4) as pool: layers = list(pool.map(layer_of, SHEETS[sheet]))
-        Image.fromarray(np.concatenate([c for c, _ in layers])).save(f"{ART}/{sheet}_color.webp", quality=88, alpha_quality=80, method=5, exact=True)
+        # nothing asks how high a wall's stones stand: without that its sheet takes half the memory
+        Image.fromarray(np.concatenate([c[..., :3] if sheet == "fabric" else c for c, _ in layers])).save(f"{ART}/{sheet}_color.webp", quality=88, alpha_quality=80, method=5, exact=True)
         Image.fromarray(np.concatenate([r for _, r in layers])).save(f"{ART}/{sheet}_relief.jpg", quality=88, subsampling=0, optimize=True)
         for part in ("color.webp", "relief.jpg"): print("  ", part, os.path.getsize(f"{ART}/{sheet}_{part}") // 1024, "kB")

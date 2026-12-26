@@ -57,7 +57,7 @@ IF IT CLOSES OR DOES NOT START
    Press Y twice for the page "Log" and photograph that too.
 [not report]   If the game closed later than its first pictures, the page can say "Everything is ready. The last start worked." It only means that the game had begun.
 3. If it does not start twice, press X on that page for simpler graphics and try once more. That stays on for later starts too: X on the same page turns it off again.
-[one]   On an Xbox One this changes nothing: the game already draws the simple way there. Leave it out.
+[one]   On an Xbox One this changes nothing: the game already draws the simple way there. If it is on, leave it on.
 4. Send everything, and say which of these you did.
 
 Never send the Device Portal password. Never open the Device Portal to the internet (no port forwarding).

@@ -1,0 +1,217 @@
+class_name CaveDress
+extends Node3D
+## What one room of a cave is dressed with and lit by, by the web game's own measure (zones/caves.ts): a lantern, crystals
+## and glow-caps in the colours of its kind of rock, stalagmites, stalactites and fallen stone. Every console lays it out
+## the same. It stands on the rock as it is now, so it is laid again where somebody has dug.
+
+const LAMP := Color("ffa55a")
+const PALE := Color("7fb9ff")
+const TEAL := Color("45d9e6")
+const AMETHYST := Color("c77dff")
+const SPORE := Color("7dffc0")
+const DAYLIGHT := Color("cfe0f4")
+## The kinds of rock the first land's caves have (BIOMES): the air, how thick it is, what glows, how much of it.
+const LOOKS := {
+	"root": {"fog": Color("161c16"), "density": 0.028, "glow": [SPORE, Color("b4ff7a")], "crystals": 4, "spores": 16, "spore": SPORE},
+	"crystal": {"fog": Color("141830"), "density": 0.022, "glow": [PALE, TEAL, AMETHYST], "crystals": 22, "spores": 8, "spore": TEAL},
+}
+const SEEN := 45.0
+const STRENGTH := 0.55 ## of a lamp here to the web game's `power`, by eye against its caves
+
+static var _glow: ShaderMaterial
+
+var cave: CaveNet.Live
+var i := 0 ## which of its rooms
+var laid := false
+var _dice := RandomNumberGenerator.new()
+var _field: LandField
+var _stood: Array[Vector3] = [] ## what already has its place
+
+
+static func make(l: CaveNet.Live, p_i: int) -> CaveDress:
+	var d := CaveDress.new()
+	d.cave = l
+	d.i = p_i
+	return d
+
+
+static func look(cave_id: String) -> Dictionary:
+	return LOOKS[GameData.table("caves")[cave_id].biome]
+
+
+func room() -> CaveNet.Room:
+	return cave.rooms[i]
+
+
+## Lays it all out, once the rock of the whole room is there to stand on.
+func lay(land: LandSite) -> void:
+	var r := room()
+	# of rock that is not grown yet every single point would have to be worked out
+	var lo := DeepRock.chunk_of(Vector3i(((r.at - Vector3(r.r * 1.25, 1.5, r.r * 1.25)) / DeepRock.CELL).floor()))
+	var hi := DeepRock.chunk_of(Vector3i(((r.at + Vector3(r.r * 1.25, r.cap + 1.5, r.r * 1.25)) / DeepRock.CELL).ceil()))
+	for x in range(lo.x, hi.x + 1):
+		for y in range(lo.y, hi.y + 1):
+			for z in range(lo.z, hi.z + 1):
+				if not land.field.chunks.has(Vector3i(x, y, z)):
+					return
+	for n in get_children():
+		n.queue_free()
+	laid = true
+	_field = land.of_land()
+	_stood.clear()
+	for f in cave.finds:
+		_stood.append(f.at)
+	var c: Dictionary = GameData.table("caves")[cave.id]
+	_dice.seed = int(c.seed) * 31 + i
+	var how := look(cave.id)
+	var rooms := cave.rooms.size()
+	if r.role == "mouth":
+		_light(cave.rooms[0].at.lerp(cave.ways[0][maxi(0, cave.ways[0].size() - 3)], 0.6) + Vector3(0, 2.4, 0), DAYLIGHT, 13.0, 1.4)
+	if r.role != "secret":
+		var at := _by_wall(1.1)
+		if at != Vector3.INF:
+			_lantern(at)
+	var glows: Dictionary[String, Array] = {}
+	var many := roundi(how.crystals / maxf(3.0, rooms) * (4.0 if r.role == "crystal" else 1.0) + (3.0 if r.role == "crystal" else 0.0))
+	for k in many:
+		var at := _by_wall(0.35, 1.4)
+		if at != Vector3.INF:
+			_cluster(glows, at, how.glow[_dice.randi() % how.glow.size()], _dice.randf_range(0.7, 1.4), k < 3)
+	if r.role == "treasure":
+		var at := _by_wall(0.4, 1.4)
+		if at != Vector3.INF:
+			_cluster(glows, at, Color("ffd86a"), 0.6, true)
+	var caps := roundi(how.spores / maxf(3.0, rooms) * (2.0 if r.role in ["lake", "falls", "nest"] else 1.0))
+	for k in caps:
+		var at := _by_wall(0.4, 0.6)
+		if at != Vector3.INF:
+			_add(glows, "mushroom_a", at - Vector3(0, 0.02, 0), _dice.randf_range(0.7, 1.4), how.spore)
+			if k == 0:
+				_light(at + Vector3(0, 0.7, 0), how.spore, 4.5, 0.8)
+	var stones: Dictionary[String, Array] = {}
+	for k in 5:
+		var at := _by_wall(_dice.randf_range(0.25, 1.3), 1.2)
+		if at != Vector3.INF:
+			_add(stones, "stalagmite_a" if _dice.randf() < 0.4 else "stalagmite_b", at - Vector3(0, 0.08, 0), _dice.randf_range(0.55, 1.4))
+	for k in 3:
+		var at := _by_wall(_dice.randf_range(0.2, 1.7), 1.2)
+		if at != Vector3.INF:
+			_add(stones, "rubble_a", at - Vector3(0, 0.03, 0), _dice.randf_range(0.7, 1.8))
+	for k in 6:
+		_hang(stones)
+	_draw(glows, _shine())
+	_draw(stones, CaveKit.stone())
+
+
+## A free place on the floor `back` metres in from the wall, or INF.
+func _by_wall(back: float, apart := 1.6) -> Vector3:
+	var r := room()
+	var a := _dice.randf() * TAU
+	var way := Vector3(cos(a), 0, sin(a))
+	var far := r.wide(a)
+	while far > 1.5 and _field.solid_at(r.at + way * far + Vector3(0, 1.0, 0)):
+		far -= 0.4
+	var at := r.at + way * (far - back) + Vector3(0, 1.4, 0)
+	at.y = _field.floor_at(at)
+	if absf(at.y - r.at.y) > 1.2 or _stood.any(func(p: Vector3) -> bool: return Vector2(p.x - at.x, p.z - at.z).length() < apart):
+		return Vector3.INF
+	# nor where a way comes in
+	for w in cave.ways:
+		for k in range(1, w.size()):
+			if Geometry3D.get_closest_point_to_segment(at, w[k - 1], w[k]).distance_to(at) < 1.3 and at.distance_to(r.at) > r.r * 0.5:
+				return Vector3.INF
+	_stood.append(at)
+	return at
+
+
+func _add(to: Dictionary[String, Array], shape: String, at: Vector3, size: float, paint := Color.WHITE, lean := 0.0) -> void:
+	if not to.has(shape):
+		to[shape] = []
+	to[shape].append([Transform3D(Basis.from_euler(Vector3(lean, _dice.randf() * TAU, 0)).scaled(Vector3.ONE * size), at), paint])
+
+
+func _cluster(to: Dictionary[String, Array], at: Vector3, paint: Color, size: float, lit: bool) -> void:
+	_add(to, "crystal_b" if size > 1.05 else "crystal_a", at - Vector3(0, 0.06 * size, 0), size, paint, _dice.randf_range(0.2, 0.45))
+	for k in 3 if size > 1.0 else 2:
+		var a := _dice.randf() * TAU
+		var by := at + Vector3(cos(a), 0, sin(a)) * _dice.randf_range(0.35, 0.85) * size
+		by.y = _field.floor_at(by + Vector3(0, 0.8, 0))
+		if absf(by.y - at.y) < 0.7:
+			_add(to, "crystal_c" if k % 2 else "crystal_a", by, minf(1.4, size * _dice.randf_range(0.4, 0.8)), paint)
+	if lit:
+		_light(at + Vector3(0, 0.9 * size, 0), paint, 5.5 + 3.5 * size, 1.5 + 0.5 * size)
+
+
+func _hang(to: Dictionary[String, Array]) -> void:
+	var r := room()
+	var a := _dice.randf() * TAU
+	var at := r.at + Vector3(cos(a), 0, sin(a)) * r.r * sqrt(_dice.randf()) * 0.85 + Vector3(0, 1.5, 0)
+	var long := _dice.randf() < 0.45
+	var size := _dice.randf_range(0.6, 1.4)
+	while at.y < r.at.y + r.cap + 1.0:
+		at.y += 0.25
+		if _field.solid_at(at):
+			var tall := (2.1 if long else 1.05) * size
+			if at.y - r.at.y - tall > 2.7: # over a head
+				_add(to, "stalactite_a" if long else "stalactite_b", at + Vector3(0, 0.3 - tall, 0), size)
+			return
+
+
+func _lantern(at: Vector3) -> void:
+	var foot := CaveKit.many(CaveKit.boulder(), CaveKit.stone(), [Transform3D(Basis.from_scale(Vector3(0.8, 0.6, 0.8)), at - Vector3(0, 0.1, 0))] as Array[Transform3D], SEEN)
+	add_child(foot)
+	var lamp := Models.open("res://art/caves/lantern.glb") as Node3D
+	add_child(lamp)
+	lamp.position = at + Vector3(0, 0.46, 0)
+	for n in Models.meshes(lamp):
+		n.visibility_range_end = SEEN
+	var flame := MeshInstance3D.new()
+	flame.mesh = Kit.ball(0.06)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color("ffd9a0")
+	flame.material_override = m
+	flame.position = lamp.position + Vector3(0, 0.2, 0)
+	flame.visibility_range_end = SEEN
+	add_child(flame)
+	_light(at + Vector3(0, 1.3, 0), LAMP, 12.0, 1.7)
+
+
+func _light(at: Vector3, paint: Color, reach: float, power: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = paint
+	l.light_energy = power * STRENGTH
+	l.omni_range = reach
+	l.light_specular = 0.2
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 28.0
+	l.distance_fade_length = 8.0
+	l.position = at
+	add_child(l)
+
+
+func _draw(all: Dictionary[String, Array], paint: Material) -> void:
+	for shape in all:
+		var where: Array[Transform3D] = []
+		for one: Array in all[shape]:
+			where.append(one[0])
+		var n := CaveKit.many(CaveKit.shape(shape), paint, where, SEEN)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if paint == _glow:
+			var with := MultiMesh.new()
+			with.transform_format = MultiMesh.TRANSFORM_3D
+			with.use_colors = true
+			with.mesh = n.multimesh.mesh
+			with.instance_count = where.size()
+			for k in where.size():
+				with.set_instance_transform(k, where[k])
+				with.set_instance_color(k, all[shape][k][1])
+			n.multimesh = with
+		add_child(n)
+
+
+static func _shine() -> ShaderMaterial:
+	if _glow == null:
+		_glow = ShaderMaterial.new()
+		_glow.shader = load("res://shaders/cave_glow.gdshader")
+	return _glow

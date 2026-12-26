@@ -30,6 +30,7 @@ func _ready() -> void:
 	_set_seed(1) # every new world has rock of its own, and a test wants the same one each time
 	starts()
 	await grass()
+	await seams()
 	await refused()
 	await walk()
 	await kept()
@@ -241,6 +242,7 @@ func walk() -> void:
 			var left := await follow(l.ways[k], shut)
 			ok("%s: way %d of %d is walked to its end" % [l.id, k, l.ways.size() - 1], left < 2.0, "%.1f m from it at %s, told %s" % [left, hero.global_position, told])
 		await finds(l)
+		await dressed(l)
 	print("handing over a chunk took at most %.2f ms, %.2f ms on average, for %d" % [land.worst_apply_ms, land.apply_ms_sum / maxi(1, land.applied), land.applied])
 
 
@@ -271,8 +273,6 @@ static func _back(w: PackedVector3Array) -> PackedVector3Array:
 func wall(l: CaveNet.Live) -> void:
 	var front := hero.global_position
 	hold("wpn_stone_pick")
-	if hero.bag.count_of("wpn_prospector_pick"):
-		hero.bag.take("wpn_prospector_pick", 1) # the Bramble Grotto's: as good as the one this wall wants
 	var into := Vector3(l.mouth.into.x, 0, l.mouth.into.y)
 	await follow(PackedVector3Array([front, l.mouth.frame() * Vector3(0, 0, 6)]))
 	var in_ := l.mouth.from_world(hero.global_position).z
@@ -293,7 +293,6 @@ func wall(l: CaveNet.Live) -> void:
 	hero.bag.take("mat_stone", hero.bag.count_of("mat_stone"))
 	hero.bag.add("wpn_copper_pick", 1, true)
 	var sum := land.of_land().sum
-	var had := [hero.bag.count_of("mat_dusk_quartz"), hero.bag.count_of("mat_copper")]
 	var heard: Array = []
 	var ear := func(where: Vector3, _r: float, t: int) -> void: heard.append([where, t])
 	site.swung.connect(ear)
@@ -304,13 +303,87 @@ func wall(l: CaveNet.Live) -> void:
 	ok("a Copper Pick in the pack brings it down", not land.of_land().walls.has(l.id) and land.of_land().sum != sum)
 	ok("and is in the hand now", hero.bag.equipped("main").id == "wpn_copper_pick", hero.bag.equipped("main"))
 	ok("a friend would hear of it", heard.size() == 1 and heard[0][1] == 3, heard)
-	ok("its ore is the hero's", hero.bag.count_of("mat_dusk_quartz") == had[0] + 2 and hero.bag.count_of("mat_copper") >= had[1] + 3, hero.bag.to_data())
+	ok("its ore is the hero's", hero.bag.count_of("mat_dusk_quartz") == 2 and hero.bag.count_of("mat_copper") >= 3, hero.bag.to_data())
 	ok("nothing is left to break", main._near().get("label", "") != "Break the ore wall")
 	for i in 40:
 		await step()
 
 
 ## Every hoard and rune stone of a cave: found once, with what the live game puts in it.
+## The ore in the open: where the web game has it, worked by its rule, by swing or by X, and it grows back.
+func seams() -> void:
+	var all: Array = site.seams
+	ok("thirteen seams stand in the open land", all.size() == 13, all.size())
+	var trees := 0
+	for s: OreSeam in all:
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = SphereShape3D.new()
+		q.shape.radius = 0.8
+		q.transform.origin = s.global_position + Vector3(0, 4.6, 0)
+		q.collision_mask = 3
+		trees += hero.get_world_3d().direct_space_state.intersect_shape(q).size()
+	ok("and no tree stands in one", trees == 0, trees)
+	var s: OreSeam = all.filter(func(one: OreSeam) -> bool: return one.id == "seam_over_copper_0")[0]
+	ok("copper is where the web game has it", s.position.is_equal_approx(GameData.from_web(60, 28)), s.position)
+	hold("wpn_iron_sword")
+	await stand(s.global_position + Vector3(0, 0.2, -2.2))
+	ok("it asks for a pick", str(main._near().get("label", "")).begins_with("Copper · Equip "), main._near().get("label", ""))
+	hold("wpn_stone_pick")
+	ok("and with one it is offered", main._near().get("label", "") == "Mine Copper · 0/4", main._near().get("label", ""))
+	var ore := hero.bag.count_of("mat_copper")
+	var stone := hero.bag.count_of("mat_stone")
+	var edits: int = site.land.of_land().edits.size()
+	var blows := 0
+	while s.left > 0 and blows < 8:
+		blows += 1
+		hero.stamina = 100.0
+		if blows % 2: # X
+			Pad.send("interact", true)
+			Pad.send("interact", false)
+			for i in 45:
+				await step()
+		else: # RT, aimed at it
+			look_along(s.global_position + Vector3.UP * 0.6 - hero.global_position - Vector3.UP * 1.6)
+			for i in 20:
+				await step()
+			await swing()
+		ok("blow %d takes one hit" % blows, s.left == 4 - blows, s.left)
+		if blows < 4:
+			ok("and pays nothing yet", hero.bag.count_of("mat_copper") == ore)
+	ok("the last pays three copper and a stone", hero.bag.count_of("mat_copper") == ore + 3 and hero.bag.count_of("mat_stone") == stone + 1, [hero.bag.count_of("mat_copper") - ore, hero.bag.count_of("mat_stone") - stone])
+	ok("the ground under it is whole", site.land.of_land().edits.size() == edits)
+	ok("rubble bars nobody and is not offered", s._shape.disabled and not str(main._near().get("label", "")).begins_with("Mine"))
+	s._process(149.0)
+	ok("it is not back too soon", s.left == 0)
+	s._process(1.1)
+	ok("and is back after two and a half minutes", s.left == 4)
+	s.strike(s.global_position + Vector3.UP, 3)
+	ok("a better pick takes two at a blow", s.left == 2, s.left)
+	s.renew()
+	hero.bag.take("wpn_iron_sword", 1)
+
+
+## It is dark in every room and dressed the same each time, nothing hangs in the air, and it is day again on the grass.
+func dressed(l: CaveNet.Live) -> void:
+	var caves: Node = main.systems["caves"]
+	for d: CaveDress in caves._dress.filter(func(one: CaveDress) -> bool: return one.cave == l):
+		await stand(d.room().at + Vector3(0, 0.4, 0))
+		for n in 60:
+			await step()
+		var lamps := d.find_children("*", "OmniLight3D", true, false).size()
+		ok("%s room %d is dressed and lit" % [l.id, d.i], d.laid and lamps > 0 and lamps < 9, [d.laid, lamps])
+		ok("and neither sun nor sky is in it", caves._dark.dark == 1.0 and hero.camera.environment.background_mode == Environment.BG_COLOR and not caves._dark._sun.visible)
+		var here: Array = d._stood.duplicate()
+		d.lay(land)
+		ok("and laid again it is the same", d._stood == here)
+		ok("on the floor", here.all(func(p: Vector3) -> bool: return site.land.of_land().solid_at(p - Vector3(0, 0.6, 0))))
+	var sun: DirectionalLight3D = caves._dark._sun
+	await stand(on_grass(-130.0, 20.4)) # well beside the pit of grass()
+	for n in 90:
+		await step()
+	ok("and out on the grass it is day again", hero.camera.environment == null and sun.visible, [caves._dark.dark, hero.global_position])
+
+
 func finds(l: CaveNet.Live) -> void:
 	for f in l.finds:
 		hero.bag.take("mat_stone", hero.bag.count_of("mat_stone"))

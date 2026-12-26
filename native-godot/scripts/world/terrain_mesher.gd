@@ -66,56 +66,42 @@ static func arrays(shape: WildsShape, x0: float, z0: float, size: float) -> Arra
 	return out
 
 
-## Where the trees of a square stand in the world, broad crowns and then firs, as MultiMesh buffers (see `tree`).
-static func trees(shape: WildsShape, x0: float, z0: float, size: float) -> Array[PackedFloat32Array]:
-	var out: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
+## The MultiMesh buffer for the trees of a square: one place for each whole tree (see `tree`).
+static func trees(shape: WildsShape, x0: float, z0: float, size: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
 	if size <= TREES_UP_TO:
 		var n := roundi(size / WildsShape.TREE_CELL)
 		var first := Vector2i(roundi(x0 / WildsShape.TREE_CELL), roundi(z0 / WildsShape.TREE_CELL))
 		for j in n:
 			for i in n:
-				for t: WildsShape.Stand in shape.stands(first + Vector2i(i, j)):
-					var c := cos(t.turn) * t.wide
-					var s := sin(t.turn) * t.wide
-					out[int(t.kind == WildsShape.PINE)].append_array([c, 0.0, s, t.at.x, 0.0, t.tall, 0.0, t.at.y, -s, 0.0, c, t.at.z])
+				for t in shape.trees(first + Vector2i(i, j)):
+					var p := Vector3(t.x - x0, t.y, t.z - z0)
+					out.append_array([t.w, 0.0, 0.0, p.x, 0.0, t.w, 0.0, p.y, 0.0, 0.0, t.w, p.z])
 	return out
 
 
-## A whole tree in one mesh, a metre tall and a metre from trunk to leaf-edge.
-static func tree(near: bool, fir: bool) -> ArrayMesh:
+## A whole tree in one mesh, so a square's wood is one draw call: three crowns near by, one tall one far off.
+static func tree(near: bool) -> ArrayMesh:
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bark := Color("453642")
-	if fir:
-		var leaf := Color("3f4a33")
-		Still.add(s, Kit.tube(0.02, 0.12, 0.5, 6 if near else 3), Transform3D(Basis(), Vector3(0, 0.22, 0)), bark)
-		if near:
-			for k in 4:
-				Still.add(s, Kit.tube(0.0, 1.0 - 0.2 * k, 0.36, 8), Transform3D(Basis(Vector3.UP, k * 0.4), Vector3(0, 0.34 + 0.16 * k, 0)), leaf.lightened(0.04 * k))
-		else:
-			Still.add(s, Kit.tube(0.0, 0.92, 0.84, 5), Transform3D(Basis(), Vector3(0, 0.58, 0)), leaf)
-		return Still.finish(s)
-	var leaf := Color("5b6237")
-	Still.add(s, Kit.tube(0.05, 0.12, 0.62, 7 if near else 3), Transform3D(Basis(), Vector3(0, 0.27, 0)), bark)
-	var crown := SphereMesh.new()
-	crown.radial_segments = 9 if near else 6
-	crown.rings = 4 if near else 2
-	crown.radius = 1.0
-	crown.height = 2.0
+	var leaf := Color("4a5236")
 	if near:
-		for c: Array in [[Vector3(0.05, 0.76, 0), 0.62, 0.24, 0.06], [Vector3(-0.42, 0.6, 0.22), 0.56, 0.18, 0.0], [Vector3(0.4, 0.62, 0.3), 0.54, 0.17, 0.03], [Vector3(0.05, 0.57, -0.45), 0.55, 0.17, -0.05]]:
-			Still.add(s, crown, Transform3D(Basis().scaled(Vector3(c[1], c[2], c[1])), c[0]), leaf.lightened(c[3]) if c[3] > 0.0 else leaf.darkened(-c[3]))
+		Still.add(s, Kit.tube(0.22, 0.38, 4.4, 6), Transform3D(Basis(), Vector3(0, 2.0, 0)), bark)
+		for k in 3:
+			Still.add(s, Kit.tube(0.0, 2.3, 3.4, 8), Transform3D(Basis().scaled(Vector3.ONE * (1.0 - 0.24 * k)), Vector3(0, 4.0 + 1.9 * k, 0)), leaf)
 	else:
-		Still.add(s, crown, Transform3D(Basis().scaled(Vector3(0.9, 0.33, 0.9)), Vector3(0, 0.67, 0)), leaf)
+		Still.add(s, Kit.tube(0.22, 0.38, 4.4, 3), Transform3D(Basis(), Vector3(0, 2.0, 0)), bark)
+		Still.add(s, Kit.tube(0.0, 2.3, 3.4, 5), Transform3D(Basis().scaled(Vector3(1.0, 2.1, 1.0)), Vector3(0, 5.9, 0)), leaf)
 	return Still.finish(s)
 
 
-## Heights a metre apart for a HeightMapShape3D, row by row. NAN is a hole.
+## Heights a metre apart for a HeightMapShape3D, row by row.
 static func heights(shape: WildsShape, x0: float, z0: float) -> PackedFloat32Array:
 	var n := CELLS + 1
 	var h := PackedFloat32Array()
 	h.resize(n * n)
 	for j in n:
 		for i in n:
-			h[j * n + i] = NAN if shape.hidden(x0 + i - 1.0, z0 + j - 1.0, 2.0) else shape.height(x0 + i, z0 + j)
+			h[j * n + i] = shape.height(x0 + i, z0 + j)
 	return h

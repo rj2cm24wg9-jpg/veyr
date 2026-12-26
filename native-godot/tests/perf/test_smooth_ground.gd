@@ -9,7 +9,7 @@ func _land() -> TerrainStream:
 	w.governed = false
 	w.focus = Node3D.new()
 	add_child(w.focus)
-	w.focus.position = Vector3(-200, 0, -60) # inside the land all the way (WildsShape.BOUNDS)
+	w.focus.position = Vector3(200, 0, 60)
 	add_child(w)
 	for i in 400:
 		if w.is_settled:

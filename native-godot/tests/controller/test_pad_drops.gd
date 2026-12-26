@@ -60,10 +60,6 @@ func test_fighting() -> void:
 	p.global_position = foe.global_position + Vector3(0, 0.1, 1.6)
 	p.face(Vector3.FORWARD)
 	foe.set_physics_process(false) # it stands for it: this is about the hand, not the foe
-	for i in 600: # out in the forest the ground comes first, and holds the hero until it is there
-		await frames(1)
-		if i > 3 and _m.world.wilds.is_settled and p.is_physics_processing() and p.is_on_floor():
-			break
 	await tap(JOY_BUTTON_A)
 	check(p.lock_on != null, "A holds the foe in sight")
 	var hp := foe.hp
@@ -94,6 +90,7 @@ func test_fighting() -> void:
 	await frames(20)
 	pull(0, JOY_AXIS_LEFT_Y, 0.0)
 	check(p.global_position.distance_to(from) > 1.0, "B leaps away")
+	await frames(20) # a parry holds the fight still for a moment, so the leap ends that much later
 	# dropped out while running: nobody runs on
 	pull(0, JOY_AXIS_LEFT_Y, -1.0)
 	on(0, JOY_BUTTON_LEFT_STICK, true)
@@ -124,6 +121,8 @@ func test_the_bag_and_crafting() -> void:
 	same(bag.count_of("wpn_stone_knife"), 0, "nor by letting go of it")
 	await tap(JOY_BUTTON_A)
 	same([bag.count_of("wpn_stone_knife"), bag.count_of("mat_flint")], [1, 0], "A makes it, once")
+	await tap(JOY_BUTTON_B)
+	same(_m.hud.screen, "", "B leaves the page, which stays for the next thing")
 	await tap(JOY_BUTTON_DPAD_UP)
 	same(_m.hud.screen, "bag", "D-pad up opens the bag")
 	var pick := ""

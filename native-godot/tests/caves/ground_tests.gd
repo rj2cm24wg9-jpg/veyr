@@ -217,10 +217,12 @@ func pit() -> void:
 		for o: Vector3 in [Vector3.ZERO, Vector3(0.7, 0, 0), Vector3(-0.7, 0, 0.3), Vector3(0, 0, -0.8)]:
 			site.dig_at(at + o + Vector3(0, -0.6 - i * 0.7, 0), 0.95, 3)
 		await _step()
-	for i in 240:
+	for i in 900:
 		await _step()
+		if i >= 240 and _stood(at.x, at.z) > -INF and _seen(at.x, at.z) > -INF:
+			break
 	var low := _stood(at.x, at.z)
-	ok("a pit is a pit to whoever steps in", low < at.y - 3.0, low - at.y)
+	ok("a pit is a pit to whoever steps in, with a floor", low < at.y - 3.0 and low > -INF, low - at.y)
 	ok("and looks as deep as it is", absf(_seen(at.x, at.z) - low) < 0.05, _seen(at.x, at.z) - low)
 	# nothing is in the way over any open point
 	var barred := 0
@@ -248,6 +250,13 @@ func away() -> void:
 	var lost := false
 	var frames := 0
 	for leg: Array in [[Vector3(150, 0, -40), 160], [Vector3(-150, 0, 40), 160]]:
+		var calm := 0 # a slow machine is still making the land one has come to; done with one passed on the way, it says so for a frame
+		for i in 900:
+			await _step()
+			calm = calm + 1 if stream.is_settled else 0
+			if calm > 5:
+				break
+		lost = lost or not site.is_seen(k)
 		for i in int(leg[1]):
 			focus.global_position += (leg[0] as Vector3) / float(leg[1])
 			focus.global_position.y = land.height(focus.global_position.x, focus.global_position.z) + 0.5
@@ -257,10 +266,12 @@ func away() -> void:
 			if i % 4 == 0 and _seen(at.x, at.z) == -INF and gap == "":
 				gap = "leg %s step %d" % [leg[0], i]
 			lost = lost or not site.is_seen(k)
-	for i in 600:
+	var open := 0
+	for i in 900:
 		await _step()
 		# the pit lies 0.3 m from the next column, which opens by itself some frames later
-		if site.is_seen(k) and site.is_seen(CaveLand.column(at.x + 1.0, at.z)) and stream.is_settled:
+		open = open + 1 if site.is_seen(k) and site.is_seen(CaveLand.column(at.x + 1.0, at.z)) and stream.is_settled else 0
+		if open > 5:
 			break
 	ok("the pit was let go of from afar", lost)
 	ok("and is back when one is", site.is_seen(k))

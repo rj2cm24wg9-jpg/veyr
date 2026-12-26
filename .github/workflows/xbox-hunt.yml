@@ -23,11 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: strict 1, with: "-Strict -Fresh" }
-          - { name: strict 2, with: "-Strict -Fresh" }
-          - { name: strict 3, with: "-Strict -Fresh" }
-          - { name: strict 4, with: "-Strict -Fresh" }
-          - { name: plain, with: "" }
+          - { name: left while loading as on an Xbox One, with: "-Fresh -Pause 2,6,12,20,30,45 -Arguments '--rendering-method gl_compatibility'" }
+          - { name: left while loading, with: "-Fresh -Pause 2,6,12,20,30,45" }
+          - { name: left in a quick start as on an Xbox One, with: "-Pause 1,2,3,4,5 -Arguments '--rendering-method gl_compatibility'" }
+          - { name: strict, with: "-Strict -Fresh" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false, sparse-checkout: xbox-native }

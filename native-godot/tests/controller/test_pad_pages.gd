@@ -61,6 +61,36 @@ func test_the_map_shows_what_is_known() -> void:
 	await stop(m)
 
 
+func test_the_map_keeps_the_cave_journal() -> void:
+	var m := await start()
+	var p := m.player.progress
+	same(m.chart().caves, [], "a hidden cave is not told of")
+	var l: CaveNet.Live = m.world.site.land.of_land().rock().net.live.filter(func(o: CaveNet.Live) -> bool: return o.id == "cave_mosshollow")[0]
+	var at := CaveJournal.on_plan(l, l.rooms[0].at)
+	p.walked(l.id, at.x, at.y - 6.0)
+	var told: Array = m.chart().caves
+	same([told.size(), told[0].name, told[0].sketches.size()], [1, "Moss Hollow", 0], "at its mouth the cave is found, its sight not yet")
+	at = CaveJournal.on_plan(l, l.rooms[1].at)
+	p.walked(l.id, at.x, at.y)
+	same(m.chart().caves[0].sketches.map(func(s: Dictionary) -> String: return s.title), ["The Glowcap Grotto"], "in the grotto its page is written")
+	var again := Progress.new()
+	again.from_data(JSON.parse_string(JSON.stringify(p.to_data())))
+	same(again.survey, p.survey, "and saved")
+	await press_once(JOY_BUTTON_DPAD_RIGHT)
+	var page: MapScreen = m.hud._list.find_children("*", "MapScreen", true, false)[0]
+	check(not page._page.visible, "the map lies open first")
+	for i in page._ids.size() - 2:
+		await press_once(JOY_BUTTON_DPAD_DOWN)
+	same([lit().text, page._page.visible], ["Moss Hollow", false], "the cave has its line")
+	check(page._said.text.contains("Beginner"), "that says how hard it is: " + page._said.text)
+	await press_once(JOY_BUTTON_DPAD_DOWN)
+	same([lit().text, page._page.visible], ["The Glowcap Grotto", true], "and its page lies over the map")
+	check(page._field.size.y >= page._page.get_combined_minimum_size().y, "whole: %s in %s" % [page._page.get_combined_minimum_size(), page._field.size])
+	await press_once(JOY_BUTTON_DPAD_UP)
+	check(not page._page.visible, "and is put away again")
+	await stop(m)
+
+
 func test_the_fog_lifts_where_the_hero_walks_and_is_kept() -> void:
 	var m := await start()
 	m.chart()

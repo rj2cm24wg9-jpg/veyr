@@ -678,7 +678,7 @@ func chart() -> Dictionary:
 	for f: Friend in coop.friends.values():
 		if f.live():
 			put.call("ally", f.who, f.global_position)
-	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks}
+	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks, "caves": systems["caves"].journal() if systems.has("caves") else []}
 
 
 ## Which way the arrow points on a map with the web game's east on the right.

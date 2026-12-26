@@ -122,6 +122,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
 - **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **The copper hill's tunnels** show their stone: chipped faces, beds and the way on, where there was only a brown blur.
+- **The cave journal:** the map lists the caves you have found and how hard they are. Stand in the Glowcap Grotto and its page, a drawing with a few words, is there from then on.
 - **The Glowcap Grotto in Moss Hollow:** amber caps taller than the hero light the second room, and drops fall from the roof into two pools with a ring and a note, as in the web game.
 - **Pillars, webs and eggs:** a stone pillar holds up each big dry room of a cave, and the spiders' room in the Bramble Grotto has webs and eggs, as in the web game. Moss Hollow's rooms are too small for a pillar, so this shows once Fernhollow and the Bramble Grotto are open.
 - **Water in Moss Hollow:** a still pool with a fall at its back, as in the web game. Dig through its bed and it runs out.

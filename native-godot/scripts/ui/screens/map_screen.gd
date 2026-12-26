@@ -13,12 +13,15 @@ const COLORS := {"me": Color("2b1d18"), "goal": Color("a3271f"), "npc": Color("3
 const APART := 20.0 ## how far one mark keeps from another
 const AGAIN := 0.5
 
-## Main says what is to be seen: () -> {zone, survey, marks: [{k, label, x, z, yaw}]} in the web game's coordinates, ourselves first.
+## Main says what is to be seen: () -> {zone, survey, marks: [{k, label, x, z, yaw}], caves} in the web game's coordinates,
+## ourselves first. The caves found come after the marks, each with the pages of the journal it has (CaveJournal).
 var chart: Callable
 
 var _room := Vector2(600, 400)
 var _now: Dictionary
 var _ids: Array[String] = []
+var _told: Array[Dictionary] = [] ## the lines under the marks: a cave, or a page of its journal
+var _page := PanelContainer.new() ## a page lies over the map
 var _field := Control.new()
 var _list := VBoxContainer.new()
 var _said := Label.new()
@@ -58,6 +61,9 @@ func _ready() -> void:
 	_field.clip_contents = true
 	_field.draw.connect(_paint)
 	both.add_child(_field)
+	_field.add_child(_page)
+	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_page.hide()
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.x = _room.x * 0.34
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -96,6 +102,12 @@ func _look() -> void:
 	var ids: Array[String] = []
 	for m: Dictionary in _now.marks:
 		ids.append("%s:%s" % [m.k, m.label])
+	_told.clear()
+	for c: Dictionary in _now.get("caves", []):
+		_told.append(c)
+		_told.append_array(c.sketches)
+	for c in _told:
+		ids.append("cave:%s:%s" % [c.id, c.get("name", "")])
 	if ids != _ids:
 		var was := _ids[_lit] if _lit < _ids.size() else ""
 		_ids = ids
@@ -103,8 +115,19 @@ func _look() -> void:
 			_list.remove_child(c)
 			c.queue_free()
 		for i in ids.size():
-			var m: Dictionary = _now.marks[i]
-			var b := row(KINDS[m.k] if m.k in ["me", "goal"] else m.label, "", Color.WHITE, _choose.bind(i))
+			var words: String
+			if i < _now.marks.size():
+				var m: Dictionary = _now.marks[i]
+				words = KINDS[m.k] if m.k in ["me", "goal"] else m.label
+			else:
+				var c := _told[i - _now.marks.size()]
+				words = c.name if c.has("name") else c.title
+				if i == _now.marks.size():
+					var head := Label.new()
+					head.text = "Caves found"
+					head.add_theme_color_override("font_color", Ui.GOLD)
+					_list.add_child(head)
+			var b := row(words, "", Color.WHITE, _choose.bind(i))
 			b.focus_entered.connect(_choose.bind(i))
 			_list.add_child(b)
 		var rows := MenuFocus.buttons(_list)
@@ -119,9 +142,48 @@ func _look() -> void:
 
 func _choose(i: int) -> void:
 	_lit = i
+	_page.hide()
+	if i >= _now.marks.size():
+		_tell(_told[i - _now.marks.size()])
+		return
 	var m: Dictionary = _now.marks[i]
 	_said.text = "Your position" if m.k == "me" else "%s: %s" % [KINDS[m.k], m.label]
 	_field.queue_redraw()
+
+
+## A cave says where it is and how hard; a page of the journal is laid over the map.
+func _tell(c: Dictionary) -> void:
+	_said.text = c.about if c.has("about") else "Cave journal: %s" % c.title
+	_field.queue_redraw()
+	if c.has("about"):
+		return
+	for n in _page.get_children():
+		_page.remove_child(n)
+		n.queue_free()
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("dcc99f")
+	paper.border_color = EDGE
+	paper.set_border_width_all(1)
+	paper.set_content_margin_all(16)
+	_page.add_theme_stylebox_override("panel", paper)
+	var all := VBoxContainer.new()
+	_page.add_child(all)
+	var drawing := TextureRect.new()
+	drawing.texture = load(CaveJournal.picture(c.id))
+	drawing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	drawing.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	drawing.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	all.add_child(drawing)
+	for words: String in [c.title, c.note]:
+		var l := Label.new()
+		l.text = words
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_color_override("font_color", Color("3a2a1c"))
+		l.add_theme_font_size_override("font_size", Ui.BODY)
+		if words == c.title:
+			l.add_theme_font_override("font", Ui.BOLD)
+		all.add_child(l)
+	_page.show()
 
 
 ## One soft dot of paper for each cell that has not been walked.

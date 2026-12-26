@@ -5,6 +5,7 @@ extends Node
 
 const WALL_REACH := 3.2
 const DEEP := 10.0 ## metres under the grass before a layer says its name
+const WALKED := 500 ## msec between two looks round for a cave's own map
 const NAME_AGAIN := 90000 ## msec before a place says its name again, as in the web game
 
 var main: Main
@@ -14,6 +15,7 @@ var _walls: Dictionary[String, OreWall] = {}
 var _finds: Array[CaveFind] = []
 var _dress: Array[CaveDress] = []
 var _dark := CaveDark.new()
+var _walked_at := -WALKED
 var _room: CaveNet.Room ## the last room the hero came into
 var _named: Dictionary[String, int] = {} ## when each place last said its name
 
@@ -79,6 +81,11 @@ func _physics_process(_dt: float) -> void:
 			d.lay(land)
 			break # one a step
 	_name_room()
+
+
+## What the map tells of the caves.
+func journal() -> Array[Dictionary]:
+	return CaveJournal.found(_caves(), main.player.progress.survey)
 
 
 ## What X would do here (Main._near).
@@ -199,6 +206,10 @@ func _name_room() -> void:
 		if not l.holds(here):
 			continue
 		_dark.air = CaveDress.look(l.id)
+		if Time.get_ticks_msec() - _walked_at >= WALKED or not main.player.progress.survey.has(l.id):
+			_walked_at = Time.get_ticks_msec()
+			var on := CaveJournal.on_plan(l, here)
+			main.player.progress.walked(l.id, on.x, on.y)
 		for r in l.rooms:
 			if r != _room and Vector2(here.x - r.at.x, here.z - r.at.z).length() < r.r * 0.9 and here.y < r.at.y + r.cap:
 				_room = r
@@ -214,6 +225,9 @@ func _name_room() -> void:
 
 func _name_live(l: CaveNet.Live, i: int) -> void:
 	var c: Dictionary = GameData.table("caves")[l.id]
+	if l.id == GlowcapGrotto.CAVE and i == GlowcapGrotto.ROOM:
+		_say_name(GlowcapGrotto.table().CAVE_SKETCHES[0].title, "Sketched in your journal", "", l.id + str(i))
+		return
 	if i > 0:
 		_say_name(GameData.table("cave_layouts")[l.id].rooms[i].name, c.name, "", l.id + str(i))
 		return

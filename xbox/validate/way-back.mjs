@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Decides whether the way back may go to Drive beside a package that accept-native.mjs accepted (the Godot game, the primary one;
-// Xbox first). The way back is 0.2.18.0's game under a number just above the accepted one's: so it goes over it, and the journey
+// Xbox first). The way back is the game of 0.2.18.0, or of an accepted package that
+// Charlie may have since (`back` in native-baseline.json), under a number just above the accepted one's: so it goes over it, and the journey
 // stays. The pipeline makes it: workflow xbox-two-consoles, artifact "rollback". This only reads.
 //   node xbox/validate/way-back.mjs <new folder> --run <id of that run> --over <folder of the accepted package>
 //        --accepted <its record.json> --godot <Godot 4.8 for this computer> [--record <file.json>]
@@ -19,9 +20,10 @@ export function checkBack(p, accepted, { base = BASELINE, now = new Date() } = {
   const out = checkNative(p, { presets: notAllowed(base), now });
   const is = p.app.identity.Version, over = accepted.app.identity.Version, [a, b, c, d] = over.split(".").map(Number);
   out.push(say("its number is just above the accepted one's", is !== `${a}.${b}.${c}.${d + 1}` && `it is ${is}, and ${over} was accepted`, `${is} goes over ${over}`));
-  const older = { "Veyrmarch.exe": base.current.app, "veyrmarch_engine.dll": base.current.engine, "Veyrmarch.pck": base.current.pck };
+  const from = [base.current, ...(base.back ?? [])].filter((g) => g.version !== over), was = from.find((g) => g.pck === hash(p.get("Veyrmarch.pck") ?? "")) ?? base.current;
+  const older = { "Veyrmarch.exe": was.app, "veyrmarch_engine.dll": was.engine, "Veyrmarch.pck": was.pck };
   const not = Object.keys(older).filter((f) => hash(p.get(f) ?? "") !== older[f]);
-  out.push(say(`it is the game of ${base.current.version}, to the byte`, not.length && `not ${not.join(", ")}`));
+  out.push(say(`it is the game of ${was.version}, to the byte`, not.length && `not ${not.join(", ")}`));
   // the block map, the signature and what belongs to them are its own; the manifest may differ in the number only
   const rest = (q) => new Map(q.entries.filter((e) => !(e.name in older) && !/^Appx(BlockMap|Signature|Metadata)|^\[Content_Types\]/.test(e.name))
     .map((e) => [e.name, hash(e.name === "AppxManifest.xml" ? e.data().toString("utf8").replace(/(<Identity\b[^>]*\bVersion=")[\d.]+/, "$1") : e.data())]));

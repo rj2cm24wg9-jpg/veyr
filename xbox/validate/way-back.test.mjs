@@ -24,6 +24,15 @@ test("app, engine and game must be the older ones, to the byte", () => {
   assert.match(back({ game: [...SCRIPTS, "scripts/extra.gdc"] }).join(), /to the byte: not Veyrmarch.pck/);
 });
 
+test("a later package that Charlie may have can be the way back too, but never the one it goes over", () => {
+  const g = { ...base.current, version: "0.2.39.0" }, none = { ...base.current, version: "0.2.18.0", pck: "0", app: "0", engine: "0" };
+  const p = openNative(ship({ version: "0.2.40.1", parts: { ...OLD, [LOGO]: "a picture" } })), it = (back) => checkBack(p, accepted, { base: { ...base, current: none, back } }).find((r) => /to the byte/.test(r.name));
+  assert.deepEqual([it([g]).ok, it([g]).name], [true, "it is the game of 0.2.39.0, to the byte"]);
+  assert.equal(it([{ ...g, engine: "0" }]).ok, false);
+  assert.equal(it([{ ...g, version: "0.2.40.0" }]).ok, false);
+  assert.equal(it([]).ok, false);
+});
+
 test("the rest must be the accepted package's", () => {
   assert.match(back({ parts: { [LOGO]: "another picture" } }).join(), /the rest is the accepted package's: Assets\/StoreLogo.png/);
   assert.match(back({ parts: { "more.dll": "MZ" } }).join(), /the rest is the accepted package's: more.dll/);

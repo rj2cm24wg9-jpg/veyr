@@ -527,7 +527,7 @@ test("the old browser app's pages say so, and nothing here moves or replaces the
   assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });
 
-const FACTS = ["settings", "network", "1440", "people", "large", "free", "down", "caves", "pad", "report"];
+const FACTS = ["settings", "network", "1440", "people", "large", "free", "down", "caves", "pad", "report", "back"];
 const every = Array.from({ length: 1 << FACTS.length }, (_, n) => Object.fromEntries(FACTS.map((f, i) => [f, Boolean(n & (1 << i))])));
 const drafts = Object.fromEntries(TEXTS.map((n) => [n, repo(`godot-next/${n}`)]));
 const [INSTALL, SCRIPT, REPORT, CHANGES, ISSUES, BACK] = TEXTS;
@@ -567,7 +567,7 @@ test("the drafts for the next Godot package cannot pass for a release and promis
       "Do it only when you have the copies of step 2", 'see that this Xbox takes a save back, while nothing is deleted yet: step 15 of "3 - CHARLIE TEST.txt"', "DO NOT UNINSTALL. Say so", "Copy the saves once more", "uninstall Veyrmarch Godot. THIS DELETES ITS SAVES"].map((s) => back.indexOf(s));
     assert.ok(order.every((n, i) => n > (order[i - 1] ?? 0)), `${order} ${said}`);
     // the older game has the higher number, so nobody may take it for the newer one
-    assert.match(install, new RegExp(`"${GOING_BACK}" beside them holds the older game under a higher number\\. Take nothing from it now`));
+    assert.match(install, new RegExp(`"${GOING_BACK}" ${known.back ? "beside them holds the older game" : "may be added here later, with the older game"} under a higher number\\. Take nothing from it now`));
     assert.match(back, /0\.2\.7\.0 and 0\.2\.8\.0 have the crash at the start/);
     for (const t of [install, script, back]) {
       assert.match(t, /The bin under "Delete" stands right beside.{0,40}never press/i);
@@ -591,6 +591,8 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     for (const t of [install, script, issues]) assert.equal(/The last start worked/.test(t), !known.report, said);
     for (const t of [changes, issues]) assert.equal(/next start opens the report page by itself|which the page then names/.test(t), known.report, said);
     for (const t of [install, script, back]) assert.match(t, /A report page comes first\? It tells of the start before this one, so of (the older version|\{VERSION\})/);
+    assert.equal(/beside them holds the older game/.test(install) && /The way back \(folder/.test(issues), known.back, said);
+    assert.equal(/may be added here later/.test(install) && /The way back to the older game is not ready yet/.test(issues), !known.back, said);
     for (const t of [script, changes]) assert.equal(/only tells the game that you are back|when the controller comes back/.test(t), known.pad, said);
     for (const t of [script, changes, issues]) assert.equal(/Fernhollow Burrow|can be walked into/.test(t), known.caves, said);
     assert.equal(/no way leads into them/.test(issues), !known.caves, said);
@@ -702,6 +704,17 @@ test("the tool writes the files for Drive only for the very package and way back
     // what the package answers itself cannot be typed over, and an empty answer is none
     for (const word of ["SHA256=", "VERSION=0.2.18.0", "BACK=0.2.18.0", "WHAT THE FIVE WEAR INSTEAD=  ", "=x", "words"]) assert.throws(() => go({}, word), /give BLANK=words/, word);
     assert.equal(existsSync(out), false);
+
+    // the game may go first, but only when that is said: then no file and no number of an older game is among them
+    const first = [join(dir, "next"), join(dir, "next.json"), "--way-back-later", "--folder", folder, "--date", "1 January 2027", "--licences", join(dir, "LICENCES.txt"), "--out", out];
+    go(); rmSync(out, { recursive: true });
+    assert.equal(build(first, git), 0);
+    assert.deepEqual(readdirSync(out).filter((n) => n === GOING_BACK || n === BACK), []);
+    assert.match(readFileSync(join(out, ISSUES), "utf8"), /The way back to the older game is not ready yet/);
+    for (const n of readdirSync(out).filter((n) => n.endsWith(".txt"))) assert.doesNotMatch(readFileSync(join(out, n), "utf8"), /0\.2\.99\.1|DRAFT/, n);
+    rmSync(out, { recursive: true });
+    writeFileSync(join(dir, "next.json"), JSON.stringify({ ...records.next, answer: "refused" }));
+    assert.throws(() => build(first, git), /nothing goes to Drive/);
 
     // a blank that is left keeps the first line that says DRAFT, and the answer is not "ready"
     assert.equal(go({ next: { run: { ...records.next.run, branch: "{LEFT}" } } }), 1);

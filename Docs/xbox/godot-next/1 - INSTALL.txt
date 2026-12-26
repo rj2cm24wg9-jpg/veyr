@@ -13,7 +13,8 @@ FILES YOU NEED FROM THIS FOLDER
 [large]  It is more than twice as large as 0.2.18.0, so saving and sending it take longer.
 - Microsoft.VCLibs.x64.14.00.appx   the one dependency
 - Veyrmarch_{VERSION}_x64.cer   the certificate. Leave it: the Xbox is not expected to ask for it
-The folder "ONLY FOR GOING BACK" beside them holds the older game under a higher number. Take nothing from it now.
+[not back]A folder "ONLY FOR GOING BACK" may be added here later, with the older game under a higher number. Take nothing from it now.
+[back]The folder "ONLY FOR GOING BACK" beside them holds the older game under a higher number. Take nothing from it now.
 
 INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
 1. In the Drive app, save the .msix and the .appx to Files. Take both from this folder, not from the ones beside it. Do not open them. Their names must still end in .msix and .appx.

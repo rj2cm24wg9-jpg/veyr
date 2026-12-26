@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fills in the texts of Docs/xbox/godot-next/ for one Godot package (Godot is the primary game, Xbox first) and puts everything that goes to
-// Drive with it into a new folder on this computer. It never touches Drive, and it writes nothing unless the package and its way back were both accepted.
+// Drive with it into a new folder on this computer. It never touches Drive, and it writes nothing unless the package was accepted, and its way back too unless --way-back-later says that it follows.
 //   node godot-texts.mjs <package folder> <its record.json> <way back folder> <its record.json> --folder "<name in Drive>" --date "26 December 2026" --licences LICENCES.txt --out <new folder> ["BLANK=words"]...
+//   node godot-texts.mjs <package folder> <its record.json> --way-back-later ...the same options: the game goes first, and its texts say that the way back follows.
 // The records are what the validation session's accept-native.mjs and way-back.mjs (xbox/validate/) write with --record. What a good package and a
 // good way back are is decided there and nowhere else: this only sees to it that the very files it is about go to Drive.
 // Exit 0 ready. 1 a blank is left: a text with one keeps its DRAFT line. 2 refused, nothing written.
@@ -94,38 +95,41 @@ export const plain = (page) => page.replace(/\r\n/g, "\n").replace(/\n## (Withou
 const git = (...args) => execFileSync("git", args, { cwd: fileURLToPath(SOURCE), encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
 
 export function build(args, ask = git) {
+  const later = args.includes("--way-back-later");
+  args = args.filter((a) => a !== "--way-back-later");
   const option = (name) => { const i = args.indexOf(name), v = i < 0 ? "" : args.splice(i, 2)[1]; if (!v?.trim()) throw new Error(`${name} is missing`); return v; };
-  const [folder, date, licences, out] = ["--folder", "--date", "--licences", "--out"].map(option), [from, record, back, backRecord, ...words] = args;
-  if (!backRecord) throw new Error("give the package folder and its record, then the folder of the way back and its record");
+  const [folder, date, licences, out] = ["--folder", "--date", "--licences", "--out"].map(option), [from, record] = args, [back, backRecord] = later ? [] : args.slice(2), words = args.slice(later ? 2 : 4);
+  if (!record || (!later && !backRecord)) throw new Error("give the package folder and its record, then the folder of the way back and its record");
   if (existsSync(out)) throw new Error(`${out} is there already`);
 
-  const { said, files, game } = accepted(from, record), older = accepted(back, backRecord);
-  if (older.said.over?.msix !== hash(game)) throw new Error(`the way back was accepted for another package than ${said.version}`);
+  const { said, files, game } = accepted(from, record), older = later ? null : accepted(back, backRecord);
+  if (older && older.said.over?.msix !== hash(game)) throw new Error(`the way back was accepted for another package than ${said.version}`);
 
   const engine = readFileSync(licences, "utf8");
   if (!/GODOT ENGINE\s[^]*Permission is hereby granted/.test(engine)) throw new Error(`${licences} is not the licences of the engine`);
 
   const at = (path) => ask("show", `${said.run.commit}:${path}`);
-  const known = facts({ at, names: packNames(zipEntry(game, "Veyrmarch.pck")), size: game.length });
+  const known = { ...facts({ at, names: packNames(zipEntry(game, "Veyrmarch.pck")), size: game.length }), back: !later };
   const values = {
     VERSION: said.version, RUN: String(said.run.id), BRANCH: said.run.branch, COMMIT: said.run.commit, DATE: date, "DRIVE FOLDER": folder,
-    SIZE: game.length.toLocaleString("en-GB"), SHA256: hash(game), CERT_SHA1: said.certificate, BACK: older.said.version, "BACK SIZE": older.game.length.toLocaleString("en-GB"),
+    SIZE: game.length.toLocaleString("en-GB"), SHA256: hash(game), CERT_SHA1: said.certificate,
+    ...(older && { BACK: older.said.version, "BACK SIZE": older.game.length.toLocaleString("en-GB") }),
   };
   for (const w of words) {
     const [, name, value] = /^([^=]+)=(.*\S.*)$/s.exec(w) ?? [];
     if (!name || Object.hasOwn(values, name)) throw new Error(`"${w}": give BLANK=words, and only for a blank that the package does not answer itself`);
     values[name] = value;
   }
-  const texts = TEXTS.map((n) => [n, fill(choose(readFileSync(new URL(n, SOURCE), "utf8"), known), values)]);
+  const texts = TEXTS.filter((n) => older || n !== "ROLLBACK.txt").map((n) => [n, fill(choose(readFileSync(new URL(n, SOURCE), "utf8"), known), values)]);
   const fonts = ask("ls-tree", "-r", "--name-only", "--full-tree", said.run.commit, "native-godot/scripts/ui/fonts").split("\n").filter((f) => /LICENSE[^/]*\.txt$/.test(f));
-  const all = new Map([...files, ...[...older.files].map(([n, data]) => [`${GOING_BACK}/${n}`, data]), ...texts.map(([n, text]) => [n === "ROLLBACK.txt" ? `${GOING_BACK}/${n}` : n, text]),
+  const all = new Map([...files, ...[...(older?.files ?? [])].map(([n, data]) => [`${GOING_BACK}/${n}`, data]), ...texts.map(([n, text]) => [n === "ROLLBACK.txt" ? `${GOING_BACK}/${n}` : n, text]),
     ["2 - TWO CONSOLE TEST.txt", `For version ${said.version}. The same version must be on both consoles. Where this differs from "3 - CHARLIE TEST.txt", go by that one. A restart moves start.log to start-1.log: send both. Cookie falls once in each journey: when you change places, his ring stays empty.\n\n${plain(at("native-godot/TOGETHER.md"))}`],
     ["ASSETS.txt", plain(at("native-godot/ASSETS.md"))],
     ["LICENCES.txt", engine + fonts.map((f) => `\n\nFONT: ${basename(f, ".txt").replace("LICENSE-", "")}\n\n${at(f)}`).join("")],
   ]);
   all.set("SHA256SUMS.txt", [...all].sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, data]) => `${hash(data)}  ${n}\n`).join(""));
 
-  mkdirSync(join(out, GOING_BACK), { recursive: true });
+  mkdirSync(older ? join(out, GOING_BACK) : out, { recursive: true });
   for (const [n, data] of all) writeFileSync(join(out, n), data);
   console.log(`${said.version} from ${said.run.branch}, commit ${said.run.commit}. True of it: ${Object.keys(known).filter((k) => known[k]).join(", ") || "none of the marks"}.\n${all.size} files in ${out}`);
   const left = texts.flatMap(([n, text]) => blanks(text).map((b) => `LEFT in ${n}: ${b}`));

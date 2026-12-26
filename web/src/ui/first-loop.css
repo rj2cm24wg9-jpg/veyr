@@ -13,7 +13,9 @@
 .vm-loop-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #root .vm-loop .vm-loop-sr { padding: 0; }
 .vm-top .vm-loop .vm-loop-body, .vm-top .vm-loop .vm-loop-pips { padding-left: 19px; }
-.vm-loop .vm-tracker-head:has(.vm-loop-of) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.vm-tracker-head:has(.vm-loop-of, .vm-tracker-count) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+/* folded, a quest keeps its count: what is still to fell or gather, not which step of the errand this is */
+.vm-tracker-count { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-body-s); font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vm-loop-of { display: none; font-size: var(--fs-small); color: #f0e3c8; }
 /* phones: the tracker has no frame there, so the words get a soft dark ground of their own */
 #root .vm-top .vm-loop { padding: 3px 6px 4px; border-radius: var(--r-sm); background: linear-gradient(90deg, rgba(14, 12, 10, 0.74), rgba(14, 12, 10, 0.6)); }

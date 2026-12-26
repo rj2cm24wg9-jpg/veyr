@@ -182,7 +182,7 @@ The game sends both codes to other players: `ar` (old) and `as` (this one). Noth
 
 1. `people.json`: `macro` (build, age, height), `targets` (`folder/name` of MPFB's shape files, 0 to 1), `skin`, `eyes`, `eyebrows`, `hair` or `null`, `beard` or `null`.
    Optional: `eyelashes`, `moustache`, `stubble`, `moust` (how strong on the lip), `shell_beard` (grown by the script), `scars`, `relief` (skin), `strand` (contrast of the hair), `even` (for a hair picture that is painted darker and darker towards the tips: one brightness from root to tip). `_ref` is the body suits are fitted to: do not touch it.
-2. Everyday clothes are the same for all: `DRESS` in `build_people.py`. **Their licence is an open question** (`RIGHTS_PEOPLE.md`); settle it before building more on them.
+2. Everyday clothes: each person has an outfit of their own ("Their own clothes", below). `build_people.py` wants it to be there.
 3. The new id goes **last**, in the same place, in all of these. They are the order of the shifts in every suit: `PEOPLE` in `fit_armour.py`, `FITS` in `engine/people.ts`, `PEOPLE` in `scripts/people/matrix.mjs`, `FITS` in `engine/people.assets.test.ts`.
 4. Run `extract_bodies.py`, then build the person, then **fit and pack every suit again**: each needs one more shift. Such files need **new names** (`_a` becomes `_b`, in the packer, in `file()` in `engine/people.ts` and in the register): the service worker answers `/models/` from what a player already has, so new code would meet old files. The same goes for any other change to the order of shifts, sections or joints.
 5. `cast.ts`: `PersonId`, `CAST` and `personOf`. Who someone is is read from `body`, `hair` and `beard` of the saved look. No look that is saved today may change into someone else, and it must still name the same person with `beard` missing.
@@ -190,6 +190,36 @@ The game sends both codes to other players: `ar` (old) and `as` (this one). Noth
 7. Register rows (`register.mjs`), credits and evidence, as for a suit.
 
 Skin, hair and coat colours need no files: hair is packed as neutral grey, the tunic is undyed wool, and `tints` in `people.ts` multiplies them.
+
+## Their own clothes
+
+In the game (Godot, Xbox first) each of the five wears clothes that nobody else has, made from models of the project's Drive, Meshy first. The browser version, now the backup, keeps the one tunic
+its files were made with. From `tools/asset-pipeline/characters`:
+
+```sh
+$B -b --factory-startup -P outfits.py -- $OUT/bodies.npz $FIGURES $OUT/outfit corin       # who[,who]: fits the outfit to its wearer
+$B -b -P build_people.py -- $OUT/bodies.npz $OUT/people corin $OUT/outfit                 # puts it on
+```
+
+`outfits.json` has two lists. `figures` says what a source model is: its file, scale and joints (measured as for a suit), which of its faces are what (`tell`, by place and by the colour of
+its picture), what to `drop`, and what to take out along a line drawn by hand (`outline`: a neck in its collar, an arm in its armhole). `people` says what each wears, the outermost part first:
+
+| Key | What it does |
+| --- | --- |
+| `coat`, `dye`, `rough` | Which cloth takes the player's coat colour, which is given another colour here, and how matt a section is |
+| `gap`, `close`, `least` | How far off the skin, by section; the shoulders of a coat made for spread arms come down to `close`; nowhere, not between two points either, is it less than `least` |
+| `under`, `to` | This part goes below the first one, and only so much of it is kept under the coat's edge; nothing of it is kept lower than `to` above the hips |
+| `retell` | Faces of a hem that hang over the thighs, and were taken for trousers, are told again as coat |
+| `level`, `smooth`, `welt` | A ragged hem comes down to one line; an edge cut through a coarse mesh is drawn smooth; a sewn roll goes round the armholes |
+| `trousers`, `strips` | The colour of the plain trousers under everything, and of the cloth behind what stands open |
+
+What to know:
+
+- **Whatever is worn under a coat moves as the coat does** (`together`), skin that lies under cloth gives way by some millimetres (`sunk`), and an outfit's own trousers lie down under coat and boots (`tucked`). Without that a
+  raised arm pulls the shirt through the coat.
+- A web of cloth between sleeve and side, as figures with spread arms have it, is cut away, and a lining from the wearer's own skin takes its place (`armpits`, `lining`).
+- Section 13 is the belt and all that is worn under the coat; it stays when no breastplate is on. No strip of the coat may carry a leg's section, or a leg piece would take it away.
+- Look at it close up and moving: hip, armpit, neck and shoulder. Faults there do not show from afar, nor in the rest pose.
 
 ## One garment over another
 

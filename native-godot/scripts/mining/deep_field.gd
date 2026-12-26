@@ -9,8 +9,8 @@ const PER_ITEM := DigField.PER_ITEM
 const PER_STONE := PER_ITEM
 const LAY_RADIUS := 1.0
 
+var source: DeepSource
 var world_seed: int
-var noise: Array[FastNoiseLite]
 var chunks: Dictionary = {} ## Vector3i -> {density, material, solid}
 var edits: Dictionary = {} ## Vector3i -> {point index -> density | material << 8}
 var spare: Dictionary = {} ## material -> points broken toward the next item
@@ -22,15 +22,20 @@ func _init(p_seed := 1234) -> void:
 
 func _begin(p_seed: int) -> void:
 	world_seed = p_seed & 0x7fffffff
-	noise = DeepRock.noises(world_seed)
+	if source == null or source.world_seed != world_seed:
+		source = _source(world_seed)
 	chunks.clear()
 	edits.clear()
 	spare.clear()
 
 
+func _source(p_seed: int) -> DeepSource:
+	return DeepSource.new(p_seed)
+
+
 func chunk(c: Vector3i) -> Dictionary:
 	if not chunks.has(c):
-		take(c, DeepRock.grow(world_seed, noise, c))
+		take(c, source.grow(c))
 	return chunks[c]
 
 
@@ -63,9 +68,16 @@ func material_near(local: Vector3) -> int:
 	return DeepRock.BEDROCK
 
 
-## One swing. {changed, drops: {item id: n}, broke: [material], cells: what to send another player, for apply()}
+## Why nobody may dig at a point with such a pick, whatever its rock is, or "".
+func why(_p: Vector3i, _pick_tier: int) -> String:
+	return ""
+
+
+## One swing. {changed, drops: {item id: n}, broke: [material], cells: what to send another player, for apply(), and why
+## nothing gave, if the ground there is kept}
 func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
-	var out := {"changed": false, "drops": {}, "broke": [], "cells": {}}
+	var out := {"changed": false, "drops": {}, "broke": [], "cells": {}, "why": ""}
+	var kept := ""
 	for p in _ball(local, radius):
 		var before := density_at(p)
 		if before == 0:
@@ -73,21 +85,30 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 		var mat := material_at(p)
 		var share := DeepRock.bite(mat, pick_tier)
 		if share <= 0.0:
+			if mat == DeepRock.BEDROCK and kept == "":
+				kept = why(p, pick_tier) # the land's end, say
 			continue
 		var far := (Vector3(p) * DeepRock.CELL).distance_to(local)
 		var after := maxi(0, before - ceili(share * 255.0 * smoothstep(1.0, 0.6, far / radius)))
 		if after == before:
 			continue
-		_edit(p, after, mat, out)
+		var no := why(p, pick_tier)
+		if no:
+			kept = no if kept == "" else kept
+			continue
+		_edit(p, after, DeepRock.SOIL if mat == DeepRock.SKY else mat, out)
 		if before >= DeepRock.SURFACE and after < DeepRock.SURFACE:
 			if not out.broke.has(mat):
 				out.broke.append(mat)
 			if DeepRock.ORE.has(mat):
-				spare[mat] = int(spare.get(mat, 0)) + 1
-				if spare[mat] >= PER_ITEM:
-					spare.erase(mat)
-					var id: String = GameData.ores[DeepRock.ORE[mat]].item
+				var heap := DeepRock.STONE if mat == DeepRock.RUBBLE else mat
+				spare[heap] = int(spare.get(heap, 0)) + 1
+				if spare[heap] >= PER_ITEM:
+					spare.erase(heap)
+					var id: String = GameData.ores[DeepRock.ORE[heap]].item
 					out.drops[id] = int(out.drops.get(id, 0)) + 1
+	if not out.changed:
+		out.why = kept
 	return out
 
 
@@ -98,9 +119,9 @@ func lay(local: Vector3, clear := AABB()) -> Dictionary:
 	for p in _ball(local, LAY_RADIUS):
 		if left == 0:
 			break
-		if density_at(p) >= DeepRock.SURFACE or DeepRock.is_footing(p) or (clear.has_volume() and clear.has_point(Vector3(p) * DeepRock.CELL)):
+		if density_at(p) >= DeepRock.SURFACE or source.is_held(p) or (clear.has_volume() and clear.has_point(Vector3(p) * DeepRock.CELL)):
 			continue
-		_edit(p, 255, DeepRock.STONE, out)
+		_edit(p, 255, DeepRock.RUBBLE, out)
 		left -= 1
 	return out
 
@@ -109,12 +130,12 @@ func lay(local: Vector3, clear := AABB()) -> Dictionary:
 ## and then none of it is laid.
 func apply(cells: Dictionary) -> bool:
 	for c: Vector3i in cells:
-		if not DeepRock.in_world(c):
+		if not source.in_world(c):
 			return false
 		for i: int in cells[c]:
 			var v: int = cells[c][i]
 			if i < 0 or i >= DeepRock.POINTS or v < 0 or v >> 8 >= DeepRock.COUNT or v >> 8 == DeepRock.BEDROCK \
-					or DeepRock.is_footing(c * DeepRock.SPAN + Vector3i(i & 15, i >> 8, (i >> 4) & 15)):
+					or source.is_footing(c * DeepRock.SPAN + Vector3i(i & 15, i >> 8, (i >> 4) & 15)):
 				return false
 	for c: Vector3i in cells:
 		if not edits.has(c):
@@ -149,7 +170,7 @@ func to_data() -> Dictionary:
 	for m: int in spare:
 		left[DeepRock.ORE[m]] = spare[m]
 	return {
-		"shape": DeepRock.SHAPE, "seed": world_seed, "bytes": bytes.size(), "spare": left,
+		"shape": source.shape(), "seed": world_seed, "bytes": bytes.size(), "spare": left,
 		"cells": Marshalls.raw_to_base64(bytes.compress(FileAccess.COMPRESSION_DEFLATE)) if bytes.size() else "",
 	}
 
@@ -158,7 +179,7 @@ func to_data() -> Dictionary:
 func from_data(d: Dictionary) -> bool:
 	_begin(int(d.get("seed", world_seed)))
 	var size := int(d.get("bytes", -1))
-	if int(d.get("shape", 0)) != DeepRock.SHAPE or size < 0 or size % 4 != 0 or size > 1 << 26:
+	if int(d.get("shape", 0)) != source.shape() or size < 0 or size % 4 != 0 or size > 1 << 26:
 		return false
 	var raw := PackedInt32Array()
 	if size > 0:
@@ -183,7 +204,7 @@ func from_data(d: Dictionary) -> bool:
 	var left: Dictionary = d.get("spare", {})
 	for m: int in DeepRock.ORE:
 		var n := int(left.get(DeepRock.ORE[m], 0))
-		if n > 0:
+		if n > 0 and m != DeepRock.RUBBLE:
 			spare[m] = mini(n, PER_ITEM - 1)
 	return true
 

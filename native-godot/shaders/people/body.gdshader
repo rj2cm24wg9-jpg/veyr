@@ -1,11 +1,13 @@
 shader_type spatial;
-// Skin that light sinks into, wet eyes, and the wearer's own clothes.
+// Skin that light sinks into, wet eyes, and the wearer's own clothes, which are also seen from within: up a wide sleeve, through
+// a slit, down a collar.
+render_mode cull_disabled;
 #include "common.gdshaderinc"
 
 uniform sampler2D base : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform sampler2D orm : hint_default_white, filter_linear_mipmap, repeat_disable; // shade, roughness, metal
-uniform vec3 tint[11]; // PersonLook.tints
+uniform sampler2D orm : hint_default_white, filter_linear_mipmap, repeat_disable; // shade, roughness, how far it is the coat's cloth
+uniform vec3 tint[7]; // PersonLook.tints
 
 varying vec4 kind; // x skin, y eye, zw how far across the eye, 0.5 its middle
 varying vec3 dye;
@@ -26,8 +28,8 @@ void vertex() {
 
 void fragment() {
 	vec3 painted = texture(base, UV).rgb;
-	vec3 c = painted * dye;
 	vec3 s = texture(orm, UV).rgb;
+	vec3 c = painted * dye * mix(vec3(1.0), tint[3], s.b);
 	// a quiet iris inside a dark ring, a white that is not paper, and the shade of the upper lid
 	vec2 across = kind.zw * 2.0 - 1.0;
 	float ring = length(across);
@@ -41,7 +43,6 @@ void fragment() {
 	ALBEDO = c;
 	NORMAL = bumped(NORMAL, VERTEX, UV, texture(bumps, UV).rg);
 	ROUGHNESS = max(s.g, 0.3 * kind.y);
-	METALLIC = s.b;
 	SPECULAR = mix(0.5, 0.3, kind.y);
 	AO = s.r;
 	// the bit of sky or window every wet eye mirrors, high on one side, as bright as the light about
@@ -55,7 +56,7 @@ void light() {
 	// what sinks into skin on the lit side comes out a little past the edge of it, red furthest
 	vec3 deep = kind.x * vec3(0.2, 0.12, 0.09);
 	DIFFUSE_LIGHT += max((nl + deep) / (1.0 + deep), vec3(0.0)) * power / PI;
-	vec3 spot = shine(NORMAL, LIGHT, VIEW, ROUGHNESS, mix(vec3(0.04), ALBEDO, METALLIC));
+	vec3 spot = shine(NORMAL, LIGHT, VIEW, ROUGHNESS, vec3(0.04));
 	// a thin oily film over the matt skin
 	spot += kind.x * clamp(nl, 0.0, 1.0) * 0.05 * pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), 70.0) / PI;
 	spot += glint * 0.35 * clamp(nl * 0.5 + 0.5, 0.0, 1.0) / PI;

@@ -130,6 +130,7 @@ Choice show_report(const Report &p_report) {
 	pages.push_back(about);
 	// Before a start the log of the last one, after a failed start its own.
 	pages.push_back(p_report.can_start && !journal::last.log.empty() ? journal::last.log : journal::tail(200));
+	journal::line("The report: " + p_report.title, false);
 	for (const std::string &line : about) {
 		journal::line(line, false);
 	}

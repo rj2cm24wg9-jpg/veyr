@@ -33,6 +33,7 @@ Fx="*res://scripts/play/fx.gd"
 Foes="*res://scripts/foes/foes.gd"
 Perf="*res://scripts/core/perf.gd"
 Sound="*res://scripts/audio/sound.gd"
+Hearing="*res://scripts/audio/hearing.gd"
 Play="*res://scripts/core/play.gd"
 Net="*res://scripts/net/net.gd"
 

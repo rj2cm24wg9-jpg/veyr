@@ -4,13 +4,16 @@ extends Node3D
 
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
-const SYSTEMS: Array[String] = []
+const SYSTEMS: Array[String] = [
+	"res://scripts/dig/digging.gd",
+	"res://scripts/dig/caves.gd",
+]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
 const NOT_YET := {
 	"build": {"says": "Building", "path": "res://scripts/build/builder.gd", "ticket": "GB-GODOT-43", "lane": 3},
-	"earth": {"says": "Earthworks", "path": "res://scripts/dig/digging.gd", "ticket": "GB-GODOT-40", "lane": 3},
+	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
 	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
 	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
@@ -25,6 +28,7 @@ const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 45.0
 ## A step forward is written at once, but not more often than this.
 const SAVE_REST := 10.0
+const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 3.2
@@ -152,7 +156,7 @@ static func missing() -> Array[String]:
 func _process(dt: float) -> void:
 	_clock += dt
 	_since_save += dt
-	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and player.hp > 0.0:
+	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and _may_save():
 		save()
 	var here := player.global_position
 	# the bell waits for whoever is speaking
@@ -171,14 +175,29 @@ func _process(dt: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and coop and story:
 		save()
+
+
+## Not in the middle of a fall, unless we lie waiting for a friend: then what is kept has woken already (Coop.own).
+func _may_save() -> bool:
+	return player.hp > 0.0 or coop.rescue.down
 
 
 func save() -> Error:
 	_since_save = 0.0
 	_save_soon = false
-	return SaveGame.write(slot, snapshot())
+	return _saved(SaveGame.write(slot, snapshot()))
+
+
+## Whoever asked for the save, the player reads it when it failed.
+func _saved(err: Error) -> Error:
+	if err != OK:
+		_since_save = AUTOSAVE - SAVE_AGAIN
+	var word := SaveGame.word(err)
+	if word:
+		hud.say(word, 8.0)
+	return err
 
 
 ## A quest taken, a step done, a beat of the story, a boss beaten: worth keeping before the clock comes round.
@@ -195,12 +214,16 @@ func _print() -> int:
 
 
 func snapshot() -> Dictionary:
-	return coop.own({"player": player.to_data(), "dig": world.site.field.to_data()})
+	var d := {"player": player.to_data(), "dig": world.site.field.to_data()}
+	if player.hp <= 0.0: # kept as if they had woken in the village already
+		d.player.hp = player.progress.max_hp()
+		d.player.pos = [player.home.x, player.home.y, player.home.z]
+	return coop.own(d)
 
 
 func restore(d: Dictionary) -> void:
-	player.from_data(d.get("player", {}))
-	if not world.site.load_data(d.get("dig", {})):
+	player.from_data(SaveGame.part(d, "player", {}))
+	if not world.site.load_data(SaveGame.part(d, "dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
 		player.global_position = player.home
 		hud.say("The hill has filled in since you were last here.")
@@ -269,6 +292,9 @@ func _near() -> Dictionary:
 	var here := player.global_position
 	if player.hp <= 0.0:
 		return {}
+	var fallen := coop.rescue.near()
+	if not fallen.is_empty():
+		return fallen
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
 	var tanic := here.distance_to(world.tanic) < TALK_REACH
@@ -301,6 +327,11 @@ func _near() -> Dictionary:
 		return {"label": "Search the wheel ruts", "act": func() -> void: _live("lid", "found")}
 	if here.distance_to(world.bell) < 2.6:
 		return {"label": "The bell", "act": func() -> void: hud.say("\n".join(GameData.story.words.rope), 7.0)}
+	for s: Node in systems.values():
+		if s.has_method(&"near"):
+			var there: Dictionary = s.call(&"near", here)
+			if not there.is_empty():
+				return there
 	var best: GatherNode = null
 	for n in world.nodes:
 		if n.left > 0 and here.distance_to(n.global_position) < (2.4 if best == null else here.distance_to(best.global_position)):
@@ -466,9 +497,16 @@ func _on_fell(f: SliceFoe) -> void:
 
 
 func _on_died() -> void:
-	_lines.clear()
+	break_off()
+	if not coop.fell(): # a friend may still pull us up
+		wake()
+
+
+## Up again in the village, after a while on the ground.
+func wake(after := 2.5) -> void:
 	hud.say("You wake in Hearthfen.", 5.0)
-	await get_tree().create_timer(2.5).timeout
+	if after > 0.0:
+		await get_tree().create_timer(after).timeout
 	if player.hp <= 0.0: # or something else has woken them since
 		player.revive()
 		_save_soon = true
@@ -477,10 +515,11 @@ func _on_died() -> void:
 func _begin_again() -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
-	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
+	if saving and (not SaveGame.is_shut(slot) and save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	Net.new_code()
+	coop._fallen.clear()
 	player.bag.from_data([])
 	player.progress.from_data({})
 	player.give_starter(TO_BE_MADE)
@@ -496,6 +535,8 @@ func _begin_again() -> void:
 	_clock = 0.0
 	_objective()
 	hud.say("A new journey. The last one is set aside in the saves folder.")
+	if saving:
+		save()
 
 
 func _objective() -> void:
@@ -517,7 +558,7 @@ func _road() -> Dictionary:
 	if not p.beats.has("knocks"):
 		return {"title": "Take a pick to the copper hill", "where": "At the end of the quarry road"}
 	if not p.flags.has("cookie"):
-		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen"}
+		return {"title": "Answer Cookie", "where": "In the ring north of Hearthfen" if _cookie_here() else "He waits in your own world"}
 	if p.next_boss():
 		return {"title": "Next: %s" % GameData.bosses[p.next_boss()].name, "where": "Not in the native prototype yet"}
 	return {}
@@ -541,9 +582,14 @@ func _point() -> void:
 		"":
 			if not player.progress.beats.has("knocks"):
 				at = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
-			elif not player.progress.flags.has("cookie"):
+			elif not player.progress.flags.has("cookie") and _cookie_here():
 				at = world.ring
 	hud.mark(at)
+
+
+## In the world of a friend who has beaten him nobody stands in the ring.
+func _cookie_here() -> bool:
+	return not coop.visiting or is_instance_valid(boss) and boss.alive()
 
 
 ## The nearest place that still has some of an item to pick up, or null.

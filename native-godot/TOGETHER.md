@@ -40,6 +40,12 @@ it off, both ways.
   world is written into your save.
 - Flint, wood and Tanic's words are each console's own.
 - A boss has more health for more heroes. Foes go for whoever is nearest.
+- **With a friend about, 0 health is down, not dead.** You lie where you fell, for 30 seconds; for 20 in a boss's ring while it fights;
+  for half of that when you fell within the last minute. A friend beside you holds X, 3 seconds or 4 in the ring, and you stand with
+  30 or 25 of 100 health, and nothing hurts for a moment. Letting go, a blow or a step away ends it, and whoever kneels is hurt a
+  quarter more. The same friend can help you again after 60 or 45 seconds. In one fight with a boss two can be pulled up, three when you
+  are four. Out of time, by pressing A, or when nobody is left standing, you wake in Hearthfen. Alone, you fall as ever.
+- Over a friend's name stands what they are at. When they are out of sight, an arrow near the middle says where, and how far.
 - The world waits in a menu only while you are alone in it.
 - A console that is put aside (Xbox button, Home) closes its connection and opens it again when the game comes back. A guest
   knocks again for about a minute, and so does everybody when the network itself goes away: the host's world opens again by
@@ -48,7 +54,7 @@ it off, both ways.
 ## Two-console test
 
 You need two consoles in Developer Mode, a controller each, **the same package version on both**, and both on the same router.
-About twenty minutes. Write down pass or fail for each step; at the first fail, read Connection details on both televisions.
+About half an hour. Write down pass or fail for each step; at the first fail, read Connection details on both televisions.
 
 **Before**
 
@@ -70,41 +76,56 @@ About twenty minutes. Write down pass or fail for each step; at the first fail, 
 
 6. Walk, sprint and turn on each. Expect: the other hero follows smoothly, with the name above it, a ring at
    its feet, and at the left the world's name, its code and their health.
-7. B: change between sword and pick. Expect: A sees it in B's hand. B: put on or take off a piece of armour if you have one.
+7. B: change between weapon and pick (Y). A new hero has only the pick: make the Stone Knife first. Expect: A sees it in B's hand. B: put on or take off a piece of armour if you have one.
    Expect: A sees that too.
 
 **Fight**
 
-8. Go to the goblins together. Both hit the same one. Expect: one health bar for both, it falls once, both get the experience.
+8. Go to the goblins together. Both hit the same one. Expect: it falls once, both get the
+   experience. Goblins have no health bar, and those that fell come back only when the host's game is started again.
 9. B: let a goblin hit. Expect: only B loses health, and A sees B's health drop. B: dodge one, parry one. Expect: no loss.
 10. Cookie together. Expect: more health than alone, the fall and the reward on both.
 
+**Fall and help**
+
+11. Away from Cookie, B: let the goblins that are left hit until B falls. Expect: B reads "You fell", a bar with the seconds,
+    and how far away A is, and can look round with the right stick; A sees "Needs help" over B. A: turn the camera away for a
+    moment. Expect: an arrow with B's name and the distance.
+12. A: put the goblins down first, because a blow breaks the hold. Then go to B. Expect: "Revive Bea (hold)" beside X. Hold X
+    and let go at once. Expect: "You let go.", and B still lies there. Hold X again. Expect: A kneels, a bar on both, and
+    after 3 seconds B stands with about a third of their health. *No time left?* B wakes in Hearthfen after 30 seconds: do it
+    once more.
+13. Wait a minute. Go to the goblins' camp on stilts, in the forest past the north stakes. A stays well back; B falls there
+    and presses A on the card. Expect: B wakes in Hearthfen with full health. B comes back, both stand side by side and let
+    the goblins hit until both have fallen. Expect: both wake in Hearthfen as soon as the second is down.
+
 **Dig**
 
-11. Both dig the same hill, then each walks into the other's hole. Expect: the same hole on both. Wait 10 seconds;
+14. Both dig the same hill, then each walks into the other's hole. Expect: the same hole on both. Wait 10 seconds;
     B, Connection details: no line "our rock is not the host's", or one and then no more.
 
 **Write**
 
-12. A: LB + D-pad up, "Hello!". Expect: it shows on both. B: Write a message, type `Go left!`, Menu.
+15. A: LB + D-pad up, "Hello!". Expect: it shows on both. B: Write a message, type `Go left!`, Menu.
     Expect: "Bea: Go left!" on both, and the hero did not move or swing while typing.
-13. B: Settings, Play together, Text chat off. A writes. Expect: B sees nothing. Turn it on again.
+16. B: Settings, Play together, Text chat off. A writes. Expect: B sees nothing. Turn it on again.
 
 **Come and go**
 
-14. A: open the menu and leave it open. Expect: B plays on.
-15. B: press the Xbox button, go Home, wait 20 seconds, come back. Expect: "Bea left the world.", then B is
+17. A: open the menu and leave it open. Expect: B plays on.
+18. B: press the Xbox button, go Home, wait 20 seconds, come back. Expect: "Bea left the world.", then B is
     back in by itself, and A is not asked.
-16. A: the same. Expect: B says the connection was lost, tries again, and is back in once A is.
-17. A: pull the network cable, or turn the router off and on. Expect: A reads "Your world opens again when it is back"; once the
+19. A: the same. Expect: B says the connection was lost, tries again, and is back in once A is.
+20. A: pull the network cable, or turn the router off and on. Expect: A reads "Your world opens again when it is back"; once the
     network is there, "Your world is open again." and B comes back in by itself, once, under the same name.
-18. B: Menu, Play together, Go back to my own world. Expect: B's own hill and place, with what B earned still in the bag.
-19. B knocks again, A lets them in. A: Close my world, twice. Expect: B reads "The host has gone. Your character is safe." and
+21. B: Menu, Play together, Go back to my own world. Expect: B's own hill and place, with what B earned still in the bag.
+22. B knocks again, A lets them in. A: Close my world, twice. Expect: B reads "The host has gone. Your character is safe." and
     stands at home.
-20. A opens the world once more. Expect: the same code as in step 4. Restart both games. Expect: both journeys load; B's hill is B's.
-21. Change places: B opens, A joins, steps 5 to 12 once more.
+23. A opens the world once more. Expect: the same code as in step 4. Restart both games. Expect: both journeys load; B's hill is B's.
+24. Change places: B opens, A joins, steps 5 to 16 once more, without step 10: whoever has beaten Cookie does not meet her again.
 
-Send back: which steps failed, a photo of Connection details on **both** televisions, and both `start.log` files.
+Send back: which steps failed, a photo of Connection details on **both** televisions, and from both consoles
+`start.log` and `start-1.log`: step 23 starts the games again, and what came before is then in the second.
 
 ## When two consoles do not meet
 
@@ -126,6 +147,7 @@ already asks for the network rights it needs.
 
 ```sh
 godot --headless --fixed-fps 60 --path native-godot res://tests/net/net_tests.tscn     # up to five whole games over real sockets
+godot --headless --fixed-fps 60 --path native-godot res://tests/net/rescue_tests.tscn  # falling and being pulled up, three games
 godot --headless --fixed-fps 60 --path native-godot res://tests/net/page_tests.tscn    # every page, by controller buttons only
 ```
 
@@ -147,6 +169,7 @@ console's own firewall and sleep, the controller in the hand, and how it feels.
 ## For whoever changes it
 
 `scripts/net/net.gd` (autoload `Net`) is the connection and knows nothing of the game; `coop.gd` is what the game says through it.
+`rescue.gd` is falling and helping, by the host's rule in `downed.gd`; `friend_hud.gd` draws what the screen shows of it.
 Raise `Net.PROTO` whenever what is sent changes: two versions must refuse each other, not misread each other. A new kind of foe
 needs `number`, `puppet`, `report()`, `hear()` and `meet()` as in `scripts/combat/foe.gd`, and damage to a hero must go through
 its `_strike()`. Something new that hits harder than a light blow must raise what the host allows in `Coop._hit`.

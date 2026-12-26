@@ -13,7 +13,14 @@ class Console:
 	var folder := ""
 
 	func ask(what: Array) -> Variant:
+		tell(what)
+		return told(what)
+
+	## Asked, and not waited for: `told` hears the answer.
+	func tell(what: Array) -> void:
 		line.put_var(what)
+
+	func told(what: Array = []) -> Variant:
 		var end := Time.get_ticks_msec() + 20000
 		while Time.get_ticks_msec() < end:
 			(line.stream_peer as StreamPeerTCP).poll()
@@ -91,7 +98,7 @@ func until(c: Console, what: String, holds: Callable, patience := PATIENCE) -> D
 
 ## Somebody or something a console may not know of yet.
 func who(d: Dictionary, name_: String) -> Dictionary:
-	return d.friends.get(name_, {"id": 0, "pos": Vector3.INF, "last": Vector3.INF, "hp": INF, "held": "?", "shown": false, "worn": "", "drawn": "", "fares": ""})
+	return d.friends.get(name_, {"id": 0, "pos": Vector3.INF, "last": Vector3.INF, "hp": INF, "held": "?", "shown": false, "worn": "", "drawn": "", "fares": "", "tag": ""})
 
 
 func foe(d: Dictionary, n: int) -> Dictionary:
@@ -111,7 +118,7 @@ func start(names: Array) -> Array[Console]:
 		c.name = n
 		c.folder = "user://net_test_%d_%s" % [OS.get_process_id(), n]
 		_sweep(c.folder)
-		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), "res://tests/net/net_tests.tscn", "--",
+		var args := ["--headless", "--path", ProjectSettings.globalize_path("res://"), scene(), "--",
 			"console", "name=" + n, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()]
 		c.pid = OS.create_process(OS.get_executable_path(), args, false)
 		# one after another, so that each line is known to be the right one
@@ -125,6 +132,11 @@ func start(names: Array) -> Array[Console]:
 		_all.append(c)
 		out.append(c)
 	return out
+
+
+## What a console is started with.
+func scene() -> String:
+	return "res://tests/net/net_tests.tscn"
 
 
 func _sweep(folder: String) -> void:
@@ -222,6 +234,7 @@ func _find_and_join(ash: Console, bea: Console) -> void:
 
 
 func _presence(ash: Console, bea: Console) -> void:
+	same([ash.ask(["holds_back"]), bea.ask(["holds_back"])], [[0.0], [0.0]], "no word is held back on a way that gets slower")
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 	until(ash, "a guest is where they stand", func(d: Dictionary) -> bool: return who(d, "Bea").pos.distance_to(Vector3(-1.5, 0.1, 20)) < 0.3)
 	bea.ask(["walk", true])
@@ -331,6 +344,7 @@ func _embers_fly(ash: Console, bea: Console, g: int) -> void:
 		seen = seen or int(ash.ask(["bolts"])) > 0
 		OS.delay_msec(10)
 	ok(seen, "and the host sees it fly")
+	same(who(ash.see(), "Bea").tag, "Fighting", "and who is at it")
 	var s := until(ash, "it burns a foe from nine metres", func(d: Dictionary) -> bool: return foe(d, g).hp < had)
 	same(had - s.foes[g].hp, 14.0, "as hard as an ember")
 	bea.ask(["forge", &"burn", [g, 14]])
@@ -351,14 +365,15 @@ func _rock(ash: Console, bea: Console) -> void:
 	var hill := GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y)
 	for x: Console in [ash, bea]:
 		x.ask(["swap"])
-	bea.ask(["stand", hill + Vector3(12.5, 0.2, 1), Vector3.LEFT])
-	ash.ask(["stand", hill + Vector3(12.5, 0.2, -1), Vector3.LEFT])
+	# on the slope, which is 1.2 m high here: any lower is inside the hill, and they would fall while they dig
+	ash.ask(["stand", hill + Vector3(12.5, 1.4, -1), Vector3.LEFT])
 	OS.delay_msec(200)
 	var was: int = ash.see().rock
-	bea.ask(["dig", 5, 1.0])
+	bea.ask(["stand_and_dig", hill + Vector3(12.5, 1.4, 1), Vector3.LEFT, 5, 1.0])
 	var s := bea.see()
 	ok(s.rock != was, "a guest's swing is seen at once by the guest")
 	until(ash, "and then by the host", func(d: Dictionary) -> bool: return d.rock == s.rock)
+	ok(not (ash.ask(["report"]) as String).contains("was refused"), "who judges it by where it was struck, however late the quick word of that is")
 	# both at once, in the same place: each hears the swings in another order
 	for i in 6:
 		bea.ask(["dig", 1, 0.2])

@@ -80,9 +80,9 @@ top left says the step, what is still wanted and where; the gold mark stands ove
 4. **Make a Stone Knife** on the crafting screen. It goes straight into an empty hand.
 5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper hill and Cookie.
 
-Falling wakes the hero in Hearthfen with everything still carried. **Menu, Start again** sets the journey aside and starts from
-the first step, with the ground whole and every foe standing. A journey saved before the loop existed keeps its place: one that
-had already heard the knocks or beaten Cookie counts it as done. Rules: `scripts/play/first_loop.gd`. Played from end to end by
+Falling wakes the hero in Hearthfen with everything still carried; with a friend about, the friend can pull them up first.
+**Menu, Start again** sets the journey aside and starts from the first step, with the ground whole and every foe standing. A journey
+saved before the loop existed keeps its place: one that had already heard the knocks or beaten Cookie counts it as done. Rules: `scripts/play/first_loop.gd`. Played from end to end by
 controller events in `tests/loop/loop_tests.tscn`.
 
 ## The village
@@ -115,7 +115,7 @@ Played by controller events in `tests/story/story_tests.tscn`. The people and pl
 | Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
-| Sound | A few cues in this scene: gathering, crafting, the ember, the reward. The rest of `scripts/audio/` is not wired in here yet. |
+| Sound | The village, its hero, friends, goblins and Cookie are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
 | Multiplayer | Two to four consoles on one home network share a world: heroes, foes, bosses, the ember, the hill and written messages. How it works, the two-console test and its limits: `TOGETHER.md`. Not yet tried on real consoles. |
 | Touch controls | None in this scene. |
 

@@ -6,15 +6,18 @@ class_name DeepRock
 enum {
 	SOIL, STONE, COPPER, COAL, IRON, BEDROCK, TIN, AMETHYST, DUSKQUARTZ, SILVER, GOLD, BLACKIRON, BLIGHTSILVER, RIMEGLASS,
 	SAPPHIRE, GRAVEIRON, RUBY, EMBERITE, VEYRHEART,
+	RUBBLE, ## stone somebody laid
 }
+## The open air above the ground, in a grown chunk. Not a material: it is never in a save, and what is dug there is soil.
+const SKY := 255
 
 ## material -> its row in data/ores.json. A material's number is in saves: add at the end, never renumber.
 const ORE := {
 	STONE: "stone", COPPER: "copper", COAL: "coal", IRON: "iron", TIN: "tin", AMETHYST: "amethyst", DUSKQUARTZ: "duskquartz",
 	SILVER: "silver", GOLD: "gold", BLACKIRON: "blackiron", BLIGHTSILVER: "blightsilver", RIMEGLASS: "rimeglass",
-	SAPPHIRE: "sapphire", GRAVEIRON: "graveiron", RUBY: "ruby", EMBERITE: "emberite", VEYRHEART: "veyrheart",
+	SAPPHIRE: "sapphire", GRAVEIRON: "graveiron", RUBY: "ruby", EMBERITE: "emberite", VEYRHEART: "veyrheart", RUBBLE: "stone",
 }
-const COUNT := VEYRHEART + 1
+const COUNT := RUBBLE + 1
 
 const CELL := DigField.CELL
 const SURFACE := DigField.SURFACE
@@ -42,7 +45,7 @@ const LAYERS: Array[Dictionary] = [
 const COLORS := {
 	TIN: Color("b9b3a4"), AMETHYST: Color("8a5cc0"), DUSKQUARTZ: Color("f0a878"), SILVER: Color("cfd2de"), GOLD: Color("e0ac48"),
 	BLACKIRON: Color("37364e"), BLIGHTSILVER: Color("8fb878"), RIMEGLASS: Color("8fd8ee"), SAPPHIRE: Color("3f6ed0"),
-	GRAVEIRON: Color("b08c60"), RUBY: Color("c83c4a"), EMBERITE: Color("ff8a3c"), VEYRHEART: Color("ff5a50"),
+	GRAVEIRON: Color("b08c60"), RUBY: Color("c83c4a"), EMBERITE: Color("ff8a3c"), VEYRHEART: Color("ff5a50"), RUBBLE: Color("a2968a"),
 }
 
 ## The ores that ores.json says shine.
@@ -76,7 +79,7 @@ static func is_footing(p: Vector3i) -> bool:
 static func bite(mat: int, pick_tier: int) -> float:
 	if mat == BEDROCK:
 		return 0.0
-	if mat == SOIL:
+	if mat == SOIL or mat == SKY:
 		return 1.0
 	var ore: Dictionary = GameData.ores[ORE[mat]]
 	if pick_tier < int(ore.tier):
@@ -140,7 +143,7 @@ static func grow(world_seed: int, noise: Array[FastNoiseLite], c: Vector3i) -> D
 					solid = false
 				var m := STONE
 				if veins.get_noise_3d(x, y * 1.3, z) > l.rich:
-					m = _ore(world_seed, l.ores, x, y, z)
+					m = pick_ore(world_seed, l.ores, x, y, z)
 				elif layer == 0 and y > -14 and d < 250:
 					m = SOIL
 				material[i] = m
@@ -149,11 +152,11 @@ static func grow(world_seed: int, noise: Array[FastNoiseLite], c: Vector3i) -> D
 
 
 ## One kind of ore to each 6 m block of rock, so a vein is mostly one thing.
-static func _ore(world_seed: int, ores: Array, x: int, y: int, z: int) -> int:
+static func pick_ore(world_seed: int, ores: Array, x: int, y: int, z: int) -> int:
 	var total := 0
 	for o: Array in ores:
 		total += int(o[1])
-	var at := _mix(world_seed, floori(x / 12.0), floori(y / 12.0), floori(z / 12.0)) % total
+	var at := dice(world_seed, floori(x / 12.0), floori(y / 12.0), floori(z / 12.0)) % total
 	for o: Array in ores:
 		at -= int(o[1])
 		if at < 0:
@@ -162,7 +165,7 @@ static func _ore(world_seed: int, ores: Array, x: int, y: int, z: int) -> int:
 
 
 ## Our own hash and not the engine's, which another version of the engine may change.
-static func _mix(s: int, x: int, y: int, z: int) -> int:
+static func dice(s: int, x: int, y: int, z: int) -> int:
 	var h := s & 0x7fffffff
 	for v: int in [x, y, z]:
 		h = ((h ^ (v & 0xffffffff)) * 0x5bd1e995) & 0xffffffff

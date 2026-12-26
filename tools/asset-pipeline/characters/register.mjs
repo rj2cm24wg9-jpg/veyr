@@ -9,10 +9,10 @@ const page = { "knight-armor": "medieval-knight-armor", "female-knight": "female
 const cols = ["path", "source_url", "licence", "author", "version_or_date", "modifications", "ai_assisted", "notes", "class", "web_delivery_ok", "rights_evidence", "placement"];
 const DATE = "2026-12-24", RIGHTS = "Docs/art/RIGHTS_PEOPLE.md", rows = [], light = "light version for the player's own body on Low and for other players below High", list = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a.at(-1) : a[0]);
 
+// The browser version's ten people files are those of 24 December, in the clothes and the beard they had then. The game (Godot) has others: people.json and outfits.json.
 for (const id of ["hallam", "edric", "aldric", "corin", "isolde"]) {
-  const p = people[id], stem = `shared_player_${id}_a`, full = tris(stem), low = tris(stem + "_lod1"), Name = id[0].toUpperCase() + id.slice(1), toigo = p.skin.startsWith("toigo"), beard = p.beard?.startsWith("rehmanpolanski");
-  if (beard !== (id === "aldric") && (beard || id === "aldric")) throw new Error(id + ": the beard changed, check the rights file");
-  if (toigo !== ["corin", "isolde"].includes(id)) throw new Error(id + ": the skin changed, check the rights file");
+  // the browser files are older than people.json: these two still wear MargaretToigo's skins there
+  const p = people[id], stem = `shared_player_${id}_a`, full = tris(stem), low = tris(stem + "_lod1"), Name = id[0].toUpperCase() + id.slice(1), toigo = ["corin", "isolde"].includes(id), beard = id === "aldric";
   const open = beard ? "clothes, beard and moustache" : "clothes";
   const row = (lod) => ({
     path: `models/${stem}${lod ? "_lod1" : ""}.glb`, source_url: "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",

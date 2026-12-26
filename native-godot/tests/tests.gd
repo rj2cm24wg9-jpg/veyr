@@ -303,6 +303,7 @@ func test_blows() -> void:
 	check(CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -2), 3, 0.5), "ahead")
 	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, 2), 3, 0.5), "behind")
 	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -4), 3, 0.5), "too far")
+	check(not CombatRules.in_arc(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 6, -2), 3, 0.5), "on the grass over a tunnel")
 
 
 func test_saves_survive_damage() -> void:
@@ -680,7 +681,7 @@ func test_leave_and_come_back() -> void:
 	Engine.max_fps = 0 # as fast as this machine goes
 	check(p.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.boss != null, "a new journey starts clean")
 	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside"))
-	same(kept.size(), 1, "and the old one is set aside, not deleted")
+	same(kept.size(), 2, "and the old one is set aside with its last good copy, not deleted")
 	_scribble(SaveGame.path(1), '{"a": 99, "version": 2}')
 	var code := Net.code
 	Main.saving = true

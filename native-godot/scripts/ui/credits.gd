@@ -4,18 +4,9 @@ class_name Credits
 
 const SOUND := [
 	["head", "Sound"],
-	["line", "Steps, blows, tools and weather: Fantozzi, Kenney (kenney.nl), TinyWorlds, rubberduck, CaveboyTup and WuxiaScrub. CC0, public domain. Changed for this game."],
+	["line", "Steps, blows, tools and weather: Fantozzi, Kenney (kenney.nl), TinyWorlds, rubberduck, CaveboyTup, WuxiaScrub, Joseph Sardin (bigsoundbank.com), artisticdude, StarNinjas and Jan Schupke. CC0, public domain. Changed for this game."],
 	["line", "Battle Theme A, Battle Theme B for RPG and Sinister Boss Appears!, by cynicmusic (cynicmusic.com). CC0, public domain. Changed for this game."],
 	["line", "All other sound: made for this game."],
-]
-
-
-## Not models of their own but parts, joined and changed until they fit: CREDITS.md and Docs/art/RIGHTS_PEOPLE.md have every one.
-const HEROES := [
-	["head", "The five people and their armour"],
-	["line", "Bodies, faces and skins: the MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) and MargaretToigo, static.makehumancommunity.org. Changed for this game."],
-	["line", "Tunic, trousers, boots and Aldric's beard: Rehman Polanski, MakeHuman community. Changed for this game."],
-	["line", "Armour: from figures by Mint (mint.gg/free-3d-models). CC0, public domain. Changed for this game."],
 ]
 ## Their licences go into the package with them: scripts/ui/fonts/LICENSE-*.txt.
 const LETTERS := [
@@ -27,7 +18,7 @@ const LETTERS := [
 
 static func rows() -> Array:
 	var out := Models.credits()
-	out.append_array(HEROES)
+	out.append_array(PersonLook.CREDITS)
 	out.append_array(SOUND)
 	out.append_array(LETTERS)
 	out.append(["head", "Engine"])

@@ -1,28 +1,32 @@
 #!/usr/bin/env node
-// Fills in the texts of Docs/xbox/godot-next/ for one Godot package (Godot is the primary game, Xbox first) and puts everything that
-// goes to Drive with it into a new folder on this computer. It never touches Drive, and it writes nothing unless the gate accepted the package.
-//   node godot-texts.mjs <package folder> <record.json> --back <rollback folder> --folder "<name in Drive>" --date "26 December 2026" --licences LICENCES.txt --out <new folder> ["BLANK=words"]...
-// <record.json> is what xbox/validate/accept-native.mjs writes with --record. <rollback folder> is the artifact "rollback" of the build lane's
-// run for this package (xbox-two-consoles): it is there only when the update over 0.2.18.0 and the way back went well on Windows.
+// Fills in the texts of Docs/xbox/godot-next/ for one Godot package (Godot is the primary game, Xbox first) and puts everything that goes to
+// Drive with it into a new folder on this computer. It never touches Drive, and it writes nothing unless the package and its way back were both accepted.
+//   node godot-texts.mjs <package folder> <its record.json> <way back folder> <its record.json> --folder "<name in Drive>" --date "26 December 2026" --licences LICENCES.txt --out <new folder> ["BLANK=words"]...
+// The records are what the validation session's accept-native.mjs and way-back.mjs (xbox/validate/) write with --record. What a good package and a
+// good way back are is decided there and nowhere else: this only sees to it that the very files it is about go to Drive.
 // Exit 0 ready. 1 a blank is left: a text with one keeps its DRAFT line. 2 refused, nothing written.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { zipEntry } from "./update-check.mjs";
 
 export const SOURCE = new URL("../../Docs/xbox/godot-next/", import.meta.url);
 export const TEXTS = ["1 - INSTALL.txt", "3 - CHARLIE TEST.txt", "4 - REPORT.txt", "CHANGELOG.txt", "KNOWN ISSUES.txt", "ROLLBACK.txt"];
-/** The way back is the game of 0.2.18.0, to the byte, under the next number: only a higher one goes over the new package and keeps the journey. */
+/** A folder of its own for the older game: its number is the higher one, so nobody may take it by mistake. */
 export const GOING_BACK = "ONLY FOR GOING BACK";
-const OLD_GAME = {
-  "Veyrmarch.exe": "ece3ea4758dfa341161a910bef86bf15430e457f22ecdee30d861168bb47b1b0",
-  "veyrmarch_engine.dll": "134951c59da6cc6215b19157809a8dac8ceb4ea4ec206daa83e3c5020b4877cb",
-  "Veyrmarch.pck": "54173558e81ee9d15faf2059196bbd2509a445183c1dfe7cee9e7a339e4c5875",
-};
 const hash = (data) => createHash("sha256").update(data).digest("hex");
-const packageIn = (dir) => new Map(readdirSync(dir).filter((n) => /\.(msix|cer|appx)$/i.test(n)).sort().map((n) => [n, readFileSync(join(dir, n))]));
+
+/** A package that was accepted: its record, its files, and the one that is the game. */
+function accepted(dir, record) {
+  const said = JSON.parse(readFileSync(record, "utf8")), msix = `Veyrmarch_${said.version}_x64.msix`;
+  if (said.answer !== "accepted") throw new Error(`${record} says "${said.answer}", not accepted: nothing goes to Drive`);
+  const files = new Map(readdirSync(dir).filter((n) => /\.(msix|cer|appx)$/i.test(n)).sort().map((n) => [n, readFileSync(join(dir, n))]));
+  for (const n of new Set([...files.keys(), ...Object.keys(said.files), msix]))
+    if (!files.has(n) || said.files[n]?.sha256 !== hash(files.get(n))) throw new Error(`${n} is not the file that was accepted`);
+  return { said, files, game: files.get(msix) };
+}
 
 /** What the texts depend on. `at(path)` reads a file of the package's commit, `names` are the files in its game file. */
 export function facts({ at, names, size }) {
@@ -38,6 +42,7 @@ export function facts({ at, names, size }) {
     1440: larger,
     people: names.some((n) => n.startsWith("art/heroes/")),
     free: names.some((n) => n.startsWith("audio/free/")),
+    down: names.some((n) => n.startsWith("scripts/net/downed.")),
     large: size > 125_000_000,
   };
 }
@@ -83,32 +88,23 @@ export const plain = (page) => page.replace(/\r\n/g, "\n").replace(/\n## (Withou
 
 const git = (...args) => execFileSync("git", args, { cwd: fileURLToPath(SOURCE), encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
 
-export function build(args, ask = git, oldGame = OLD_GAME) {
-  const option = (name) => { const i = args.indexOf(name), v = i < 0 ? "" : args.splice(i, 2)[1]; if (!v) throw new Error(`${name} is missing`); return v; };
-  const [back, folder, date, licences, out] = ["--back", "--folder", "--date", "--licences", "--out"].map(option), [from, record, ...words] = args;
-  if (!from || !record) throw new Error("give the package folder and the gate's record");
+export function build(args, ask = git) {
+  const option = (name) => { const i = args.indexOf(name), v = i < 0 ? "" : args.splice(i, 2)[1]; if (!v?.trim()) throw new Error(`${name} is missing`); return v; };
+  const [folder, date, licences, out] = ["--folder", "--date", "--licences", "--out"].map(option), [from, record, back, backRecord, ...words] = args;
+  if (!backRecord) throw new Error("give the package folder and its record, then the folder of the way back and its record");
   if (existsSync(out)) throw new Error(`${out} is there already`);
 
-  const said = JSON.parse(readFileSync(record, "utf8")), msix = `Veyrmarch_${said.version}_x64.msix`;
-  if (said.answer !== "accepted") throw new Error(`the gate's answer is "${said.answer}", not accepted: nothing goes to Drive`);
-  const files = packageIn(from);
-  for (const n of new Set([...files.keys(), ...Object.keys(said.files), msix]))
-    if (!files.has(n) || said.files[n]?.sha256 !== hash(files.get(n))) throw new Error(`${n} is not the file that the gate accepted`);
+  const { said, files, game } = accepted(from, record), older = accepted(back, backRecord);
+  if (older.said.over?.msix !== hash(game)) throw new Error(`the way back was accepted for another package than ${said.version}`);
 
-  const game = files.get(msix), number = said.version.replace(/\d+$/, (n) => String(Number(n) + 1)), older = packageIn(back), oldMsix = older.get(`Veyrmarch_${number}_x64.msix`);
-  const wanted = [...files.keys()].map((n) => n.replace(said.version, number)), manifest = (p) => zipEntry(p, "AppxManifest.xml").toString("utf8");
-  if ([...older.keys()].join() !== wanted.join()) throw new Error(`the way back is not ${wanted.join(", ")}`);
-  const tried = readFileSync(join(back, "SHA256SUMS.txt"), "utf8").split(/\r?\n/);
-  for (const [n, data] of older) if (!tried.includes(`${hash(data)}  ${n}`)) throw new Error(`${n} in the way back is not the file that was tried`);
-  for (const [n, sum] of Object.entries(oldGame)) if (hash(zipEntry(oldMsix, n)) !== sum) throw new Error(`${n} in the way back is not 0.2.18.0's`);
-  if (manifest(oldMsix) !== manifest(game).replace(`Version="${said.version}"`, `Version="${number}"`)) throw new Error("the way back differs from the accepted package in more than its number and its game");
-  for (const [n, data] of files) if (/\.appx$/i.test(n) && hash(older.get(n)) !== hash(data)) throw new Error(`${n} in the way back is not the accepted one`);
+  const engine = readFileSync(licences, "utf8");
+  if (!/GODOT ENGINE\s[^]*Permission is hereby granted/.test(engine)) throw new Error(`${licences} is not the licences of the engine`);
 
   const at = (path) => ask("show", `${said.run.commit}:${path}`);
   const known = facts({ at, names: packNames(zipEntry(game, "Veyrmarch.pck")), size: game.length });
   const values = {
     VERSION: said.version, RUN: String(said.run.id), BRANCH: said.run.branch, COMMIT: said.run.commit, DATE: date, "DRIVE FOLDER": folder,
-    SIZE: game.length.toLocaleString("en-GB"), SHA256: hash(game), CERT_SHA1: said.certificate, BACK: number, "BACK SIZE": oldMsix.length.toLocaleString("en-GB"),
+    SIZE: game.length.toLocaleString("en-GB"), SHA256: hash(game), CERT_SHA1: said.certificate, BACK: older.said.version, "BACK SIZE": older.game.length.toLocaleString("en-GB"),
   };
   for (const w of words) {
     const [, name, value] = /^([^=]+)=(.*\S.*)$/s.exec(w) ?? [];
@@ -117,10 +113,10 @@ export function build(args, ask = git, oldGame = OLD_GAME) {
   }
   const texts = TEXTS.map((n) => [n, fill(choose(readFileSync(new URL(n, SOURCE), "utf8"), known), values)]);
   const fonts = ask("ls-tree", "-r", "--name-only", "--full-tree", said.run.commit, "native-godot/scripts/ui/fonts").split("\n").filter((f) => /LICENSE[^/]*\.txt$/.test(f));
-  const all = new Map([...files, ...[...older].map(([n, data]) => [`${GOING_BACK}/${n}`, data]), ...texts.map(([n, text]) => [n === "ROLLBACK.txt" ? `${GOING_BACK}/${n}` : n, text]),
+  const all = new Map([...files, ...[...older.files].map(([n, data]) => [`${GOING_BACK}/${n}`, data]), ...texts.map(([n, text]) => [n === "ROLLBACK.txt" ? `${GOING_BACK}/${n}` : n, text]),
     ["2 - TWO CONSOLE TEST.txt", `For version ${said.version}. The same version must be on both consoles. Where this differs from "3 - CHARLIE TEST.txt", go by that one. A restart moves start.log to start-1.log: send both.\n\n${plain(at("native-godot/TOGETHER.md"))}`],
     ["ASSETS.txt", plain(at("native-godot/ASSETS.md"))],
-    ["LICENCES.txt", readFileSync(licences, "utf8") + fonts.map((f) => `\n\nFONT: ${basename(f, ".txt").replace("LICENSE-", "")}\n\n${at(f)}`).join("")],
+    ["LICENCES.txt", engine + fonts.map((f) => `\n\nFONT: ${basename(f, ".txt").replace("LICENSE-", "")}\n\n${at(f)}`).join("")],
   ]);
   all.set("SHA256SUMS.txt", [...all].sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, data]) => `${hash(data)}  ${n}\n`).join(""));
 
@@ -132,6 +128,6 @@ export function build(args, ask = git, oldGame = OLD_GAME) {
   return left.length ? 1 : 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = build(process.argv.slice(2)); } catch (e) { console.error(`refused: ${e.message}`); process.exitCode = 2; }
 }

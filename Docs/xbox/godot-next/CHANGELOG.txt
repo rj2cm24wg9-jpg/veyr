@@ -28,6 +28,9 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- A friend no longer stands still for seconds when the home network gets slower for a moment.
 [settings][people]- Friends look as they do on their own console, with a ring at their feet.
 [settings]- The top left shows the world's name and code, and each friend's health.
+[down]- With a friend about, a hero whose health is gone is down, not dead. The friend holds X beside them for 3 seconds, and they stand again with about a third of their health. A card shows the seconds that are left. Alone, you fall as before.
+[down]- Friends show over their name what they are at (Needs help, Fighting, Mining, Gathering). When they are out of sight, an arrow says where they are and how far.
+[down]- The hero goes down on one knee to pick up flint and wood.
 [settings]- Both consoles need this version. It cannot play together with 0.2.18.0.
 [settings]
 [settings]MENUS, BUTTONS, SAVES
@@ -81,6 +84,7 @@ WHAT WAS JOINED FOR THIS PACKAGE (branch {BRANCH}, commit {COMMIT})
 [free]- The free recordings that stand in for the held ones (sound lane, 30702cf2)
 [people]- The five people and their armour (lane 2, b8d7c250)
 [settings]- Playing together, settings and saves as in the web game and the design notes (lane 6, 7d83db1a)
+[down]- Down, not dead, while a friend is about (lane 6, f6d10090)
 
 NOT IN DRIVE
 - The numbers between 0.2.18.0 and {VERSION} were test builds. Some had no playing together and no quests, some had the clothes or the recordings you held back, and some were silent.

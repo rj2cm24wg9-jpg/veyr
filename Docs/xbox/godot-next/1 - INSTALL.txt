@@ -19,7 +19,7 @@ INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
 1. In the Drive app, save the .msix and the .appx to Files. Take both from this folder, not from the ones beside it. Do not open them. Their names must still end in .msix and .appx.
 2. On the Xbox open Dev Home. Under Remote Access, make sure Xbox Device Portal is on. Note the address it shows (https://...:11443).
 3. In Safari open that address. Safari warns, because the Xbox made its own certificate: Show Details, visit this website. Sign in with the Device Portal name and password you chose.
-4. If Veyrmarch Godot is already installed, copy its saves first. Quit the game fully (Menu on its tile, Quit). In Device Portal: File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState, saves. In the rows slot_1.json and slot_1.json.bak press the disk under "Save". (No saves folder: nothing to copy.)
+4. If Veyrmarch Godot is already installed, copy its saves first. Quit the game fully (Menu on its tile, Quit). In Device Portal: File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState, saves. Press the disk under "Save" in every row: slot_1.json, slot_1.json.bak, and any with "set_aside" in the name (older journeys). Put them into a folder of their own in Files, one for each console: both use the same names. (No saves folder: nothing to copy.)
    The bin under "Delete" stands right beside the disk. Never press it.
 5. My games & apps, Add. Choose Veyrmarch_{VERSION}_x64.msix, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. Keep Safari open and the iPhone awake until then.
    It goes over the Veyrmarch Godot you have. DO NOT UNINSTALL the old one first: that deletes its saves.
@@ -43,7 +43,7 @@ IF THE PICTURE STANDS STILL
 Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.
 
 IF IT CLOSES OR DOES NOT START
-1. Fetch start.log first (and crash.txt if it is there): the way of step 4, but the folder logs instead of saves. The next start moves it to start-1.log, the one after that loses it.
+1. Fetch start.log first (and crash.txt if it is there): the way of step 4, but the folder logs instead of saves. The next start moves them to start-1.log and crash-1.txt, the one after that loses them.
 2. Start it again and hold View + Menu while it opens: a report page says what went wrong. Photograph it.
    If the game closed later than its first pictures, that page can say "Everything is ready. The last start worked." It only means that the game had begun. Press Y twice for the page "Log" and photograph that too.
 3. If it does not start twice, press X on that page for simpler graphics and try once more. That stays on for later starts too: X on the same page turns it off again.

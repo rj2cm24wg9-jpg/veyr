@@ -12,16 +12,18 @@ The game of 0.2.18.0, unchanged, under the number {BACK}. That is higher than {V
 - Veyrmarch_{BACK}_x64.msix   the game, {BACK SIZE} bytes
 - Microsoft.VCLibs.x64.14.00.appx   the one dependency
 - Veyrmarch_{BACK}_x64.cer   the certificate. Leave it
-The file of 0.2.18.0 itself is not the way back. The Xbox is expected to refuse a lower number over a higher one (error 0x80073D06). To try it does no harm.
+Do not take the file of 0.2.18.0 itself: the Xbox is expected to refuse a lower number over a higher one (error 0x80073D06).
 
 ON BOTH CONSOLES, because whoever plays together needs the same version
-1. COPY THE SAVES FIRST. Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState. In the folder saves press the disk under "Save" in every row: slot_1.json, slot_1.json.bak, and any with "set_aside" in the name (older journeys). In LocalState itself do the same for settings.json and net.cfg (your options and your name; they are there only if you have changed any).
+1. GET READY. In the Drive app, save the .msix and the .appx of this folder to Files. Open the Device Portal as in steps 2 and 3 of "1 - INSTALL.txt".
+2. COPY THE SAVES FIRST. Quit the game fully (Menu on its tile, Quit). Device Portal, File explorer, LocalAppData, the folder whose name begins with Veyrmarch.Game, LocalState. In the folder saves press the disk under "Save" in every row: slot_1.json, slot_1.json.bak, and any with "set_aside" in the name (older journeys). In LocalState itself do the same for settings.json and net.cfg (your options and your name; they are there only if you have changed any).
    The bin under "Delete" stands right beside the disk. Never press it.
-   Put them into a NEW folder in Files on the phone, one for each console, not beside the copies from before the update. Look that both slot_1 files are there before you go on.
-   You cannot download one of the saves? Then do not go back. Say so.
-2. Device Portal, My games & apps, Add. Choose Veyrmarch_{BACK}_x64.msix from this folder, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. DO NOT UNINSTALL anything first: that deletes the journey.
-3. In Dev Home choose Veyrmarch Godot, press View, View details. The version is {BACK} and App type is GAME.
-4. Start it. Expect: your journey, where you left it.
+   Put them into a NEW folder in Files on the phone, one for each console, not beside the copies from before the update. Look that every file you saw is there before you go on.
+   No saves folder: nothing to copy. A file is there and you cannot download it: do not go back. Say so.
+3. INSTALL. My games & apps, Add. Choose Veyrmarch_{BACK}_x64.msix, not {VERSION}, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. Keep Safari open and the iPhone awake until then. DO NOT UNINSTALL anything first: that deletes the journey.
+4. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {BACK}, and set App type to GAME if it is not.
+5. Start it. Expect: your journey, where you left it. The village is silent: the older game has no music, wind or steps there. That is right.
+   Not your journey? Quit, do not play on, and say so. Keep these copies and the ones from before the update.
 
 [not settings]0.2.18.0 keeps its saves in the same form, so it reads this version's.
 [settings]0.2.18.0 reads this version's saves. It cuts your name to 16 letters, puts a few options back to what it knows, and forgets your world's code. Keep your copy.
@@ -29,13 +31,14 @@ Tried on Windows with these very files: 0.2.18.0, then {VERSION} over it, then {
 The next package will have a higher number than {BACK} and goes over it in the same way.
 
 IF THE XBOX REFUSES {BACK}
-Stop, keep what you have, and send a photo of the message with its code. What follows is the last resort, because it deletes the saves on the Xbox. Do it only when you have the copies of step 1.
-a. Device Portal, My games & apps: uninstall Veyrmarch Godot. THIS DELETES ITS SAVES, which is why you copied them.
-b. Install 0.2.18.0 from its own folder in "Ready to Install", named "Veyrmarch Godot 0.2.18.0 - READY TO INSTALL", as its "1 - INSTALL.txt" says. Set App type to GAME.
-c. Start it once, wait for Hearthfen, Menu, Save, and quit it fully. Now there is a folder saves.
-d. In that folder: Choose File, then the green Upload, once for slot_1.json and once for slot_1.json.bak, both from your NEW folder. The names must be exactly these; Safari may have added ".download" or a number. Your options and name (settings.json, net.cfg) go back the same way, into LocalState itself, or set them again by hand.
-e. Start it. Expect: your journey.
-This worked on Windows too, and has not been tried on a console either.
+Stop, keep what you have, send a photo of the message with its code, and wait for an answer. What follows is the last resort, because it deletes the saves on the Xbox. Do it only when you have the copies of step 2.
+a. First see that this Xbox takes a save back, while nothing is deleted yet: step 15 of "3 - CHARLIE TEST.txt", on this console. It must go well to its end. If not, or if the game does not start: DO NOT UNINSTALL. Say so. Your journey is safe where it is.
+b. Copy the saves once more, as in step 2. Then Device Portal, My games & apps: uninstall Veyrmarch Godot. THIS DELETES ITS SAVES.
+c. Install 0.2.18.0 from its own folder in "Ready to Install", named "Veyrmarch Godot 0.2.18.0 - READY TO INSTALL", as its "1 - INSTALL.txt" says. Set App type to GAME.
+d. Start it once, wait for Hearthfen, Menu, Save, and quit it fully. Now there is a folder saves.
+e. In that folder: Choose File, then the green Upload, once for slot_1.json and once for slot_1.json.bak, both from your newest folder. The names must be exactly these; Safari may have added ".download" or a number. Files with "set_aside" in the name stay on the phone: the game does not need them. Set your options and your name again by hand.
+f. Start it. Expect: your journey. Not your journey? Quit, do not play on, keep every copy, and say so.
+On Windows the two save files, copied back like this, brought the journey back. Nobody has tried it through the Device Portal yet.
 
 Install nothing that lies loose in "Ready to Install". Those files are older than 0.2.18.0, and 0.2.7.0 and 0.2.8.0 have the crash at the start.
 

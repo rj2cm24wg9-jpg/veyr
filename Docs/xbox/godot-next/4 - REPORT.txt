@@ -62,6 +62,7 @@ PART 3. TOGETHER
 9 Message if it failed:
 10 The other hero moved smoothly:
 11 Goblin fell once, both got the same XP:
+[down]11 B fell, and A pulled B up (yes / B woke in Hearthfen / no):
 11 Same hole on both:
 12 Message arrived on both:
 [not settings]13 B came back by itself:
@@ -69,8 +70,8 @@ PART 3. TOGETHER
 13 B kept the XP it earned:
 
 PART 4. LAST
-14 A files sent (last-start.txt / start.log / start-1.log / crash.txt):
-14 B files sent (last-start.txt / start.log / start-1.log / crash.txt):
+14 A files sent (last-start.txt / start.log / crash.txt / start-1.log / crash-1.txt):
+14 B files sent (last-start.txt / start.log / crash.txt / start-1.log / crash-1.txt):
 15 Save put back (yes / no / not tried):
 15 The journey was as in step a:
 

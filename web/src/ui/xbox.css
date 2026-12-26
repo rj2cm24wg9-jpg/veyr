@@ -30,7 +30,7 @@ svg.is-round.vm-pad-b .on { fill: none; stroke: #f0d48f; stroke-width: 1.8; }
 
 /* panels scroll their lists and tab rows, which cut off anything drawn outside a control: there the ring is drawn
    inside it, with a dark line within so it still shows on a gold button */
-#root .vm-panel [data-pad-focus] { outline-offset: -3px; box-shadow: inset 0 0 0 5px rgba(20, 14, 8, .85) !important; }
+#root .vm-panel [data-pad-focus] { outline-offset: -3px !important; box-shadow: inset 0 0 0 5px rgba(20, 14, 8, .85) !important; }
 
 /* settings rows: the name in one column, its control in the other */
 .vm-vol.vm-plat-set { display: grid; grid-template-columns: minmax(7em, 11.5em) minmax(0, 1fr); font-size: var(--fs-body); }
@@ -135,13 +135,9 @@ html[data-platform="xbox"] {
   & #root { --fs-micro: 12px; --fs-caption: 13px; --fs-small: 13px; --fs-body-s: 14px; --fs-body: 15px; --fs-body-l: 16px; --fs-lead: 17px; }
 
   /* the prompt stands where the eye is, not under a thumb that is not there */
-  & #root .vm-cluster { position: absolute; inset: auto auto calc(134px + var(--sab)) 50%; width: auto; height: auto; transform: translateX(-50%); display: block; pointer-events: none; }
+  & #root .vm-cluster { position: absolute; height: auto; display: block; pointer-events: none; }
   & #root .vm-cluster .vm-prompt { position: static; transform: none; width: auto; max-width: 440px; height: auto; min-height: 42px; padding: 7px 18px 7px 14px; font-size: 17px; border-radius: 6px; }
-  & #root .vm-prompt span:not(.vm-pad-b) { white-space: nowrap; overflow: visible; }
-  /* messages clear the prompt and the held-LB row */
-  & #root .vm-toast { bottom: calc(238px + var(--sab)); }
-  /* a boss's health and a hint fit between the vitals and the map, however wide the margin */
-  & #root :is(.vm-boss, .vm-tip) { width: min(388px, calc(452px - 2 * var(--sal))); max-width: none; }
+  & #root .vm-prompt span:not(.vm-pad-b) { overflow: visible; }
   /* building: the panel stands under the vitals; the buttons it would repeat are in the hint column */
   &:has(.vm-builder) #root .vm-tracker { display: none; }
   & #root .vm-builder { top: calc(196px + var(--sat)); bottom: auto; width: 278px; padding: 10px; }
@@ -155,10 +151,9 @@ html[data-platform="xbox"] {
   & #root .vm-talk p { font-size: 19px; }
   /* a boss speaks as a subtitle: on its own plate, above the prompt */
   & #root .vm-bossline {
-    left: 50%; right: auto; width: max-content; max-width: 640px; translate: -50% 0; bottom: calc(186px + var(--sab));
+    right: auto; width: max-content; translate: -50% 0;
     padding: 6px 18px; font-size: 20px; line-height: 1.35; background: rgba(14, 11, 9, .82); border-radius: 5px;
   }
-  &:has(.vm-bossline) #root .vm-toast { bottom: calc(262px + var(--sab)); }
   /* earthworks stands where the hotbar ends */
   &:has(.earth-panel) #root .vm-hotbar { display: none; }
   /* the whole of character creation on one screen */
@@ -171,4 +166,76 @@ html[data-platform="xbox"] {
   & #root .vm-creator-panel .vm-swatches button { width: 27px; height: 27px; }
   & #root .vm-creator-panel .vm-creator-actions .vm-mbtn { min-height: 36px; }
   & #root .vm-panel-screen { padding-bottom: calc(34px + var(--sab)); }
+
+  /* Where the pieces of the play screen stand, at any size of the interface (75 to 135) and any margin (0 to 8). Each gives way as
+     far as it must; scripts/tv-hud.mjs tries every setting and lists what still touches. */
+  /* --from: where the vitals and what is under them end. --prompt: how high the prompt stands; it comes down to leave room above it.
+     --high: where a hint starts, under the compass and the place's name */
+  & #root {
+    --from: calc(290px + var(--sal));
+    --prompt: min(calc(134px + var(--sab)), calc(100% - 300px - var(--sat)));
+    --high: clamp(calc(86px + var(--sat)), calc(100% - 354px - var(--sat)), calc(96px + var(--sat)));
+  }
+  /* the prompt, and the parry plate under it, stand between what is on the left and the button hints; a long line wraps */
+  & #root :is(.vm-cluster, .vm-guard-read) {
+    --side: calc(154px + var(--sar)); --left: var(--side);
+    left: var(--left); right: var(--left); width: max-content; max-width: calc(100% - var(--left) - var(--side)); margin-inline: auto; transform: none;
+  }
+  &:has(:is(.vm-tracker, .vm-party, .vm-meal, .vm-toy)) #root :is(.vm-cluster, .vm-guard-read) { --left: var(--from); }
+  & #root :is(.vm-prompt, .vm-guard-read) :is(span, em):not(.vm-pad-b) { white-space: normal; }
+  & #root .vm-cluster .vm-prompt { line-height: 1.25; }
+  & #root .vm-cluster .vm-prompt.is-long { font-size: var(--fs-body); }
+  /* the prompt grows down towards the hotbar, or up while the plate is there. The plate is as slim as on a phone, so that neither is covered */
+  & #root .vm-cluster { top: calc(100% - var(--prompt) - 42px); bottom: auto; }
+  &:has(.vm-guard-read) #root .vm-cluster { top: auto; bottom: var(--prompt); }
+  & #root .vm-guard-read { bottom: calc(var(--prompt) - 64px); gap: 2px; padding: 3px 9px 4px; text-wrap: balance; }
+  & #root .vm-guard-read.is-spoils strong { font-size: var(--fs-h3-s); }
+  &:has(.vm-guard-read) #root .vm-hot-label { visibility: hidden; }
+  /* the compass, a boss's health and name, a hint and a message stand in the middle. Where they would reach the vitals they move over as
+     far as they must, and get narrower when the map (there is none in a boss fight) or the button hints leave no more room */
+  & #root :is(.vm-top, .vm-boss, .vm-region, .vm-tip, .vm-toast) {
+    --mid: 420px; --past: 148px;
+    --w: min(var(--mid), calc(100% - var(--from) - var(--past) - var(--sar)));
+    left: max(50%, calc(var(--from) + var(--w) / 2)); max-width: var(--w);
+  }
+  & #root :is(.vm-top, .vm-boss, .vm-tip) { width: var(--w); }
+  & #root :is(.vm-boss, .vm-tip) { --mid: 388px; --past: 142px; }
+  &:has(.vm-boss) #root :is(.vm-boss, .vm-tip) { --past: 14px; }
+  & #root .vm-tip { top: var(--high); }
+  /* a boss's name, as the fight begins: under its health, in two rows where it was one across the whole screen, behind the vitals */
+  & #root .vm-region { --past: 14px; top: var(--high); right: auto; width: var(--w); padding: 0; translate: -50% 0; }
+  & #root .vm-region-art { top: -26px; bottom: -18px; }
+  & #root .vm-region div { font-size: 28px; letter-spacing: .1em; line-height: 1.2; text-wrap: balance; }
+  /* a place's name is said whole: what does not fit beside it goes on a second row */
+  & #root .vm-place { max-width: 100%; flex-wrap: wrap; gap: 0 8px; white-space: normal; text-align: center; }
+  /* its name over the map grows to the left, as far as the compass */
+  & #root .vm-mini-place { left: auto; right: 0; transform: none; min-width: 100%; max-width: max(132px, calc(100vw / var(--tv-zoom) - 728px - 2 * var(--sar))); box-sizing: border-box; letter-spacing: .03em; text-align: center; }
+  /* a message stands clear of the prompt, of the held-LB row and of the crosshair, wherever there is room for both */
+  & #root .vm-toast {
+    --past: 154px; --clear: 46px; --aim: 0px; --least: calc(var(--prompt) + var(--clear));
+    width: max-content; bottom: max(var(--least), var(--aim), min(calc(100% - 270px - var(--sat)), calc(238px + var(--sab)))); text-wrap: balance;
+  }
+  &:has(.vm-guard-read) #root .vm-toast { --clear: 57px; }
+  &:has(.vm-pad-layer) #root .vm-toast { --least: calc(232px + var(--sab)); }
+  &:has(:is(.vm-reticle, .vm-home-reticle)) #root .vm-toast { --aim: calc(50% + 14px); }
+  &:has(.vm-boss):has(.vm-banner) #root .vm-toast { --aim: 0px; }
+  &:has(.earth-panel) #root .vm-toast { z-index: 15; }
+  /* a boss's words stand above the prompt or the held-LB row, left of the button hints and right of a party. A message then takes the hint's place */
+  & #root .vm-bossline {
+    --w: min(640px, calc(100% - 166px - var(--sal) - var(--sar)));
+    left: min(50%, calc(100% - 154px - var(--sar) - var(--w) / 2)); max-width: var(--w); bottom: calc(var(--prompt) + 52px);
+  }
+  &:has(:is(.vm-party, .vm-pad-layer)) #root .vm-bossline { --w: min(640px, calc(100% - 166px - var(--from) - var(--sar))); left: max(50%, calc(var(--from) + var(--w) / 2)); }
+  &:has(.vm-pad-layer) #root .vm-bossline { bottom: calc(232px + var(--sab)); }
+  &:has(.vm-bossline) #root .vm-toast { top: var(--high); bottom: auto; }
+  &:has(.vm-bossline):has(.vm-boss) #root .vm-toast { --past: 14px; }
+  &:has(.vm-bossline):has(.vm-region) #root .vm-toast { top: auto; bottom: calc(var(--prompt) + 126px); }
+  /* a hint waits for a boss's name, for a boss's words beside a party or the held-LB row, and, as on a phone, for a message where a boss's
+     words, the plate, the held-LB row or the crosshair need the room */
+  &:has(.vm-region) #root .vm-tip,
+  &:has(.vm-bossline):has(:is(.vm-party, .vm-pad-layer)) #root .vm-tip,
+  &:has(.vm-toast):has(:is(.vm-bossline, .vm-guard-read, .vm-pad-layer, .vm-reticle, .vm-home-reticle)) #root .vm-tip { visibility: hidden; }
+  /* the supper card and the side lead keep to the margin, above the hotbar. The supper card waits while the quest above it has a button to press */
+  & #root :is(.vm-meal, .vm-toy) { left: calc(12px + var(--sal)); top: auto; bottom: calc(74px + var(--sab)); }
+  &:has(.vm-loop-act) #root .vm-meal { visibility: hidden; }
 }

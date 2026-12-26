@@ -180,7 +180,8 @@ func skin(_solid: Vector3i, _open: Vector3i) -> bool:
 	return false
 
 
-## The colour of a cell's vertex, from its eight corners' densities.
+## The colour of a cell's vertex, from its eight corners' densities; its alpha is 1 on the hill's first skin and 0 from two
+## and a half points down, which shaders/look/dug.gdshader takes for grass and weather.
 func paint(p: Vector3i, c: PackedInt32Array) -> Color:
 	var sum := Color(0, 0, 0)
 	var n := 0
@@ -194,7 +195,7 @@ func paint(p: Vector3i, c: PackedInt32Array) -> Color:
 	# the sky's light does not follow a tunnel in: rock under the first surface goes toward soot
 	var deep := tops[clampi(p.x, 0, size.x - 1) + size.x * clampi(p.z, 0, size.z - 1)] - p.y
 	tone *= lerpf(1.0, 0.34, smoothstep(2.0, 9.0, deep))
-	return Color(sum.r * tone, sum.g * tone, sum.b * tone)
+	return Color(sum.r * tone, sum.g * tone, sum.b * tone, 1.0 - smoothstep(1.2, 2.5, deep))
 
 
 func to_data() -> Dictionary:

@@ -9,7 +9,7 @@ const VIEWS := {
 	"bell": [3.5, 1.9, -3.5, -5.5, 1.9, 2.5], "north": [0.6, 1.9, 9.0, 7.0, 2.4, 24.0], "west": [-5.0, 1.9, -2.5, -20.0, 2.0, 4.0],
 	"gate": [2.5, 1.9, 41.0, 0.5, 3.5, 0.0], "wood": [1.5, 1.8, 44.0, 14.0, 2.0, 62.0], "deep": [-48.0, 1.8, 30.0, -66.0, 1.6, 44.0],
 	"ring": [5.0, 3.0, 45.0, 5.0, 1.0, 62.0], "hill": [24.0, 2.2, -5.0, 46.0, 2.5, 0.0], "wilds": [20.0, 2.0, 124.0, 12.0, 2.0, 150.0],
-	"back": [-46.0, 7.0, 140.0, 0.0, 2.0, 0.0], "above": [0.0, 60.0, 0.1, 0.0, 0.0, 0.0],
+	"cut": [31.5, 3.4, -0.6, 44.0, 2.6, 0.6], "back": [-46.0, 7.0, 140.0, 0.0, 2.0, 0.0], "above": [0.0, 60.0, 0.1, 0.0, 0.0, 0.0],
 }
 
 
@@ -48,6 +48,12 @@ func _ready() -> void:
 		eye.make_current()
 		m.player.global_position = Vector3(at.x, at.y - v[1] + 0.1, at.z) # the land is drawn round the player
 		m.player.velocity = Vector3.ZERO
+		if view == "cut": # a trench into the hill, to see its earth, stone and ore
+			for i in 9:
+				m.world.site.dig_at(GameData.from_web(34.0 + i, 0.4) + Vector3(0, 2.4, 0), 1.7, 9)
+				await get_tree().physics_frame
+			while m.world.site.busy():
+				await get_tree().physics_frame
 		RenderingServer.render_loop_enabled = false # nobody looks until everything is in its place
 		for i in 14:
 			await get_tree().process_frame

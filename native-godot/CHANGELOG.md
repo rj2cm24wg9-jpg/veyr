@@ -34,6 +34,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Storms** gather under a dark sky; forked lightning lights the whole village before the thunder comes.
 - **Trees** lean and toss in the browser game's gusts, and a band of light runs over the leaves.
 - **Cookie's ring and the lookout** in the hills are stones with moss on them, no longer boxes.
+- **The copper hill** is grass and bare earth. The pick opens brown earth first, then grey stone, with the ore showing in it. Rain and
+  snow lie on the hill and not in the tunnel.
 - **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for a third of a second,
   and digging, alone or two at once, no longer makes frames late. Counted on a desktop processor, not on a console yet.
 - **Speed, digging:** rock is worked out about four times as fast. The rock looks the same.

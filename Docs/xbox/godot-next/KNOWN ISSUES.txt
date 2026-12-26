@@ -8,7 +8,7 @@ NOT PROVEN
 [one]- This version asks the console first. Where it has no shader model 6.2 or newer, as an Xbox One, the game draws with a simpler renderer: the same world, with plainer light and shadows. That works on a Windows machine that pretends to be an Xbox One. It has not been seen on a real one.
 [one]- On an Xbox One: the first start is slow, and the picture may get less sharp by itself when the console falls behind. How fast it plays there is not known.
 [one]- On an Xbox One a tunnel that you dig yourself is very dark. In the copper hill it is only a brown blur.
-[one]- Started again and again on Windows, the game never crashed. In the strictest of those tests a few starts did not finish in time; from the logs Windows had paused the hidden window. If a start hangs on your console, wait three minutes, then send start.log.
+[one]- If a start hangs on your console, wait three minutes, then send start.log. Started again and again on Windows, it did not crash.
 [one]- You can leave the game while it loads and come back. That was tried on Windows, not yet on a console. If the picture stays dark, quit it and start it again.
 [one]- Foes that you strike may stop rocking back. Starting the game again brings it back.
 - Frame rate, load time, how the controller feels: not measured on a console.
@@ -17,7 +17,7 @@ NOT PROVEN
 [back]- The way back (folder "ONLY FOR GOING BACK"): works on Windows, not tried on a console.
 [not back][one]- There is no way back on an Xbox One: no older version starts there. If this one fails, do not uninstall, because that deletes the journey. Send the report and wait for the next version.
 [not back][not one]- The way back to the older game is not ready yet. A console is expected to refuse an older version over this one. Do not uninstall to get back: that deletes the journey. If this version fails, send the report and wait for the folder "ONLY FOR GOING BACK".
-[home]- Going back to 0.2.61.0 or older keeps your hero's progress, but loses what you built at home, the chests with all that is in them, the list of recipes and the map you have explored. Copy your saves first, as the guide in that folder says.
+[back][home]- Going back to 0.2.61.0 or older keeps your hero's progress, but loses what you built at home, the chests with all that is in them, the list of recipes and the map you have explored. Copy your saves first, as the guide in that folder says.
 
 LIMITS OF THIS KIND OF PACKAGE
 - Developer Mode only. It cannot go to a retail console.

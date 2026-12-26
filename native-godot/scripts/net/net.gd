@@ -87,6 +87,7 @@ var _id := 1
 var _clock := 0.0
 var _quiet := 0.0 ## guest: seconds since anything at all came from the host
 var _lost := -1.0 ## seconds since the connection was lost, or -1
+var _untold := false ## host: the door is open again, but there may be no network behind it yet
 var _key := "" ## tells the host that whoever knocks is the one it still believes to be here
 var _keys: Dictionary = {} ## host: id -> theirs
 var _kept: Dictionary = {} ## host: key -> {seat, left} of those whose connection dropped
@@ -126,7 +127,7 @@ func is_host() -> bool:
 
 ## The network went away under our open world, and it has not opened again yet.
 func shut() -> bool:
-	return state == HOST and _lost >= 0.0
+	return state == HOST and (_lost >= 0.0 or _untold)
 
 
 func is_guest() -> bool:
@@ -328,6 +329,7 @@ func _over(why: String) -> void:
 	_drop()
 	finder.stop()
 	state = ALONE
+	_untold = false
 	roster = {}
 	_lost = -1.0
 	_again = 0.0
@@ -599,7 +601,9 @@ func _on_lost() -> void:
 		_lost = 0.0
 		_again = AGAIN
 		changed.emit()
-		said.emit("The network went away. Your world opens again when it is back.")
+		if not _untold:
+			said.emit("The network went away. Your world opens again when it is back.")
+		_untold = false
 
 
 ## A dropped connection is tried again for a while; a first knock that nobody answers is not.
@@ -656,12 +660,20 @@ func _process(dt: float) -> void:
 			_again = AGAIN
 			if _open_door():
 				_lost = -1.0
-				_again = 0.0
-				said.emit("Your world is open again.")
-				changed.emit()
+				_again = AGAIN
+				_untold = true
 			elif _lost > PATIENCE:
 				_over("The network went away, and your world is closed.")
 	elif state == HOST:
+		if _untold:
+			_again -= dt
+			if roster.size() > 1 or (_again <= 0.0 and _has_network()):
+				_untold = false
+				_again = 0.0
+				said.emit("Your world is open again.")
+				changed.emit()
+			elif _again <= 0.0:
+				_again = 1.0
 		for id: int in _waiting.keys():
 			_waiting[id] += dt
 			if _waiting[id] > HELLO_TIME:
@@ -682,6 +694,16 @@ func _process(dt: float) -> void:
 			_since_report = 0.0
 			for l in links():
 				note(l)
+
+
+## A door opens without a network too, so ask the system to send one byte to everybody at home: with the cable out it cannot.
+func _has_network() -> bool:
+	var probe := PacketPeerUDP.new()
+	if probe.bind(0, "0.0.0.0") != OK:
+		return false
+	probe.set_broadcast_enabled(true)
+	probe.set_dest_address("255.255.255.255", find_port)
+	return probe.put_packet(PackedByteArray([0])) == OK
 
 
 ## Whoever answers our search with the code we were given is where we knock.

@@ -6,8 +6,12 @@
 //   VITE_MP_TEST=1 npx vite build --outDir scripts/mp/.build/test --emptyOutDir     (mining needs the test hooks)
 //   npx vite preview --outDir scripts/mp/.build/test --host 127.0.0.1 --port 4175 --strictPort
 //   npm run realm                                                                  (local realm, for --part online)
-//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|reconnect|safe|startup|slowMenu|recover|savefail|mine|online] [--out xbox-edge-out]
-import { mkdirSync } from "node:fs";
+//   node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/ [--part launch|sound|picker|leave|reconnect|safe|startup|slowMenu|recover|savefail|offline|killed|mine|online] [--out xbox-edge-out]
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer, request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { arg, open, tap } from "./lib/harness.mjs";
 
 const url = arg("url", "http://127.0.0.1:4175/"), out = arg("out", "xbox-edge-out"), only = arg("part", "");
@@ -21,39 +25,42 @@ const info = (name, note) => console.log(`info ${name}  ${typeof note === "strin
 
 const B = { A: 0, B: 1, X: 2, RT: 7, Menu: 9, Up: 12, Down: 13, Right: 15 };
 
+/** A simulated controller, a count of anything asking for a microphone, and drawing off unless a picture is wanted. */
+const standIns = () => {
+  const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+  window.__pad = pad;
+  window.__padOn = false;
+  navigator.getGamepads = () => (window.__padOn ? (pad.index ? [null, pad] : [pad]) : [null]);
+  window.__mic = 0;
+  const md = navigator.mediaDevices;
+  if (md) md.getUserMedia = () => (window.__mic++, Promise.reject(new DOMException("no microphone", "NotAllowedError")));
+  // a software renderer draws about one frame a second: draw only for pictures, so everything else runs at speed
+  window.__draw = false;
+  for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) {
+    const real = WebGL2RenderingContext.prototype[f];
+    // counted whether or not it is drawn: what the game asks the graphics chip for does not depend on this machine
+    const at = f === "drawArrays" || f === "drawArraysInstanced" ? 2 : f === "drawRangeElements" ? 3 : 1, many = f.endsWith("Instanced");
+    WebGL2RenderingContext.prototype[f] = function (...a) {
+      const n = (window.__gl ??= { draws: 0, tris: 0 });
+      n.draws++;
+      if (a[0] === 4) n.tris += (a[at] / 3) * (many ? a[a.length - 1] : 1);
+      // a graphics chip that is too slow: the first draw of a frame holds the thread
+      if (window.__drawCost && window.__costed !== document.timeline.currentTime) {
+        window.__costed = document.timeline.currentTime;
+        for (const until = performance.now() + window.__drawCost; performance.now() < until; );
+      }
+      if (window.__draw) return real.apply(this, a);
+    };
+  }
+};
+
 /** A console: Xbox's user agent, a controller that can be pressed, and a count of anything asking for a microphone. */
-async function console_(storage, { width = 1920, height = 1080, quality = "low", serviceWorkers } = {}) {
-  const h = await open({ url, width, height, quality, storage, serviceWorkers });
+async function console_(storage, { width = 1920, height = 1080, quality = "low", serviceWorkers, at = url } = {}) {
+  const h = await open({ url: at, width, height, quality, storage, serviceWorkers });
   const { page, ctx } = h;
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.setUserAgentOverride", { userAgent: UA });
-  await page.addInitScript(() => {
-    const pad = { index: 0, id: "Simulated Xbox controller", connected: true, mapping: "standard", timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
-    window.__pad = pad;
-    window.__padOn = false;
-    navigator.getGamepads = () => (window.__padOn ? (pad.index ? [null, pad] : [pad]) : [null]);
-    window.__mic = 0;
-    const md = navigator.mediaDevices;
-    if (md) md.getUserMedia = () => (window.__mic++, Promise.reject(new DOMException("no microphone", "NotAllowedError")));
-    // a software renderer draws about one frame a second: draw only for pictures, so everything else runs at speed
-    window.__draw = false;
-    for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "drawRangeElements"]) {
-      const real = WebGL2RenderingContext.prototype[f];
-      // counted whether or not it is drawn: what the game asks the graphics chip for does not depend on this machine
-      const at = f === "drawArrays" || f === "drawArraysInstanced" ? 2 : f === "drawRangeElements" ? 3 : 1, many = f.endsWith("Instanced");
-      WebGL2RenderingContext.prototype[f] = function (...a) {
-        const n = (window.__gl ??= { draws: 0, tris: 0 });
-        n.draws++;
-        if (a[0] === 4) n.tris += (a[at] / 3) * (many ? a[a.length - 1] : 1);
-        // a graphics chip that is too slow: the first draw of a frame holds the thread
-        if (window.__drawCost && window.__costed !== document.timeline.currentTime) {
-          window.__costed = document.timeline.currentTime;
-          for (const until = performance.now() + window.__drawCost; performance.now() < until; );
-        }
-        if (window.__draw) return real.apply(this, a);
-      };
-    }
-  });
+  await page.addInitScript(standIns);
   const frames = (n) => page.evaluate((n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
   const set = (b, on) => page.evaluate(([i, on]) => { window.__padOn = true; window.__pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; }, [B[b], on]);
   const press = async (b) => { await set(b, true); await frames(3); await set(b, false); await frames(3); };
@@ -418,6 +425,17 @@ async function slowMenu() {
   await c.done();
 }
 
+/** One press towards a first world, by whatever the screen offers, never reloading. True once there. */
+const firstWorld = (page) => page.evaluate(() => {
+  if (document.querySelector(".vm-compass, .vm-vitals")) return true;
+  const go = (re) => { const b = [...document.querySelectorAll("button")].find((x) => !x.disabled && x.offsetParent && re.test(x.textContent.trim())); b?.click(); return !!b; };
+  const input = document.querySelector(".vm-creator:not(.vm-select) input");
+  if (input && !input.value) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Sleeper"); input.dispatchEvent(new Event("input", { bubbles: true })); }
+  else if (input) go(/^(Create|Wake in Hearthfen)/);
+  else go(/^Single Player/) || go(/^(Try again|Retry|Continue|Play$)/) || go(/^(New Character|New World|Create)/);
+  return false;
+});
+
 /** One failed database download on the way into Single Player must not leave the player waiting for ever. */
 async function failedStart() {
   const c = await console_({ "veyrmarch.platform": "xbox" }, { serviceWorkers: "block" });
@@ -426,17 +444,7 @@ async function failedStart() {
   await page.context().route(/pglite[^/]*\.(wasm|data)$/, (r) => (failed < 1 ? (failed++, info("aborted", r.request().url().split("/").pop()), r.abort()) : r.continue()));
   await page.goto(url);
   await page.waitForSelector(".vm-title");
-  // to a world by whatever the screens offer, never reloading
-  const step = () => page.evaluate(() => {
-    if (document.querySelector(".vm-compass, .vm-vitals")) return true;
-    const go = (re) => { const b = [...document.querySelectorAll("button")].find((x) => !x.disabled && x.offsetParent && re.test(x.textContent.trim())); b?.click(); return !!b; };
-    const input = document.querySelector(".vm-creator:not(.vm-select) input");
-    if (input && !input.value) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Sleeper"); input.dispatchEvent(new Event("input", { bubbles: true })); }
-    else if (input) go(/^(Create|Wake in Hearthfen)/);
-    else go(/^Single Player/) || go(/^(Try again|Retry|Continue|Play$)/) || go(/^(New Character|New World|Create)/);
-    return false;
-  });
-  const inWorld = await until(async () => { if (await step()) return true; await page.waitForTimeout(1500); return false; }, 180000);
+  const inWorld = await until(async () => { if (await firstWorld(page)) return true; await page.waitForTimeout(1500); return false; }, 180000);
   check("after one failed database download the player still reaches a world, without reloading", failed === 1 && inWorld, { failed, inWorld });
   await c.done(/Failed to fetch/);
 }
@@ -484,6 +492,132 @@ async function savedThenFailed() {
       check(`${what}: the character is still there on the next visit`, after.listed, after);
     }
     await c.done(/Failed to fetch/);
+  }
+}
+
+const button = (page, re) => page.evaluate((s) => { const b = [...document.querySelectorAll("button")].find((x) => !x.disabled && x.offsetParent && new RegExp(s).test(x.textContent.trim())); b?.click(); return !!b; }, re);
+const poll = async (fn, ms) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 200))) if (await fn()) return true; return false; };
+/** From a freshly opened title to the character list, then into the world. Only ever continues: it never makes a character. */
+async function carryOn(page, name) {
+  await page.waitForSelector(".vm-title", { timeout: 120000 });
+  await button(page, "^Single Player");
+  const text = () => page.evaluate(() => document.body.innerText);
+  const listed = await poll(async () => (await text()).includes(name), 90000);
+  const said = listed ? "" : (await text()).slice(0, 300);
+  const playing = () => page.evaluate(() => window.__veyr?.state?.().mode === "play").catch(() => false);
+  const inWorld = listed && (await poll(async () => (await playing()) || (await button(page, "^(Continue|Play)$"), false), 90000));
+  return { listed, inWorld, said };
+}
+
+/** Played once online, then the console has no connection at all: the game must reopen, list the character and enter the world. */
+async function offline() {
+  // everything the page and its workers fetch goes through here, so closing it is a real loss of network for all of them
+  const sockets = new Set();
+  const relay = createServer((q, r) => {
+    const up = request(new URL(q.url, url), { method: q.method, headers: { ...q.headers, host: new URL(url).host } }, (a) => { r.writeHead(a.statusCode, a.headers); a.pipe(r); });
+    up.on("error", () => r.destroy());
+    q.pipe(up);
+  }).on("connection", (k) => { sockets.add(k); k.on("close", () => sockets.delete(k)); });
+  await new Promise((r) => relay.listen(0, "127.0.0.1", r));
+  const c = await console_({ "veyrmarch.platform": "xbox" }, { at: `http://127.0.0.1:${relay.address().port}/` });
+  const { page } = c, address = `http://127.0.0.1:${relay.address().port}/`;
+  await c.enter("Sleeper");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  const kept = () => page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((q) => new URL(q.url).pathname)))).flat());
+  // the rest of the game is kept in the background: finished when nothing has been added for five seconds
+  let n = -1, since = Date.now();
+  await poll(async () => { const now = (await kept()).length; if (now !== n) { n = now; since = Date.now(); } return Date.now() - since > 5000; }, 120000);
+  info("files kept on the first visit", { files: n, database: (await kept()).filter((f) => /pglite|initdb|solo-db/.test(f)).length });
+  await page.goto("about:blank");
+  await new Promise((r) => { relay.close(r); for (const k of sockets) k.destroy(); });
+  const dead = await fetch(address).then(() => false, () => true);
+  await page.goto(address, { waitUntil: "domcontentloaded" }).catch((e) => info("offline open", String(e).slice(0, 120)));
+  const got = await carryOn(page, "Sleeper").catch((e) => ({ said: String(e).slice(0, 200) }));
+  check("with no connection, the reopened game lists the saved character", dead && got.listed, { dead, ...got });
+  check("and Continue enters the world", got.inWorld, got);
+  await c.shot("21-offline-world");
+  await c.done(/Failed to (fetch|load)|NetworkError|Could not load|Load failed/);
+}
+
+/**
+ * The console ends the browser with no warning (power, a crash, Quit) around a save. A real profile on disk and SIGKILL:
+ * whichever moment it lands on, the next start must find the character, at the old place or the new one, never neither.
+ */
+async function killed() {
+  const pw = await import(process.env.PLAYWRIGHT || "playwright");
+  const dir = mkdtempSync(join(tmpdir(), "veyr-killed-")), A = [-7.4, -9], Z = [1.5, -16];
+  let browser;
+  const start = async () => {
+    browser = await pw.chromium.launchPersistentContext(dir, { viewport: { width: 1280, height: 720 }, userAgent: UA, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-dev-shm-usage"] });
+    await browser.addInitScript(standIns);
+    await browser.addInitScript(() => {
+      for (const [k, v] of Object.entries({ hint: "1", quality: "low", muted: "1", realm: "off", platform: "xbox" })) if (localStorage.getItem("veyrmarch." + k) === null) localStorage.setItem("veyrmarch." + k, v);
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...a) {
+        const r = put.apply(this, a);
+        if (this.name !== "s") return r;
+        const store = this;
+        this.transaction.addEventListener("complete", () => console.log("vm-save done"));
+        console.log("vm-save put");
+        // a slow disk: the write is handed over, and its transaction stays open
+        if (window.__slowDisk) (function hold() { store.get("db").onsuccess = hold; })();
+        return r;
+      };
+    });
+    const page = browser.pages()[0] ?? (await browser.newPage()), log = [];
+    page.on("console", (m) => m.text().startsWith("vm-save") && log.push(m.text().slice(8)));
+    await page.goto(url);
+    return { page, log, V: (f, ...a) => page.evaluate(([f, a]) => window.__veyr[f](...a), [f, a]) };
+  };
+  const kill = async () => {
+    const gone = new Promise((r) => browser.once("close", r));
+    execFileSync("pkill", ["-KILL", "-f", dir]);
+    await gone;
+  };
+  const near = (s, [x, z]) => Math.hypot(s.x - x, s.z - z) < 1;
+  // stands the character somewhere and has it saved; `to` says how far the save has to get before this returns
+  const save = async (g, at, to) => {
+    // on a slow disk whichever write comes first is the one held open; otherwise only one begun after the move counts
+    if (to === "put") g.log.length = 0;
+    await g.V("teleport", ...at, "over");
+    await g.V("soloPlace");
+    if (to !== "put") g.log.length = 0;
+    if (to) await g.page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    return to ? poll(async () => g.log.includes(to), 30000) : true;
+  };
+  try {
+    let g = await start();
+    await g.page.waitForSelector(".vm-title");
+    check("a first character reaches the world", await poll(() => firstWorld(g.page), 180000));
+    check("and is saved", await save(g, A, "done"));
+    await kill();
+    g = await start();
+    // the save is on disk at once, but the key that says whose it is (localStorage) is written by the browser up to about a minute later
+    const key = await g.page.evaluate(() => !!localStorage.getItem("veyrmarch.player.solo"));
+    const early = await carryOn(g.page, "Sleeper");
+    known("killed seconds after the very first save: the player key is lost, and the character with it (save lane)", !key && !early.listed, { key, listed: early.listed });
+    // from here on the key is safely down, as it is for anyone who has played before
+    if (!early.inWorld) await poll(() => firstWorld(g.page), 180000);
+    await save(g, A, "done");
+    await browser.close();
+    g = await start();
+    const control = await carryOn(g.page, "Sleeper");
+    check("control: closed properly and opened again, the character is there", control.inWorld, control);
+    for (const [when, to] of [["before the save is written", ""], ["while the save is being written", "put"], ["just after the save is written", "done"]]) {
+      if (to === "put") await g.page.evaluate(() => (window.__slowDisk = true));
+      const reached = await save(g, Z, to), log = [...g.log];
+      await kill();
+      g = await start();
+      const got = await carryOn(g.page, "Sleeper"), s = got.inWorld ? await g.V("state") : { x: NaN, z: NaN };
+      const place = near(s, Z) ? "new" : near(s, A) ? "old" : `lost (${s.x}, ${s.z})`;
+      check(`killed ${when}: the character is there and the world opens`, reached && got.listed && got.inWorld, { log, ...got });
+      check(`killed ${when}: ${to === "done" ? "at the new place" : "at the old place or the new one"}`, to === "done" ? place === "new" : place === "old" || place === "new", { place });
+      if (to === "put") check("and that kill did land inside the write", log.includes("put") && !log.includes("done") && place === "old", { log });
+      check(`killed ${when}: it can be saved again`, await save(g, A, "done"));
+    }
+  } finally {
+    await browser?.close().catch(() => {});
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -556,7 +690,7 @@ async function online() {
 }
 
 try {
-  for (const [name, part] of Object.entries({ launch, sound, picker, leave, reconnect, safe, startup, slowMenu, recover: failedStart, savefail: savedThenFailed, mine, online })) if (!only || only === name) {
+  for (const [name, part] of Object.entries({ launch, sound, picker, leave, reconnect, safe, startup, slowMenu, recover: failedStart, savefail: savedThenFailed, offline, killed, mine, online })) if (!only || only === name) {
     console.log(`=== ${name}`);
     await part().catch((e) => check(`${name} ran to the end`, false, String(e).slice(0, 300)));
   }

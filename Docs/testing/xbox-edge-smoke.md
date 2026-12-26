@@ -30,6 +30,7 @@ node scripts/xbox-edge.mjs --url http://127.0.0.1:4175/
 | Controller lost and back on the title, in play and in pause; back in another slot | `--part reconnect` |
 | Labels and buttons inside the TV margin, at default and largest settings, 1080p and 720p | `--part safe` |
 | Each console's starting settings reach a world; a slow machine's menu; failed database downloads | `--part startup`, `slowMenu`, `recover`, `savefail` |
+| Reopened with no connection; the browser killed around a save | `--part offline`, `killed` |
 | Mining, and ore kept across a page reload | `xbox-edge.mjs --part mine` |
 | First visit, settings, rebinding, on-screen keyboard, character, world | `xbox.mjs --part start` |
 | Movement, camera, menus, gathering, dialogue, building, crafting, combat, lost controller | `--part play` |
@@ -102,13 +103,22 @@ They say nothing about a console's speed.
 | Leaving the game for Edge or the dashboard | `--part leave`: the save is written on losing focus and survives a reload | Rows 8 and 9 above |
 | One database download fails, new player | `--part recover`: still reaches a world | Not needed |
 | Downloads fail for a player with a save | `--part savefail`: the save is kept, and the player is never shown an empty list without a message | Check below |
-| Killed while a save is being written | No | Row 9: the last moments can be lost |
-| No connection when the game is reopened | Title only (`smoke.mjs`): reaching the character list offline is not tested | Check below |
+| Killed before, during and just after a save | `--part killed`: the browser is killed outright on a real profile. The character is always there, at the last finished save | Row 9: the last moments can be lost |
+| No connection when the game is reopened | `--part offline`: after one online visit left to finish loading, the character is listed and the world opens | Check below |
 
 **Known fault:** if the database cannot be downloaded at all, the game says so, but **Try again** then answers "Single
 Player is already open in another tab or window" until the page is reloaded. The save is not harmed. The tab lock in
 `web/src/net/solo.ts` is kept by the open that failed; the fix belongs to the save work on that file. `savefail` prints
 KNOWN until it is gone. In Edge, reload the page. In the installed app, quit it and start it again.
+
+**Known fault:** ending the browser within seconds of making the very first character can lose it. The save itself is on
+disk at once, but the key that says whose it is (`veyrmarch.player.solo`, in `localStorage`) is written by the browser
+later: here it was lost 12 seconds after the first world opened and kept at 25. The next start makes a new key, and the
+list is empty with no message. It happens once per device, not to anyone whose key is already down. The fix belongs to
+the save work on `web/src/net/solo.ts`. `killed` prints KNOWN until it is gone. On the console, stay in the first world
+for a minute before closing Edge.
+
+Godot is the game now, and this browser version is the backup. These checks say nothing about the Godot build's saves.
 
 Console check, after a world has been saved: turn the network off in the console's settings, open the game, choose
 Single Player. Record what it says and whether your character is listed. Turn the network on, press Try again, then

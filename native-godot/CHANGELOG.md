@@ -15,6 +15,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   call each other and run when hurt; each blow is painted on the ground before it lands. They pay what they pay there, and stand
   again two and a half minutes later when nobody is near. The three goblins on the road north were ours alone and are gone. Edda's
   camp is these foes now. The wolf beside the ring stays away until Cookie has fallen.
+- **Corrin trades.** Speak to him: A buys one, RB turns to selling, X sells all of a kind. He pays three tenths of what a thing is worth.
 - **Playing together:** a guest sees and fights the same foes.
 - **A full bag:** what waited for room is handed over at once when there is some.
 - **A new level** fills health and breath.
@@ -22,6 +23,14 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   leather and fibre as well as experience.
 - **Your journey** goes on where it stood in 0.2.29.0: level, money, bag, quests, the dug hill and the place you stood. The old file stays
   as it is.
+- **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for a third of a second,
+  and digging, alone or two at once, no longer makes frames late. Counted on a desktop processor, not on a console yet.
+- **Speed, digging:** rock is worked out about four times as fast. The rock looks the same.
+- **Speed, over land:** walking into new land while the console is still loading no longer stops the game until it is done.
+- **Speed, in the log:** once a minute the log says what the longest late frames were late with.
+- **Your journey:** closing the game while your hero lies dead keeps everything you earned; you wake in Hearthfen. A game cut off in
+  the very moment of saving goes on from the newest save. After Start again the old journey cannot come back by itself, and the new one
+  is saved at once. One spoiled part in a save no longer stops the game from starting.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.
@@ -45,6 +54,11 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Sound:** free recordings play in place of the ones that wait for their licence, chosen to sound like them: birds and wind are heard
   again, and swings, wounds, parries, the anvil and the quest horn are real sounds instead of made ones. Crickets, rain and the stream
   are ready for the night, the weather and the river.
+- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Options, Interface,
+  Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
+  bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
+- **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
+  without a button press. A cry or a line half said is not finished on return.
 - **Picture:** on a Series X the game is drawn at 2560 x 1440 again, as in the web game.
 - **Picture:** if the console refuses some graphics programs, the land keeps its light instead of turning black.
 - **Start:** if the console is short of graphics memory for a moment, what is loaded later still arrives.

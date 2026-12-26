@@ -271,7 +271,7 @@ func _foes(ash: Console, bea: Console) -> void:
 	# the guest walks up to a wolf that hunts alone; the host stays in the village
 	var g: int = named.call("w2")
 	var den: Vector3 = h.foes[g].pos
-	bea.ask(["stand", den + Vector3(0, 0.1, 5), Vector3.FORWARD])
+	bea.ask(["stand", den + Vector3(0, 0.1, -5), Vector3.BACK]) # on its other side is the way down into Fernhollow Burrow
 	until(ash, "a foe goes for the guest who is near it", func(d: Dictionary) -> bool: return foe(d, g).state != SliceFoe.IDLE and foe(d, g).target == "Bea")
 	until(bea, "and strikes them", func(d: Dictionary) -> bool: return d.hp < 100.0)
 	until(ash, "which the host sees", func(d: Dictionary) -> bool: return who(d, "Bea").hp < 100.0)

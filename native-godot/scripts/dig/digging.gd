@@ -48,9 +48,9 @@ func _physics_process(dt: float) -> void:
 			Net.send(&"deep", land.of_land().sum)
 
 
-## Up to the head in ground nobody has dug, as on a slope: the land lifts them out by itself (HomeLand).
+## In ground nobody has dug, as on a slope: the land lifts them out by itself (HomeLand).
 func _only_sunk(at: Vector3) -> bool:
-	return at.y > land.land.height(at.x, at.z) - HomeLand.HEAD and not land.of_land().is_open(CaveLand.column(at.x, at.z))
+	return not land.of_land().is_open(CaveLand.column(at.x, at.z))
 
 
 ## Coop looks after the copper hill, this after the ground: a guest whose ground is not the host's asks for all of it again,

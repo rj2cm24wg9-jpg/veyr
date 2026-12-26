@@ -195,6 +195,10 @@ func _speak(v: Villager) -> void:
 		if QuestBook.active(p, id):
 			main._talk(who, at, [QuestBook.def(id).offer[-1]], follow.bind(id))
 			return
+	for s: Dictionary in GameData.rows("shops"):
+		if s.keeper == v.id:
+			main._talk(who, at, [_small_talk(v.id)], main.trade.bind(s.id), "Trade")
+			return
 	main._talk(who, at, [_small_talk(v.id)])
 
 

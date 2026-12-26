@@ -603,7 +603,7 @@ func _arrive(d: Dictionary) -> void:
 func _lay(d: Dictionary) -> bool:
 	var ours := main.world.site.field.spare.duplicate() if arrived else {}
 	var site := main.world.site
-	var ok := site.load_data(d)
+	var ok := site.load_data(d, main.player.global_position if arrived else main.player.home)
 	site.field.spare = ours
 	var p := main.player
 	if arrived and [0.3, 1.0, 1.6].any(func(up: float) -> bool: return site.field.solid(site.to_local(p.global_position + Vector3(0, up, 0)))):

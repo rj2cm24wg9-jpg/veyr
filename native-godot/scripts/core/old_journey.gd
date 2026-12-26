@@ -25,13 +25,13 @@ static func as_realm(old: Dictionary) -> Dictionary:
 	var id: String = realm.ask(player, "create_character", {"name": Main.NAMELESS, "look": {}})["id"]
 	realm.ask(player, "create_world", {"name": Main.NAMELESS + "'s realm"})
 	var out := realm.to_data()
-	var was: Dictionary = old.get("player", {})
+	var was: Dictionary = SaveGame.part(old, "player", {})
 	var lived := Progress.new()
-	lived.from_data(was.get("progress", {}))
+	lived.from_data(SaveGame.part(was, "progress", {}))
 	var me: Dictionary = out["characters"][id]
 	me["xp"] = lived.xp
 	me["max_hp"] = lived.max_hp()
-	me["hp"] = clampf(float(was.get("hp", 100.0)), 1.0, lived.max_hp())
+	me["hp"] = clampf(float(SaveGame.part(was, "hp", 100.0)), 1.0, lived.max_hp())
 	me["kill_counts"] = lived.kills
 	me["kills"] = lived.kills.values().reduce(func(n: int, m: int) -> int: return n + m, 0)
 	me["quests"] = lived.quests
@@ -45,10 +45,10 @@ static func as_realm(old: Dictionary) -> Dictionary:
 	for boss: String in GameData.bosses:
 		if lived.flags.has(GameData.bosses[boss].flag):
 			_fallen(out, id, boss)
-	me["items"] = _bag(was.get("bag", []), lived.crowns)
+	me["items"] = _bag(SaveGame.part(was, "bag", []), lived.crowns)
 	out["codexes"] = {id: {"read": lived.marks.has("read"), "sb": lived.beats, "follow": lived.follow,
 		"fd": lived.marks.filter(func(m: String) -> bool: return m.left(2) in ["c_", "s_"]), "mg": lived.marks.filter(func(m: String) -> bool: return m.begins_with("v_"))}}
-	out[Main.KEEPER] = _village(was, old.get("dig", {}))
+	out[Main.KEEPER] = _village(was, SaveGame.part(old, "dig", {}))
 	return out
 
 
@@ -77,10 +77,10 @@ static func _bag(stacks: Array, crowns: int) -> Array:
 
 ## What Main keeps of the village (Main.snapshot). The old hero looked along its own -Z, this one looks along +Z.
 static func _village(was: Dictionary, dig: Variant) -> Dictionary:
-	var out := {"first": bool(was.get("first", false)), "dig": dig}
-	var pos: Array = was.get("pos", [])
-	if pos.size() == 3 and Vector2(pos[0], pos[2]).length() < SAME:
+	var out := {"first": SaveGame.part(was, "first", false), "dig": dig}
+	var pos: Array = SaveGame.part(was, "pos", [])
+	if pos.size() == 3 and pos.all(func(x: Variant) -> bool: return x is float or x is int) and Vector2(pos[0], pos[2]).length() < SAME:
 		var at := Zones.web(Vector3(pos[0], 0, pos[2]))
 		out["pos"] = [at.x, 0.0, at.y]
-		out["yaw"] = wrapf(float(was.get("yaw", 0.0)) + PI - Zones.turn(), -PI, PI)
+		out["yaw"] = wrapf(float(SaveGame.part(was, "yaw", 0.0)) + PI - Zones.turn(), -PI, PI)
 	return out

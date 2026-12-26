@@ -365,9 +365,8 @@ func restore(d: Dictionary) -> void:
 	var pos: Variant = d.get("pos")
 	if pos is Array and pos.size() == 3 and pos.all(func(x: Variant) -> bool: return (x is float or x is int) and is_finite(x)):
 		at = Zones.here(Vector2(pos[0], pos[2])) + Vector3(0, pos[1], 0)
-		facing = float(d.get("yaw", 0.0)) + Zones.turn()
-	var dug: Variant = d.get("dig", {})
-	var whole := world.site.load_data(dug if dug is Dictionary else {})
+		facing = float(SaveGame.part(d, "yaw", 0.0)) + Zones.turn()
+	var whole := world.site.load_data(SaveGame.part(d, "dig", {}), at)
 	if not d.is_empty() and (not whole or land.is_deep_in_rock(at)):
 		# the ground is whole again, so nobody may be left standing inside it
 		at = player.home
@@ -377,8 +376,8 @@ func restore(d: Dictionary) -> void:
 	if player.hp <= 0.0:
 		player.revive()
 	set_down(at, facing)
-	if d.has("first"):
-		player.set_first_person(bool(d.first))
+	if d.get("first") is bool:
+		player.set_first_person(d.first)
 
 
 ## The game itself puts us somewhere.
@@ -607,6 +606,12 @@ func _next_line() -> void:
 	if _then.is_valid():
 		_then.call()
 	_objective()
+
+
+## At somebody's counter.
+func trade(shop: String) -> void:
+	hud.shop = ShopPage.at(shop)
+	show_screen("shop")
 
 
 func _live(beat: String, word: String) -> bool:

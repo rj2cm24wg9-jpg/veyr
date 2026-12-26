@@ -71,6 +71,7 @@ var _safe := MarginContainer.new()
 var _frame_safe := MarginContainer.new()
 var _line_room := 760.0
 var _boss_id := ""
+var shop: ShopPage ## the counter we stand at, while its page is open
 ## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
 var _bring := 0
 var _list_room := Vector2(640, 470)
@@ -270,7 +271,7 @@ func _process(dt: float) -> void:
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
 		var news := _line_left > 0.0 and _who.text == ""
-		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and screen != "together" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
+		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and screen != "together" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal", "shop"] else ""))
 		_fit_list()
 		if _opened != Engine.get_process_frames():
 			_write_on()
@@ -342,6 +343,9 @@ func _fit_list() -> void:
 
 ## LB and RB in a screen with pages.
 func turn(by: int) -> void:
+	if screen == "shop" and shop.turn():
+		open("shop")
+		Sound.play(&"ui")
 	for c in _list.get_children():
 		if c is SettingsPage:
 			(c as SettingsPage).turn(by)
@@ -349,6 +353,11 @@ func turn(by: int) -> void:
 
 ## A page with buttons of its own hears them first. True if it took this one.
 func page_takes(a: String) -> bool:
+	if screen == "shop" and a == "erase": # X
+		var row := MenuFocus.buttons(_list).find(get_viewport().gui_get_focus_owner())
+		if shop.selling and row >= 0:
+			_deal(row, true)
+		return true
 	for c in _list.get_children():
 		if c is TogetherPage:
 			return (c as TogetherPage).takes(a)
@@ -563,6 +572,8 @@ func open(which: String) -> void:
 	if which:
 		_prompt_row.visible = false # Main stands still behind a screen, so nobody else would take it down
 	Pad.menu = which != ""
+	if from == "shop" or which == "shop":
+		Pad.also = {2: "erase"} if which == "shop" else {}
 	_panel.visible = which != ""
 	_page.visible = which == ""
 	_shade.visible = which != ""
@@ -598,6 +609,15 @@ func open(which: String) -> void:
 				_button("%s%s\n%s" % [r.name, "   ready" if ready else "", ",  ".join(needs.map(func(n: Dictionary) -> String: return "%s %d / %d" % [n.name, n.have, n.n]))], crafted.emit.bind(r))
 				if not ready:
 					(_list.get_child(-1) as Button).add_theme_color_override("font_color", StepCard.DIM)
+		"shop":
+			_title.text = shop.title()
+			var goods := shop.rows(player.bag, player.progress.crowns)
+			for i in goods.size():
+				_button(ShopPage.words(goods[i]), _deal.bind(i, false))
+				if not goods[i].ok:
+					(_list.get_child(-1) as Button).add_theme_color_override("font_color", StepCard.DIM)
+			if goods.is_empty():
+				_text(shop.nothing())
 		"board":
 			_title.text = "Hearthfen noticeboard"
 			var bell: Dictionary = FirstLoop.data().BELL
@@ -699,6 +719,19 @@ func _follow_row(id: String, name_: String, about: String) -> void:
 		resumed.emit())
 
 
+## The row was chosen: one of it changes hands, or `all` of what we sell. The page stays, and so does the light.
+func _deal(row: int, all: bool) -> void:
+	var goods := shop.rows(player.bag, player.progress.crowns)
+	if row >= goods.size():
+		return
+	var r := shop.deal(goods[row], goods[row].count if all else 1)
+	Sound.play(&"pickup" if r.done else &"deny")
+	say(r.words, 4.0)
+	open("shop")
+	if not MenuFocus.buttons(_list).is_empty():
+		_light(row)
+
+
 func _light(row: int) -> void:
 	var rows := MenuFocus.buttons(_list)
 	rows[clampi(row, 0, rows.size() - 1)].grab_focus()
@@ -722,6 +755,11 @@ func _draw_legend() -> void:
 		says.push_front([0, "Enter", "Choose"])
 	elif screen in ["journal", "controls", "credits"]:
 		says.append_array([[12, "Up", ""], [13, "Down", "Read on"]])
+	if screen == "shop":
+		if shop.selling and says.size() > 1:
+			says.insert(1, [2, "E", "Sell all"])
+		if GameData.shop(shop.id).buys:
+			says.append_array([[4, "[", ""], [5, "]", "Buy" if shop.selling else "Sell"]])
 	if screen == "options":
 		says.append_array([[14, "Left", ""], [15, "Right", "Change"]])
 	for c in _list.get_children():

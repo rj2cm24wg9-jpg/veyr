@@ -275,15 +275,19 @@ func state_of(n: int) -> StringName:
 ## The same with what is in it: {state, data}.
 func _lying(n: int) -> Dictionary:
 	var there := false
-	for p: String in [path(n), path(n) + ".bak"]:
+	# with no journey under its own name the game was cut off between two renames: the newest is the one still called .tmp
+	var cut := not FileAccess.file_exists(path(n))
+	for p: String in [path(n) + ".tmp" if cut else path(n), path(n) + ".bak"]:
 		var file := SaveGame._look(p, 20)
 		if file.is == SaveGame.SHUT:
 			return {"state": &"shut", "data": {}}
-		there = there or file.is == SaveGame.DAMAGED
+		there = there or file.is == SaveGame.DAMAGED and not p.ends_with(".tmp")
 		if _is_newer(file.data):
 			return {"state": &"newer", "data": {}}
 		if file.is == SaveGame.GOOD:
-			return {"state": &"good" if p == path(n) else &"mended", "data": file.data}
+			if p.ends_with(".tmp"):
+				DirAccess.rename_absolute(p, path(n)) # what the last save had left to do
+			return {"state": &"mended" if p.ends_with(".bak") else &"good", "data": file.data}
 	return {"state": &"damaged" if there else &"empty", "data": {}}
 
 
@@ -296,7 +300,7 @@ static func _is_newer(d: Dictionary) -> bool:
 func journeys() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for n in SLOTS:
-		var d := _parse(path(n))
+		var d := _parse(path(n) if FileAccess.file_exists(path(n)) else path(n) + ".tmp")
 		if d.is_empty():
 			d = _parse(path(n) + ".bak")
 		var card: Dictionary = {}
@@ -525,7 +529,7 @@ static func _when(p: String) -> String:
 func set_aside(n: int) -> Error:
 	_finish_writing()
 	var err := OK
-	for tail: String in ["", ".bak"]:
+	for tail: String in [".bak", ".tmp", ""]: # all of it: a copy left here would come back after a crash
 		if FileAccess.file_exists(path(n) + tail):
 			var wrong := _put_by(path(n) + tail)
 			err = wrong if err == OK else err
@@ -535,7 +539,7 @@ func set_aside(n: int) -> Error:
 ## journey_0.json -> set_aside_0_1766712345678.json, and never over something that is there.
 static func _put_by(p: String) -> Error:
 	var tail := ".bak" if p.ends_with(".bak") else ""
-	var n := p.get_file().trim_suffix(tail).get_basename().trim_prefix("journey_")
+	var n := p.get_file().trim_suffix(tail).trim_suffix(".tmp").get_basename().trim_prefix("journey_")
 	var now := int(Time.get_unix_time_from_system() * 1000)
 	var to := p.get_base_dir().path_join("set_aside_%s_%d.json%s")
 	while FileAccess.file_exists(to % [n, now, tail]):

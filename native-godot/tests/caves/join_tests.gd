@@ -208,13 +208,14 @@ func follow(line: PackedVector3Array, through := false) -> float:
 		last = hero.global_position
 		if stuck > 0 and through and dug < 120:
 			hero.set_first_person(true)
-			for up: float in [-0.7, 0.0, 0.5]:
+			var above := to.y < -1.5 # climbed onto what was dug: the way goes on below, so down it is
+			for up: float in [-2.0, -1.0, -0.4] if above else [-0.7, 0.0, 0.5]:
 				look_along(to.normalized() + Vector3.UP * up)
 				await swing()
 			dug += 3
 			if stuck > 1: # that did not help: what holds a body is a lip overhead or an edge at either shoulder, and none of those three meets it
 				var flat := Vector3(to.x, 0, to.z).normalized()
-				for way: Vector3 in [flat + Vector3.UP, flat.rotated(Vector3.UP, 0.8), flat.rotated(Vector3.UP, -0.8)]:
+				for way: Vector3 in [flat + (Vector3.DOWN * 3.0 if above else Vector3.UP), flat.rotated(Vector3.UP, 0.8), flat.rotated(Vector3.UP, -0.8)]:
 					look_along(way)
 					await swing()
 				dug += 3

@@ -211,7 +211,7 @@ func _floor(x: float, z: float, y: float, ground: float) -> float:
 			from.y -= STEP * 0.5
 			if from.y < y - HEAD:
 				# shut in: no floor, and no fall. Who only sank into whole ground, as on a slope, is lifted out of it
-				return ground if not hill and y > ground - HEAD and not _is_open(x, z, INF) else y
+				return ground if not hill and not _is_open(x, z, INF) else y
 	_ray.from = from
 	_ray.to = Vector3(x, minf(LOW, from.y + LOW), z)
 	var hit := _space.intersect_ray(_ray)

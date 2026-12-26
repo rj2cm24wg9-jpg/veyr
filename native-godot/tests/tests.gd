@@ -699,6 +699,8 @@ func test_leave_and_come_back() -> void:
 	check(p.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.boss != null, "a new journey starts clean")
 	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside") and f.ends_with(".json"))
 	same(kept.size(), 1, "and the old one is set aside, not deleted")
+	kept = Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside"))
+	same(kept.size(), 2, "with its last good copy")
 	await stop(m)
 	# a file in our place that another version wrote while we played
 	Main.saving = true

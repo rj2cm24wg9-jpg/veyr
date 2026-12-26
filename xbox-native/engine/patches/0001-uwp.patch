@@ -691,6 +691,55 @@ index acaa0d3..7c420c6 100644
          env_ws.Append(CPPDEFINES=["HAVE_WINSOCK2_H"])
      else:
          env_ws.Append(CPPDEFINES=["HAVE_NETINET_IN_H"])
+diff --git a/servers/rendering/renderer_rd/effects/fsr.h b/servers/rendering/renderer_rd/effects/fsr.h
+index e1766cb..11f7dd0 100644
+--- a/servers/rendering/renderer_rd/effects/fsr.h
++++ b/servers/rendering/renderer_rd/effects/fsr.h
+@@ -45,6 +45,7 @@ public:
+ 	virtual const Span<char> get_label() const final { return "FSR 1.0 Upscale"; }
+ 	virtual void ensure_context(Ref<RenderSceneBuffersRD> p_render_buffers) final {}
+ 	virtual void process(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_source_rd_texture, RID p_destination_texture) final;
++	bool is_usable() { return pipeline.get_rid().is_valid(); } // Not when the driver refused its shader: the picture would stay black.
+ 
+ private:
+ 	enum FSRShaderVariant {
+diff --git a/servers/rendering/renderer_rd/effects/ss_effects.cpp b/servers/rendering/renderer_rd/effects/ss_effects.cpp
+index 6a4b78e..577b4de 100644
+--- a/servers/rendering/renderer_rd/effects/ss_effects.cpp
++++ b/servers/rendering/renderer_rd/effects/ss_effects.cpp
+@@ -1127,6 +1127,20 @@ void SSEffects::gather_ssao(RD::ComputeListID p_compute_list, const RID *p_ao_sl
+ 	RD::get_singleton()->compute_list_add_barrier(p_compute_list);
+ }
+ 
++bool SSEffects::ssao_is_usable() {
++	for (PipelineDeferredRD &pipeline : ss_effects.pipelines) { // The copies of the depth that it works from.
++		if (pipeline.get_rid().is_null()) {
++			return false;
++		}
++	}
++	for (PipelineDeferredRD &pipeline : ssao.pipelines) {
++		if (pipeline.get_rid().is_null()) {
++			return false;
++		}
++	}
++	return true;
++}
++
+ void SSEffects::ssao_allocate_buffers(Ref<RenderSceneBuffersRD> p_render_buffers, SSAORenderBuffers &p_ssao_buffers, const SSAOSettings &p_settings) {
+ 	if (p_ssao_buffers.half_size != ssao_half_size) {
+ 		p_render_buffers->clear_context(RB_SCOPE_SSAO);
+diff --git a/servers/rendering/renderer_rd/effects/ss_effects.h b/servers/rendering/renderer_rd/effects/ss_effects.h
+index c80ac3c..b2cf721 100644
+--- a/servers/rendering/renderer_rd/effects/ss_effects.h
++++ b/servers/rendering/renderer_rd/effects/ss_effects.h
+@@ -141,6 +141,7 @@ public:
+ 		Size2i full_screen_size;
+ 	};
+ 
++	bool ssao_is_usable(); // Not when the driver refused one of its shaders: its picture would stay black, and take the light away.
+ 	void ssao_allocate_buffers(Ref<RenderSceneBuffersRD> p_render_buffers, SSAORenderBuffers &p_ssao_buffers, const SSAOSettings &p_settings);
+ 	void generate_ssao(Ref<RenderSceneBuffersRD> p_render_buffers, SSAORenderBuffers &p_ssao_buffers, uint32_t p_view, RID p_normal_buffer, const Projection &p_projection, const SSAOSettings &p_settings);
+ 
 diff --git a/servers/rendering/renderer_rd/environment/gi.cpp b/servers/rendering/renderer_rd/environment/gi.cpp
 index 3130c76..7dba917 100644
 --- a/servers/rendering/renderer_rd/environment/gi.cpp
@@ -713,6 +762,64 @@ index 3130c76..7dba917 100644
  	/* GI */
  
  	{
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index 028f18d..ae44d3c 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -767,7 +767,7 @@ uint32_t RenderForwardClustered::_setup_environment(const RenderDataRD *p_render
+ 		scene_state.ubo.ssao_light_affect = environment_get_ssao_direct_light_affect(p_render_data->environment);
+ 		uint32_t ss_flags = 0;
+ 		if (p_opaque_render_buffers) {
+-			ss_flags |= environment_get_ssao_enabled(p_render_data->environment) ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO : 0;
++			ss_flags |= environment_get_ssao_enabled(p_render_data->environment) && ss_effects->ssao_is_usable() ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO : 0;
+ 			ss_flags |= environment_get_ssil_enabled(p_render_data->environment) ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL : 0;
+ 			ss_flags |= environment_get_ssr_enabled(p_render_data->environment) ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR : 0;
+ 			ss_flags |= bool(GLOBAL_GET_CACHED(bool, "rendering/lights_and_shadows/contact_shadow/enabled")) ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSCS : 0;
+@@ -1911,7 +1911,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
+ 	uint32_t color_pass_flags = 0;
+ 	Vector<Color> depth_pass_clear;
+ 	bool using_separate_specular = false;
+-	bool using_ssao = !is_reflection_probe && p_render_data->environment.is_valid() && environment_get_ssao_enabled(p_render_data->environment);
++	bool using_ssao = !is_reflection_probe && p_render_data->environment.is_valid() && environment_get_ssao_enabled(p_render_data->environment) && ss_effects->ssao_is_usable();
+ 	bool using_ssr = false;
+ 	bool using_sscs = false;
+ 	bool using_sdfgi = false;
+@@ -5323,7 +5323,15 @@ RenderForwardClustered::RenderForwardClustered() {
+ 		tformat.height = 1024;
+ 		tformat.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT;
+ 		tformat.texture_type = RD::TEXTURE_TYPE_2D;
+-		best_fit_normal.texture = RD::get_singleton()->texture_create(tformat, RD::TextureView());
++		Vector<Vector<uint8_t>> initial;
++		if (best_fit_normal.pipeline.is_null()) {
++			// The driver refused the shader that fills this table. Zeros in it take the direction out of every surface; ones only make it less exact.
++			Vector<uint8_t> texels;
++			texels.resize_initialized(tformat.width * tformat.height);
++			texels.fill(0xff);
++			initial.push_back(texels);
++		}
++		best_fit_normal.texture = RD::get_singleton()->texture_create(tformat, RD::TextureView(), initial);
+ 
+ 		RID shader = best_fit_normal.shader.version_get_shader(best_fit_normal.shader_version, 0);
+ 		ERR_FAIL_COND(shader.is_null());
+@@ -5360,7 +5368,17 @@ RenderForwardClustered::RenderForwardClustered() {
+ 		tformat.height = 128;
+ 		tformat.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_STORAGE_BIT;
+ 		tformat.texture_type = RD::TEXTURE_TYPE_2D;
+-		dfg_lut.texture = RD::get_singleton()->texture_create(tformat, RD::TextureView());
++		Vector<Vector<uint8_t>> initial;
++		if (dfg_lut.pipeline.is_null()) {
++			// The driver refused the shader that fills this table. Zeros in it make all that is lit black; (0, 1) everywhere changes nothing.
++			Vector<uint8_t> texels;
++			texels.resize_initialized(tformat.width * tformat.height * 4);
++			for (int64_t i = 3; i < texels.size(); i += 4) {
++				texels.write[i] = 0x3c; // 1.0 in 16 bits is 0x3c00.
++			}
++			initial.push_back(texels);
++		}
++		dfg_lut.texture = RD::get_singleton()->texture_create(tformat, RD::TextureView(), initial);
+ 
+ 		RID shader = dfg_lut.shader.version_get_shader(dfg_lut.shader_version, 0);
+ 		ERR_FAIL_COND(shader.is_null());
 diff --git a/servers/rendering/renderer_rd/pipeline_cache_rd.cpp b/servers/rendering/renderer_rd/pipeline_cache_rd.cpp
 index 90a0268..2211104 100644
 --- a/servers/rendering/renderer_rd/pipeline_cache_rd.cpp
@@ -727,6 +834,20 @@ index 90a0268..2211104 100644
  	versions = static_cast<Version *>(memrealloc(versions, sizeof(Version) * (version_count + 1)));
  	versions[version_count].framebuffer_id = p_framebuffer_format_id;
  	versions[version_count].vertex_id = p_vertex_format_id;
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+index 38540f4..7a8631e 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+@@ -470,6 +470,9 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 	bool can_use_storage = _render_buffers_can_be_storage();
+ 
+ 	RSE::ViewportScaling3DMode scale_mode = rb->get_scaling_3d_mode();
++	if (scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR && fsr && !fsr->is_usable()) {
++		scale_mode = RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR;
++	}
+ 	bool use_upscaled_texture = rb->has_upscaled_texture() && (scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_FSR2 || scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL);
+ 	SpatialUpscaler *spatial_upscaler = nullptr;
+ 	if (can_use_effects) {
 diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
 index a5157cb..553d0fb 100644
 --- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
@@ -767,7 +888,7 @@ index a5157cb..553d0fb 100644
  
  	render_target_owner.free(p_rid);
 diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
-index eceb8b7..4c77bb1 100644
+index eceb8b7..d12ad03 100644
 --- a/servers/rendering/rendering_device.cpp
 +++ b/servers/rendering/rendering_device.cpp
 @@ -57,6 +57,23 @@
@@ -890,7 +1011,18 @@ index eceb8b7..4c77bb1 100644
  
  	Buffer *buffer = storage_buffer_owner.get_or_null(p_buffer);
  	ERR_FAIL_NULL(buffer);
-@@ -7548,7 +7580,9 @@ void RenderingDevice::_free_transfer_workers() {
+@@ -7383,6 +7415,10 @@ RenderingDevice::TransferWorker *RenderingDevice::_acquire_transfer_worker(uint3
+ 			uint32_t new_staging_buffer_size = Math::next_power_of_2(expected_buffer_size);
+ 			transfer_worker->staging_buffer_size_allocated = new_staging_buffer_size;
+ 			transfer_worker->staging_buffer = driver->buffer_create(new_staging_buffer_size, RDD::BUFFER_USAGE_TRANSFER_FROM_BIT, RDD::MEMORY_ALLOCATION_TYPE_CPU, frames_drawn);
++			if (!transfer_worker->staging_buffer) { // Or it would never ask again, and lose all that is given to it from now on.
++				transfer_worker->staging_buffer_size_allocated = 0;
++				transfer_worker->max_transfer_size = 0;
++			}
+ 		}
+ 	}
+ 
+@@ -7548,7 +7584,9 @@ void RenderingDevice::_free_transfer_workers() {
  	for (uint32_t i = 0; i < transfer_worker_pool_size; i++) {
  		TransferWorker *worker = transfer_worker_pool[i];
  		driver->fence_free(worker->command_fence);

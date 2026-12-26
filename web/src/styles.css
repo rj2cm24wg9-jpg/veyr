@@ -746,9 +746,20 @@ input {
   margin-left: 3px;
   color: var(--bone);
 }
+/* off the strip: an arrow for the way to turn, and the distance kept whole inside the faded ends */
 .vm-cobj.edge {
-  opacity: 0.6;
+  left: 12%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-inline: 4px;
+  transform: none;
+  background: rgba(14, 11, 9, 0.88);
 }
+.vm-cobj.edge[data-turn="right"] { left: auto; right: 12%; flex-direction: row-reverse; }
+.vm-cobj.edge small { margin: 0; }
+.vm-cobj.edge::before { content: ""; border: 5px solid transparent; border-right-color: currentColor; border-left-width: 0; }
+.vm-cobj.edge[data-turn="right"]::before { border-left: 5px solid currentColor; border-right-width: 0; }
 /* Within 10 m the objective diamond pulses antique gold. Farther out it stays the quiet mark. */
 .vm-cobj.is-near {
   color: var(--gold);
@@ -2535,6 +2546,7 @@ input {
 
 .vm-party {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long realm name is cut short, never pushes its code out of the panel */
   gap: 3px;
   margin-top: 3px;
   padding-top: 5px;
@@ -2557,6 +2569,7 @@ input {
   white-space: nowrap;
 }
 .vm-party-head em {
+  flex-shrink: 0;
   font-style: normal;
   color: var(--gold);
 }

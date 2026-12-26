@@ -1,8 +1,15 @@
 import * as THREE from "three";
+import { Falling, FALLING } from "../look/falling.ts";
+import { Lightning } from "../look/lightning.ts";
+import { Roofs } from "../look/roofs.ts";
+import { POOL_RAIN } from "../look/water.ts";
+import { installWeathered, SKY_NOW, tellGround } from "../look/weathered.ts";
 import { DriftLayer } from "./drift.ts";
+import type { Quality } from "./gfx.ts";
 import { GROUND_SKY } from "./ground.ts";
 import { snowTracks } from "./snowtracks.ts";
-import { tag } from "./tag.ts";
+
+export { FLAKE_MAX, flakeSprite } from "../look/flake.ts";
 
 /** Cheap, data-only atmosphere knobs per land. The weather itself is systems/weather.ts. */
 export type AtmosphereProfile = {
@@ -25,7 +32,7 @@ export type WeatherKind = "clear" | "rain" | "snow";
 
 /** Seconds (time constants) for the ground to soak in the rain, and to dry once it stops. */
 export const SOAK_S = 5;
-export const DRY_S = 50;
+export const DRY_S = 80;
 
 /**
  * How wet the ground is after `dt` seconds under `rain` (0..1). It soaks fast and dries slowly, so puddles and
@@ -44,6 +51,9 @@ export const FROST_S = 900;
 /** How much rain a thaw's meltwater drips are worth, to the puddles' rings. */
 export const DRIP = 0.3;
 
+/** Ground wetter than this is soft enough to take a footprint with no snow on it. */
+export const MUD_SOFT = 0.15;
+
 /** How deep the snow lies after `dt` seconds (0..1): it builds while it falls and keeps as long as it freezes. */
 export function lieStep(lie: number, snow: number, frozen: boolean, rain: number, dt: number): number {
   const fall = Math.min(1, Math.max(0, snow) * 1.4);
@@ -54,29 +64,26 @@ export function lieStep(lie: number, snow: number, frozen: boolean, rain: number
   return lie + (to - lie) * (1 - Math.exp(-Math.max(0, dt) / tau));
 }
 
-/** A cheap repeatable 0..1 for drop `k`, stream `n`. */
-function h01(k: number, n: number): number {
-  const v = Math.sin(k * 127.1 + n * 311.7) * 43758.5453;
-  return v - Math.floor(v);
-}
+/** What the frame knows that the weather layer needs, when there is a picture to draw. */
+export type WeatherFrame = { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera; quality: Quality; /** the last stroke's glow, 1 as it lands */ glow: number };
 
 /**
- * One batched, camera-following precipitation layer: a single draw call whichever kind is falling.
- * It only draws; the rules live in systems/weather.ts. Drops keep their place in the world while the
- * camera moves through them (each one wraps inside a box around the camera), fall at their own speed,
- * and lean with the wind. `amount` thins the layer by drawing fewer of them.
+ * One batched, camera-following precipitation layer, and the one place that tells the world how wet, how white and how
+ * lit by lightning it is. It only draws; the rules live in systems/weather.ts. The drops themselves are in look/falling.ts:
+ * they keep their place in the world while the camera moves through them, fall at their own speed, and lean with the wind.
+ * `amount` thins the layer by drawing fewer of them.
  */
 export class WeatherScaffold {
-  readonly root = tag(new THREE.Group(), "fx");
-  private readonly rain: THREE.LineSegments;
-  private readonly snow: THREE.Points;
+  readonly root: THREE.Group;
+  private readonly falling: Falling;
+  private readonly bolts: Lightning;
+  private readonly roofs = new Roofs();
   /** leaves and pollen on the wind, in the lands that have living woods */
   readonly leaves: DriftLayer;
+  private tier: Quality;
   private kind: WeatherKind = "clear";
   private amount = 1;
   private wind = 0;
-  private fall = 0;
-  private drift = 0;
   /** ground mist under the open sky, or -1 where the weather does not reach the ground (roofed, menus, fixed air) */
   private mist = -1;
   private wet = 0;
@@ -85,33 +92,16 @@ export class WeatherScaffold {
   private frozen = false;
   private wetAt = -1;
   private wetX = Infinity;
-  private readonly rainN: number;
-  private readonly snowN: number;
-  private readonly rainPos: Float32Array;
-  private readonly snowPos: Float32Array;
-  private readonly rainOpacity: number;
+  private readonly ahead = new THREE.Vector3();
 
   constructor(quality: string) {
-    // WEATHER-01: was 96/160/240 streaks, which read as a few scratches on the lens rather than as rain
-    this.rainN = quality === "low" ? 260 : quality === "medium" ? 520 : 900;
-    this.snowN = Math.floor(this.rainN * 0.8);
-    this.rainOpacity = quality === "low" ? 0.26 : 0.34;
-    this.rainPos = new Float32Array(this.rainN * 6);
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute("position", new THREE.BufferAttribute(this.rainPos, 3));
-    this.rain = tag(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb9d3e5, transparent: true, opacity: this.rainOpacity, depthWrite: false, fog: false })), "fx");
-    this.rain.frustumCulled = false;
-    this.rain.visible = false;
-    this.root.add(this.rain);
-    this.snowPos = new Float32Array(this.snowN * 3);
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute("position", new THREE.BufferAttribute(this.snowPos, 3));
-    this.snow = tag(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xf2f5ed, size: quality === "low" ? 0.16 : 0.2, transparent: true, opacity: 0.7, depthWrite: false, fog: false })), "fx");
-    this.snow.frustumCulled = false;
-    this.snow.visible = false;
-    this.root.add(this.snow);
+    installWeathered();
+    this.tier = quality in FALLING ? (quality as Quality) : "high";
+    this.falling = new Falling(this.tier);
+    this.bolts = new Lightning(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.leaves = new DriftLayer(quality);
-    this.root.add(this.leaves.points);
+    this.root = this.falling.root;
+    this.root.add(this.bolts.mesh, this.leaves.points);
   }
 
   /**
@@ -125,19 +115,11 @@ export class WeatherScaffold {
     this.kind = a < 0.02 ? "clear" : kind;
     this.amount = a;
     this.wind = Math.min(1, Math.max(0, wind));
-    this.rain.visible = this.kind === "rain";
-    this.snow.visible = this.kind === "snow";
-    if (this.kind === "rain") {
-      this.rain.geometry.setDrawRange(0, Math.max(2, Math.floor(this.rainN * a) * 2));
-      (this.rain.material as THREE.LineBasicMaterial).opacity = this.rainOpacity * (0.75 + 0.25 * a);
-    } else if (this.kind === "snow") {
-      this.snow.geometry.setDrawRange(0, Math.max(1, Math.floor(this.snowN * a)));
-    }
   }
 
   /** how many drops or flakes are drawn this frame (0 when the sky is dry) */
   drawn(): number {
-    return this.kind === "rain" ? Math.floor(this.rainN * this.amount) : this.kind === "snow" ? Math.floor(this.snowN * this.amount) : 0;
+    return this.falling.count(this.kind, this.amount);
   }
 
   /** The ground's side of the weather: wetness with a memory, rings while it rains, mist. See engine/ground.ts. */
@@ -157,7 +139,9 @@ export class WeatherScaffold {
     if (!this.frozen && this.lie > 0.05) this.wet = Math.max(this.wet, Math.min(0.75, this.lie));
     GROUND_SKY.uGrSnow.value = open && this.lie > 0.01 ? this.lie : 0;
     snowTracks.follow(center.x, center.z);
-    snowTracks.age(dt, GROUND_SKY.uGrSnow.value, snow > 0.02, this.frozen, rain);
+    // wet earth takes prints too (engine/ground.ts draws them in the mud): the same map, pressed by the same walkers
+    const soft = open && this.wet > MUD_SOFT ? 0.06 : 0;
+    snowTracks.age(dt, Math.max(GROUND_SKY.uGrSnow.value, soft), snow > 0.02, this.frozen, rain);
     GROUND_SKY.uGrWet.value = open && this.wet > 0.01 ? this.wet : 0;
     // a thaw drips: the odd ring on the meltwater though nothing is falling
     const drip = open && !this.frozen && this.lie > 0.05 ? DRIP : 0;
@@ -169,47 +153,36 @@ export class WeatherScaffold {
     d.y = (d.y + dt * (0.14 + this.wind * 0.5)) % 2048;
   }
 
-  update(dt: number, center: THREE.Vector3, time: number) {
+  /** Everything else under the sky: the same wetness and snow, for stone, wood, thatch, leaves and people. */
+  private tell(time: number) {
+    SKY_NOW[0] = GROUND_SKY.uGrWet.value;
+    SKY_NOW[1] = GROUND_SKY.uGrSnow.value;
+    SKY_NOW[2] = POOL_RAIN.value = this.mist >= 0 && this.kind === "rain" ? this.amount : 0;
+    SKY_NOW[3] = time % 3600;
+    SKY_NOW[13] = this.wind;
+    tellGround();
+  }
+
+  update(dt: number, center: THREE.Vector3, time: number, frame?: WeatherFrame) {
     this.soak(center, time);
-    this.leaves.update(Math.min(0.1, Math.max(0, dt)), center, this.kind === "snow");
-    if (this.kind === "clear") return;
-    const d = Math.min(0.1, Math.max(0, dt));
-    const W = 26, H = 16;
-    if (this.kind === "rain") {
-      const p = this.rainPos;
-      const speed = 17 + this.wind * 7;
-      this.fall = (this.fall + d * speed) % 4096;
-      this.drift = (this.drift + d * this.wind * 9) % 4096;
-      // the streak points along the drop's travel: straight down in still air, raked by a gale
-      const lx = -(0.06 + this.wind * 0.62), lz = -(0.03 + this.wind * 0.2);
-      const n = Math.floor(this.rainN * this.amount);
-      for (let k = 0; k < n; k++) {
-        const i = k * 6;
-        const s = 0.8 + h01(k, 3) * 0.5;
-        let x = (h01(k, 1) * W - this.drift * s - center.x) % W; if (x < 0) x += W;
-        let z = (h01(k, 2) * W - this.drift * 0.32 * s - center.z) % W; if (z < 0) z += W;
-        let y = (h01(k, 4) * H - this.fall * s - center.y) % H; if (y < 0) y += H;
-        const len = 0.7 + h01(k, 5) * 0.6;
-        p[i] = center.x + x - W / 2; p[i + 1] = center.y + y - H * 0.4; p[i + 2] = center.z + z - W / 2;
-        p[i + 3] = p[i] + lx * len; p[i + 4] = p[i + 1] - len; p[i + 5] = p[i + 2] + lz * len;
-      }
-      (this.rain.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
-    } else {
-      const p = this.snowPos;
-      this.fall = (this.fall + d * 1.5) % 4096;
-      this.drift = (this.drift + d * this.wind * 3.5) % 4096;
-      const n = Math.floor(this.snowN * this.amount);
-      for (let k = 0; k < n; k++) {
-        const i = k * 3;
-        const s = 0.7 + h01(k, 3) * 0.6;
-        let x = (h01(k, 1) * W - this.drift * s - center.x) % W; if (x < 0) x += W;
-        let z = (h01(k, 2) * W - center.z) % W; if (z < 0) z += W;
-        let y = (h01(k, 4) * H - this.fall * s - center.y) % H; if (y < 0) y += H;
-        p[i] = center.x + x - W / 2 + Math.sin(time * 0.7 + k) * 0.5;
-        p[i + 1] = center.y + y - H * 0.4;
-        p[i + 2] = center.z + z - W / 2 + Math.cos(time * 0.5 + k * 1.7) * 0.4;
-      }
-      (this.snow.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+    const d = Math.min(0.1, Math.max(0, dt)), open = this.mist >= 0;
+    this.leaves.update(d, center, this.kind === "snow");
+    if (frame && frame.quality !== this.tier) {
+      this.tier = frame.quality;
+      this.falling.retier(frame.quality);
     }
+    this.bolts.update(d, frame?.glow ?? 0, center, frame?.camera);
+    const soaked = GROUND_SKY.uGrWet.value, white = GROUND_SKY.uGrSnow.value;
+    if (frame) {
+      frame.camera.getWorldDirection(this.ahead);
+      if (this.tier !== "low" && (this.kind !== "clear" || soaked > 0.05 || white > 0.05)) this.roofs.look(frame.renderer, frame.scene, center, time);
+      else this.roofs.rest();
+    }
+    // a storm's shelf comes up as it gathers: heavy rain and a gale together
+    const storm = open && this.kind === "rain" ? Math.min(1, Math.max(0, (this.amount - 0.72) * 6)) * Math.min(1, Math.max(0, (this.wind - 0.45) * 4)) : 0;
+    this.falling.shelf.value += (storm - this.falling.shelf.value) * (1 - Math.exp(-d / 3));
+    this.tell(time);
+    const reach = 7 / (Math.hypot(this.ahead.x, this.ahead.z) || 1);
+    this.falling.update(d, center, { x: center.x + this.ahead.x * reach, z: center.z + this.ahead.z * reach }, time, this.kind, this.amount, this.wind, soaked, open);
   }
 }

@@ -544,8 +544,10 @@ test("GP-mining: the migration can be run twice and restores only the mining fea
     await pg.exec(sql);
     await pg.exec(sql);
     const { rows } = await pg.query("select id, x, z, tier, hits, drops from vm_mine_defs order by id");
-    assert.equal(rows.length, SEAMS.length);
-    for (const s of SEAMS) {
+    // the cave seams came later, with CAVES-01.sql (checked in caves01.test.mjs); this rollout carries the rest
+    const shipped = SEAMS.filter((s) => !s.zone.startsWith("cave_"));
+    assert.equal(rows.length, shipped.length);
+    for (const s of shipped) {
       const row = rows.find((r) => r.id === s.id);
       const d = ORES[s.ore];
       assert.ok(Math.abs(row.x - (ZONES[s.zone].ox + s.x)) < 0.002);
@@ -1991,6 +1993,48 @@ test("GP-quests: the owner's migration matches schema.sql and can be run twice",
   assert.deepEqual(rows, QUESTS.filter((x) => x.shared).map((x) => x.id).sort());
 });
 
+test("Chapter II: two players take Maren's Name from Holt, lay her row to rest and are each paid once", async () => {
+  const mission = QUESTS.find((x) => x.id === "q_marens_name");
+  const holt = ["kingdom", -16.38, 15.99];
+  const { a, b } = await duo("Maren");
+  for (const s of [a, b]) {
+    await setXp(s.c.id, LEVEL_XP[mission.level - 1]);
+    await place(s.c.id, a.w.id, ...holt);
+  }
+  await assert.rejects(q(a, mission.id, "start"), /another quest comes first/);
+  for (const s of [a, b]) {
+    await db.pg.query("update vm_characters set quests = quests || '{\"q_keep\":{\"s\":4,\"b\":0,\"done\":true}}'::jsonb where id = $1", [s.c.id]);
+  }
+  assert.equal((await q(a, mission.id, "start")).party, 1);
+  assert.equal((await questOf(b, mission.id)).s, 0);
+  await assert.rejects(q(a, mission.id, "step"), /not yet/i);
+  await place(a.c.id, a.w.id, "waste", -28, -112);
+  assert.equal((await q(a, mission.id, "step")).step, 1);
+  assert.equal((await questOf(b, mission.id)).s, 1);
+  await assert.rejects(q(a, mission.id, "step"), /not yet/i);
+  for (const [killer, mate, key] of [[a, b, "ws1"], [b, a, "ws2"]]) {
+    const [, kind, x, z, zone] = MOB_SPAWNS.find((m) => m[0] === key);
+    assert.equal(kind, "skeleton");
+    await place(mate.c.id, a.w.id, zone, x, z);
+    assert.equal((await loot(killer, key)).shared, 1);
+  }
+  assert.equal((await q(a, mission.id, "step")).step, 2);
+  assert.equal((await questOf(b, mission.id)).s, 2);
+  // the last step is Holt's: told from the Wasteland it is refused, told at his forge it pays
+  await assert.rejects(q(a, mission.id, "step"), /not yet/i);
+  await place(a.c.id, a.w.id, ...holt);
+  const before = await Promise.all([me(a), me(b)]);
+  assert.equal((await q(a, mission.id, "step")).done, true);
+  for (const [i, s] of [a, b].entries()) {
+    assert.equal((await questOf(s, mission.id)).done, true);
+    const after = await me(s);
+    assert.equal(after.xp - before[i].xp, mission.rewards.xp);
+    assert.equal(count(after.items, "coin_crown") - count(before[i].items, "coin_crown"), mission.rewards.crowns);
+    assert.equal(count(after.items, "mat_grave_iron") - count(before[i].items, "mat_grave_iron"), 2);
+  }
+  await assert.rejects(q(a, mission.id, "step"), /quest is done/);
+});
+
 test("Chapter II: two players take and complete The Last Drummer and are each paid once", async () => {
   const mission = QUESTS.find((x) => x.id === "q_last_drummer");
   const { a, b } = await duo("Drummer");
@@ -2486,6 +2530,8 @@ test("GP-craft-level: the owner's migration is items.ts's levels, and runs twice
   await db.exec("update vm_recipes set level = 1");
   await db.exec(sql);
   await db.exec(sql);
+  // the cave recipes and their levels came later, with CAVES-01.sql: a realm runs both, in order
+  await db.exec(readFileSync(new URL("./migrations/CAVES-01.sql", import.meta.url), "utf8"));
   for (const r of RECIPES) assert.equal((await one("select level from vm_recipes where id = $1", [r.id])).level, r.level ?? 1, r.id);
 });
 

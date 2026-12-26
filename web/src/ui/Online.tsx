@@ -4,6 +4,8 @@ import { ITEMS } from "../game/data/items";
 import { importLegacySolo, importLocalSaves } from "../net/migrate";
 import { Realm, normalizeCode, type CharacterJson, type EnterJson, type Profile, type WorldCard } from "../net/realm";
 import { Glyph } from "./icons";
+import { KeyQr } from "./KeyQr";
+import { onlineStatusLabel } from "./onlineStatusLabel";
 
 /**
  * Online play: My Characters → Worlds → Create World (shows the code) / Join World (enter a code).
@@ -73,6 +75,18 @@ let joinLink = (() => {
   }
 })();
 export const hasJoinLink = () => joinLink.length === 6;
+
+/** A key scanned from another device's screen (`#key=…`), taken off the address bar at once. Settings offers it; nothing is switched unasked. */
+let scannedKey = (() => {
+  try {
+    const m = /^#key=(VM1\.[0-9a-f.-]+)$/i.exec(location.hash);
+    if (m) history.replaceState(history.state, "", location.pathname + location.search);
+    return m?.[1] ?? "";
+  } catch {
+    return "";
+  }
+})();
+export const hasScannedKey = () => scannedKey !== "";
 
 function hourText(h: number) {
   return h >= 20.5 || h < 5.5 ? "night" : h < 7.5 ? "dawn" : h < 17.5 ? "day" : "dusk";
@@ -332,17 +346,20 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
   );
 
   let body: React.ReactNode = null;
-  if (phase === "loading" || phase === "busy")
+  if (phase === "loading" || phase === "busy") {
+    const wait = phase === "busy" ? busyText : solo ? "Opening your worlds on this device…" : "Reaching the realm…";
     body = (
       <>
         {head(phase === "busy" ? "" : "Play", back)}
-        <div className="vm-wait">{phase === "busy" ? busyText : solo ? "Opening your worlds on this device…" : "Reaching the realm…"}</div>
+        <div className="vm-wait" role="status" aria-label={wait}>{wait}</div>
       </>
     );
-  else if (phase === "nobackend")
+  } else if (phase === "nobackend") {
+    const offline = onlineStatusLabel(null, true);
     body = (
       <>
         {head("Play", back)}
+        <p className="vm-sub" role="status" aria-label={offline}>{offline}</p>
         <p className="vm-sub">Online worlds are not set up on this build. Single Player still works, and keeps your saves on this device.</p>
         <div className="vm-row">
           <button className="vm-mbtn" onClick={back}>
@@ -351,10 +368,12 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
         </div>
       </>
     );
-  else if (phase === "error")
+  } else if (phase === "error") {
+    const lost = solo ? null : onlineStatusLabel(null);
     body = (
       <>
         {head("Play", back)}
+        {lost && <p className="vm-sub" role="status" aria-label={lost}>{lost}</p>}
         <p className="vm-err">{err}</p>
         <div className="vm-row">
           <button className="vm-mbtn" onClick={back}>
@@ -366,7 +385,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
         </div>
       </>
     );
-  else if (phase === "worlds" && char)
+  } else if (phase === "worlds" && char)
     body = (
       <>
         {head(solo ? "Your Worlds" : "Worlds", () => setPhase("chars"))}
@@ -375,33 +394,37 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
         </p>
         <div className="vm-cards vm-scroll">
           {profile?.worlds.length === 0 && <p className="vm-sub">{solo ? "No world yet. Start one: it lives on this device and plays offline." : "No worlds yet. Create one and give the code to your friends, or join theirs."}</p>}
-          {profile?.worlds.map((w) => (
-            <div key={w.id} className="vm-card">
-              <div className="vm-card-main">
-                <b>
-                  {w.name} {!solo && <code>{w.code}</code>}
-                </b>
-                <span>
-                  {solo ? "" : `${w.players}/${w.max} players${w.online ? ` · ${w.online} here now` : ""} · `}Day {w.day}, {hourText(w.hour)}
-                  {w.cookie ? " · Cookie defeated" : ""}
-                </span>
-              </div>
-              <div className="vm-card-actions">
-                <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds")}>
-                  Play
-                </button>
-                {confirmDel === w.id ? (
-                  <button className="vm-mbtn small danger" onClick={() => dropWorld(w)}>
-                    {w.mine ? "Really delete" : "Really leave"}
+          {profile?.worlds.map((w) => {
+            const presence = solo ? null : onlineStatusLabel(w.online);
+            return (
+              <div key={w.id} className="vm-card">
+                <div className="vm-card-main">
+                  <b>
+                    {w.name} {!solo && <code>{w.code}</code>}
+                  </b>
+                  <span>
+                    {solo ? "" : `${w.players}/${w.max} players · `}Day {w.day}, {hourText(w.hour)}
+                    {w.cookie ? " · Cookie defeated" : ""}
+                  </span>
+                  {presence && <span role="status" aria-label={presence}>{presence}</span>}
+                </div>
+                <div className="vm-card-actions">
+                  <button className="vm-mbtn small primary" onClick={() => enter(`Entering ${w.name}…`, () => realm!.enter(w.id, char.id), "worlds")}>
+                    Play
                   </button>
-                ) : (
-                  <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(w.id); }} aria-label={(w.mine ? "Delete " : "Leave ") + w.name}>
-                    {w.mine ? "Delete" : "Leave"}
-                  </button>
-                )}
+                  {confirmDel === w.id ? (
+                    <button className="vm-mbtn small danger" onClick={() => dropWorld(w)}>
+                      {w.mine ? "Really delete" : "Really leave"}
+                    </button>
+                  ) : (
+                    <button className="vm-mbtn small" onClick={(e) => { e.currentTarget.blur(); setConfirmDel(w.id); }} aria-label={(w.mine ? "Delete " : "Leave ") + w.name}>
+                      {w.mine ? "Delete" : "Leave"}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         {err && <p className="vm-err">{err}</p>}
         <div className="vm-row">
@@ -600,8 +623,9 @@ export function PlayerKey() {
   const [realm, setRealm] = useState<Realm | null>(null);
   const [key, setKey] = useState("");
   const [show, setShow] = useState(false);
-  const [paste, setPaste] = useState("");
-  const [msg, setMsg] = useState("");
+  const [paste, setPaste] = useState(scannedKey);
+  const [scan, setScan] = useState(false);
+  const [msg, setMsg] = useState(scannedKey && "A key from your other device is ready below. Use this key to play its characters here.");
   /** Switching away from a key that has characters or worlds asks first. */
   const [confirm, setConfirm] = useState(false);
   const [prev, setPrev] = useState("");
@@ -626,6 +650,7 @@ export function PlayerKey() {
       setKey(realm.deviceKey);
       setPrev(realm.previousKey);
       setPaste("");
+      scannedKey = "";
       setConfirm(false);
       setMsg("This device now plays as that key. Your previous key is kept here: Switch back undoes this.");
     } catch (e) {
@@ -664,6 +689,10 @@ export function PlayerKey() {
           <button className="vm-mbtn small" onClick={async () => setMsg((await copyText(key)) ? "Copied." : "Could not copy.")}>
             Copy key
           </button>
+          <button className="vm-mbtn small" onClick={() => setScan(true)}>
+            Show code to scan
+          </button>
+          {scan && <KeyQr playerKey={key} close={() => setScan(false)} />}
         </div>
       ) : (
         <p>No key yet: it is made the first time you press Play.</p>

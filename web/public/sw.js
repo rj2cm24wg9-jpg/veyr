@@ -61,8 +61,8 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
     return;
   }
-  // art and models keep their names between releases: show the kept copy now, fetch a newer one for next time
-  if (own && /^\/(art|models)\//.test(url.pathname)) {
+  // art, models and textures keep their names between releases: show the kept copy now, fetch a newer one for next time
+  if (own && /^\/(art|models|textures)\//.test(url.pathname)) {
     e.respondWith(
       caches.match(req, { ignoreVary: true }).then((hit) => {
         const fresh = fetch(req).then((res) => keep(req, res));
@@ -73,10 +73,10 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  // everything else (icons, manifest): network first, kept copy if that fails
+  // everything else (icons, manifest, the texture decoder): network first, the kept copy if that fails or the host refuses
   e.respondWith(
     fetch(req)
-      .then((res) => keep(req, res))
+      .then(async (res) => (res.status >= 400 && (await caches.match(req, { ignoreVary: true }))) || keep(req, res))
       .catch(async () => (await caches.match(req, { ignoreVary: true })) ?? Response.error()),
   );
 });

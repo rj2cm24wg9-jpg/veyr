@@ -1,3 +1,4 @@
+import { puddles, type Puddle } from "../../look/puddles.ts";
 import * as THREE from "three";
 import { surface } from "../../engine/surface.ts";
 import { tag } from "../../engine/tag";
@@ -447,26 +448,17 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
   }
   // puddles: black and shining
   {
-    const parts: THREE.BufferGeometry[] = [];
+    const spots: Puddle[] = [];
     const pr = rng(88);
     for (let i = 0; i < 26; i++) {
       const x = -18 + pr() * 36;
       const z = 15 + pr() * 41;
       if (Math.abs(x) > 13 && z < 30) continue;
-      const g = new THREE.CircleGeometry(0.8 + pr() * 1.6, 12);
-      const p = g.getAttribute("position");
-      for (let k = 1; k < p.count; k++) {
-        const s = 0.75 + noise2(p.getX(k) * 2 + i, p.getY(k) * 2) * 0.5;
-        p.setXY(k, p.getX(k) * s, p.getY(k) * s * (0.6 + pr() * 0.02));
-      }
-      g.rotateX(-Math.PI / 2);
-      g.rotateY(pr() * 6);
-      g.translate(X + x, 0.012, z);
-      parts.push(g);
+      const r = 0.8 + pr() * 1.6;
+      for (let k = 0; k < 13; k++) pr(); // each keeps the place it has always had
+      spots.push({ x: X + x, z, r, turn: pr() * 6 });
     }
-    const m = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.07, metalness: 0, vertexColors: true }));
-    m.receiveShadow = true;
-    root.add(m);
+    root.add(puddles(spots, 0.012));
   }
 
   // ------------------------------------------------------------ the barracks, west (x -34..-20, z 32..48)
@@ -878,33 +870,6 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
     root.add(sky);
   }
 
-  // ------------------------------------------------------------ rain: streaks that follow you under the open sky
-  const RAIN_H = 24;
-  const rain = new THREE.LineSegments(
-    (() => {
-      const n = 900;
-      const pos = new Float32Array(n * 2 * 2 * 3);
-      const rr = rng(3);
-      for (let i = 0; i < n; i++) {
-        const x = (rr() - 0.5) * 50;
-        const z = (rr() - 0.5) * 50;
-        const y = rr() * RAIN_H;
-        const len = 0.6 + rr() * 0.5;
-        for (const off of [0, RAIN_H]) {
-          const o = (i * 2 + (off ? 1 : 0)) * 6;
-          pos.set([x, y + off, z, x + 0.08, y + off - len, z + 0.05], o);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      return g;
-    })(),
-    new THREE.LineBasicMaterial({ color: 0x8e98a4, transparent: true, opacity: 0.32, depthWrite: false }),
-  );
-  rain.frustumCulled = false;
-  rain.name = "rain";
-  tag(rain, "fx");
-  root.add(rain);
   // a little splash shimmer on the arena floor (glows that never move)
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2 + 0.4;
@@ -1018,13 +983,6 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
     if (cryptCheckAt > 0 && t >= cryptCheckAt) {
       cryptCheckAt = -1;
       if (!env.flag("crypt")) env.say("The chain will not move. Something holds it from below.");
-    }
-    // rain falls where the sky is open
-    const p = me ?? env.players()[0];
-    if (p) {
-      const open = ceiling(p.x, p.z) > 10;
-      rain.visible = open;
-      if (open) rain.position.set(p.x, -((t * 15) % RAIN_H) - 1, p.z);
     }
   };
 

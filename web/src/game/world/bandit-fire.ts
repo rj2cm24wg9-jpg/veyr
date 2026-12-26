@@ -30,7 +30,7 @@ type Flame = Object3D & {
 };
 const isFlame = (o: Object3D): o is Flame => typeof (o as Partial<Flame>).setType === "function";
 
-/** A sack of somebody's grain: flat-footed, slumped at the belly, gathered and tied at the neck. Drawn with the tents. */
+/** A sack of somebody's grain: flat-footed, slumped at the belly, gathered and tied at the neck. Drawn with the tents. Returns the sack and its cord. */
 export function banditSack(put: typeof Put, ctx: Ctx, f: Frame, lean: number) {
   const g = new LatheGeometry([[0, 0], [0.23, 0], [0.29, 0.13], [0.27, 0.29], [0.17, 0.43], [0.06, 0.5], [0.12, 0.6]].map(([r, y]) => new Vector2(r, y)), 12);
   const p = g.getAttribute("position");
@@ -50,7 +50,9 @@ export function banditSack(put: typeof Put, ctx: Ctx, f: Frame, lean: number) {
   const cloth = new Color(0x8c7450), dirt = new Color(0x4e3f2c), out = new Color();
   tint(g, (x, y, z) => out.copy(dirt).lerp(cloth, Math.min(1, 0.25 + y * 3.2) * (y > 0.35 ? 0.8 + 0.2 * Math.cos(Math.atan2(z, x) * 6) : 1)));
   put(ctx, "flat", g, f, 0, 0, 0);
-  put(ctx, "flat", new CylinderGeometry(0.075, 0.075, 0.03, 8), f, lean * 0.25, 0.5, 0, 0, 0, 0, 0x2e241a, false);
+  const cord = new CylinderGeometry(0.075, 0.075, 0.03, 8);
+  put(ctx, "flat", cord, f, lean * 0.25, 0.5, 0, 0, 0, 0, 0x2e241a, false);
+  return [g, cord];
 }
 
 /**
@@ -62,6 +64,12 @@ export function fireMood(t: number) {
   const since = (t + 2 * Math.sin(t * 0.11)) % 7.3, leap = since < 2.4 ? 0.42 * Math.min(1, since * 5) * Math.exp(-since * 1.7) : 0;
   const shiver = 0.1 * Math.sin(t * 9.7 + 2 * Math.sin(t * 2.3)) + 0.07 * Math.sin(t * 15.1 + 1.7) + 0.05 * Math.sin(t * 23.3 + Math.sin(t * 5.1));
   return { burn: 1 + breath + leap, glow: 1 + breath * 0.6 + shiver };
+}
+
+/** What an armful of wood does to it, `t` seconds after the bell: up as somebody gets to it, and slowly down again. */
+export function fireFed(t: number) {
+  const s = (a: number, b: number) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+  return s(0.7, 1.5) * (1 - s(4.5, 9));
 }
 
 /**
@@ -79,7 +87,7 @@ const BEACON = [
   { x: 1.8, y: 8, z: 0.8, size: 15, color: 0x9c4418 },
 ];
 
-export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat | null = null, places: Place[] = []) {
+export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat | null = null, places: Place[] = [], camp = 0) {
   const r = rng(916);
   for (let k = 0; k < 11; k++) {
     const q = ((k + (r() - 0.5) * 0.5) / 11) * Math.PI * 2, s = 0.17 + r() * 0.1, out = 0.74 + r() * 0.1;
@@ -105,19 +113,36 @@ export function buildBanditFire(put: typeof Put, ctx: Ctx, f: Frame, seat: Seat 
   ctx.smoke.push(...column.slice(1));
   for (const g of BEACON) ctx.glows.push({ x: anchor.x + g.x, y: anchor.y + g.y, z: anchor.z + g.z, size: g.size, color: g.color });
 
-  let tended: Flame | null = null, warmth: FireWarmth | null = null;
+  let tended: Flame | null = null, warmth: FireWarmth | null = null, rung = Infinity;
   return {
     smoke: column,
-    /** Whether a bandit is on his feet within `r` of a place. */
-    foe: (at: Vector3, r: number) => !!warmth?.foe(at, r),
+    /** Whether a bandit is, or for all we know may be, on his feet within `r` of a place: all `camp` of them must be known first. */
+    foe: (at: Vector3, r: number) => !warmth || warmth.known < camp || warmth.foe(at, r),
+    /** Whether one we have seen is. */
+    seen: (at: Vector3, r: number) => !!warmth && warmth.foe(at, r),
+    /** The toll bell has gone at `at`. With a bandit about, the camp stands to and the fire is fed. */
+    ring(at: Vector3) {
+      if (!warmth?.foe(anchor, 22)) return !warmth || warmth.known < camp ? "unsure" as const : "nobody" as const;
+      warmth.hear(at, 7);
+      rung = 0;
+      return "camp" as const;
+    },
+    /** He who rang comes on: they look to him now, at `at`. */
+    face: (at: Vector3) => warmth?.hear(at, 5),
+    /** He has turned back: they go about their business, and the fire burns down. */
+    settle() {
+      warmth?.hush();
+      if (rung > 1.5) rung = Math.max(rung, 4.5);
+    },
     /** Finds the flame the game lit here and makes a campfire of it. Cheap to call every frame. */
     tend(root: Object3D, dt = 0, t = 0) {
       if (warmth?.parent !== root) root.add(warmth = new FireWarmth(anchor, seat, places));
       warmth.tend(root, dt, t);
       if (tended?.parent === root) {
-        const { burn, glow } = fireMood(t);
-        tended.intensity = burn;
-        tended.lightStrength = FLAME.light * glow;
+        const { burn, glow } = fireMood(t), fed = fireFed(rung += dt);
+        tended.intensity = burn * (1 + 1.5 * fed);
+        tended.lightStrength = FLAME.light * glow * (1 + 0.9 * fed);
+        tended.embers = FLAME.embers * (1 + 2 * fed);
         return;
       }
       const flame = root.children.find((o): o is Flame => isFlame(o) && Math.hypot(o.position.x - anchor.x, o.position.z - anchor.z) < 0.5);

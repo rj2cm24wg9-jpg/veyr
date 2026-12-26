@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Float32BufferAttribute } from "three";
 import { Matrix4, Vector3, type BufferAttribute } from "three";
-import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, postBoards, groundBoards, wanted } from "./hearthfen-stock.ts";
+import { AWAY_MS, STOCK, Stock, UNITS, buildTags, buildBoard, BOARD_FACES, postBoards, groundBoards, recipeBoards, wanted } from "./hearthfen-stock.ts";
 import { Closing, LONG, buildClosing } from "./hearthfen-closing.ts";
 import { unpackMarket } from "./hearthfen-market.ts";
 
@@ -276,6 +276,17 @@ describe("buying from Corrin", () => {
     const market = readFileSync(new URL("./hearthfen-market.ts", import.meta.url), "utf8");
     assert.match(market, /postBoards\(/);
     assert.match(market, /groundBoards\(/);
+  });
+  it("keeps the recipe slate's one face out, two-sided, left of the stall and off the ground", () => {
+    const boards = recipeBoards(new Matrix4()).map((m) => buildBoard([0, 0, 1, 1], [0, 0], m, new Stock(), false, true));
+    const faces = boards.map((b) => {
+      assert.equal(b.corners, b.fixed + 6, "one face");
+      const at = b.geo.getAttribute("position") as BufferAttribute, nor = b.geo.getAttribute("normal") as BufferAttribute;
+      for (let i = 0; i < b.corners; i++) assert.ok(at.getY(i) > -0.01 && at.getY(i) < 1 && at.getX(i) < -0.7, "low, and left of the middle of the counter");
+      assert.ok(at.getY(b.fixed) !== at.getY(b.fixed + 1) || at.getX(b.fixed) !== at.getX(b.fixed + 1), "not folded away");
+      return new Vector3(nor.getX(b.fixed), 0, nor.getZ(b.fixed)).normalize();
+    });
+    assert.ok(faces[0].dot(faces[1]) < -0.99, "one face each way");
   });
   it("hangs one chalk face at a time, the one that matches", () => {
     const s = new Stock();

@@ -1,0 +1,5 @@
+{
+"night":{"REALM_KNOWS_NIGHT":false},
+"director":{"LOST_AT":60,"MAX_ACTIVE":8,"MAX_ELITE":1,"REST":180,"REST_AT":105,"WAKE_MAX":78,"WAKE_MIN":24},
+"first_dawn":{"RESTED_TOAST":"You rest. Mended.","TAKEN_MS":9000}
+}

@@ -40,6 +40,8 @@ export type NetPlayer = {
   kt?: string;
   /** things crafted so far; a rise is them crafting */
   cr?: number;
+  /** has a trader's counter or barter offer open */
+  tr?: number;
 };
 
 /**
@@ -72,6 +74,32 @@ function bannerBox(overlay: Element, now: number) {
   const o = overlay.getBoundingClientRect();
   return (banner = { l: q.left - o.left, r: q.right - o.left, t: q.top - o.top, b: q.bottom - o.top });
 }
+/** the sizes of townspeople's name labels, read once for each */
+const labelSizes = new WeakMap<HTMLElement, { w: number; h: number }>();
+/** Townspeople's name labels on show (play/npc-plates.ts), from where they have been put: no layout is read. */
+function labelBoxes(overlay: Element) {
+  const boxes: Box[] = [];
+  for (const el of overlay.getElementsByClassName("vm-npc") as HTMLCollectionOf<HTMLElement>) {
+    const at = /translate3d\((-?[\d.]+)px, (-?[\d.]+)px/.exec(el.style.transform);
+    if (!at || Number(el.style.opacity) < 0.3) continue;
+    let z = labelSizes.get(el);
+    if (!z?.w) labelSizes.set(el, (z = { w: el.offsetWidth, h: el.offsetHeight }));
+    const x = Number(at[1]), y = Number(at[2]);
+    boxes.push({ l: x - z.w / 2, r: x + z.w / 2, t: y - z.h, b: y });
+  }
+  return boxes;
+}
+/** the HUD a moved nameplate keeps out from behind, measured a few times a second */
+const HUD_PARTS = ".vm-vitals, .vm-party, .vm-cluster .vm-btn, .vm-eye, .vm-tip, .vm-home-toggle, .vm-home-entry, .vm-boss, .vm-compass, .vm-tracker";
+let hud: Box[] = [],
+  hudAt = -1;
+function hudBoxes(now: number) {
+  if (Math.abs(now - hudAt) > 0.25) {
+    hudAt = now;
+    hud = [...document.querySelectorAll(HUD_PARTS)].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 0).map((q) => ({ l: q.left, r: q.right, t: q.top, b: q.bottom }));
+  }
+  return hud;
+}
 /** the actions that are a blow being struck */
 const FIGHT = /^(light|heavy|charge|cast)/;
 /** a small drawing for each thing the tag can say, in the colours of the item icons: wood haft, pale steel, moss, copper */
@@ -83,6 +111,7 @@ const TAG_ICONS: Record<string, string> = {
   Gathering: `<path d="M12 36C10 18 22 8 40 8C40 26 30 38 12 36Z" fill="#8a9450" stroke="#8a9450" stroke-width="3"/><path d="M7 42 30 18" stroke="#d9d3a8" stroke-width="3"/>`,
   Tending: `<path d="M24 40C10 30 6 24 6 17C6 8 19 7 24 16C29 7 42 8 42 17C42 24 38 30 24 40Z" fill="#c4764f" stroke="#c4764f" stroke-width="3"/>`,
   Crafting: `<path d="M9 17H33C33 23 28 25 25 26V32H31V38H13V32H19V26C13 25 9 22 9 17Z" fill="${STEEL}" stroke="${STEEL}" stroke-width="3"/><path d="M30 8 40 13" stroke="${HAFT}"/>`,
+  Trading: `<circle cx="19" cy="29" r="11" fill="#d8b25a" stroke="#d8b25a" stroke-width="2"/><circle cx="31" cy="19" r="11" fill="#b8873f" stroke="#3a2c1c" stroke-width="3"/>`,
   Fighting: `<path d="M9 9 34 34M39 9 14 34" stroke="${STEEL}"/><path d="M27 41 41 27M7 27 21 41" stroke="#c4764f"/>`,
   "Needs help": `<path d="M19 6h10v13h13v10H29v13H19V29H6V19h13Z" fill="#d9533a" stroke="#d9533a" stroke-width="2"/>`,
   "Up again": `<path d="M10 26 24 12 38 26M10 39 24 25 38 39" stroke="#ffe6b0"/>`,
@@ -259,6 +288,12 @@ export class RemotePlayer {
   private shownTag = 0;
   /** the plate's size with its tag, re-read when the tag changes and now and then, so that placing costs little layout */
   private sizes = { h: 0, w: 0, tall: 0, tagged: false, at: -Infinity };
+  /** where the nameplate was last put, for the plates that give way to this one */
+  private spot: Box | null = null;
+  private static crowd = new Set<RemotePlayer>();
+  /** the off-screen marker: where it was last put, and its size, measured when its words change */
+  private cueSpot: Box | null = null;
+  private cueSize = { w: 0, h: 0, line: "" };
   private busy = 0;
   private job = "";
   /** where they were last seen down, and the seconds left of having been helped up */
@@ -440,6 +475,11 @@ export class RemotePlayer {
       this.busy = CRAFT_SHOWS;
     }
     this.crafts = n.cr ?? this.crafts;
+    // held for as long as the counter is open, and dropped as soon as it shuts
+    if (n.tr && !n.d) {
+      this.job = "Trading";
+      this.busy = DOING_LINGER;
+    } else if (this.job === "Trading") this.busy = 0;
     if ((n.ar ?? "") !== this.armour) {
       // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
       this.armour = n.ar ?? "";
@@ -682,7 +722,7 @@ export class RemotePlayer {
     this.tag.style.opacity = (near * this.shownTag).toFixed(2);
   }
 
-  /** Puts the nameplate at its spot on screen, kept out from behind the objective banner, name and tag together. */
+  /** Puts the nameplate at its spot on screen, clear of the objective banner and of name labels, name and tag together. */
   place(x: number, y: number) {
     let at = y;
     const overlay = this.plate.parentElement;
@@ -697,9 +737,40 @@ export class RemotePlayer {
         z.tagged = tagged;
         z.at = now;
       }
-      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now));
+      at = plateY(x, y, z.w, z.tall, bannerBox(overlay, now), [...labelBoxes(overlay), ...this.ahead(overlay)], hudBoxes(now));
+      this.spot = { l: x - z.w / 2, r: x + z.w / 2, t: at - z.tall, b: at };
+      RemotePlayer.crowd.add(this);
     }
     this.plate.style.transform = `translate3d(${x}px, ${at}px, 0) translate(-50%, -100%)`;
+  }
+
+  /**
+   * The nameplates this one gives way to: those first placed before it, where they are on show. That order never changes,
+   * so two who stand together never trade places.
+   */
+  private ahead(overlay: Element) {
+    const boxes: Box[] = [];
+    for (const p of RemotePlayer.crowd) {
+      if (p === this) break;
+      if (p.spot && p.plate.parentElement === overlay && p.plate.style.display !== "none") boxes.push(p.spot);
+    }
+    return boxes;
+  }
+
+  /** What a marker gives way to: every other partner's nameplate on show, and the markers of those placed before this one. */
+  private aroundCue(overlay: Element) {
+    const boxes: Box[] = [];
+    let before = true;
+    for (const p of RemotePlayer.crowd) {
+      if (p === this) {
+        before = false;
+        continue;
+      }
+      if (p.plate.parentElement !== overlay) continue;
+      if (p.spot && p.plate.style.display !== "none") boxes.push(p.spot);
+      if (before && p.cueSpot && p.cue.style.display !== "none") boxes.push(p.cueSpot);
+    }
+    return boxes;
   }
 
   /** Shows, moves and words the marker: only for a partner outside the view and more than a few steps off. */
@@ -727,8 +798,23 @@ export class RemotePlayer {
     this.cue.style.borderColor = this.state.dead ? "rgba(217,83,58,.95)" : "rgba(201,160,90,.6)";
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.cue.style.transform = `translate3d(${Math.round(w * (0.5 + CUE_X * Math.sin(a)))}px, ${Math.round(h * (CUE_MID - CUE_Y * Math.cos(a)))}px, 0) translate(-50%, -50%)`;
     this.cue.style.display = "";
+    const x = Math.round(w * (0.5 + CUE_X * Math.sin(a)));
+    let y = Math.round(h * (CUE_MID - CUE_Y * Math.cos(a)));
+    const overlay = this.cue.parentElement;
+    if (overlay) {
+      RemotePlayer.crowd.add(this);
+      const z = this.cueSize;
+      if (!z.w || z.line !== line) this.cueSize = { w: this.cue.offsetWidth, h: this.cue.offsetHeight, line };
+      const { w: wide, h: tall } = this.cueSize;
+      // partners off the same way would otherwise share one spot: give way just as nameplates do
+      const now = performance.now();
+      // a marker is all there is to see of them, so it never stays in behind the HUD either
+      const hud = hudBoxes(now);
+      y = plateY(x, y + tall / 2, wide, tall, bannerBox(overlay, now), [...this.aroundCue(overlay), ...hud], hud) - tall / 2;
+      this.cueSpot = { l: x - wide / 2, r: x + wide / 2, t: y - tall / 2, b: y + tall / 2 };
+    }
+    this.cue.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
   }
 
   remove() {
@@ -736,6 +822,7 @@ export class RemotePlayer {
     this.skin = null;
     this.rig.group.parent?.remove(this.rig.group);
     this.plate.remove();
+    RemotePlayer.crowd.delete(this);
     this.cue.remove();
     this.ring.parent?.remove(this.ring);
     (this.ring.material as THREE.Material).dispose();

@@ -1,6 +1,8 @@
-import { ZONES, type ZoneId } from "../game/data/zones";
+import { ZONES, type LandId, type ZoneId } from "../game/data/zones";
+import { isCave } from "../game/data/caves";
+import { loadingMeter } from "./loadingPercent";
 
-const paintings: Record<ZoneId, { light: string; haze: string; ridge: string; land: string; landmark: string }> = {
+const paintings: Record<LandId, { light: string; haze: string; ridge: string; land: string; landmark: string }> = {
   over: { light: "#ffda92", haze: "#99745b", ridge: "#657558", land: "#273c32", landmark: "M132 176l14-24 14 24h-4v20h-20v-20z M168 184l11-19 11 19h-3v13h-16v-13z M199 194v-40l8-8 8 8v40z" },
   castle: { light: "#ffbb64", haze: "#875666", ridge: "#614862", land: "#362441", landmark: "M113 204v-51h12v-13h9v13h14v-28h12v-10h11v10h14v28h14v-13h9v13h12v51z M152 205h29v-25a14.5 14.5 0 0 0-29 0z" },
   kingdom: { light: "#ffe6a6", haze: "#be8362", ridge: "#866651", land: "#3b4c3a", landmark: "M115 205v-28l15-12 15 12v26h7v-36l18-18 18 18v32h8v-45l12-20 12 20v48h6v-20l13-12 13 12v22z" },
@@ -15,7 +17,7 @@ const paintings: Record<ZoneId, { light: string; haze: string; ridge: string; la
 };
 
 function ZonePainting({ zone }: { zone: ZoneId }) {
-  const { light, haze, ridge, land, landmark } = paintings[zone];
+  const { light, haze, ridge, land, landmark } = paintings[isCave(zone) ? "mine" : zone];
   const trees = zone === "over" || zone === "hunt";
   const indoor = ZONES[zone].indoor;
   return (
@@ -59,6 +61,7 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
   // progress — "Loading…" instead of a stuck, fabricated 0% (M3).
   const travel = progress === undefined && !indeterminate;
   const label = `Loading ${name}`;
+  const meter = loadingMeter(progress, indeterminate);
   return (
     <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={label}>
       <ZonePainting zone={zone} />
@@ -68,8 +71,8 @@ export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; p
         <h1>{name}</h1>
         <p className="vm-loading-lore">{sub}</p>
         <div className="vm-loading-meter">
-          <progress aria-label={label} max={1} value={indeterminate ? undefined : progress} />
-          <span aria-hidden="true">{indeterminate || progress === undefined ? "Loading…" : `${Math.round(progress * 100)}%`}</span>
+          <progress aria-label={label} aria-valuetext={meter.valueText} max={1} value={indeterminate ? undefined : progress} />
+          <span aria-hidden="true">{meter.text}</span>
         </div>
       </div>
     </section>

@@ -406,3 +406,25 @@ test("grave iron is its own armour: moss iron and bone, not the Black Knight's c
   const parts = (l: ArmourLook) => buildHuman({ ...LOOK, armour: l, keepArmour: true }).armour!.length;
   assert.ok(parts(look) !== parts({ head: "bk", chest: "bk", hands: "bk", legs: "bk", feet: "bk" }), "its own shape");
 });
+
+test("the hero's hands carry on in line with the forearms instead of sticking out sideways", () => {
+  for (const style of [undefined, "steel", "leather"] as const) {
+    const { rig, skin } = setup(style);
+    const bones = new Map<string, THREE.Bone>();
+    skin.root.traverse((o) => { if ((o as THREE.Bone).isBone) bones.set(o.name.replace("mixamorig:", ""), o as THREE.Bone); });
+    const at = (n: string) => bones.get(n)!.getWorldPosition(new THREE.Vector3());
+    const restHand = new Map(["Left", "Right"].map((s) => [s, bones.get(s + "ForeArm")!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bones.get(s + "Hand")!.getWorldQuaternion(new THREE.Quaternion()))]));
+    for (const [arm, fore] of [[0, 0], [0.6, -0.9], [-0.8, -1.4]] as const) {
+      for (const s of ["L", "R"]) { rig.bones["arm" + s].rotation.x = arm; rig.bones["fore" + s].rotation.x = fore; }
+      rig.group.updateMatrixWorld(true);
+      skin.sync();
+      for (const s of ["Left", "Right"]) {
+        const now = bones.get(s + "ForeArm")!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(bones.get(s + "Hand")!.getWorldQuaternion(new THREE.Quaternion()));
+        const bend = now.angleTo(restHand.get(s)!) * 180 / Math.PI;
+        assert.ok(bend < 12, `${style ?? "no armour"}/${s}: wrist bent ${bend.toFixed(0)} degrees from the way it was modelled`);
+        assert.ok(at(s + "Hand").distanceTo(at(s + "ForeArm")) > 0.1);
+      }
+    }
+    skin.dispose();
+  }
+});

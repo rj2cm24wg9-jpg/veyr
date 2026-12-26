@@ -5,6 +5,7 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { beginScreen, endScreen } from "./shading.ts";
 import { createTemporal } from "./temporal.ts";
+import type { Gfx } from "./gfx.ts";
 
 /** How a region's light is graded after tone mapping. */
 export type Grade = { tint: number; sat: number; contrast: number; vignette: number; bloom: number; lift: number };
@@ -20,6 +21,7 @@ const POST_TIERS = {
 } as const;
 
 const GradeShader = {
+  defines: { PIVOT: "0.40" },
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTint: { value: new THREE.Color(0xffffff) },
@@ -81,16 +83,18 @@ const GradeShader = {
       vec3 col = c.rgb * uTint;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, uSat);
-      // painterly shadows: open the toe so shade reads as cool colour, never as black.
-      // LIGHTING-01: the old lift (+55% of the colour plus a 0.05 additive in
-      // full shadow) washed every shaded surface grey-white and, stacked on
-      // the over-bright sun, left the frame with no true shadows at all.
+      // painterly shadows: open the toe a little so shade reads as cool colour, never as black. The light itself now
+      // keeps shade dark against sun (look/daylight.ts), so the grade only has to stop it from closing up.
       float sh = 1.0 - smoothstep(0.0, 0.42, l);
-      col += vec3(0.022, 0.026, 0.038) * sh * sh + col * sh * 0.22;
-      col = (col - 0.5) * uContrast + 0.5 + uLift;
+      col += vec3(0.024, 0.021, 0.034) * sh * sh + col * sh * 0.08;
+      // the pivot is where the land sits in the picture: contrast parts light from shade instead of darkening both
+      // in the dark the same step taken off every channel would turn olive into emerald: there the tone moves, not the hue
+      float l1 = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec3 kept = col * max(0.0, (l1 - PIVOT) * uContrast + PIVOT) / max(l1, 0.001);
+      col = mix((col - PIVOT) * uContrast + PIVOT, kept, 0.8 * (1.0 - smoothstep(0.15, 0.5, l1))) + uLift;
       // split tone: cool the shadows a touch, warm the highlights
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col += mix(vec3(-0.012, 0.0, 0.02), vec3(0.018, 0.008, -0.016), smoothstep(0.15, 0.85, lum));
+      col += mix(vec3(0.004, -0.01, 0.018), vec3(0.018, 0.008, -0.016), smoothstep(0.15, 0.85, lum));
       float v = 1.0 - smoothstep(0.2, 0.85, length(d * vec2(1.15, 1.0)));
       col *= mix(1.0 - uVignette, 1.0, v);
       col = mix(col, uFlashColor, uFlash * (1.0 - v * 0.6));
@@ -102,6 +106,13 @@ const GradeShader = {
 /** How dark a contact shadow gets, and how far screen-space reflections replace the environment map. */
 const CONTACT = 0.72;
 const REFLECTION = 0.9;
+
+/**
+ * Contact shading, faded out where its reach shrinks to a pixel or two: past that it finds only its own rounding, which
+ * lay over distant hills in level dark bands. Counted in pixels, so a sharper picture keeps its shade further out.
+ */
+export const AO_OUTPUT =
+  "vec4(vec3(mix(1., ao, smoothstep(1.2, 3., radius * resolution.y * .5 * cameraProjectionMatrix[1][1] / - viewPos.z))), 1.)";
 
 /** Sky brightness (linear) from which it starts to glow, and at which it glows in full. The sun disc is 4 (sky.ts). */
 export const SKY_GLOW = [1.6, 3.4] as const;
@@ -160,6 +171,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const ao = new GTAOPass(scene, camera, 1, 1);
   ao.setGBuffer(depth);
   ao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+  ao.gtaoMaterial.defines.FRAGMENT_OUTPUT = AO_OUTPUT;
   ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
   ao.blendIntensity = 0.85;
   composer.addPass(ao);
@@ -185,6 +197,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let settle = false;
   let rays = 0;
   let bloomScale: number = POST_TIERS.full.bloomScale;
+  /** what the player has switched on, within what the tier can draw */
+  let parts: Pick<Gfx, "ao" | "reflections" | "shafts" | "bloom"> = { ao: 1, reflections: true, shafts: true, bloom: true };
   let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => boolean) | null = null;
   let weather: WeatherGrade = {};
   return {
@@ -205,7 +219,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
         composer.writeBuffer.dispose();
         temporal.release();
       }
-      ao.enabled = temporal.velocity.enabled = temporal.resolve.enabled = temporal.shutter.enabled = !lite;
+      ao.enabled = !lite && parts.ao > 0;
+      temporal.velocity.enabled = temporal.resolve.enabled = temporal.shutter.enabled = !lite;
       temporal.cut();
       input.needsSwap = !lite;
       bloomScale = tier.bloomScale;
@@ -213,6 +228,13 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       this.lite = lite;
     },
     lite: false,
+    /** Single effects the player switched on or off. Call `setSize` afterwards: fine ambient occlusion is drawn larger. */
+    setParts(p: typeof parts) {
+      parts = p;
+      ao.enabled = !this.lite && p.ao > 0;
+      ao.updateGtaoMaterial({ samples: p.ao > 1 ? 16 : 12 });
+      bloom.enabled = p.bloom;
+    },
     /** The camera jumped: do not blend the old place into the new one. */
     cut: () => temporal.cut(),
     /** 0 (off) to 1; High only. */
@@ -221,7 +243,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setSun(x: number, y: number, strength: number, color: THREE.Color) {
       u.uSun.value.set(x, y);
       u.uRayColor.value.copy(color);
-      rays = this.lite ? 0 : strength;
+      rays = this.lite || !parts.shafts ? 0 : strength;
     },
     /** 0 (night, or under a roof) to 1: by day the open sky is not a lamp. */
     setDaylight(k: number) {
@@ -234,7 +256,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       temporal.setSize(Math.floor(w * pr), Math.floor(h * pr));
-      ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
+      const fine = parts.ao > 1 ? 0.75 : 0.5;
+      ao.setSize(Math.floor(w * pr * fine), Math.floor(h * pr * fine));
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
     },
     setOverlay(fn: typeof overlay) {
@@ -258,7 +281,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     render(dt: number) {
       const k = settle ? 1 : Math.min(1, dt * 1.5);
       settle = false;
-      u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint), k);
+      u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint, THREE.LinearSRGBColorSpace), k); // a tint of the finished picture, so its plain values
       u.uSat.value += (target.sat - u.uSat.value) * k;
       u.uContrast.value += (target.contrast - u.uContrast.value) * k;
       u.uVignette.value += (target.vignette - u.uVignette.value) * k;
@@ -272,7 +295,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       if (full) temporal.begin(dt);
       try {
         renderer.setRenderTarget(sceneRT);
-        if (full && temporal.ready) beginScreen(renderer, temporal.history, CONTACT, REFLECTION);
+        if (full && temporal.ready) beginScreen(renderer, temporal.history, CONTACT, parts.reflections ? REFLECTION : 0);
         renderer.render(scene, camera);
         endScreen();
         input.uniforms.tDiffuse.value = sceneRT.texture;
@@ -291,7 +314,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
 
 /** Each region's look: warm Hearthfen, gilded Kingdom, cold green Mire, iron-grey Keep, ash-white Wasteland. */
 export const ZONE_GRADES: Record<string, Grade> = {
-  over: { tint: 0xfff4e4, sat: 1.12, contrast: 1.06, vignette: 0.18, bloom: 0.3, lift: 0 },
+  over: { tint: 0xfff4e4, sat: 1.12, contrast: 1.12, vignette: 0.18, bloom: 0.3, lift: 0 },
   castle: { tint: 0xffe8d0, sat: 1.1, contrast: 1.1, vignette: 0.25, bloom: 0.45, lift: 0 },
   kingdom: { tint: 0xfff0d8, sat: 1.1, contrast: 1.05, vignette: 0.17, bloom: 0.32, lift: 0.005 },
   hunt: { tint: 0xeef4e0, sat: 1.0, contrast: 1.08, vignette: 0.23, bloom: 0.25, lift: 0 },

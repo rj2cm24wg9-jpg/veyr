@@ -434,7 +434,9 @@ test("regression: wild animals keep their old kinds' network places; the rabbit 
   // AI-02 appended the Warlord (it was missing, so its snapshots sent kind -1)
   assert.equal(kinds[28], "warlord");
   // NIGHT-01 appended its creatures after it, in this order
-  assert.deepEqual(kinds.slice(29), ["spider", "spiderling", "broodmother", "warg", "gravewolf", "bear", "bat", "ooze", "oozeling", "skel_archer", "wraith"]);
+  assert.deepEqual(kinds.slice(29, 40), ["spider", "spiderling", "broodmother", "warg", "gravewolf", "bear", "bat", "ooze", "oozeling", "skel_archer", "wraith"]);
+  // and CAVES-01 its own after those
+  assert.deepEqual(kinds.slice(40), ["cave_spider", "cave_bat"]);
   assert.equal(new Set(kinds).size, kinds.length);
 });
 

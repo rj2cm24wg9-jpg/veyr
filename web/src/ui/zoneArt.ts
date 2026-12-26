@@ -1,11 +1,13 @@
-import type { ZoneId } from "../game/data/zones.ts";
+import type { LandId, ZoneId } from "../game/data/zones.ts";
+import { isCave } from "../game/data/caves.ts";
 
 /**
  * Which /art/zone-<id>.webp panel a zone shows. The mine and Burger Land
  * have no painting of their own, so they borrow the Keep's and Hearthfen's;
- * keyed by ZoneId so a new zone must choose its art instead of 404ing.
+ * keyed by LandId so a new land must choose its art instead of 404ing.
+ * Every cave borrows the Keep's dark stone, as the mine does.
  */
-const ART: Record<ZoneId, string> = {
+const ART: Record<LandId, string> = {
   over: "over",
   castle: "castle",
   kingdom: "kingdom",
@@ -20,10 +22,10 @@ const ART: Record<ZoneId, string> = {
 };
 
 export function zoneArt(zone: ZoneId): string {
-  return ART[zone];
+  return isCave(zone) ? ART.mine : ART[zone];
 }
 
 /** The panel-art path for a zone; the one place the template lives. */
 export function zoneArtUrl(zone: ZoneId): string {
-  return `/art/zone-${ART[zone]}.webp`;
+  return `/art/zone-${zoneArt(zone)}.webp`;
 }

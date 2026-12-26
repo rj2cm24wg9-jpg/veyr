@@ -1,0 +1,13 @@
+{
+  "layers": [
+    { "name": "grass", "source": "ph/forrest_ground_01", "bump": 1.2, "contrast": 1.1 },
+    { "name": "litter", "source": "ph/leaves_forest_ground", "contrast": 0.8, "hue": 0.3 },
+    { "name": "dirt", "source": "ph/forest_ground_04", "contrast": 1.15, "bump": 1.2 },
+    { "name": "mud", "source": "ph/brown_mud_03", "contrast": 1.1 },
+    { "name": "cobble", "source": "ph/cobblestone_floor_04", "flat": 0.5 },
+    { "name": "rock", "source": "acg/Rock030", "contrast": 1.1 },
+    { "name": "ash", "source": "ph/burned_ground_01", "contrast": 0.85 },
+    { "name": "moss", "source": "acg/Moss002", "flat": 0.4 },
+    { "name": "cracked", "source": "ph/mud_cracked_dry_riverbed_002", "contrast": 1.3 }
+  ]
+}

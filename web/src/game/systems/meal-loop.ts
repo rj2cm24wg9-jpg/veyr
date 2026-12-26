@@ -57,7 +57,7 @@ export function mealLine(stage: MealStage, full = false): MealLine {
  */
 export const FIRELIGHT = 8;
 export type Vigil = { vigil?: boolean; dark?: boolean };
-/** Over once it has been night and is day again (a night's sleep does it). */
+/** Over once evening or night has come and it is day again (`dark`: systems/first-dawn.ts nightfall). */
 export const vigilStep = (v: Vigil, night: boolean): Vigil =>
   !v.vigil ? v : night ? (v.dark ? v : { vigil: true, dark: true }) : v.dark ? { vigil: false, dark: false } : v;
 /** `away`: metres from the fire, or null in another zone. */

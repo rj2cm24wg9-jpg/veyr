@@ -463,6 +463,18 @@ export const QUESTS: QuestDef[] = [
     ],
     rewards: { xp: 650, crowns: 120, items: [["mat_grave_iron", 1]] },
   },
+  {
+    // CP-05, Quest map §3: Holt's sister lies in the Wasteland (naming.ts g_waste_maren). Holt reforging a unique is a later slice.
+    id: "q_marens_name", name: "Maren's Name", main: false, shared: true, chapter: 2, giver: "holt", requires: ["q_keep"], level: 15,
+    offer: ["Our father milled. I took to the hammer and my sister took to the wall. Maren carried water to the March the year it fell, and nobody came back to say where.", "You've been past the Keep. If there's a stone with her name on it, I want to know it stands. And if the dead still walk her row, make them stop."],
+    thanks: ["Maren Holt, by the pilgrims' fire. Then somebody did think to write it down.", "Keep this. It came out of that ground; it ought to be worked by someone who knew her name."],
+    steps: [
+      { k: "reach", zone: "waste", x: -28, z: -112, r: 8, text: "Find Maren Holt's grave", sub: "In the Wasteland, behind Brother Caldus's camp" },
+      { k: "kill", kind: "skeleton", n: 2, text: "Lay the dead in her row to rest", sub: "The skeletons that walk the old wall by the camp" },
+      { k: "talk", npc: "holt", text: "Tell Holt where his sister lies", sub: "Holt's forge in Harrenvale", lines: ["She carried water to the wall until there was no wall. That's her, right enough."] },
+    ],
+    rewards: { xp: 460, crowns: 90, items: [["mat_grave_iron", 2]] },
+  },
 ];
 
 export const QUEST_BY_ID: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));

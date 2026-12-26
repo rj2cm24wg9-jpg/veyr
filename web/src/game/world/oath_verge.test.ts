@@ -15,8 +15,8 @@ registerHooks({
     }
   },
 });
-const { VERGE, vergeFerns } = await import("./oath_verge.ts");
-const { CLEARINGS, PATH_SHRINE, VILLAGE } = await import("./layout.ts");
+const { CLIMB, VERGE, buildOathVerge, climbFerns, vergeFerns } = await import("./oath_verge.ts");
+const { CLEARINGS, PATH_MAIN, PATH_SHRINE, VILLAGE } = await import("./layout.ts");
 
 test("oath verge: the ferns line the road to the grove, and leave the road and the fighting ground open", () => {
   const ferns = vergeFerns(() => true), grove = CLEARINGS.find((c) => c.name === "shrine")!;
@@ -49,4 +49,30 @@ test("fern: the shader still finds the line that would darken the underside of a
   assert.match(s.fragmentShader, /float faceDirection = 1\.0;/);
   assert.match(s.vertexShader, /vBrush/);
   assert.match(mat.customProgramCacheKey(), /\|leaf$/);
+});
+
+test("castle climb: drifts on both sides of the road, never on it, the same for every player", () => {
+  const ferns = climbFerns(() => true);
+  assert.deepEqual(ferns, climbFerns(() => true));
+  assert.ok(ferns.length > 90 && ferns.length <= CLIMB.drifts * CLIMB.each, `${ferns.length}`);
+  for (const f of ferns) assert.ok(distToPolyline(f.x, f.z, PATH_MAIN) >= CLIMB.near && f.z <= CLIMB.to);
+  const side = (f: { x: number; z: number }) => {
+    const near = PATH_MAIN.reduce((a, b) => (Math.hypot(b[0] - f.x, b[1] - f.z) < Math.hypot(a[0] - f.x, a[1] - f.z) ? b : a));
+    return f.x > near[0];
+  };
+  for (let z = CLIMB.from; z + 16 <= CLIMB.to; z += 16) {
+    const here = ferns.filter((f) => f.z >= z && f.z < z + 16);
+    assert.ok(here.some(side) && here.some((f) => !side(f)), `both sides at z ${z}`);
+  }
+  assert.equal(climbFerns(() => false).length, 0);
+});
+
+test("castle climb: on Low its ferns join the wood's own draw and add none", () => {
+  const root = new THREE.Group(), wood = new THREE.Group();
+  let taken = 0;
+  wood.userData.gathered = { add: (m: THREE.Matrix4[]) => void (taken += m.length) };
+  root.add(wood);
+  buildOathVerge(root, () => 0, () => true);
+  assert.equal(root.children.length, 1);
+  assert.equal(taken, vergeFerns(() => true).length + climbFerns(() => true).length);
 });

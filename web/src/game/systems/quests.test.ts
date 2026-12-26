@@ -1,3 +1,4 @@
+import { GRAVES, QUEST_STONES } from "../data/naming.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EDGE_ITEMS, QUESTS, QUEST_BY_ID } from "../data/quests.ts";
@@ -263,9 +264,9 @@ test("between quests: the Green Gate starting by itself shows its first open ste
   assert.equal(w?.kind === "auto" && w.step.text, "Walk the Kingsroad to Harrenvale");
 });
 
-test("Caldus's new party missions only surface when the realm has Chapter II", () => {
+test("Chapter II party missions (Caldus's three and Holt's Maren's Name) only surface when the realm has Chapter II", () => {
   const missions = QUESTS.filter((q) => q.chapter === 2);
-  assert.deepEqual(missions.map((q) => q.id), ["q_last_drummer", "q_rib_causeway", "q_bone_gate_watch"]);
+  assert.deepEqual(missions.map((q) => q.id), ["q_last_drummer", "q_rib_causeway", "q_bone_gate_watch", "q_marens_name"]);
   for (const q of missions) {
     assert.equal(q.main, false);
     assert.equal(q.shared, true);
@@ -280,8 +281,8 @@ test("Caldus's new party missions only surface when the realm has Chapter II", (
     const open = ctx({ level: q.level, content: 2, zone: "waste", x: ZONES.waste.ox + q.steps[0].x!, z: q.steps[0].z });
     assert.equal(canStart({}, q, q.level, open.content), false);
     assert.equal(canStart(book, q, q.level - 1, open.content), false);
-    assert.equal(npcBusiness(book, "caldus", q.level, shut), null);
-    assert.equal(npcBusiness(book, "caldus", q.level, open)?.quest.id, q.id);
+    assert.equal(npcBusiness(book, q.giver, q.level, shut), null);
+    assert.equal(npcBusiness(book, q.giver, q.level, open)?.quest.id, q.id);
     assert.equal(nextWork(book, shut), null);
     assert.equal(nextWork(book, open)?.quest.id, q.id);
     const active = { ...book, [q.id]: { s: 0, b: 0, done: false } };
@@ -516,4 +517,10 @@ test("starter: every edge The Bell Rang accepts is an edge to Tanic, the castle 
 test("no side quest below level 5 walks the player into a boss's arena", () => {
   for (const q of QUESTS) if (!q.main && q.level < 5) for (const s of q.steps) if (s.k === "reach" && s.x !== undefined && s.z !== undefined)
     for (const b of Object.values(BOSSES)) if (b.zone === s.zone) assert.ok(Math.hypot(s.x - b.x, s.z - b.z) - (s.r ?? 10) > b.r, `${q.id}: "${s.text}" can be done outside ${b.id}'s ring`);
+});
+
+test("Maren's Name leads to a headstone that stands in shared worlds", () => {
+  const step = QUESTS.find((q) => q.id === "q_marens_name")!.steps[0] as { x: number; z: number };
+  const stone = GRAVES.find((g) => g.x === step.x && g.z === step.z);
+  assert.ok(stone && QUEST_STONES.has(stone.id));
 });

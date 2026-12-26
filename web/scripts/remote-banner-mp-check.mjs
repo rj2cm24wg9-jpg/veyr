@@ -60,7 +60,19 @@ try {
     const o = box(banner), name = box(plate.firstChild), tagged = tag.style.display !== "none", t = tagged ? box(tag) : null;
     const meet = (p) => !!p && p.l < o.r && p.r > o.l && p.t < o.b - 0.5 && p.b > o.t + 0.5;
     const top = tagged ? t.t : name.t;
-    return { tagged, solid: tagged && Number(tag.style.opacity) > 0.9, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
+    // printed over a townsperson's name label (play/npc-plates.ts)
+    const mine = [name, t].filter(Boolean);
+    const onLabel = [...document.querySelectorAll(".vm-npc")].filter((e) => Number(e.style.opacity) > 0.3)
+      .flatMap((e) => [...e.querySelectorAll("b, i")].map((w) => ({ w: w.textContent, ...box(w) })))
+      .filter((l) => mine.some((m) => m.l < l.r - 1 && m.r > l.l + 1 && m.t < l.b - 1 && m.b > l.t + 1)).map((l) => l.w);
+    const labels = [...document.querySelectorAll(".vm-npc")].filter((e) => Number(e.style.opacity) > 0.6)
+      .map((e) => ({ name: e.querySelector("b").textContent, ...box(e) })).filter((l) => l.r > 0 && l.l < innerWidth);
+    // how near the plate is to the nearest label, sideways: under 0 they share a column, so one had to move
+    const beside = Math.min(1e9, ...labels.map((l) => Math.max(l.l - box(plate).r, box(plate).l - l.r)));
+    // how far in behind a HUD panel a plate has been moved (a plate left where its owner stands does not count)
+    const under = [...document.querySelectorAll(".vm-vitals, .vm-party, .vm-compass, .vm-tracker")].map(box)
+      .some((h) => mine.some((m) => m.l < h.r - 1 && m.r > h.l + 1 && m.t < h.b - 1 && m.b > h.t + 1));
+    return { under, onLabel, shown: labels.map((l) => l.name), beside: Math.round(beside), tagged, solid: tagged && Number(tag.style.opacity) > 0.9, text: tagged ? tag.textContent : "", nameHidden: meet(name), tagHidden: meet(t), order: !tagged || t.b <= name.t + 0.5,
       held: Math.abs(top - (o.b + 2)) <= 1.5, top: Math.round(top), banner: [Math.round(o.t), Math.round(o.b)] };
   }, who);
   /** the views where the banner is in the way and where it is clear, read while the partner's tag says `word` */
@@ -71,7 +83,7 @@ try {
     for (const turn of [0, -0.65, 0.65]) {
       if (turn2) break;
       // a tall screen needs a steeper look to lift the plate to the banner
-      for (let pitch = -0.6; pitch <= 0.65 && (held.length < 2 || free.length < 2); pitch += 0.022) {
+      for (let pitch = -0.6; pitch <= 0.65 && (held.length < 2 || free.length < 2 || (word === "Trading" && pitch <= 0.3)); pitch += 0.022) {
         if (before) await before();
         await a.V("face", yaw + turn, pitch, yaw + turn);
         let got = null;
@@ -105,6 +117,24 @@ try {
     const hid = all.filter((s) => s.nameHidden || s.tagHidden);
     check(all.length > 0 && !hid.length, `${what}: neither word nor name is behind the banner`, { hidden: hid.length, first: hid[0] });
     check(all.every((s) => s.order), `${what}: the word stays above the name`, all.find((s) => !s.order));
+    const over = all.filter((s) => s.onLabel.length);
+    check(!over.length, `${what}: nothing is printed over anyone's name label`, { views: over.length, of: all.length, first: over[0] });
+    if (word === "Trading") {
+      const near = all.filter((s) => s.shown.includes("Corrin") && s.beside < 0);
+      check(near.length > 0, "Trading: some of those views have Corrin's label in the plate's own column", { views: near.length, of: all.length });
+      const hidden = near.filter((s) => s.under);
+      console.log("     beside Corrin's label and under a HUD panel:", hidden.length, "of", near.length);
+      if (shots && near.length) {
+        // the most level look straight ahead, so both labels sit mid-picture
+        const { turn, pitch } = [...near].sort((x, y) => Math.abs(x.turn) - Math.abs(y.turn) || Math.abs(x.pitch - 0.08) - Math.abs(y.pitch - 0.08))[0];
+        await a.V("face", yaw + turn, pitch, yaw + turn);
+        await a.V("renderMin", 1);
+        await a.frames(3);
+        await until(async () => { const g = await read(); return !!g?.solid && g.shown.includes("Corrin"); }, { timeout: 20000, every: 80 });
+        await a.page.screenshot({ path: join(shots, "trading-label.png") });
+        await a.V("renderMin", 12);
+      }
+    }
   };
   /** keeps the partner at something while their tag is read */
   const whileDoing = async (word, step, every = 500, renew, before) => {
@@ -129,9 +159,55 @@ try {
   await whileDoing("Crafting", () => b.page.evaluate(() => document.querySelector('button[aria-label^="Craft Stone Knife"]:not([disabled])')?.click()), 2200);
   await b.page.keyboard.press("Escape");
 
+  // trading: Rowan at Corrin's stall with the counter open, Fen behind them
+  const toStall = async (who2) => {
+    await who2.teleport("over", 4.6, -2.6);
+    await who2.V("face", Math.PI, 0.1, Math.PI);
+    const openButton = who2.page.locator('button[aria-label^="Trade with"]');
+    const opened = await until(async () => {
+      if ((await who2.V("state")).mode === "shop") return true;
+      if (await openButton.count()) await openButton.first().evaluate((e) => e.click());
+      else {
+        if ((await who2.V("state")).mode !== "talk") await who2.V("interact");
+        // the button can be slow to draw: another press before it would shut the conversation again
+        await openButton.first().waitFor({ state: "attached", timeout: 5000 }).catch(() => who2.V("interact"));
+      }
+      await who2.page.waitForTimeout(400);
+      return (await who2.V("state")).mode === "shop";
+    }, { timeout: 60000, every: 200 });
+    check(opened.ok, `${who2 === b ? "Rowan" : "Wren"} has Corrin's counter open`, await who2.V("prompt"));
+  };
+  const word = async () => (await read())?.text ?? null;
+  const becomes = async (want, what) => {
+    const r = await until(async () => (await word()) === want, { timeout: 15000, every: 150 });
+    check(r.ok, what, await word());
+  };
+  const shut = () => b.page.keyboard.press("Escape");
+  await a.V("loadZone", "over");
+  await a.teleport("over", 4.6, 0.8);
+  yaw = Math.PI;
+  await a.V("face", yaw, 0.1, yaw);
+  await toStall(b);
+  await a.V("face", yaw, 0.1, yaw);
+  await under("Trading");
+  await shut();
+  await a.V("face", yaw, 0.1, yaw);
+  await becomes("", "the word goes when the counter is shut");
+  await toStall(b);
+  await becomes("Trading", "and comes back when it is opened again");
+  await shut();
+  await becomes("", "shut again");
+  // nobody can be struck at an open counter, but they can while talking over Corrin's barter offers
+  const talking = await until(async () => {
+    if ((await word()) === "Trading") return true;
+    await b.V("interact");
+    await a.page.waitForTimeout(900);
+    return (await word()) === "Trading";
+  }, { timeout: 30000, every: 200 });
+  check(talking.ok && (await b.V("state")).mode === "talk", "talking over barter offers reads Trading", await b.V("state").then((s) => s.mode));
   await b.V("god", false);
   await until(async () => { if ((await b.net()).dead) return true; await b.V("takeBlow", 9999, "test"); return (await b.net()).dead; }, { timeout: 12000, every: 250 });
-  await until(async () => (await read())?.text === "Needs help", { timeout: 15000, every: 200 });
+  await becomes("Needs help", "falling over the offers reads Needs help, not Trading");
   await under("Needs help");
 
   // mining needs the mine: a second partner spot, with the watcher behind them as above
@@ -162,6 +238,17 @@ try {
   yaw = Math.atan2(2.3, 1.2);
   await until(async () => { const g = await read(); return !!g && !g.away; }, { timeout: 30000, every: 200 });
   await whileDoing("Mining", () => c.V("interact"), 500, atSeam);
+  // leaving: Wren trades, then quits the realm with the counter still open
+  await c.V("loadZone", "over");
+  await a.V("loadZone", "over");
+  await a.teleport("over", 4.6, 0.8);
+  yaw = Math.PI;
+  await a.V("face", yaw, 0.1, yaw);
+  await toStall(c);
+  await becomes("Trading", "Wren reads Trading at the counter");
+  await c.page.close();
+  const left = await until(async () => (await read()) === null, { timeout: 45000, every: 300 });
+  check(left.ok, "the word and the nameplate go when they leave", await read());
   const errors = session.players.flatMap((p) => p.errors);
   check(!errors.length, "no page errors", errors.slice(0, 3));
 } catch (e) {

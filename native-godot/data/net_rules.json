@@ -1,0 +1,5 @@
+{
+"events":{"CLAIM_RETRY_MS":{"killed":1500,"reward":1000},"CLAIM_TRIES":{"killed":6,"reward":8},"ENCOUNTER":{"rejoinMs":5000},"PARRY":{"rateMs":300,"immuneMs":8000,"windowMs":1500},"RETRY":{"killed":["too_fast","unengaged"],"reward":["not_killed"]},"REVIVE":{"range":2,"slack":1,"channelS":3,"arenaChannelS":4,"hitTaken":1.25,"pollMs":1000,"giveUpS":45},"RULES":{"reach":4,"reachSlack":2.5,"swingMs":1200,"castMs":3000,"castRange":32,"reviveRange":4,"reviveMs":2500},"RUNNER_ONLY":["hurt","hz","kill","breset","bmax"],"THREAT":{"damage":1,"heavy":1.6,"support":1.5,"taunt":3,"halfLifeS":10,"minS":6,"maxS":10,"near":12,"nearW":0.05}},
+"engage":{"RATE":4,"TTL":60000,"WINDOW":1000},
+"runner":{"LEASE":{"renewMs":2000,"retryMs":1000,"zoneRetryMs":400}}
+}

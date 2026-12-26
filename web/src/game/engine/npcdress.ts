@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { decoderReady } from "./ktx2.ts";
 import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models.ts";
 import type { DisposeLater } from "./dispose.ts";
 import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan.ts";
@@ -14,6 +15,9 @@ import { retargetClip } from "./retarget.ts";
 import { clipGroundSpeed, gaitPick, NPC_PACE_REF } from "./gait.ts";
 
 export { gaitPick } from "./gait.ts";
+
+/** Low: shorter triangle lists for a person seen from afar (far-body.ts). Its own file; without it the whole body stays. */
+const thinFarBody = (a: ModelActor) => import("./far-body.ts").then((m) => m.thinFarBody(a), () => {});
 
 /**
  * NPC dressing on the KayKit adventurer bodies (CC0). One body per person, a bare head swapped in for the hair
@@ -52,9 +56,12 @@ let ktx2Loader: KTX2Loader | null = null;
 function bodies2(): Promise<GLTFLoader> {
   if (!renderer) return Promise.reject(new Error("no renderer yet"));
   const r = renderer;
-  return (loader2 ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(({ KTX2Loader: K }) => {
-    ktx2Loader = new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r);
+  return (loader2 ??= import("three/examples/jsm/loaders/KTX2Loader.js").then(async ({ KTX2Loader: K }) => {
+    ktx2Loader = await decoderReady(new K().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(r));
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2Loader);
+  }).catch((e) => {
+    loader2 = null; // the next body asks again
+    throw e;
   }));
 }
 const tpl2 = new Map<string, Promise<ModelTemplate>>();
@@ -235,7 +242,10 @@ export function dressMeshy(url: string, height: number, clips: MeshyClips): Prom
     const rootSpeeds = await meshGaitSpeed(url, body, animationNames, template.clips);
     const a = new ModelActor(template, 1);
     a.fit(height);
-    if (lowTier()) cullOutOfView(a);
+    if (lowTier()) {
+      cullOutOfView(a);
+      await thinFarBody(a);
+    }
     const fitScale = a.root.scale.y;
     const walkV = rootSpeeds.walk * fitScale;
     const runV = rootSpeeds.run === undefined ? undefined : rootSpeeds.run * fitScale;
@@ -323,6 +333,7 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
     if (lowTier()) {
       mergeSkinnedParts(a);
       cullOutOfView(a);
+      await thinFarBody(a);
     }
     return {
       actor: a,

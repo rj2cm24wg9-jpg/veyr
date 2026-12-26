@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { actions, BINDINGS, bindingIssue, codes, keyLabel, restoreIssue, saveBindings, type Binding, type Overrides } from "../game/bindings";
+import { usePad } from "../input/usePad";
+import { bindingChangeLabel, bindingCustomMark, bindingIsCustom, bindingKeyTitle } from "./bindingsCustom";
+import { bindingsPadGuide } from "./bindingsPadGuide";
 
 const groups = [...new Set(actions.map(action => BINDINGS[action][0]))];
 const grouped = groups.map(group => [group, actions.filter(action => BINDINGS[action][0] === group)] as const);
@@ -16,10 +19,12 @@ export function Bindings() {
     setCustom(next);
   };
   const noCustoms = Object.keys(custom).length === 0;
+  const padGuide = bindingsPadGuide(usePad());
 
   return <details className="vm-bindings" onToggle={event => { if (!event.currentTarget.open) { setEditing(null); setMessage(""); } }}>
     <summary>Keyboard bindings</summary>
     <p>Select an action, then press a key. Escape or Cancel stops. Rebinding needs a physical keyboard.</p>
+    {padGuide ? <p>{padGuide}</p> : null}
     {grouped.map(([group, groupActions]) => <fieldset key={group}>
       <legend>{group}</legend>
       {groupActions.map(action => {
@@ -27,9 +32,11 @@ export function Bindings() {
         const keys = codes(action, custom).map(keyLabel);
         const defaults = defaultCodes.map(keyLabel);
         const isEditing = editing === action;
+        const rebound = bindingIsCustom(custom[action]);
+        const mark = bindingCustomMark(rebound);
         return <div className="vm-binding-row" key={action}>
           <span>{name}</span>
-          <button type="button" className="vm-mbtn small" aria-label={isEditing ? `Press a key for ${name}, or Escape to cancel` : `Change ${name}: ${keys.join(" or ")}`}
+          <button type="button" className="vm-mbtn small" title={bindingKeyTitle(defaults, rebound)} aria-label={isEditing ? `Press a key for ${name}, or Escape to cancel` : bindingChangeLabel(name, keys, rebound)}
             onClick={() => { setEditing(action); setMessage(""); }}
             onBlur={() => setEditing(current => current === action ? null : current)}
             onKeyDown={event => {
@@ -46,6 +53,7 @@ export function Bindings() {
               setMessage(`${name} set to ${keyLabel(event.code)}.`);
             }}>
             {isEditing ? "Press a key…" : keys.join(" / ")}
+            {!isEditing && mark ? <small>{mark}</small> : null}
           </button>
           {custom[action] && !isEditing && <button type="button" className="vm-mbtn small vm-binding-reset"
             aria-label={`Reset ${name} to ${defaults.join(" or ")}`}

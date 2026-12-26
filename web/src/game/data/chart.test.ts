@@ -115,3 +115,46 @@ test("survey gates people and shops, not the player, objective, or known navigat
   revealSurvey(survey, "kingdom", 3090, 90);
   assert.ok(chartOf({ ...input, survey: survey.kingdom }).marks.some((m) => m.k === "shop" && m.label === "Distant store"));
 });
+
+test("caves: a mouth is not on the map until its ground is surveyed, then named and dated only once entered", async () => {
+  const { CAVES } = await import("./caves.ts");
+  const fern = CAVES.find((c) => c.id === "cave_fernhollow")!;
+  const unseen = chartOf(base);
+  assert.ok(!unseen.marks.some((m) => m.k === "cave"), "no cave is drawn before its mouth is surveyed");
+  assert.equal(unseen.caves.length, 0, "the journal is empty");
+  assert.ok(!unseen.marks.some((m) => m.k === "way" && m.label === "A way on" && Math.hypot(m.x - fern.x, m.z - fern.z) < 6), "a cave is never a plain way on");
+  const survey: Discovery = {};
+  revealSurvey(survey, "over", toWorld("over", fern.x, fern.z).x, fern.z);
+  const seen = chartOf({ ...base, survey: survey.over, surveys: survey });
+  const mark = seen.marks.find((m) => m.k === "cave")!;
+  assert.equal(mark.label, "A cave mouth · Beginner · Lv 1–3");
+  assert.equal(mark.tier, "beginner");
+  assert.deepEqual(seen.caves.map((c) => [c.id, c.name, c.entered, c.skulls]), [["cave_fernhollow", "An unexplored cave", false, 1]]);
+  const been = chartOf({ ...base, survey: survey.over, surveys: survey, visited: ["over", "cave_fernhollow"] });
+  assert.equal(been.marks.find((m) => m.k === "cave")!.label, "Fernhollow Burrow · Beginner · Lv 1–3");
+  assert.equal(been.caves[0].land, ZONES.over.name);
+  assert.ok(!been.lands.some((l) => l.id.startsWith("cave_")), "caves are not lands");
+});
+
+test("caves: a hidden mouth stays off the map even when its ground is surveyed, until it has been entered", async () => {
+  const { CAVES } = await import("./caves.ts");
+  const moss = CAVES.find((c) => c.id === "cave_mosshollow")!;
+  assert.ok("hidden" in moss && moss.hidden);
+  const survey: Discovery = {};
+  revealSurvey(survey, "over", toWorld("over", moss.x, moss.z).x, moss.z);
+  const seen = chartOf({ ...base, survey: survey.over, surveys: survey });
+  assert.ok(!seen.caves.some((c) => c.id === moss.id));
+  assert.ok(!seen.marks.some((m) => m.k === "cave" && Math.hypot(m.x - moss.x, m.z - moss.z) < 6));
+  const been = chartOf({ ...base, survey: survey.over, surveys: survey, visited: ["over", moss.id] });
+  assert.ok(been.caves.some((c) => c.id === moss.id && c.entered));
+});
+
+test("caves: the journal lists mouths surveyed in other lands, by their land", async () => {
+  const { CAVES } = await import("./caves.ts");
+  const hollow = CAVES.find((c) => c.id === "cave_sinkhole")!;
+  const survey: Discovery = {};
+  revealSurvey(survey, "kingdom", toWorld("kingdom", hollow.x, hollow.z).x, hollow.z);
+  const c = chartOf({ ...base, surveys: survey });
+  assert.deepEqual(c.caves.map((v) => [v.id, v.land]), [["cave_sinkhole", ZONES.kingdom.name]]);
+  assert.ok(!c.marks.some((m) => m.k === "cave"), "it is listed, not drawn on another land's map");
+});

@@ -1,0 +1,110 @@
+// The frost followed on foot from Rimefall's mouth down to the Stilled Fall, with a page reload, on a production build:
+// node --experimental-strip-types scripts/rimefall-trail.mjs --url http://127.0.0.1:4173/ --out <folder>   (phone, touch, Low)
+import { mkdirSync } from "node:fs";
+import { arg, open } from "./lib/harness.mjs";
+import { CAVE_BY_ID } from "../src/game/data/caves.ts";
+import { CAVE_SKETCHES, inSight, RIME_WAY, STILLED_FALL } from "../src/game/data/caveSketch.ts";
+import { toWorld } from "../src/game/data/zones.ts";
+
+const out = arg("out", "scripts/mp/.build/rimefall-trail");
+mkdirSync(out, { recursive: true });
+const t0 = Date.now();
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: +arg("w", 844), height: +arg("h", 390), quality: "low", touch: true, query: "?bench=1&seed=7&tier=low" });
+const { V, page } = h;
+let bad = 0;
+const check = (ok, what) => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${ok ? "ok  " : "FAIL"} ${what}`); };
+const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+const state = () => V("state");
+const sketch = CAVE_SKETCHES.find((s) => s.id === "stilledfall"), c = CAVE_BY_ID[sketch.cave];
+const X = toWorld(c.id, 0, 0).x;
+const local = async () => { const s = await state(); return [s.x - X, s.z]; };
+/** Walks on the W key through cave-local points, turning toward each; true when the last is reached. */
+const walk = async (pts, each) => {
+  await page.keyboard.down("w");
+  let ok = true;
+  for (const [tx, tz] of pts) {
+    const end = Date.now() + 60_000;
+    for (;;) {
+      const [x, z] = await local();
+      if (Math.hypot(tx - x, tz - z) < 0.9) break;
+      if (Date.now() > end) { ok = false; break; }
+      await V("face", Math.atan2(tx - x, tz - z), 0.15);
+      if (await each?.(x, z)) { await page.keyboard.up("w"); return true; }
+      await page.waitForTimeout(60);
+    }
+  }
+  await page.keyboard.up("w");
+  return ok;
+};
+/** Opens the map from its button and reads the journal's pages as a player sees them. */
+const journal = async (name) => {
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /map/i.test(b.getAttribute("aria-label") || ""))?.click());
+  await page.waitForSelector(".vm-chart-pin", { state: "attached", timeout: 30_000 });
+  const pages = await page.evaluate(() => [...document.querySelectorAll(".vm-sketch")].map((f) => {
+    f.scrollIntoView({ block: "center" });
+    const b = f.getBoundingClientRect(), cap = f.querySelector("figcaption");
+    return { title: f.querySelector("b").textContent, fits: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight && cap.scrollWidth <= cap.clientWidth + 1 };
+  }));
+  await page.waitForTimeout(300);
+  if (name) await shot(name);
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.offsetParent && /close/i.test(b.getAttribute("aria-label") || ""))?.click());
+  await page.waitForFunction(() => window.__veyr.state().mode === "play", null, { timeout: 30_000 });
+  return pages;
+};
+/** Reloads the page and goes on as the same character. h.enter would make a second one if the list is slow to load. */
+const resume = async () => {
+  await page.reload();
+  await page.waitForSelector(".vm-title");
+  await h.click("^Single Player");
+  const end = Date.now() + 120_000;
+  while (!(await page.evaluate(() => window.__veyr?.state?.()?.mode === "play").catch(() => false))) {
+    if (Date.now() > end) throw new Error("never got back into play");
+    await h.click("^(Continue|Play)$");
+    await page.waitForTimeout(1000);
+  }
+  await h.settle(4);
+};
+/** the character on screen, and how many there are */
+const who = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /codex/i.test(k)).length + " journals, " + (document.body.innerText.match(/Delver( II)?/i)?.[0] ?? "nobody"));
+const says = (t) => page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t), t.toLowerCase(), { timeout: 15_000 }).then(() => true, () => false);
+const budget = async (where) => {
+  const p = (await V("benchFrame")).passes;
+  check(p.main.calls <= 120 && p.main.tris <= 250_000 && p.shadow.tris === 0, `${where}: inside the Low budget (${p.main.calls} calls, ${p.main.tris} triangles, ${p.shadow.tris} shadow)`);
+};
+try {
+  await h.enter("Delver");
+  await V("god", true);
+  await V("loadZone", c.id);
+  for (let k = 0; k < 2; k++) { await V("teleport", X, 3, c.id); await V("soloPlace"); await h.settle(3); }
+  await V("face", 0, 0.1); await h.settle(3);
+  await shot("1-asleep");
+  check(await walk([[0, 8.5]]), "walked in under the ice");
+  await shot("2-it-wakes");
+  let at = null;
+  for (const [i, p] of RIME_WAY.slice(1).entries()) {
+    check(await walk([p], async (x, z) => { if (!at && inSight(sketch, x, z)) at = [x, z]; }), `followed it to ${p.map((v) => v.toFixed(0))}`);
+    await shot(`3-way-${i}`);
+    if (i % 2) await budget(`at ${p.map((v) => v.toFixed(0))}`);
+  }
+  check(!!at && await says(sketch.title), `the fall is named as the pool opens up (${at?.map((v) => v.toFixed(1))})`);
+  await V("face", Math.atan2(STILLED_FALL.x - RIME_WAY.at(-1)[0], STILLED_FALL.z - RIME_WAY.at(-1)[1]), 0.02);
+  await page.waitForTimeout(6000);
+  await shot("4-the-fall");
+  await budget("at the pool");
+  let j = await journal("5-journal");
+  check(j.length === 2 && j[1].title === sketch.title && j.every((p) => p.fits), `the journal has both pages, whole on the phone (${j.map((p) => p.title).join(", ")})`);
+  check(await walk([[-1.4, 85.5], [-1.4, 89]]), "the way on to the shaft is open");
+  await V("soloPlace");
+  await page.waitForTimeout(3000);
+  await resume();
+  await V("god", true);
+  j = await journal();
+  check(j.length === 2 && j[1].title === sketch.title, `after a reload both pages are still there (${await who()}: ${j.map((p) => p.title).join(", ") || "no pages"})`);
+  check(!h.errors.length, `no page errors (${h.errors.slice(0, 3).join("; ")})`);
+} catch (e) {
+  check(false, String(e).split("\n")[0]);
+  await shot("crash").catch(() => {});
+}
+await h.browser.close();
+console.log(bad ? `${bad} failed` : "all ok");
+process.exit(bad ? 1 : 0);

@@ -11,6 +11,9 @@ import { PLAY_ITEMS } from "../data/items.ts";
 import { armourLook } from "./gear.ts";
 import { facets } from "./held-look.ts";
 import { Shapes, houndBell, type P } from "./trinket-shapes.ts";
+import { TrinketWard } from "./trinket-ward.ts";
+import { keptOff, tellWorn, type Worn, type WornNews } from "./worn-effect.ts";
+import { heroGuard } from "../combat/hero-guard.ts";
 
 type Bone = "hips" | "chest" | "handR";
 type Place = { bone: Bone; at: P; turn?: P; swings?: boolean };
@@ -175,6 +178,12 @@ const ASIDE = 0.24;
 const tied = (x: number, i: number) => i < 12 && x > -0.07;
 const PIVOT = new THREE.Vector3(...CUFF).divideScalar(1000);
 
+/** The bag, the map and the rest stand over the world: an effect waits until it can be seen. */
+const covered = () => typeof document !== "undefined" && !!document.querySelector('[role="dialog"][aria-modal="true"]');
+/** The stone's colour as light and not as enamel: warm on the lit side, a little violet in the shade. */
+const glow = ([gem, lit]: readonly P[]): [P, P] => { const to = (c: P, d: P, k: number) => c.map((v, i) => v + (d[i] - v) * k) as unknown as P; return [to(gem, [96, 70, 130], 0.25), to(lit, [255, 226, 176], 0.35)]; };
+const NOTE: [P, P] = [[206, 150, 66], [255, 224, 150]];
+
 /** Keeps the worn trinket on whichever body is on screen. `update` runs once a frame, after the body is posed. */
 export class TrinketWear {
   private id = "";
@@ -189,11 +198,45 @@ export class TrinketWear {
   private rest: { at: Float32Array; face: Float32Array } | null = null; // the ring's favour as it was made
   private turn = new THREE.Quaternion();
   private upright = new THREE.Quaternion();
+  private ward = new TrinketWard();
+  private known: string | null = null; // what was worn when last looked, null until the bag has come from the save
+  private due: WornNews | null = null;
+  private hp = 0;
+  private spare = 0; // health kept off, short of a whole point: it counts towards the next blow
+
+  /** What it does for the hero: said, and shown about them, as it goes on or comes off and when it softens a blow. */
+  private effect(items: readonly Worn[], id: string, hero: THREE.Object3D | null, dt: number) {
+    if (this.known === null) {
+      // worn already as the save opens: nothing has happened to tell of, but the mark goes up
+      if (items.length) { this.known = id; tellWorn({ id, news: null }); }
+    } else if (id !== this.known) {
+      this.due = id ? { kind: "on", id, kept: 0 } : { kind: "off", id: this.known, kept: 0 };
+      this.known = id;
+      this.spare = 0;
+      tellWorn({ id, news: null });
+    }
+    const lost = this.hp - heroGuard.hp;
+    this.hp = heroGuard.hp;
+    if (id && lost > 0 && this.hp > 0 && !this.due) {
+      this.spare += keptOff(lost, items, id);
+      const kept = Math.floor(this.spare + 1e-6);
+      this.spare -= kept;
+      if (kept > 0) this.due = { kind: "kept", id, kept };
+    }
+    if (this.due && hero && !covered()) {
+      const [gem, lit] = GEMS[this.due.id] ? glow(GEMS[this.due.id]) : NOTE;
+      this.ward.show(this.due.kind, gem, lit, !GEMS[this.due.id]);
+      tellWorn({ news: this.due });
+      this.due = null;
+    }
+    this.ward.step(hero, dt);
+  }
 
   /** `hand`: the right hand drawn in first person, when there is one. */
-  update(items: readonly { def: string; equipped: boolean }[], body: Body | null, skin: Skin, dt: number, hand: THREE.Object3D | null = null) {
+  update(items: readonly Worn[], body: Body | null, skin: Skin, dt: number, hand: THREE.Object3D | null = null) {
     const id = items.find((i) => i.equipped && PLACES[i.def])?.def ?? "";
     const place = PLACES[id];
+    this.effect(items, id, body?.mesh.parent ?? null, dt);
     const wears = place ? armourLook(items.filter((i) => i.equipped && PLAY_ITEMS[i.def]).map((i) => PLAY_ITEMS[i.def])) : {};
     // over a breastplate the collar lies on it, not under it; a leather jerkin stands out from the body just as far as steel
     const plate = place?.bone === "chest" && !!wears.chest;

@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { WornMark } from "./WornMark";
+import { lineCount } from "./trackerCount";
+import { NEWS_MS } from "./useFold";
+import { useMedia } from "./useMedia";
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 
-/** The player's emblem beside their name: a hooded walker in a bronze ring. The game keeps no face art, so this is one drawn mark for every character. */
+/** The player's emblem beside their name: a hooded walker in a bronze ring. The game keeps no face art, so this is one drawn mark for every character. What they wear for a trinket hangs beside it. */
 export function Portrait() {
   return (
+    <>
     <span className="vm-portrait" aria-hidden="true">
       <svg viewBox="0 0 48 48">
         <path d="M24 5 C13 5 9 15 10 25 C8 32 6 38 4 46 L44 46 C42 38 40 32 38 25 C39 15 35 5 24 5 Z" fill="#2a221a" stroke="#0d0a08" strokeWidth="1.5" />
@@ -14,6 +19,8 @@ export function Portrait() {
         <path d="M18 29 C20 35 28 35 30 29 C29 33 27 37 24 37 C21 37 19 33 18 29 Z" fill="#3a2a1c" />
       </svg>
     </span>
+    <WornMark />
+    </>
   );
 }
 
@@ -33,7 +40,7 @@ export function CraftGlyph({ size = 24 }: { size?: number }) {
 
 const TRACKER_KEY = "veyrmarch.quest.open";
 /** Landscape phones start with the title alone (a tap opens the rest), so the middle of the screen stays clear. */
-const SHORT_PHONE = "(orientation: landscape) and (max-height: 460px) and (pointer: coarse)";
+export const SHORT_PHONE = "(orientation: landscape) and (max-height: 460px) and (pointer: coarse)";
 
 /** The quest tracker: the current objective's title, its description, and a toggle that folds it to the title alone. The choice is kept on this device. */
 export function QuestTracker({ title, sub }: { title: string; sub: string }) {
@@ -45,7 +52,35 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       return true;
     }
   });
+  // a new objective, or a new count in it, is read; then the words step back to the title alone. A player who chose keeps their choice
+  const [rest, setRest] = useState(false);
+  useEffect(() => {
+    setRest(false);
+    try {
+      if (localStorage.getItem(TRACKER_KEY) !== null) return;
+    } catch {
+      /* private mode */
+    }
+    const t = window.setTimeout(() => setRest(true), 14000);
+    return () => window.clearTimeout(t);
+  }, [title, sub]);
+  // a landscape phone opens each new objective for a moment, so where to go is read once, then folds it again
+  const phone = useMedia(SHORT_PHONE);
+  useEffect(() => {
+    try {
+      if (!phone || localStorage.getItem(TRACKER_KEY) !== null) return;
+    } catch {
+      return;
+    }
+    setOpen(true);
+    const t = window.setTimeout(() => setOpen(false), NEWS_MS);
+    return () => window.clearTimeout(t);
+  }, [phone, title]);
+  const shown = open && !rest;
+  const count = shown ? null : lineCount(sub);
   const toggle = () => {
+    setRest(false);
+    if (open && rest) return;
     setOpen(!open);
     try {
       localStorage.setItem(TRACKER_KEY, open ? "0" : "1");
@@ -54,10 +89,11 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
     }
   };
   return (
-    <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}`}>
-      <button type="button" className="vm-tracker-head" aria-expanded={open} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${open ? "Hide" : "Show"} the quest details`} onClick={toggle}>
+    <div className={`vm-objective vm-tracker${open ? "" : " is-collapsed"}${open && rest ? " is-resting" : ""}`}>
+      <button type="button" className="vm-tracker-head" aria-expanded={shown} aria-controls={open && sub ? "vm-tracker-details" : undefined} aria-label={`${title}. ${shown ? "Hide" : "Show"} the quest details`} onClick={toggle}>
         <i className="vm-tracker-mark" aria-hidden="true" />
         <b>{title}</b>
+        {count && <small className="vm-tracker-count">{count.have}/{count.n}</small>}
         <i className="vm-tracker-chev" aria-hidden="true" />
       </button>
       {open && sub && <span id="vm-tracker-details">{sub}</span>}

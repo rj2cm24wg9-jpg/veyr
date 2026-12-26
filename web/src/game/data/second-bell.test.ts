@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { freshCodex, loadCodex, primeCodex, saveCodex } from "./codex.ts";
-import { BEATS, DIGGING, FIRST_TOLL, QUIET, TOLLS, WIFE, WORDS, answers, bowlLaid, storyView, tolls, wifeLines } from "./second-bell.ts";
+import { MORE_LINES } from "../content.ts";
+import { BEATS, COPPER, DIGGING, LID, FIRST_TOLL, LIGHT, QUIET, TOLLS, WIFE, WORDS, answers, bowlLaid, storyView, tolls, wifeLines } from "./second-bell.ts";
 import { QUESTS } from "./quests.ts";
 import { CREEK, PATH_MAIN } from "../world/layout.ts";
 
@@ -47,9 +48,32 @@ test("the journal holds only what was lived, and a lead goes once it is followed
   assert.deepEqual(storyView(["bell", "knocks"], false).map((e) => e.id), ["knocks", "bell"]);
   assert.match(storyView(["knocks"], false)[0].lead!, /creek bank/i);
   assert.equal(storyView(["knocks", "lunch"], false).find((e) => e.id === "knocks")!.lead, undefined);
-  assert.match(storyView(["lunch"], false)[0].lead!, /north through the Giant Forest, up the hill/);
-  assert.equal(storyView(["lunch"], true)[0].lead, undefined, "no lead to a castle already cleared");
+  assert.match(storyView(["lunch"], false)[0].lead!, /wheel ruts/);
+  assert.match(storyView(["lunch", "lid"], false)[0].lead!, /miner's wife/);
+  assert.equal(storyView(["lunch", "lid"], false)[1].lead, undefined, "the ruts have been searched");
+  assert.match(storyView(["lunch", "lid", "home"], false)[0].lead!, /north through the Giant Forest, up the hill/);
+  assert.equal(storyView(["lunch", "lid", "home"], true)[0].lead, undefined, "no lead to a castle already cleared");
   assert.equal(storyView([...BEATS, "from_a_later_version"], true).length, BEATS.length);
+});
+
+test("Tanic's edge leads to the copper rock, until the knocks have been heard", () => {
+  assert.ok(MORE_LINES.tanicKnife.includes("A sharp edge first. Then we can talk about what's knocking under the hill."));
+  assert.match(storyView(["edge"], false)[0].lead!, /stone pick.*copper rock by the creek/);
+  assert.equal(storyView(["edge", "knocks"], false).find((e) => e.id === "edge")!.lead, undefined);
+});
+
+test("the light's copper is on the creek's north bank, the near side of the village", () => {
+  assert.ok(Math.abs(COPPER.x) < 6, `x ${COPPER.x}`);
+  const bank = Math.min(...CREEK.map(([x, z]) => Math.hypot(x - COPPER.x, z - COPPER.z)));
+  assert.ok(bank > 1 && bank < 3.5, `from the creek ${bank}`);
+});
+
+test("each step the light stands over has its own short line, and the page shows each of them", () => {
+  const lines = Object.values(LIGHT);
+  assert.equal(new Set(lines).size, 4);
+  assert.ok(lines.every((l) => l.length <= 46));
+  const css = readFileSync(new URL("../../ui/first-loop.css", import.meta.url), "utf8");
+  for (const k of Object.keys(LIGHT)) assert.ok(css.includes(`body[data-bell-light="${k}"] .vm-lit-way[data-step="${k}"]`), k);
 });
 
 test("the castle lead agrees with Cookie's own quest", () => {
@@ -68,6 +92,21 @@ test("the miner's wife follows what has happened and always has something to say
 
 test("the extra tin stays with chapter three: nothing here hands it over", () => {
   assert.match(WORDS.lunch.join(" "), /No tin/);
+  assert.match(WORDS.found, /^The lid of a lunch tin/);
+  assert.match(wifeLines(["lunch", "lid", "home"], false).join(" "), /tin is still down there/);
+});
+
+test("the ruts with the lid are on dry ground off the road, a short walk from the digging", () => {
+  const off = (line: readonly (readonly number[])[]) => Math.min(...line.map(([x, z]) => Math.hypot(x - LID.x, z - LID.z)));
+  assert.ok(off(CREEK) > 4, `creek ${off(CREEK)}`);
+  assert.ok(off(PATH_MAIN) > 6, `road ${off(PATH_MAIN)}`);
+  assert.ok(Math.hypot(LID.x - DIGGING.x, LID.z - DIGGING.z) < 14);
+});
+
+test("she speaks of the lid once it is home, and still of the chalk hand after Cookie", () => {
+  assert.match(wifeLines(["lunch", "lid", "home"], false)[0], /his star/);
+  assert.match(wifeLines(["lunch", "lid", "home"], true)[0], /hand over my door/);
+  assert.match(wifeLines(["lunch", "lid", "home", "hand"], true)[0], /his star/);
 });
 
 test("what was lived survives a reload, and a record from before the story still loads", () => {

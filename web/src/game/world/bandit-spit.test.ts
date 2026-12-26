@@ -16,7 +16,7 @@ const joint = () => { const o = new Object3D(); o.add(new Mesh(new BoxGeometry(0
 
 test("the forks, coals and log join the camp's meshes, and all that turns is one mesh", async () => {
   const { keys, tris, root, spit } = lay(joint);
-  assert.deepEqual([...keys].sort(), ["bark", "ember"]);
+  assert.deepEqual([...keys].sort(), ["bark", "ember", "flat"]);
   assert.ok(tris < 600, `${tris} triangles`);
   spit.turn(root, 0);
   await settle();

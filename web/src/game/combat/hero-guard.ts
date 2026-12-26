@@ -34,6 +34,8 @@ export const heroGuard = {
   rollAt: -99,
   /** the last blow the cue called (parry-cue.ts): what it wants, when it was last in the air, how full its mark was */
   call: { wants: "parry" as Answer, at: -99, progress: 0, aimed: false },
+  /** when the blow called lands, by its own mark */
+  lands: -99,
   raisedAt: -99,
   blockAt: -99,
   /** the last blow answered wrongly */
@@ -47,32 +49,74 @@ export function noteRolls(have: number, need: number, rank: number) {
   heroGuard.roll = { have, need, rank };
 }
 
-/** A blow is in the air (parry-cue.ts, each frame of it): what was said of an earlier one is old advice. */
+/** Every blow in the air, and those just landed: each is known from one frame to the next by how full its mark was. */
+type Blow = { wants: Answer; from: number; began: number; at: number; progress: number; rate: number; aimed: boolean };
+const blows: Blow[] = [];
+/** A roll begun as the first lands still carries you through one this close behind it (s). */
+const TOGETHER = 0.3;
+/** How long before it is whole a star sets out, whatever the foe (s): LEAD in parry-cue.ts. */
+const CLOSES = 0.45;
+/** Seconds until it lands. A star that set out from a part-filled mark did so at its own fixed time, a leap's flight included. */
+const left = (b: Blow) => {
+  const mark = (1 - b.progress) / b.rate, star = b.began + CLOSES + PARRY_WINDOW + heroGuard.mark.wider - heroGuard.clock;
+  return b.wants === "parry" && b.from > 0.1 ? Math.max(0, star) : mark;
+};
+
+/**
+ * A blow is in the air (parry-cue.ts, each frame of it): what was said of an earlier one is old advice. With several
+ * foes at once the call is the blow that lands first, or your feet when both land together: a roll answers either.
+ */
 export function noteCall(wants: Answer, progress: number, aimed = false) {
-  heroGuard.call = { wants, at: heroGuard.clock, progress, aimed };
-  if (heroGuard.clock - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
+  const now = heroGuard.clock;
+  for (let i = blows.length; i--;) if (now < blows[i].at || now - blows[i].at > LATE.parry) blows.splice(i, 1);
+  let blow: Blow | null = null, near = 0.3;
+  for (const b of blows) {
+    const since = now - b.at, off = Math.abs(b.progress + b.rate * since - progress);
+    if (b.wants === wants && since > 0 && since < 0.1 && progress >= b.progress && off < near) { blow = b; near = off; }
+  }
+  if (blow) {
+    if (progress > blow.progress && progress < 1) blow.rate = (progress - blow.progress) / (now - blow.at);
+    blow.at = now; blow.progress = progress; blow.aimed = aimed;
+  } else {
+    if (blows.length > 11) blows.shift();
+    blows.push({ wants, from: progress, began: now, at: now, progress, rate: 1, aimed }); // about a second, until its next frame says
+  }
+  let parry: Blow | null = null, dodge: Blow | null = null;
+  for (const b of blows) {
+    if (b.at !== now) continue;
+    if (b.wants === "parry") { if (!parry || left(b) < left(parry)) parry = b; } else if (!dodge || left(b) < left(dodge)) dodge = b;
+  }
+  const first = dodge && (!parry || left(dodge) <= left(parry) + TOGETHER) ? dodge : parry!;
+  heroGuard.call = { wants: first.wants, at: now, progress: first.progress, aimed: first.aimed };
+  heroGuard.lands = now + left(first);
+  if (now - heroGuard.miss.at > 0.6) heroGuard.miss.at = -99;
 }
 
-/** Whether the called blow can be what just reached you: while its mark still fills, someone else hit you. */
+/** The blow that can be what just reached you: the one called, unless its mark still fills; then one that has just landed. */
 const called = () => {
   const { at, wants, progress } = heroGuard.call, since = heroGuard.clock - at;
-  return since < LATE[wants] && (progress > 0.85 || since > 0.1);
+  if (since < LATE[wants] && (progress > 0.85 || since > 0.1)) return heroGuard.call;
+  let last: Blow | null = null;
+  for (const b of blows) if (b.at < heroGuard.clock && b.at < at && heroGuard.clock - b.at < LATE.parry && b.progress > 0.85 && (!last || b.at > last.at)) last = b;
+  return last;
 };
-const miss = (how: "struck" | "early" | "blocked") => { heroGuard.miss = { wants: heroGuard.call.wants, how, at: heroGuard.clock, aimed: heroGuard.call.aimed }; };
+const miss = (b: { wants: Answer; aimed: boolean }, how: "struck" | "early" | "blocked") => { heroGuard.miss = { wants: b.wants, how, at: heroGuard.clock, aimed: b.aimed }; };
 
 /** A blow met your guard and was not parried. */
 export function noteBlock() {
   heroGuard.blockAt = heroGuard.clock;
-  if (!called()) return;
-  if (heroGuard.call.wants === "dodge") miss("blocked");
-  else if (heroGuard.clock - heroGuard.raisedAt < TRIED) miss("early");
+  const blow = called();
+  if (!blow) return;
+  if (blow.wants === "dodge") miss(blow, "blocked");
+  else if (heroGuard.clock - heroGuard.raisedAt < TRIED) miss(blow, "early");
 }
 
 /** Your health, from each HUD snapshot: a real drop just after a called blow, with no guard up, is that blow. */
 export function noteHealth(hp: number) {
   const lost = heroGuard.hp - hp;
   heroGuard.hp = hp;
-  if (lost >= 3 && called() && heroGuard.clock - Math.max(heroGuard.blockAt, heroGuard.parryAt) > 0.4) miss("struck");
+  const blow = lost >= 3 && called();
+  if (blow && heroGuard.clock - Math.max(heroGuard.blockAt, heroGuard.parryAt) > 0.4) miss(blow, "struck");
 }
 
 export function noteParry() {
@@ -86,6 +130,16 @@ export function noteLanded(): boolean {
   heroGuard.landed = heroGuard.swing;
   heroGuard.landAt = heroGuard.clock;
   return true;
+}
+
+/** The HUD is drawn ten times a second: a light that waited for the parry window would come on up to this late (s). */
+const SNAPSHOT = 0.1;
+/** The button to light for the blow in the air, "now" once a raised shield would turn it: none once it has landed, or been parried. */
+export function lightFor(g: typeof heroGuard): "" | "is-dodge" | "is-parry" | "is-parry is-now" {
+  if (g.call.wants === "dodge") return "is-dodge";
+  const wait = g.lands - g.clock;
+  if (wait <= 0 || g.call.at <= g.parryAt) return "";
+  return wait <= PARRY_WINDOW + g.mark.wider + SNAPSHOT ? "is-parry is-now" : "is-parry";
 }
 
 export type GuardLine = { tone: "open" | "won" | "mark" | "flee" | "miss"; title: string; note: string; fill: number };
@@ -117,4 +171,56 @@ export function guardLine(g: typeof heroGuard, window: number): GuardLine | null
   if (parried < window) return { tone: "open", title: "Strike now", note: "Parried: your next light blow hits harder", fill: 1 - parried / window };
   if (parried < TOLD) return { tone: "mark", title: "Parried", note, fill };
   return null;
+}
+
+/**
+ * What a fight paid, told once when the blows have stopped: its words fly by one at a time while the next foe leaps.
+ * Read from the words the game itself floats, so it can say nothing the game did not. Experience is only ever
+ * floated for a foe, and what drops from the foe lands just after it.
+ */
+const spoils = { xp: 0, goods: new Map<string, number>(), counts: new Map<string, string>(), xpAt: -99, at: -99, from: -99 };
+/** A count is this fight's if a blow was in the air this lately, and goods are a foe's this long after its experience (s). */
+const FOUGHT = 8, FALLS = 2.5;
+/** Blows must have stopped this long before it is told, and goods, or experience still waiting for its goods, have landed this long; it stands so long (s). */
+const QUIET = 1.5, DOWN = 0.5, FALLING = 1.7, STANDS = 3;
+function clearSpoils() {
+  spoils.xp = 0; spoils.goods.clear(); spoils.counts.clear();
+  spoils.xpAt = spoils.at = spoils.from = -99;
+}
+/** One word the game has just floated: "+12 XP", "+2 Bone", "Thin the Pack 2/5". */
+export function noteSpoil(text: string) {
+  const now = heroGuard.clock, got = /^\+(\d+) (.+)$/.exec(text), count = /^(\D.*) (\d+\/\d+)$/.exec(text);
+  if (spoils.at > now || (spoils.from >= 0 && now - spoils.from >= STANDS)) clearSpoils();
+  if (got?.[2] === "XP") { spoils.xp += +got[1]; spoils.xpAt = now; }
+  else if (got && now - spoils.xpAt >= 0 && now - spoils.xpAt < FALLS) spoils.goods.set(got[2], (spoils.goods.get(got[2]) ?? 0) + +got[1]);
+  else if (count && now - heroGuard.call.at < FOUGHT) spoils.counts.set(count[1], count[2]);
+  else return;
+  spoils.at = now;
+}
+/** A bounty's last foe floats no count: a banner says the bounty is ready ("Thin the Pack · claim it in the journal"). */
+export function noteBounty(banner: { title: string; sub: string; at: number } | null) {
+  if (!banner || banner.at === bountyAt) return;
+  bountyAt = banner.at;
+  if (banner.title.toLowerCase() !== "bounty ready" || heroGuard.clock - heroGuard.call.at >= FOUGHT) return;
+  spoils.counts.clear();
+  spoils.counts.set(banner.sub.split(" · ")[0], "complete");
+  spoils.at = heroGuard.clock;
+}
+let bountyAt = -1;
+
+/** The fight's reward, once it is quiet enough to read it. */
+export function spoilsLine(): { title: string; note: string } | null {
+  const now = heroGuard.clock;
+  if (spoils.at < 0 || spoils.at > now) return null;
+  if (now - heroGuard.call.at < QUIET) { spoils.from = -99; return null; } // another foe: told after it
+  if (spoils.from < 0) {
+    if (now - spoils.at < (spoils.at === spoils.xpAt ? FALLING : DOWN)) return null;
+    spoils.from = now;
+  } else spoils.from = Math.max(spoils.from, spoils.at); // more of it: the line grows where it stands
+  if (now - spoils.from >= STANDS) { clearSpoils(); return null; }
+  const goods = [...spoils.goods].map(([name, n]) => `+${n} ${name}`), rest = goods.splice(3).length;
+  return {
+    title: spoils.xp ? "Spoils" : "Foes felled",
+    note: [...goods, ...(rest ? [`${rest} more`] : []), ...(spoils.xp ? [`+${spoils.xp} XP`] : []), ...[...spoils.counts].slice(-1).map(([name, n]) => `${name} ${n}`)].join(" · "),
+  };
 }

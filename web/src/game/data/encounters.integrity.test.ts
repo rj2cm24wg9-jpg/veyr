@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ENCOUNTERS, ENCOUNTERS_BY_ID } from "./encounters.ts";
 import { FINDS, CACHES, STONES, BOUNTIES, pickBounties } from "./explore.ts";
-import { ZONES, ZONE_IDS, toWorld } from "./zones.ts";
+import { ALL_ZONE_IDS, ZONES, ZONE_IDS, toWorld } from "./zones.ts";
 import { ITEMS } from "./items.ts";
 import { BEASTS } from "./codex.ts";
 import {
@@ -93,7 +93,8 @@ test("every encounter zone is valid and x/z are finite and inside bounds", () =>
 
 test("every find zone is valid and x/z are finite and inside bounds", () => {
   for (const f of FINDS) {
-    assert.ok((ZONE_IDS as string[]).includes(f.zone), `find ${f.id}: unknown zone ${f.zone}`);
+    // finds lie in the lands and in the caves under them (data/caves.ts)
+    assert.ok((ALL_ZONE_IDS as string[]).includes(f.zone), `find ${f.id}: unknown zone ${f.zone}`);
     assert.ok(Number.isFinite(f.x), `find ${f.id}: x is not finite`);
     assert.ok(Number.isFinite(f.z), `find ${f.id}: z is not finite`);
     const b = ZONES[f.zone].bounds;

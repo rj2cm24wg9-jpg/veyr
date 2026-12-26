@@ -159,7 +159,7 @@ test("a Chapter II checkpoint gains the new mission definitions, not new quest p
   const { p, char, world } = fx.ids;
   const rpc = rpcOn(db.pg);
   const missions = QUESTS.filter((q) => q.chapter === 2);
-  assert.equal(missions.length, 3);
+  assert.equal(missions.length, 4);
   await load(db.pg, fx.tables);
   const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
   await db.pg.exec(seed);

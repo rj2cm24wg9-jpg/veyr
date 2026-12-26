@@ -41,4 +41,20 @@ const hung = new Map<Keepsake, boolean>(), hearHung = new Map<Keepsake, (v: bool
 export function setHung(k: Keepsake, v: boolean) { if (v !== !!hung.get(k)) { hung.set(k, v); hearHung.get(k)?.(v); } }
 export function onHung(k: Keepsake, f: (v: boolean) => void) { hearHung.set(k, f); f(!!hung.get(k)); }
 
+/**
+ * Where freshly made gear is shown off: the sword over Mara's anvil (world/overworld.ts puts her smithy at 10.5, 7.5, turned a
+ * quarter), the cap over the village workbench's top. `up` is that surface's height above the ground.
+ */
+export const FITTINGS = { sword: { x: 10.7, z: 8.1, up: 1.32 }, cap: { x: 6.6, z: 15.5, up: 1.0 } } as const;
+export type Fitting = keyof typeof FITTINGS;
+const fitted = new Map<Fitting, boolean>(), hearFitted = new Map<Fitting, (v: boolean) => void>();
+export function setFitting(k: Fitting, v: boolean) { if (v !== !!fitted.get(k)) { fitted.set(k, v); hearFitted.get(k)?.(v); } }
+export function onFitting(k: Fitting, f: (v: boolean) => void) { hearFitted.set(k, f); f(!!fitted.get(k)); }
+
 export function onLoopMark(f: (m: LoopMark) => void) { hear = f; f(want); }
+
+/** Where the wooden waymarks to Cookie's castle stand: on the verge of the north road (world/layout.ts PATH_MAIN), south first. */
+export const WAYMARKS = [{ x: 7.6, z: 45 }, { x: -2.6, z: 72 }, { x: 7, z: 101 }, { x: -0.2, z: 141 }] as const;
+let way = false, hearWay: ((v: boolean) => void) | null = null;
+export function setWaymark(v: boolean) { if (v !== way) { way = v; hearWay?.(v); } }
+export function onWaymark(f: (v: boolean) => void) { hearWay = f; f(way); }

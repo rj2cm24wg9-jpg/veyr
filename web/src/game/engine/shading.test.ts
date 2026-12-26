@@ -11,7 +11,11 @@ test("every lit and fogged material shares one set of air and screen values, clo
     const u = THREE.UniformsUtils.clone(THREE.ShaderLib[type].uniforms);
     assert.equal(u.vkAir.value, AIR, type);
     assert.equal(u.vkView.value, screenState, type);
-    assert.equal(u.vkHistory.value, THREE.ShaderLib[type].uniforms.vkHistory.value, type);
+    // three puts null where a render target's own texture stands, so nothing may stand there but a stand-in
+    for (const map of ["vkHistory", "vkCloudMap"]) {
+      assert.ok(u[map].value?.isTexture, `${type}.${map}`);
+      assert.equal(u[map].value, THREE.ShaderLib[type].uniforms[map].value, `${type}.${map}`);
+    }
   }
   assert.equal(THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms).vkAir.value, AIR);
   assert.equal(THREE.UniformsUtils.merge([THREE.UniformsLib.fog]).vkAir.value, AIR);

@@ -4,6 +4,7 @@
  * with the codex on this device.
  */
 import type { ZoneId } from "./zones.ts";
+import { CAVES, caveFinds, type CaveDef } from "./caves.ts";
 
 export type Find = { id: string; zone: ZoneId; x: number; z: number; kind: "cache" | "stone" | "grave" | "vein"; loot?: [string, number][]; text: string };
 
@@ -41,6 +42,8 @@ export const FINDS: Find[] = [
   { id: "c_waste_north", zone: "waste", x: -58, z: 104, kind: "cache", loot: [["mat_grave_iron", 3], ["mat_bone", 4], ["coin_crown", 120]], text: "Tribute meant for the Citadel, abandoned within sight of the gate." },
   { id: "s_waste_king", zone: "waste", x: 64, z: -88, kind: "stone", text: "\"He would not be buried, so he ordered that no one else be either. The realm obeyed. Look around you.\"" },
   { id: "s_waste_caldus", zone: "waste", x: -84, z: 52, kind: "stone", text: "\"One brother stayed to say the rites. He has said them eleven thousand times. He is not finished.\"" },
+  // the caves: a rune stone at each mouth, a hoard in the deepest room, and a cache up the hidden crawl (data/caves.ts)
+  ...(CAVES as readonly CaveDef[]).flatMap((c) => caveFinds(c).map((f): Find => ({ id: f.id, zone: f.cave, x: f.x, z: f.z, kind: f.kind, loot: f.loot, text: f.text }))),
 ];
 
 export const CACHES = FINDS.filter((f) => f.kind === "cache").length;

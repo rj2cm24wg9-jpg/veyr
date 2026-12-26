@@ -6,10 +6,12 @@ import {
   type ZoneId, type Station,
 } from "./zones.ts";
 import { BURGER_GATE } from "../world/burgerPlaces.ts";
+import { CAVE_IDS } from "./caves.ts";
 
 describe("ZONES definitions", () => {
-  it("ZONE_IDS matches ZONES keys", () => {
-    assert.deepStrictEqual([...ZONE_IDS].sort(), Object.keys(ZONES).sort());
+  it("ZONE_IDS and CAVE_IDS together match ZONES keys", () => {
+    // ZONES holds the lands (ZONE_IDS) and the caves under them (CAVE_IDS), each zone exactly once
+    assert.deepStrictEqual([...ZONE_IDS, ...CAVE_IDS].sort(), Object.keys(ZONES).sort());
   });
 
   it("each def.id equals its key", () => {

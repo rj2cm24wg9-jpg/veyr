@@ -86,7 +86,7 @@ export class Decal {
 }
 
 export class DecalPool {
-  private all: Decal[] = [];
+  readonly all: Decal[] = [];
   private parent: THREE.Object3D;
   private time: { value: number };
   constructor(parent: THREE.Object3D, time: { value: number }) { this.parent = parent; this.time = time; }

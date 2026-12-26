@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Batch } from "../src/game/engine/kit.ts";
 import { Colliders } from "../src/game/world/collide.ts";
-import { bevelledBox, buildVillageHouse } from "../src/game/world/village-kit.ts";
+import { buildVillageHouse } from "../src/game/world/village-kit.ts";
 import { cottage } from "../src/game/world/props.ts";
 
 const mats = Object.fromEntries([
@@ -23,7 +23,6 @@ function timeGeometry(label, make) {
   for (let i = 0; i < 200; i++) make();
   console.log(JSON.stringify({ label, per: +((performance.now() - t0) / 200).toFixed(4) }));
 }
-timeGeometry("extrude", () => bevelledBox(6, 2.7, 4.6, 0.1));
 timeGeometry("box", () => new THREE.BoxGeometry(6, 2.7, 4.6));
 
 function run(label, builder) {

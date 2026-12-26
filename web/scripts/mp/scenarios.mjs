@@ -271,6 +271,73 @@ export const SCENARIOS = [
 
   ["MPT-06", "Shared boss damage and health", sharedDamage("boe")],
 
+  // MPT-10 and MPT-14 are gated (expected.json), so they run before MPT-07, whose timed-out polls can use the rest of the time budget
+  ["MPT-10", "Shared progression and gates", async (S) => {
+    const [A, B, C, D] = S.P;
+    // the Green Gate's server rule needs Cookie beaten: the scene is set with realm calls (not by playing the quest)
+    await asleep(S.P, "cookie");
+    await intoArena([A], "cookie");
+    await sleep(1500);
+    const kill = await killByRpc(S, A, "cookie");
+    S.note(`setup: Cookie felled by realm calls (${kill?.dead ? "dead" : "still alive"}); the gate is then asked for with vm_world_flag, as the lever does`);
+    await all(S.P, (p, i) => p.teleport("over", 2 + i * 1.5, -30));
+    const t0 = Date.now();
+    const set = await A.V("setWorldFlag", "gate");
+    const card0 = (await A.rpc("vm_profile")).worlds.find((w) => w.code === A.code);
+    S.check("one player opens the Green Gate and the server sets the flag", typeof set === "boolean" && card0?.gate === true, `server gate ${card0?.gate}; the asking client's own view straight after: ${set}`);
+    if (process.env.MP_STAGE_A !== "0")
+      S.check("the requesting session applies the server flag before its next heartbeat", set === true);
+    const open = await until(async () => (await all(S.P, (p) => p.net())).every((n) => n.flags.gate === true), { timeout: 15000, every: 150 });
+    S.check("every client opens the gate within one heartbeat (5 s)", open.ok && Date.now() - t0 <= 5000 + SLACK, `${Date.now() - t0} ms`);
+    const again = await B.V("setWorldFlag", "gate");
+    const card = (await A.rpc("vm_profile")).worlds.find((w) => w.code === A.code);
+    S.check("the flag is set on the server once (asking again changes nothing)", again === true && card?.gate === true, `server gate ${card?.gate}`);
+    // a forged flag the server has not set
+    const forged = "causeway";
+    S.note("forge(): " + (await D.forge({ k: "flag", f: forged })));
+    await sleep(2500);
+    const shown = (await all([A, B, C], (p) => p.net())).map((n) => n.flags[forged] === true);
+    await A.V("beat");
+    const beat = await A.rpc("vm_heartbeat", { p_x: OX.over + 2, p_z: -30, p_yaw: 0, p_zone: "over", p_hp: 100, p_play: 0 });
+    S.check("a forged `flag` event without the server flag changes nothing visible", !beat.flags[forged] && shown.every((x) => !x), `server has ${forged}: ${!!beat.flags[forged]}; clients showing it: ${shown.filter(Boolean).length} of 3 (SEC-13)`);
+  }],
+
+  ["MPT-14", "Runner takeover", async (S) => {
+    const [A, B, C, D] = S.P;
+    // Leave overworld so A is its only runner. Kennel is already built by MPT-06, and this spot is beyond
+    // Boe's reach, so his fight stays shut. Kingdom would be a first build for three clients (crowd and
+    // townsfolk): in CI run 51559710337 that stall was ~184 s and the scenario then exceeded 240 s.
+    const out = BOSS.boe;
+    await D.teleport(out.zone, out.out[0], out.out[1]);
+    await all([B, C], (p, i) => p.teleport(out.zone, out.out[0] + (i + 1) * 1.5, out.out[1]));
+    await A.teleport("over", 28, 126);
+    await sleep(2500);
+    await all([B, C], (p, i) => p.teleport("over", 30 + i * 2, 124));
+    const key = "w6";
+    const runs = await until(async () => (await A.net()).isRunner, { timeout: 10000 });
+    S.check("A is the runner, in a fight with foes", runs.ok);
+    await A.attack("wolf", { key });
+    await sleep(1500);
+    const lastSeen = await all([B, C], (p) => p.mob("over", key));
+    const tClose = Date.now();
+    await A.closeTab();
+    const took = await until(async () => (await all([B, C], (p) => p.net())).some((n) => n.isRunner), { timeout: 20000, every: 80 });
+    S.check("B or C runs the zone within 6 s", took.ok && took.ms <= 6000 + SLACK, `${took.ms} ms after A's tab closed`);
+    S.check("B or C holds the lease", (await all([B, C], (p) => p.net())).some((n) => n.lease !== null), "there is no server lease today (net().lease is null): the runner is elected by the clients");
+    const now = await all([B, C], (p) => p.mob("over", key));
+    S.check("foes continue from the last snapshot (positions within 2 m, HP equal)", now.every((m, i) => m && lastSeen[i] && dist(m, lastSeen[i]) <= 2 && Math.round(m.hp) === Math.round(lastSeen[i].hp)), `${Date.now() - tClose} ms on: moved ${now.map((m, i) => (m && lastSeen[i] ? dist(m, lastSeen[i]).toFixed(1) : "?")).join(", ")} m since the last snapshot B and C saw; HP ${now.map((m) => Math.round(m?.hp)).join(", ")} was ${lastSeen.map((m) => Math.round(m?.hp)).join(", ")}`);
+    await sleep(5000);
+    // overlap: two clients sending snapshots of one zone for longer than today's 4 s liveness window
+    const spans = [];
+    for (const p of [B, C]) { let on = null; for (const r of p.runnerLog.filter((x) => x.zone === "over" && x.t >= tClose)) { if (r.on) on = r.t; else if (on) { spans.push([on, r.t]); on = null; } } if (on) spans.push([on, Date.now()]); }
+    let overlap = 0;
+    for (let i = 0; i < spans.length; i++) for (let j = i + 1; j < spans.length; j++) overlap = Math.max(overlap, Math.min(spans[i][1], spans[j][1]) - Math.max(spans[i][0], spans[j][0]));
+    S.check("no two runners for more than one lease period", overlap <= 4000, `longest overlap ${Math.max(0, overlap)} ms (4 s liveness window today)`);
+    const re = await A.reopen();
+    S.note(`A reopened the tab and was back in ${re.ms} ms`);
+    await A.V("god", true);
+  }],
+
   ["MPT-15", "Reconnect during a boss fight", async (S) => {
     const id = "boe", [A, B] = S.P;
     // (stand in the arena so the fight is on and its size locked, whatever ran before)
@@ -350,36 +417,6 @@ export const SCENARIOS = [
       await outOfArena(S.P, id);
     }
     S.note(`server max at n = 1..4: ${got.join(", ")}`);
-  }],
-
-  ["MPT-10", "Shared progression and gates", async (S) => {
-    const [A, B, C, D] = S.P;
-    // the Green Gate's server rule needs Cookie beaten: the scene is set with realm calls (not by playing the quest)
-    await asleep(S.P, "cookie");
-    await intoArena([A], "cookie");
-    await sleep(1500);
-    const kill = await killByRpc(S, A, "cookie");
-    S.note(`setup: Cookie felled by realm calls (${kill?.dead ? "dead" : "still alive"}); the gate is then asked for with vm_world_flag, as the lever does`);
-    await all(S.P, (p, i) => p.teleport("over", 2 + i * 1.5, -30));
-    const t0 = Date.now();
-    const set = await A.V("setWorldFlag", "gate");
-    const card0 = (await A.rpc("vm_profile")).worlds.find((w) => w.code === A.code);
-    S.check("one player opens the Green Gate and the server sets the flag", typeof set === "boolean" && card0?.gate === true, `server gate ${card0?.gate}; the asking client's own view straight after: ${set}`);
-    if (process.env.MP_STAGE_A !== "0")
-      S.check("the requesting session applies the server flag before its next heartbeat", set === true);
-    const open = await until(async () => (await all(S.P, (p) => p.net())).every((n) => n.flags.gate === true), { timeout: 15000, every: 150 });
-    S.check("every client opens the gate within one heartbeat (5 s)", open.ok && Date.now() - t0 <= 5000 + SLACK, `${Date.now() - t0} ms`);
-    const again = await B.V("setWorldFlag", "gate");
-    const card = (await A.rpc("vm_profile")).worlds.find((w) => w.code === A.code);
-    S.check("the flag is set on the server once (asking again changes nothing)", again === true && card?.gate === true, `server gate ${card?.gate}`);
-    // a forged flag the server has not set
-    const forged = "causeway";
-    S.note("forge(): " + (await D.forge({ k: "flag", f: forged })));
-    await sleep(2500);
-    const shown = (await all([A, B, C], (p) => p.net())).map((n) => n.flags[forged] === true);
-    await A.V("beat");
-    const beat = await A.rpc("vm_heartbeat", { p_x: OX.over + 2, p_z: -30, p_yaw: 0, p_zone: "over", p_hp: 100, p_play: 0 });
-    S.check("a forged `flag` event without the server flag changes nothing visible", !beat.flags[forged] && shown.every((x) => !x), `server has ${forged}: ${!!beat.flags[forged]}; clients showing it: ${shown.filter(Boolean).length} of 3 (SEC-13)`);
   }],
 
   ["MPT-08", "Different players on the same foe", async (S) => {
@@ -598,38 +635,6 @@ export const SCENARIOS = [
     await sleep(1500);
     const dup = await all(others, async (p) => (await peer(p)).length);
     S.check("no duplicate avatar", dup.every((n) => n === 1), `copies of B on A, C, D: ${dup.join(", ")}`);
-  }],
-
-  ["MPT-14", "Runner takeover", async (S) => {
-    const [A, B, C, D] = S.P;
-    await D.teleport("kingdom", -140, 0);
-    await all([B, C], (p, i) => p.teleport("kingdom", -140, 0));
-    await A.teleport("over", 28, 126);
-    await sleep(2500);
-    await all([B, C], (p, i) => p.teleport("over", 30 + i * 2, 124));
-    const key = "w6";
-    const runs = await until(async () => (await A.net()).isRunner, { timeout: 10000 });
-    S.check("A is the runner, in a fight with foes", runs.ok);
-    await A.attack("wolf", { key });
-    await sleep(1500);
-    const lastSeen = await all([B, C], (p) => p.mob("over", key));
-    const tClose = Date.now();
-    await A.closeTab();
-    const took = await until(async () => (await all([B, C], (p) => p.net())).some((n) => n.isRunner), { timeout: 20000, every: 80 });
-    S.check("B or C runs the zone within 6 s", took.ok && took.ms <= 6000 + SLACK, `${took.ms} ms after A's tab closed`);
-    S.check("B or C holds the lease", (await all([B, C], (p) => p.net())).some((n) => n.lease !== null), "there is no server lease today (net().lease is null): the runner is elected by the clients");
-    const now = await all([B, C], (p) => p.mob("over", key));
-    S.check("foes continue from the last snapshot (positions within 2 m, HP equal)", now.every((m, i) => m && lastSeen[i] && dist(m, lastSeen[i]) <= 2 && Math.round(m.hp) === Math.round(lastSeen[i].hp)), `${Date.now() - tClose} ms on: moved ${now.map((m, i) => (m && lastSeen[i] ? dist(m, lastSeen[i]).toFixed(1) : "?")).join(", ")} m since the last snapshot B and C saw; HP ${now.map((m) => Math.round(m?.hp)).join(", ")} was ${lastSeen.map((m) => Math.round(m?.hp)).join(", ")}`);
-    await sleep(5000);
-    // overlap: two clients sending snapshots of one zone for longer than today's 4 s liveness window
-    const spans = [];
-    for (const p of [B, C]) { let on = null; for (const r of p.runnerLog.filter((x) => x.zone === "over" && x.t >= tClose)) { if (r.on) on = r.t; else if (on) { spans.push([on, r.t]); on = null; } } if (on) spans.push([on, Date.now()]); }
-    let overlap = 0;
-    for (let i = 0; i < spans.length; i++) for (let j = i + 1; j < spans.length; j++) overlap = Math.max(overlap, Math.min(spans[i][1], spans[j][1]) - Math.max(spans[i][0], spans[j][0]));
-    S.check("no two runners for more than one lease period", overlap <= 4000, `longest overlap ${Math.max(0, overlap)} ms (4 s liveness window today)`);
-    const re = await A.reopen();
-    S.note(`A reopened the tab and was back in ${re.ms} ms`);
-    await A.V("god", true);
   }],
 
   ["MPT-20", "Spoofing damage or rewards", async (S) => {

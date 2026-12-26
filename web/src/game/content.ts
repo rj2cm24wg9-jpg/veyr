@@ -35,6 +35,7 @@ export const MORE_LINES: Record<string, string[]> = {
   ],
   tanicKnife: [
     "That is an edge. Ugly, honest. Good.",
+    "A sharp edge first. Then we can talk about what's knocking under the hill.",
     "Hold out your hand.",
   ],
   tanicAfter: [

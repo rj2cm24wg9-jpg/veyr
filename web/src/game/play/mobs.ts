@@ -45,7 +45,9 @@ export type MobKind =
   | "skeleton" | "zombie" | "ghost" | "necromancer" | "undead_knight" | "standard_bearer" | "grave_confessor"
   | "rabbit"
   // NIGHT-01 creature overhaul: each has its own body, clips, behaviour and drops
-  | "spider" | "spiderling" | "broodmother" | "warg" | "gravewolf" | "bear" | "bat" | "ooze" | "oozeling" | "skel_archer" | "wraith";
+  | "spider" | "spiderling" | "broodmother" | "warg" | "gravewolf" | "bear" | "bat" | "ooze" | "oozeling" | "skel_archer" | "wraith"
+  // the caves (data/caves.ts)
+  | "cave_spider" | "cave_bat";
 
 /**
  * NIGHT-01: the one thing that sets a kind apart from "walks up and swings".
@@ -265,6 +267,22 @@ export const MOBS: Record<MobKind, Cfg> = {
   },
 
   // ---------------------------------------------------------------- the Mire (10-13)
+  // ---------------------------------------------------------------- the caves (data/caves.ts)
+  cave_spider: {
+    hp: 55, speed: 2.2, run: 5.4, aggro: 11, leash: 24, radius: 0.6, height: 0.9, fireWeak: 1.6, strafe: true, mix: true, mass: 0.7, cry: "shriek", xp: "cave_spider",
+    loot: MOB_LOOT.cave_spider,
+    attacks: [
+      A({ name: "bite", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.1, half: 0.6, dmg: 11, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.1 }),
+      A({ name: "leap", range: 5.2, min: 2.6, tell: 0.6, active: 0.36, recover: 0.9, shape: 2, size: 5.2, width: 0.8, dmg: 14, lunge: 10, knock: 1.6, tellPose: "crouch", hitPose: "pounce", cooldown: 2.6, body: true }),
+    ],
+  },
+  cave_bat: {
+    hp: 22, speed: 3.0, run: 6.6, aggro: 10, leash: 22, radius: 0.4, height: 0.7, fireWeak: 1.4, strafe: true, mass: 1.4, cry: "shriek", xp: "cave_bat",
+    loot: MOB_LOOT.cave_bat,
+    attacks: [
+      A({ name: "dive", range: 2.6, tell: 0.5, active: 0.25, recover: 0.7, shape: 2, size: 3, width: 0.6, dmg: 6, lunge: 6, knock: 0.8, tellPose: "crouch", hitPose: "pounce", cooldown: 1.4 }),
+    ],
+  },
   drowned: {
     hp: 120, speed: 0.9, run: 1.7, aggro: 11, leash: 26, radius: 0.5, height: 1.8, fireWeak: 0.8, mix: true, unarmed: true, mass: 0.8, cry: "bell", xp: "drowned",
     loot: MOB_LOOT.drowned,
@@ -940,6 +958,8 @@ export const MOB_KINDS: MobKind[] = [
   "warlord",
   // appended: NIGHT-01's creatures
   "spider", "spiderling", "broodmother", "warg", "gravewolf", "bear", "bat", "ooze", "oozeling", "skel_archer", "wraith",
+  // appended: the caves (data/caves.ts)
+  "cave_spider", "cave_bat",
 ];
 /**
  * ax, az: where an aimed attack (a witch's hex) lands; sent only while one is told or struck (null otherwise).
@@ -1052,6 +1072,12 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   skel_archer: { urls: [SK.rogue], tint: 0xd8c8a8 },
   // a robed dead thing half there, not the friendly sheet the restless ghosts wear
   wraith: { urls: [SK.mage], tint: 0x8fa4d8, fade: 0.55, eyes: 0xbfe0ff, emissive: 0x1c2c58, emissiveIntensity: 0.5 },
+  // the caves' own, in the same bodies: a paler spider of the dark, and a smaller bat
+  cave_spider: { urls: ["/models/shared_mob_spider_a.glb"], quad: true, tint: 0xb9b4c4, roughness: 0.8, eyes: 0x9fe0ff, beast: SPIDER },
+  cave_bat: {
+    urls: ["/models/shared_mob_bat_a.glb"], quad: true, scale: 0.7, lift: 1.5, tint: 0xffffff, roughness: 0.85, eyes: 0xffa040,
+    beast: { idle: "Hover", walk: "Fly", run: "Fly", hurt: "Hit", death: "Death", tell: "Screech", hit: "Dive", alert: "Hover", notice: "Screech" },
+  },
 };
 /** Meshy-named clips: the Warlord's GLB carries its own clip names (Running, Walking,
  *  Attack, Axe_Spin_Attack), not the shared adventurer set — and the shared clips
@@ -1328,16 +1354,17 @@ export class Mob {
   /** A Gobkit body: Idle, Walk, Run, Attack, Hit, Death and Special (the minion: idle, attack, dead only). */
   private animateGob(a: ModelActor, dt: number, k: number) {
     const clip = (...names: string[]) => names.find((n) => a.has(n)) ?? names[0];
-    const hit = clip("Attack", "attack");
+    // the cave creatures name theirs for what they do: a spider bites and strikes, a bat dives, hovers and flies
+    const hit = clip("Attack", "Bite", "Dive", "attack");
     if (this.state === "dead") {
       const d = clip("Death", "dead");
       a.pose(d, dt, Math.min(1, this.deadT / a.duration(d)), 1, 20);
     } else if (this.state === "stagger" && a.has("Hit")) a.pose("Hit", dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
     else if (this.state === "tell") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, k * 0.35, 1, 14);
     else if (this.state === "active") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, 0.35 + k * 0.45, 1, 30);
-    else if (this.speed > this.cfg.run * 0.75) a.pose(clip("Run", "Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 4.2));
-    else if (this.speed > 0.25) a.pose(clip("Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 1.4));
-    else a.pose(clip(this.aggro ? "Idle_Combat" : "Idle", "Idle", "idle"), dt, undefined, 1, 5);
+    else if (this.speed > this.cfg.run * 0.75) a.pose(clip("Run", "Fly", "Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 4.2));
+    else if (this.speed > 0.25) a.pose(clip("Walk", "Fly", "idle"), dt, undefined, Math.max(0.7, this.speed / 1.4));
+    else a.pose(clip(this.aggro ? "Idle_Combat" : "Idle", "Idle", "Hover", "idle"), dt, undefined, 1, 5);
   }
 
   get max() {

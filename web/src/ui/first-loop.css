@@ -3,7 +3,7 @@
 .vm-loop .vm-loop-body > span { color: var(--parch); font-size: var(--fs-body-s); line-height: 1.25; }
 .vm-loop .vm-loop-body > .vm-loop-pay { color: #f0d79a; }
 .vm-loop-needs { display: flex; flex-wrap: wrap; gap: 5px; }
-.vm-loop-needs em { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border-radius: var(--r-sm); font-style: normal; font-size: var(--fs-body-s); color: #f0e3c8; background: rgba(20, 16, 13, 0.86); border: 1px solid rgba(var(--gold-rgb), 0.4); text-shadow: none; }
+.vm-loop-needs em { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border-radius: var(--r-sm); font-style: normal; font-size: var(--fs-body-s); color: #f0e3c8; background: rgba(12, 10, 8, 0.72); border: 1px solid var(--sk-line); text-shadow: none; }
 .vm-loop-needs .is-got { background: #424d2e; border-color: #8a9a5e; }
 .vm-loop-pips { display: flex; gap: 4px; padding: 3px 4px 2px 23px; }
 .vm-loop-pips i { flex: 1; max-width: 34px; height: 4px; border-radius: 2px; background: rgba(231, 220, 200, 0.28); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
@@ -13,7 +13,9 @@
 .vm-loop-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #root .vm-loop .vm-loop-sr { padding: 0; }
 .vm-top .vm-loop .vm-loop-body, .vm-top .vm-loop .vm-loop-pips { padding-left: 19px; }
-.vm-loop .vm-tracker-head:has(.vm-loop-of) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.vm-tracker-head:has(.vm-loop-of, .vm-tracker-count) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+/* folded, a quest keeps its count: what is still to fell or gather, not which step of the errand this is */
+.vm-tracker-count { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-body-s); font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vm-loop-of { display: none; font-size: var(--fs-small); color: #f0e3c8; }
 /* phones: the tracker has no frame there, so the words get a soft dark ground of their own */
 #root .vm-top .vm-loop { padding: 3px 6px 4px; border-radius: var(--r-sm); background: linear-gradient(90deg, rgba(14, 12, 10, 0.74), rgba(14, 12, 10, 0.6)); }
@@ -27,8 +29,8 @@
   .vm-loop-needs em svg, .vm-loop-needs em img { width: 15px; height: 15px; }
   #root .vm-top .vm-loop { padding-block: 1px 2px; }
 }
-.vm-loop-act { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 6px 4px 4px 23px; padding: 0 16px 0 11px; border: 1px solid #f0d79a; border-radius: var(--r-sm); background: linear-gradient(180deg, #d9a441, #a8742a); color: #1d150c; font: inherit; font-size: var(--fs-body); font-weight: 700; text-shadow: none; cursor: pointer; pointer-events: auto; }
-.vm-loop-act:focus-visible { outline: 2px solid #fff1cf; outline-offset: 2px; }
+.vm-loop-act { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 6px 4px 4px 23px; padding: 0 16px 0 11px; border: 0; border-radius: var(--r-sm); background: var(--gold); color: #1a1209; font: inherit; font-size: var(--fs-body); font-weight: 700; text-shadow: none; cursor: pointer; pointer-events: auto; }
+.vm-loop-act:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
 .vm-top .vm-loop .vm-loop-act { margin-left: 19px; }
 @media (orientation: landscape) and (max-height: 500px) {
   /* three things to gather stay on one row: a second would reach the thumb stick */
@@ -41,8 +43,30 @@
   .vm-top .vm-loop .vm-loop-act { position: absolute; left: 100%; top: 0; margin: 0 0 0 8px; white-space: nowrap; }
 }
 /* the small completion moment when the first morning's notice is taken */
-.vm-dawn-won { position: fixed; left: 50%; top: 69%; transform: translateX(-50%); z-index: 20; pointer-events: none; text-align: center; white-space: nowrap; padding: 10px 40px; color: #f6ead0; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); background: linear-gradient(90deg, transparent, rgba(40, 24, 44, 0.82) 22%, rgba(40, 24, 44, 0.82) 78%, transparent); animation: vm-dawn-won 3.6s ease both; }
+.vm-dawn-won { position: fixed; left: 50%; top: 69%; transform: translateX(-50%); z-index: 20; pointer-events: none; text-align: center; white-space: nowrap; padding: 10px 40px; color: #f6ead0; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); background: linear-gradient(90deg, transparent, rgba(12, 9, 8, 0.82) 22%, rgba(12, 9, 8, 0.82) 78%, transparent); animation: vm-dawn-won 3.6s ease both; }
 .vm-dawn-won small { display: block; color: var(--gold); letter-spacing: 0.18em; text-transform: uppercase; }
 .vm-dawn-won b { font-size: 1.7rem; font-weight: 600; }
 @keyframes vm-dawn-won { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 @media (orientation: portrait) { .vm-dawn-won { top: 61%; } }
+/* upright, the turn-your-phone note sits where the news lands: it waits while the news is up */
+body:has(.vm-dawn-won) .vm-rotate { visibility: hidden; }
+/* one more line under the objective while the Second Bell's light stands over the next thing (world/second-bell.ts) */
+.vm-lit-way { display: none; box-sizing: border-box; align-self: flex-start; max-width: 42%; padding: 3px 10px 4px; border-left: 2px solid var(--gold); border-radius: var(--r-sm); color: #f0d79a; font-size: var(--fs-body-s); line-height: 1.2; text-align: left; background: rgba(14, 12, 10, 0.74); }
+body[data-bell-light="copper"] .vm-lit-way[data-step="copper"],
+body[data-bell-light="bank"] .vm-lit-way[data-step="bank"],
+body[data-bell-light="ruts"] .vm-lit-way[data-step="ruts"],
+body[data-bell-light="wife"] .vm-lit-way[data-step="wife"] { display: block; }
+/* a desktop keeps the objective in the side panel, nowhere near the light: one line, the panel's width */
+@media (min-width: 900px) and (min-height: 560px) { .vm-lit-way { max-width: none; } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .vm-lit-way { max-width: 36%; }
+  /* the news lands just there: the line waits for it, as the tracker's own words do (phoneHud.css) */
+  #root:has(.vm-toast:not(.vm-build-toast)) .vm-lit-way { visibility: hidden; }
+}
+/* upright, the objective keeps to the left of the light with all its words, and the side lead waits */
+@media (orientation: portrait) and (max-width: 600px) {
+  .vm-lit-way { width: 40vw; max-width: none; }
+  body[data-bell-light]:not([data-bell-light=""]) .vm-toy { display: none; }
+  body[data-bell-light]:not([data-bell-light=""]) #root .vm-top .vm-tracker { width: 40vw; max-width: 40vw; justify-self: start; margin-inline: 0 auto; align-self: start; text-align: left; }
+  body[data-bell-light]:not([data-bell-light=""]) #root .vm-top .vm-tracker-head b { white-space: normal; overflow: visible; }
+}

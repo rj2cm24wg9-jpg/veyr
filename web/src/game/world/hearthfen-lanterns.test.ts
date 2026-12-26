@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BoxGeometry, BufferGeometry, Color, DirectionalLight, Group, Mesh, Points, Scene, ShaderMaterial, Vector3, Float32BufferAttribute } from "three";
+import { NOTICE_TURN, OWN_HOME, homeLightsAt, homeTurn, wakeTurn, waking } from "../engine/home-windows.ts";
 import { Colliders } from "./collide.ts";
-import { Round, buildLanterns, byHand, findPanes, inReach, walk } from "./hearthfen-lanterns.ts";
+import { FIRST, LAST, Round, buildLanterns, byHand, findPanes, inReach, walk } from "./hearthfen-lanterns.ts";
 import { MARKET, buildMarket } from "./hearthfen-market.ts";
 import { buildWell } from "./hearthfen-well.ts";
 import type { Ctx } from "./props";
@@ -24,6 +25,16 @@ describe("the lantern round", () => {
     counts.forEach((c, i) => assert.ok(!i || (c >= counts[i - 1] && c - counts[i - 1] <= 1), "one at a time"));
     run(r, 0, 2);
     assert.deepEqual([...r.level], Array(8).fill(0));
+  });
+  it("takes its place between the noticeboard's lantern and your window, at dusk and at dawn", () => {
+    const [, board] = homeLightsAt(NOTICE_TURN), [mine] = homeLightsAt(homeTurn(OWN_HOME));
+    assert.ok(board < FIRST && LAST < mine);
+    const [, boardDawn] = homeLightsAt(wakeTurn(NOTICE_TURN)), [mineDawn] = homeLightsAt(wakeTurn(homeTurn(OWN_HOME)));
+    assert.ok(boardDawn < FIRST && LAST < mineDawn);
+    const r = new Round(8), order: number[] = [];
+    r.step(1, 0.05);
+    for (let n = 1; n >= 0; n -= 0.001) { const was = [...r.lit]; r.step(n, 0.05); was.forEach((on, i) => { if (on && !r.lit[i]) order.push(i); }); }
+    assert.deepEqual(order, [7, 6, 5, 4, 3, 2, 1, 0], "at dawn the last lit goes out first");
   });
   it("is already burning for a player who arrives at night", () => {
     const r = new Round(3);
@@ -111,6 +122,56 @@ describe("lanterns in the village", () => {
     frame();
     assert.equal(ctx.lamps.length, all);
     assert.equal(mesh.material.uniforms.uI, uI, "it follows the game's own night");
+  });
+  it("keeps each halo's own turn, so a dark window has none", () => {
+    const ctx = village();
+    ctx.glows.push({ x: 40, y: 1, z: 40, size: 2.2, color: 0xffa040 }); // a home window
+    const mesh = buildLanterns(ctx, MARKET.stall), scene = new Scene(), geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(ctx.glows.flatMap((g) => [g.x, g.y, g.z]), 3));
+    geo.setAttribute("gcolor", new Float32BufferAttribute(ctx.glows.flatMap(() => [1, 0.6, 0.2]), 3));
+    geo.setAttribute("gsize", new Float32BufferAttribute(ctx.glows.map((g) => g.size), 1));
+    geo.setAttribute("gturn", new Float32BufferAttribute(ctx.glows.map((_, i) => (i === ctx.glows.length - 1 ? 0.5 : -1)), 1));
+    scene.add(new Points(geo, new ShaderMaterial({ uniforms: { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 } } })));
+    Object.assign(globalThis, { document: { querySelector: () => null } });
+    const frame = () => (mesh.onBeforeRender as unknown as (r: null, s: Scene) => void)(null, scene);
+    frame();
+    frame();
+    const turns = Array.from(mesh.geometry.getAttribute("turn").array.slice(0, mesh.geometry.instanceCount));
+    assert.equal(turns.filter((t) => t === 0.5).length, 1);
+    assert.equal(turns.at(-1), 0.5);
+    assert.ok(turns.slice(0, -1).every((t) => t === -1), "everything else burns as before");
+    assert.match(mesh.material.vertexShader, /haloOn\(litTurn\(turn\), uI\)/);
+    assert.equal(mesh.material.uniforms.uWaking, waking, "the glass and its halo keep the same order");
+  });
+  it("lifts distant halos at night only, and never one whose own glass is dark", () => {
+    const { vertexShader } = buildLanterns(village(), MARKET.stall).material;
+    const lift = vertexShader.indexOf("power = max(power, 0.75 * far * flick * level)");
+    assert.ok(lift > 0 && vertexShader.includes("smoothstep(18.0, 50.0, distance(at, cameraPosition)) * smoothstep(0.02, 0.1, night)"));
+    assert.ok(vertexShader.indexOf("power *= haloOn(") > lift, "the window's own turn has the last word");
+  });
+  it("pools on the ground as soon as a lamp is lit, and not under one that is out", () => {
+    const { vertexShader } = buildLanterns(village(), MARKET.stall).material;
+    assert.match(vertexShader, /kind == 2\.0\) \{ power = max\(0\.55, 0\.8 \* night\) \* gust \* level \* haloOn\(litTurn\(turn\), uI\);/);
+  });
+  it("lays one pool under the noticeboard's lantern, lit with its glass", () => {
+    const ctx = village(), board = { x: -3.4, y: 2.2, z: -16, size: 2.6, color: 0xffa040 };
+    ctx.glows.push(board);
+    const mesh = buildLanterns(ctx, MARKET.stall), scene = new Scene(), geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(ctx.glows.flatMap((g) => [g.x, g.y, g.z]), 3));
+    geo.setAttribute("gcolor", new Float32BufferAttribute(ctx.glows.flatMap(() => [1, 0.6, 0.2]), 3));
+    geo.setAttribute("gsize", new Float32BufferAttribute(ctx.glows.map((g) => g.size), 1));
+    geo.setAttribute("gturn", new Float32BufferAttribute(ctx.glows.map((g) => (g === board ? NOTICE_TURN : -1)), 1));
+    scene.add(new Points(geo, new ShaderMaterial({ uniforms: { uScale: { value: 400 }, uI: { value: 0.15 }, uTime: { value: 0 } } })));
+    Object.assign(globalThis, { document: { querySelector: () => null } });
+    const frame = () => (mesh.onBeforeRender as unknown as (r: null, s: Scene) => void)(null, scene);
+    frame();
+    frame();
+    const spot = mesh.geometry.getAttribute("spot"), tone = mesh.geometry.getAttribute("tone"), turn = mesh.geometry.getAttribute("turn");
+    const pools = Array.from({ length: mesh.geometry.instanceCount }, (_, i) => i).filter((i) => tone.getW(i) === 2 && turn.getX(i) === NOTICE_TURN);
+    assert.equal(pools.length, 1);
+    const [k] = pools;
+    assert.ok(Math.abs(spot.getX(k) - board.x) < 1e-4 && Math.abs(spot.getZ(k) - board.z) < 1e-4);
+    assert.ok(Math.abs(spot.getY(k) - 0.05) < 1e-4, "on the ground, not up at the lantern");
   });
   it("leaves the game's halos alone if it cannot find itself among them", () => {
     const mesh = buildLanterns(village(), MARKET.stall), scene = new Scene();

@@ -1,3 +1,4 @@
+import { trusses } from "../look/walls";
 import * as THREE from "three";
 import { surface } from "../engine/surface";
 import { Batch, boxUV, prep } from "../engine/kit";
@@ -110,6 +111,8 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
   wall(X + 7, -1, X + 7, DUN.hallEnd);
   wall(X - 7, DUN.hallEnd, X - 4, DUN.hallEnd);
   wall(X + 4, DUN.hallEnd, X + 7, DUN.hallEnd);
+  const here = new Frame(X, 0, 0, 0);
+  trusses(ctx, here, -7, 7, -1, DUN.hallEnd, H, [0x6e2626, 0x8a7448]);
   {
     const f = new Frame(X, 0, -1.3, 0);
     put(ctx, "paint", boxUV(3.2, 4.2, 0.2, 1, 1), f, 0, 2.1, 0);
@@ -148,6 +151,7 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
   wall(X - 8, DUN.weightZ0, X - 8, DUN.weightZ1);
   wall(X + 8, DUN.weightZ0, X + 8, DUN.weightZ1);
   wall(X - 8, DUN.doorZ, X + 8, DUN.doorZ, 6);
+  trusses(ctx, here, -8, 8, DUN.weightZ0, DUN.weightZ1, H, [0x6e2626, 0x3e4a52]);
   brazier(X - 6.4, 40);
   brazier(X + 6.4, 40);
   sconce(X - 7.6, 50, Math.PI / 2);
@@ -190,6 +194,7 @@ export function buildDungeon(M: Mats, col: Colliders, state: { slab: () => boole
   wall(X - 7, DUN.doorZ, X - 7, DUN.galleryZ1, 0, undefined, true);
   wall(X + 7, DUN.doorZ, X + 7, DUN.galleryZ1, 0, undefined, true);
   wall(X - 7, DUN.galleryZ1, X + 7, DUN.galleryZ1, 4.4);
+  trusses(ctx, here, -7, 7, DUN.doorZ, DUN.galleryZ1, H, []);
   for (const s of [-1, 1]) {
     for (let k = 0; k < 3; k++) {
       const f = new Frame(X + s * 6.1, 0, 62 + k * 7, 0);

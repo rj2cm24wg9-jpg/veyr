@@ -36,11 +36,13 @@ export const called = (ore: Ore) => CALLED[ore] ?? ore;
 const best = (a: Ore, b: Ore) => ORES[b].tier - ORES[a].tier;
 /** The stop nearest a place along the gallery. */
 export const near = (z: number) => AT.reduce((n, h, i) => (Math.abs(h.z - z) < Math.abs(AT[n].z - z) ? i : n), 0);
+// for the two deepest, the story's own picks: the makeable one that breaks black iron, the Emberite, is made of black iron
+const PRIZE: Record<number, string> = { 6: "wpn_fangbreaker", 7: "wpn_soulbreaker_pick" };
 export const HALTS = AT.map(({ z, side, sign = z, out = 0 }, i) => {
   // the seams nearer this stop than any other, the hardest ore first; four are as many as the board has room for
   const ores = [...new Set(SEAMS.filter((s) => s.zone === "mine" && near(s.z) === i).map((s) => s.ore))].sort(best).slice(0, 4);
   const tier = ORES[ores[0]].tier;
-  return { z, side, sign, out, name: CHAMBERS[i].name.replace(/^The /, ""), ores, tier, pick: pickFor(tier) ?? `Tier ${tier} pick` };
+  return { z, side, sign, out, name: CHAMBERS[i].name.replace(/^The /, ""), ores, tier, pick: (PRIZE[tier] && PLAY_ITEMS[PRIZE[tier]].name) ?? pickFor(tier) ?? `Tier ${tier} pick` };
 });
 
 /** The stop a tub at `z` will make, going that way at `v`: the first it can brake for, and further off than `least`. */

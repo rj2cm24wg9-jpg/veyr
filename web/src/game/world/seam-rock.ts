@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { SEAM_RESPAWN_SECONDS } from "../data/mining.ts";
+import { lowTier } from "../engine/lowTier.ts";
+import { dressSeam, wornNormals } from "../look/crag.ts";
 import { SEAM_MESHES } from "./seam-meshes.ts";
 import { forgetWound, noteBreak, noteWound, sinceBreak, woundOf } from "./seam-memory.ts";
 import { chunks, lumpTurns, packTurns, woundAt, type Point } from "./seam-wound.ts";
@@ -48,7 +50,7 @@ function unpack(shape: SeamShape): THREE.BufferGeometry {
   geo.setAttribute("position", new THREE.BufferAttribute(position, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(color, 3));
   geo.setAttribute("aLump", new THREE.BufferAttribute(lump, 4)); // the middle of the lump, or of the rock's chunk, and the lump's number (0 is the rock)
-  geo.computeVertexNormals();
+  geo.setAttribute("normal", new THREE.BufferAttribute(wornNormals(position, (i) => lump[i * 4 + 3]), 3)); // the facets themselves are found in the shader
   return geo;
 }
 
@@ -275,7 +277,7 @@ export function seamMesh(shape: SeamShape, count: number) {
   }
   const top = Math.max(...corners.map((c) => c[1]));
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  mat.onBeforeCompile = (shader) => {
+  mat.onBeforeCompile = (shader, renderer) => {
     shader.uniforms.uClock = clock;
     shader.uniforms.uCall = call;
     shader.uniforms.uTop = { value: top };
@@ -287,7 +289,9 @@ export function seamMesh(shape: SeamShape, count: number) {
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.3), vOre, step(0.5, vPart)) * vHot * (vPart > 0.5 ? 1.0 : 0.22) + mix(vOre, vec3(1.0, 0.55, 0.22), 0.45) * edge * 0.17 + heat;")
       .replace("varying float vPart", "varying vec3 vShade;\nvarying float vPart");
     shader.vertexShader = shader.vertexShader.replace("varying float vPart", "varying vec3 vShade;\n  varying float vPart").replace("vPart = id;", "vShade = color; vPart = id;");
+    if (!lowTier()) dressSeam(shader, renderer);
   };
+  mat.customProgramCacheKey = () => `seam${lowTier()}`;
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   mesh.receiveShadow = true;
   mesh.onBeforeRender = (_r, _s, camera) => { clock.value = now(); lens.setFromMatrixPosition(camera.matrixWorld); gaze.setFromMatrixColumn(camera.matrixWorld, 2).negate(); };

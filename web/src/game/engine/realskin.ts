@@ -363,6 +363,8 @@ export class RealSkin {
     // procedural rest: identity rotations, so a bone's rest direction is its child's rest offset
     const restDir = (pc: string) => _v.copy(rig.rest[pc]).normalize();
     const fit = new Map<string, { d: THREE.Vector3; k: number; turn?: THREE.Quaternion; reach?: string }>();
+    // how each forearm was turned from the model's arms-out rest to hang down: its hand takes the same turn
+    const foreTurn = new Map<string, THREE.Quaternion>();
     for (const e of SKIN_MAP) {
       const pb = rig.bones[e.p];
       const mb = find(e.m);
@@ -378,10 +380,13 @@ export class RealSkin {
         const len = b.distanceTo(a);
         const md = b.sub(a).normalize();
         const pd = restDir(e.pc).clone();
-        rest.premultiply(new THREE.Quaternion().setFromUnitVectors(md, pd));
+        const turned = new THREE.Quaternion().setFromUnitVectors(md, pd);
+        rest.premultiply(turned);
+        if (e.pc.startsWith("hand")) foreTurn.set(e.pc, turned);
         fit.set(e.p, { d: pd, k: THREE.MathUtils.clamp(len / rig.rest[e.pc].length(), 0.6, 1.6) });
       } else if (e.tip) {
-        // turn the armour (not the bone: the retarget above is unchanged) onto the Meshy direction
+        // a hand keeps the wrist it was modelled with, in line with the forearm (without this it kept pointing
+        // out sideways, as in the arms-out rest pose); what is left between the two directions turns the armour
         const pd = new THREE.Vector3(...e.tip.pd).normalize();
         const tc = e.tip.m ? find(e.tip.m) : null;
         const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -392,6 +397,11 @@ export class RealSkin {
           md = b.sub(a);
           k = THREE.MathUtils.clamp(md.length() / e.tip.len, 0.6, 1.8);
           md.normalize();
+        }
+        const wrist = foreTurn.get(e.p);
+        if (wrist) {
+          rest.premultiply(wrist);
+          md.applyQuaternion(wrist);
         }
         fit.set(e.p, { d: pd, k, turn: new THREE.Quaternion().setFromUnitVectors(pd, md), reach: tc ? undefined : e.tip.m === "" ? mb.name : undefined });
       }

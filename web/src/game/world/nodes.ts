@@ -1,13 +1,17 @@
 import * as THREE from "three";
 import { surface } from "../engine/surface.ts";
 import { tag } from "../engine/tag";
-import { flatten, flowerGeo, grassGeo, mushroomGeo, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
+import { isPine } from "./pine";
+import { flatten, flowerGeo, grassGeo, mushroomGeo, pineCards, prep, rockGeo, stumpGeo, tint, treeGeo, windyStems } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import { ZONES } from "../data/zones.ts";
 import { NODE_DEFS, type NodeData, type NodeKind } from "../data/world.ts";
 import type { Colliders } from "./collide";
 import { seamNodes } from "./mining";
+import { NodeBatch } from "./node-batch";
+import { dressNode } from "../look/crag";
+import { lowTier } from "../engine/lowTier";
 import type { Ore, Seam } from "../data/mining";
 
 /** A gatherable node in a scene: its data, where it stands, and the mesh that shrinks as it is spent. */
@@ -16,6 +20,8 @@ export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: nu
 export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
 const nodeMat = surface({ vertexColors: true });
+/** the herbs in flower, which bend with the meadow around them */
+const herbMat = windyStems(surface({ vertexColors: true }), 0.35);
 
 /**
  * Builds one node's mesh at world (x, z). Shared by every zone builder so a coal seam looks
@@ -39,7 +45,7 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
     for (let k = 0; k < c.count; k++) if (Math.sin(p.getX(k) * 7 - p.getY(k) * 9 + seed) > 0.62) c.setXYZ(k, vein[0], vein[1], vein[2]);
     add(rg, 0, py, 0, r() * 6, scale);
   };
-  let radius = 0.5;
+  let radius = 0.5, stems = 0;
   switch (d.kind) {
     case "flint":
       for (let i = 0; i < 5; i++) {
@@ -68,6 +74,7 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
       for (let i = 0; i < 5; i++) {
         const f = flowerGeo(d.id.length * 3 + i);
         tint(f, d.kind === "marigold" ? 0xe88a2a : 0xd8e0d4);
+        stems = f.userData.sway.scale;
         add(f, (r() - 0.5) * 0.8, 0, (r() - 0.5) * 0.8, r() * 6, 1.3);
       }
       radius = 0.2;
@@ -100,7 +107,11 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
       radius = 1.4;
       break;
   }
-  const baked = flatten(g, nodeMat);
+  const baked = (!lowTier() && dressNode(d.kind, g)) || flatten(g, stems ? herbMat : nodeMat);
+  if (stems) {
+    const p = baked.geometry.getAttribute("position");
+    baked.geometry.setAttribute("aSway", new THREE.BufferAttribute(Float32Array.from({ length: p.count }, (_, i) => Math.max(0, p.getY(i)) / stems), 1));
+  }
   baked.castShadow = true;
   baked.receiveShadow = true;
   const holder = new THREE.Group();
@@ -115,11 +126,16 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
   if (!trees.length) return [];
   const maxSize = Math.max(...trees.map(({ d }) => d.tier >= 4 ? 1.9 : d.tier >= 2 ? 1.5 : 1));
   const geo = treeGeo("young", 47);
+  const wood = geo.trunk.getAttribute("position").count;
   geo.trunk.dispose();
   geo.leaves.dispose();
   const vertices = geo.whole.getAttribute("position");
   const sway = Float32Array.from({ length: vertices.count }, (_, i) => Math.max(0, vertices.getY(i) - 2) * 0.23);
   geo.whole.setAttribute("aSway", new THREE.BufferAttribute(sway, 1));
+  if (trees.some(({ d }) => isPine(d))) {
+    geo.whole.setAttribute("aPine", pineCards(geo.whole, wood));
+    geo.whole.setAttribute("aKind", new THREE.InstancedBufferAttribute(Float32Array.from(trees, ({ d }) => (isPine(d) ? 1 : 0)), 1));
+  }
   const canopy = tag(new THREE.InstancedMesh(geo.whole, M.foliage, trees.length), "foliage");
   const stumpRadius = 0.24;
   const stumps = tag(new THREE.InstancedMesh(stumpGeo(stumpRadius, 0.42), nodeMat, trees.length), "foliage");
@@ -165,6 +181,19 @@ export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: 
   return nodes;
 }
 
+/** nodeMat again, for the batch alone: one material drawn both ways would change its program back and forth every frame */
+const batchMat = nodeMat.clone();
+
+/** On Low, a land's stones and herbs share one draw. Trees already do, and a seam changes shape as it is struck. */
+export function joinNodes(root: THREE.Object3D, nodes: readonly NodeDef[]) {
+  if (!lowTier()) return;
+  const loose = nodes.flatMap((n) => (n.seam || n.growTree ? [] : n.mesh.children)).filter((o): o is THREE.Mesh<THREE.BufferGeometry> => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    return m === nodeMat || (m?.vertexColors && !m.map && !m.transparent && !m.metalness && m.color.getHex() === 0xffffff);
+  });
+  if (loose.length > 1) root.add(tag(new NodeBatch(loose, batchMat), "prop"));
+}
+
 /** Every node of a zone that has its position in the data (Hearthfen's are placed by hand). */
 export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: keyof typeof ZONES, groundAt: (x: number, z: number) => number): NodeDef[] {
   const out: NodeDef[] = [];
@@ -176,6 +205,7 @@ export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: k
     if (d.kind === "wood") trees.push({ d, x, y, z: d.z });
     else out.push(makeNode(M, root, col, d, x, d.z, y));
   }
+  joinNodes(root, out);
   out.push(...treeNodes(M, root, col, trees));
   return [...out, ...seamNodes(root, zone, groundAt, col)];
 }

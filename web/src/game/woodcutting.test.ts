@@ -5,7 +5,8 @@ import { registerHooks } from "node:module";
 import type { NodeDef } from "./world/nodes.ts";
 import { treeGeo } from "./engine/kit.ts";
 import { NODE_DEFS } from "./data/world.ts";
-import { FALL_SECONDS, MARK_RANGE, Woodcutting, fallAngle, markGeo, notchGeo } from "./woodcutting.ts";
+import { setLowTierModels } from "./engine/lowTier.ts";
+import { FALL_SECONDS, GATHER_SIGHT, MARK_RANGE, Woodcutting, fallAngle, gatherSize, markGeo, newGrowth, notchGeo, seedlingGeo } from "./woodcutting.ts";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -78,6 +79,16 @@ test("woodcutting: each cut shows, then the tree falls, lies, goes, sprouts and 
   g.run(3);
   assert.ok(near(whole, g.tree(0)));
   assert.equal(g.seen.landed, 1);
+});
+
+test("woodcutting: a model planted on a tree that can be felled is cleared away, however late it loads; its neighbours stay", () => {
+  const g = grove(), home = (g.nodes[0] as unknown as { mesh: THREE.Object3D }).mesh.parent!;
+  g.run(0.1);
+  const put = (x: number) => { const o = new THREE.Group(); o.position.set(x, 1, 0); home.add(o); return o; };
+  const on = put(200), beside = put(203);
+  g.run(0.1);
+  assert.equal(on.visible, false);
+  assert.ok(beside.visible && g.nodes.every((n) => (n as unknown as { mesh: THREE.Object3D }).mesh.visible));
 });
 
 test("woodcutting: another player's log is left on the ground, and a tree already cut on arrival does not fall again", () => {
@@ -186,4 +197,55 @@ test("woodcutting: the fall only goes over, and paint and cut sit just proud of 
       assert.ok(gap > 0.001 && gap < 0.05, `gap ${gap}`);
     }
   }
+});
+
+test("Low: a rock to gather shrinks away in the distance and is whole again up close, whatever its count did to its size", () => {
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial()), holder = new THREE.Group();
+  holder.add(body);
+  holder.scale.setScalar(0.35); // spent: the game sizes the holder
+  const node = { id: "stone", tier: 0, x: 0, y: 0, z: 0, max: 3, mesh: holder };
+  const w = new Woodcutting({ burst() {}, landed() {} });
+  const at = (x: number) => { w.update(1 / 30, [node], () => 3, () => 0, { x, y: 0, z: 0 }, false); return body.visible ? body.scale.x : 0; };
+  setLowTierModels(() => true);
+  try {
+    const list = [node];
+    const walk = (x: number) => { w.update(1 / 30, list, () => 3, () => 0, { x, y: 0, z: 0 }, false); return body.visible ? body.scale.x : 0; };
+    assert.equal(walk(GATHER_SIGHT * 1.1), 0);
+    let was = 0;
+    for (let x = GATHER_SIGHT * 1.1; x > 2; x -= 0.25) { const now = walk(x); assert.ok(now - was < 0.05 && now >= was); was = now; }
+    assert.equal(was, 1);
+    assert.equal(holder.scale.x, 0.35);
+    assert.ok(gatherSize(60, 2) > gatherSize(60, 1), "bigger ones show from further off");
+  } finally {
+    setLowTierModels(() => false);
+  }
+  assert.equal(at(500), 1, "other tiers always show it");
+});
+
+test("woodcutting: new growth sprouts, only gains height while the tree is away, and gives way without a jump", () => {
+  let was = 0, fell = 0, regrow = 75, seen = false;
+  const step = (now: number) => { assert.ok(Math.abs(now - was) < 0.06, `${was} to ${now}`); was = now; };
+  for (; regrow > 0; regrow -= 1 / 30, fell += 1 / 30) {
+    const now = newGrowth(false, fell, 99, regrow);
+    if (fell < FALL_SECONDS + 4) assert.equal(now, 0, "not while the felled tree lies there");
+    assert.ok(now >= was - 1e-9);
+    seen ||= now > 0;
+    step(now);
+  }
+  assert.ok(seen && was > 0.98);
+  for (let rise = 0; rise < 2.6; rise += 1 / 30) { const now = newGrowth(true, fell, rise, 0); assert.ok(now <= was + 0.02); step(now); }
+  assert.equal(newGrowth(true, 99, 99, 0), 0, "none under a standing tree");
+  assert.ok(newGrowth(false, 99, 99, 30) > newGrowth(false, 99, 99, 60), "someone who walks up later sees how far along it is");
+  const g = seedlingGeo();
+  g.computeBoundingBox();
+  assert.ok(g.boundingBox!.min.y === 0 && Math.abs(g.boundingBox!.max.y - 1) < 1e-6);
+});
+
+test("woodcutting: wind takes new growth and the loose ends of the cloth, never the trunk's paint or the cut", () => {
+  const flex = (g: THREE.BufferGeometry) => [...g.getAttribute("aFlex").array as Float32Array];
+  assert.ok(flex(notchGeo()).every((f) => f === 0));
+  const mark = markGeo([1, 1, 1]), loose = flex(mark).filter((f) => f !== 0);
+  assert.ok(loose.length === 8 && loose.every((f) => f === -1), "two corners of each of the four tails");
+  const g = seedlingGeo(), y = g.getAttribute("position");
+  flex(g).forEach((f, i) => assert.ok(Math.abs(f - y.getY(i)) < 1e-6, "rooted, and freer the higher it is"));
 });

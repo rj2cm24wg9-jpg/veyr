@@ -7,6 +7,7 @@ import { ZONES } from "../../data/zones.ts";
 import type { PlayerState } from "../../play/env";
 import { zoneNodes } from "../nodes";
 import { Frame, barrel, crate, hay, put, sack, trough, type Ctx, type Glow } from "../props";
+import { DEN_HOLE, buildKennelLight, lanternLight, openDome } from "../kennel-light";
 import type { ZoneBuild, ZoneEnv, ZoneInteract } from "../zone";
 
 /**
@@ -24,6 +25,8 @@ const H = 7.0;
 /** the yard is taller */
 const HY = 8.2;
 const ARENA = { x: 0, z: 116, r: 14 };
+/** where the lanterns hang round the den */
+const DEN_LANTERNS = [-1.0, -0.2, 0.55, Math.PI - 0.55, Math.PI + 0.2, Math.PI + 1.0];
 /** centre radius of the arena's wall colliders (inner face ~15.9) */
 const RING = 16.8;
 const RAIL_A = { x: -3, z: 50 };
@@ -226,9 +229,6 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
     wallSeg(2.1, -4.3, 2.1, -1, 4.4);
     wallSeg(-2.1, -4.3, 2.1, -4.3, 4.4);
     ceil(-2.1, 2.1, -4.3, -1, 4.2);
-    const day = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.8), new THREE.MeshBasicMaterial({ color: 0x8a96a0 }));
-    day.position.set(X, 1.9, -3.8);
-    root.add(day);
     glows.push({ x: X, y: 2.2, z: -3.2, size: 7, color: 0x9fb0c0 });
   }
   // kennel pens down both sides: timber partitions, straw, troughs and bowls
@@ -702,7 +702,7 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
       const rock = new THREE.Color(0x6a6058);
       const moss = new THREE.Color(0x3c3a2a);
       const cc = new THREE.Color();
-      tint(w, (x, y, z) => cc.copy(rock).lerp(moss, Math.max(0, fbm(x * 0.2, z * 0.2 + y * 0.3, 3) - 0.45) * 1.6).multiplyScalar(0.55 + Math.min(1, y / 5) * 0.45));
+      tint(w, (x, y, z) => cc.copy(rock).lerp(moss, Math.max(0, fbm(x * 0.2, z * 0.2 + y * 0.3, 3) - 0.45) * 1.6).multiplyScalar(1.5 + Math.min(1, y / 5) * 0.7).add(lanternLight(x, y, z, 16, DEN_LANTERNS)));
       put(ctx, "stoneDark", w, F(A.x, A.z), 0, 0, 0);
     }
     // the dome
@@ -714,8 +714,11 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
       const uv = dome.getAttribute("uv");
       for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 3, p.getZ(i) / 3);
     }
+    openDome(dome);
     inward(dome);
-    tint(dome, 0x5a5048);
+    // the broken edge catches the sky
+    const stone = new THREE.Color(0x5a5048), edge = new THREE.Color(0x9aa4c8), cd = new THREE.Color();
+    tint(dome, (x, _y, z) => cd.copy(stone).multiplyScalar(1.4).lerp(edge, Math.max(0, 1 - (Math.hypot(x, z) - DEN_HOLE.r) / 5) * 0.8));
     put(ctx, "stoneDark", dome, F(A.x, A.z, 0, 11.2), 0, 0, 0, 0, 0, 0, 0xffffff, false);
   }
   // the ring of colliders around the den (inner face ~15.9; the floor inside r 14 stays clear)
@@ -792,13 +795,19 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
     put(ctx, "thatch", new THREE.CylinderGeometry(2.7, 3.0, 0.28, 18), F(A.x - 1.2, A.z + 9.6), 0, 0.12, 0, 0, 0, 0, 0xb8a070, false);
     put(ctx, "flat", new THREE.TorusGeometry(0.5, 0.08, 6, 18), F(A.x + 1.0, A.z + 8.4), 0, 0.09, 0, Math.PI / 2, 0, 0.1, C.red, false);
   }
-  for (const a of [-1.0, -0.2, 0.55, Math.PI - 0.55, Math.PI + 0.2, Math.PI + 1.0]) {
+  const denLanterns = fires.length;
+  for (const a of DEN_LANTERNS) {
     const ca = Math.cos(a);
     const sa = Math.sin(a);
     // mount it on the rough wall where it actually is at that height
     const rw = 16 * (1 + fbm(Math.atan2(ca, sa) * 4 + 7, 3.8 * 0.35, 3) * 0.07) - 0.05;
     sconce(A.x + ca * rw, A.z + sa * rw, Math.atan2(-ca, -sa), 3.8);
   }
+  // the sky through the broken roof and the yard's slits, and outside the two doors
+  const skyLight = buildKennelLight(put, ctx, F, root, ARENA, fires.slice(denLanterns), [
+    { at: new THREE.Vector3(X, 1.9, -3.8), u: new THREE.Vector3(1.7, 0, 0), v: new THREE.Vector3(0, 1.9, 0), color: 0x8a96a0 },
+    { at: new THREE.Vector3(X, 2.8, 135.9), u: new THREE.Vector3(-2.6, 0, 0), v: new THREE.Vector3(0, 2.8, 0), color: 0x7c8a90 },
+  ]);
   // the way out north, and its gate
   floor(-3, 3, 131, 136.4, 0x948a7c);
   ceil(-3, 3, 131.8, 136.4, 6.7);
@@ -806,10 +815,6 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
   wallSeg(3, 131.4, 3, 136.4, 6.8);
   wallSeg(-3, 136.4, 3, 136.4, 6.8);
   {
-    const day = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.6), new THREE.MeshBasicMaterial({ color: 0x7c8a90 }));
-    day.position.set(X, 2.8, 135.9);
-    day.rotation.y = Math.PI;
-    root.add(day);
     glows.push({ x: X, y: 2.6, z: 135.2, size: 8, color: 0xb0c0d0 });
   }
   const exitGate = new THREE.Group();
@@ -891,6 +896,7 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
 
   const update = (dt: number, t: number) => {
     lastT = t;
+    skyLight.update(t);
     const ps = env.players();
     const me: PlayerState | undefined = ps[0];
     const here = !!me && me.zone === "kennel" && !me.dead;
@@ -1078,7 +1084,8 @@ export function buildKennel(env: ZoneEnv): ZoneBuild {
   const surfaceAt = (x: number, z: number): "wood" | "stone" | "dirt" | "grass" => (z > 100.5 && z < 131.5 ? "dirt" : z > 72 && z < 98 ? "dirt" : "stone");
   const ceiling = (x: number, z: number) => {
     const lx = x - X;
-    if (z > 100.6 && z < 131.6) return 10.5;
+    // under 10: from there up the game takes a room for a roofless court, and gives it grey air and rain
+    if (z > 100.6 && z < 131.6) return 9.8;
     if (z >= 131.6) return 6.0;
     if (z >= 72 && z < 98) return 7.4;
     if (lx > 4.4 && z > 26 && z < 38) return 3.1;

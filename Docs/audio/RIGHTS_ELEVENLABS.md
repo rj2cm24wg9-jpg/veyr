@@ -4,7 +4,7 @@ This is the `rights_evidence` file for the eight delivery files under `web/publi
 
 ## What the owner supplied
 
-- A screenshot of a Stripe receipt email from "Eleven Labs Inc.", receipt #2740-3155-4327, paid 18 October 2026: "Starter (per subscription)", period "Oct 18–Nov 18, 2026", $6.00 less a first-month promotion, total $1.20 including UK VAT.
+- A receipt from "Eleven Labs Inc." for "Starter (per subscription)", period "Oct 18–Nov 18, 2026". Seen; the receipt itself is kept outside this repository.
 - The owner's statement in the lead Devin session on 2026-11-29, answering "When were the two tracks generated on ElevenLabs?": "Between 18 Oct and 18 Nov, while Starter was active".
 - For the two later tracks (War of the Veyrmarch, The Grave King's Awakening), attached by the owner on 2026-11-29 and described as "two new original ElevenLabs music tracks": the owner's statement in Devin session https://app.devin.ai/sessions/41d8e339fd3544c7acf0de2cd7046e78 on 2026-11-29, answering "When were [they] generated, and on which ElevenLabs plan?": "The music was made between they dates also". The question had named the dates 18 October to 18 November 2026 and the Starter plan. The answer gives the dates; it does not name the plan in words, and is read here as the same Starter subscription the receipt covers.
 

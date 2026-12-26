@@ -4,7 +4,7 @@ extends PanelContainer
 ## (the bag's detail pane in web/src/App.tsx).
 
 const KIND := {"weapon": "Weapon", "armour": "Armour", "consumable": "Consumable", "mat": "Material", "key": "Quest item", "trinket": "Trinket", "coin": "Currency"}
-const PICTURE := 72.0
+const PICTURE := 64.0
 
 var _picture := TextureRect.new()
 var _name := _line(Ui.BONE, 22)
@@ -89,6 +89,7 @@ func tell(s: Dictionary, items: Array, bar: Array) -> void:
 	_put(_about, GameData.table("item_descriptions").get(s.def, ""))
 	var at := bar.find(s.def)
 	_put(_where, "Hotbar, place %d" % (at + 1) if at >= 0 else ("Not on the hotbar" if Inventory.for_bar(d) else "Only weapons, tools and consumables go on the hotbar."))
+	_where.visible = not Inventory.for_bar(d) # otherwise the lit place says it, and a long card needs the line
 	for i in Inventory.HOTBAR:
 		var p := _bar.get_child(i) as PanelContainer
 		p.add_theme_stylebox_override("panel", _here if i == at else _place)

@@ -21,6 +21,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **What a thing is:** beside the bag's list a card tells of the lit thing: its picture, how rare it is, damage or defence, what it
   does, and in green or red whether it is better or worse than what you wear.
 
+- **Find things in the bag:** LT and RT narrow the bag to weapons, armour, consumables, materials, resources, quest things or the rest.
+
 - **Choose your hotbar:** in the bag, X puts the lit weapon, tool, food or bandage on the hotbar or takes it off; left and right
   move it along. The card shows the seven places. A place you empty stays empty. Until you choose, it fills itself:
   weapons, picks, axes, then what heals. All of it is saved with the game.

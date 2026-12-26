@@ -176,6 +176,12 @@ func test_no_item_makes_the_card_too_tall() -> void:
 			await frames(2)
 			if m.hud._panel.size != panel:
 				over.append("%s %s" % [id, m.hud._panel.size - panel])
+		var many: Array[Dictionary] = []
+		many.resize(27)
+		many.fill({"def": "cons_bandage", "count": 1, "equipped": false})
+		m.hud._kinds.kind = "consumables"
+		m.hud._kinds.tell(many)
+		check(m.hud._kinds.get_combined_minimum_size().x <= m.hud._list_room.x, "%d%%: the longest name of a kind has room" % size)
 		check(over.is_empty(), "%d%%: the panel keeps its size whatever is lit: %s" % [size, over])
 	Settings.put("hud_scale", was)
 	await stop(m)
@@ -287,3 +293,55 @@ func test_the_bar_fills_itself_as_the_web_games() -> void:
 	same(bag.bar(), fresh, "what is taken in hand moves nothing")
 	bag.add("wpn_stone_knife", 1)
 	same(bag.bar().slice(0, 2), ["wpn_stone_knife", "wpn_copper_sword"], "a new weapon goes among the weapons, the lowest tier first")
+
+
+## bagCategory.test.ts of the web game, and LT and RT as its padMenu.ts has them.
+func test_the_bag_is_narrowed_to_a_kind() -> void:
+	same(["wpn_graveiron_sword", "arm_gi_chest", "cons_bandage", "mat_wood", "mat_steel", "key_crown_shard", "trk_hound_bell"].map(BagKinds.of),
+		["weapons", "armour", "consumables", "resources", "materials", "quest", "misc"], "each to its kind")
+	var m := await start()
+	var bag := m.player.bag
+	bag.stacks.clear()
+	for id: String in ["mat_wood", "wpn_stone_pick", "mat_copper", "cons_bandage", "wpn_stone_knife"]:
+		bag.add(id, 1)
+	m.show_screen("bag")
+	await frames(3)
+	var rows := func() -> Array: return MenuFocus.buttons(m.hud._list).map(func(b: Button) -> String: return b.text.get_slice("  ", 0))
+	var tall := m.hud._panel.size
+	same([rows.call().size(), m.hud._kinds.kind], [5, "all"], "all of it at first")
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	same([rows.call(), m.hud._item._name.text, m.hud._kinds._chips.weapons.text], [["Stone Pick", "Stone Knife"], "Stone Pick", "Weapons  2"], "RT: weapons")
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_X)
+	await frames(3)
+	check(not bag.bar().has("wpn_stone_knife") and m.hud._item._name.text == "Stone Knife", "X means the lit row, not the same row of the whole bag")
+	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await frames(3)
+	check(bag.bar()[1] == "wpn_stone_knife" and m.hud._item._name.text == "Stone Knife", "so do left and right: %s" % [bag.bar()])
+	await tap(JOY_BUTTON_A)
+	await frames(3)
+	check(bag.equipped("main").id == "wpn_stone_knife" and m.hud._item._name.text == "Stone Knife", "and A")
+	await pull(JOY_AXIS_TRIGGER_RIGHT)
+	same([rows.call(), m.hud._item.visible, legend(m), m.hud._panel.size], [[], false, "Back", tall], "no armour, and the page is as large")
+	check(said_in(m.hud._list) == "Nothing of this kind.", "it says so")
+	await tap(JOY_BUTTON_X)
+	check(m.hud.screen == "bag", "X on nothing does nothing")
+	await pull(JOY_AXIS_TRIGGER_LEFT)
+	await pull(JOY_AXIS_TRIGGER_LEFT)
+	await pull(JOY_AXIS_TRIGGER_LEFT)
+	same(m.hud._kinds.kind, "misc", "LT goes back, and round")
+	await tap(JOY_BUTTON_B)
+	m.show_screen("bag")
+	await frames(3)
+	same([m.hud._kinds.kind, rows.call().size()], ["all", 5], "opened again it shows all")
+	await tap(JOY_BUTTON_B)
+	check(Pad.also.is_empty(), "and the triggers are the sword's and the shield's again")
+	await stop(m)
+
+
+func pull(trigger: JoyAxis) -> void:
+	axis(trigger, 1.0)
+	await frames(3)
+	axis(trigger, 0.0)
+	await frames(3)

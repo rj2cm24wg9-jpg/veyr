@@ -62,7 +62,9 @@ var _panel := PanelContainer.new()
 var _title := Label.new()
 var _list := VBoxContainer.new()
 var _pushed := "" ## the way a stick is held in the bag
-var _item := ItemCard.new() ## beside the list, in the bag
+var _item := ItemCard.new()
+var _kinds := BagKinds.new()
+var _rows: Array[int] = [] ## which stack each row of the bag is ## beside the list, in the bag
 var _line_left := 0.0
 var _prompt_row := HBoxContainer.new()
 var _legend := HFlowContainer.new()
@@ -231,6 +233,11 @@ func _ready() -> void:
 	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(_notice)
 	inner.add_child(head)
+	_kinds.visible = false
+	_kinds.chosen.connect(func() -> void:
+		Sound.play(&"ui")
+		open("bag"))
+	inner.add_child(_kinds)
 	var scroll := _scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
@@ -346,11 +353,12 @@ func _edges() -> void:
 func _fit_list() -> void:
 	# buttons that need a second line take it from the list
 	var most := _list_room.y - maxf(0.0, _legend.size.y - LEGEND)
-	var tall := most if screen == "options" else clampf(_list.get_combined_minimum_size().y, 90.0, most)
+	if _kinds.visible:
+		most -= _kinds.get_combined_minimum_size().y + _kinds.get_parent().get_theme_constant("separation")
+	var tall := most if screen == "options" or _kinds.visible else clampf(_list.get_combined_minimum_size().y, 90.0, most)
 	var wide := _list_room.x
-	if _item.visible: # always as tall, so that nothing moves when another row is lit
+	if _item.visible:
 		wide = floorf(wide * 0.48)
-		tall = most
 		_item.custom_minimum_size.x = _list_room.x - wide - BESIDE
 	_scroll.custom_minimum_size = Vector2(wide, tall)
 
@@ -364,10 +372,13 @@ func turn(by: int) -> void:
 
 ## A page with buttons of its own hears them first. True if it took this one.
 func page_takes(a: String) -> bool:
-	if screen == "bag" and a == "interact" and not player.bag.stacks.is_empty():
-		var row := _bag_row()
-		if player.bag.on_off_bar(player.bag.stacks[row].def):
-			_bar_changed(row)
+	if screen == "bag" and a in ["kindPrevious", "kindNext"]:
+		if _kinds.visible:
+			_kinds.turn(1 if a == "kindNext" else -1)
+		return true
+	if screen == "bag" and a == "interact" and not _rows.is_empty():
+		if player.bag.on_off_bar(player.bag.stacks[_bag_row()].def):
+			_bar_changed(_rows.find(_bag_row()))
 		return true
 	for c in _list.get_children():
 		if c is TogetherPage:
@@ -626,7 +637,9 @@ func open(which: String) -> void:
 		_prompt_row.visible = false # Main stands still behind a screen, so nobody else would take it down
 	Pad.menu = which != ""
 	if which == "bag":
-		Pad.also = {2: "interact"} # X: on the hotbar, or off it
+		Pad.also = {2: "interact", 6: "kindPrevious", 7: "kindNext"} # X: on the hotbar, or off it
+		if from != "bag":
+			_kinds.kind = "all"
 	elif from == "bag":
 		Pad.also = {}
 	_panel.visible = which != ""
@@ -642,25 +655,35 @@ func open(which: String) -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
-	_item.visible = which == "bag" and not player.bag.stacks.is_empty()
+	_kinds.visible = which == "bag" and not player.bag.stacks.is_empty()
+	_item.visible = false
+	_rows.clear()
 	match which:
 		"bag":
 			_title.text = "Backpack   %d / %d" % [player.bag.load_used(), GameData.load_limit]
+			_kinds.tell(player.bag.stacks)
 			for i in player.bag.stacks.size():
 				var s := player.bag.stacks[i]
+				if not _kinds.holds(s.def):
+					continue
+				var r := _rows.size()
+				_rows.append(i)
 				var name_: String = GameData.item(s.def).get("name", s.def)
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
 					if player.bag.equip(i) or player.use(s.def):
 						open("bag")
 						# still on the thing just used, not back at the top
-						_light(i), s.def)
-				var row_ := MenuFocus.buttons(_list)[i]
+						_light(r), s.def)
+				var row_ := MenuFocus.buttons(_list)[r]
 				row_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				row_.focus_entered.connect(func() -> void: _item.tell(s, player.bag.stacks, player.bag.bar()))
 				row_.focus_entered.connect(_draw_legend, CONNECT_DEFERRED)
-				row_.gui_input.connect(_along_the_bar.bind(i))
+				row_.gui_input.connect(_along_the_bar.bind(r))
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
+			elif _rows.is_empty():
+				_text("Nothing of this kind.")
+			_item.visible = not _rows.is_empty()
 		"craft":
 			var place: Dictionary = places.call() if places.is_valid() else {}
 			_title.text = place.name if place.get("name", "") else "Crafting, by hand"
@@ -849,8 +872,9 @@ func _draw_legend() -> void:
 		_legend.add_child(pair)
 
 
+## Which stack is lit.
 func _bag_row() -> int:
-	return maxi(0, MenuFocus.buttons(_list).find(get_viewport().gui_get_focus_owner()))
+	return _rows[maxi(0, MenuFocus.buttons(_list).find(get_viewport().gui_get_focus_owner()))]
 
 
 ## Left and right in the bag: the lit thing goes a place along the hotbar, and stays lit.
@@ -864,7 +888,7 @@ func _along_the_bar(e: InputEvent, row: int) -> void:
 				if _pushed == way:
 					return
 				_pushed = way
-			if player.bag.shift(player.bag.stacks[row].def, by):
+			if player.bag.shift(player.bag.stacks[_rows[row]].def, by):
 				_bar_changed(row)
 			return
 

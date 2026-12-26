@@ -17,6 +17,7 @@ class Job:
 	extends RefCounted
 	var key: Vector3i
 	var solid := false
+	var passed := false ## made on the spot meanwhile, so no thread need begin it
 	var task := -1
 	var usec := 0
 	var arrays: Array = []
@@ -25,6 +26,8 @@ class Job:
 	var trunks: Array = []
 
 	func run(shape: WildsShape) -> void:
+		if passed:
+			return
 		var t := Time.get_ticks_usec()
 		if solid:
 			heights = TerrainMesher.heights(shape, key.x, key.y)
@@ -52,6 +55,7 @@ var _want: Dictionary = {}
 var _made: Dictionary = {}
 var _jobs: Dictionary = {} ## square -> Job
 var _solid_jobs: Dictionary = {}
+var _passed: Array[Job] = [] ## their threads still have to hand them back
 var _queue: Array[Vector3i] = []
 var _from := Vector2.INF
 var _last := 0
@@ -73,6 +77,9 @@ func _exit_tree() -> void:
 		for j: Job in jobs.values():
 			WorkerThreadPool.wait_for_task_completion(j.task)
 		jobs.clear()
+	for j in _passed:
+		WorkerThreadPool.wait_for_task_completion(j.task)
+	_passed.clear()
 	for n: Node in _made.values():
 		n.free()
 	_made.clear()
@@ -196,11 +203,19 @@ func make_solid(at: Vector3) -> void:
 	var here := Vector2(at.x, at.z)
 	for k: Vector3i in _solid_jobs.keys():
 		var j: Job = _solid_jobs[k]
-		var under := TerrainLod.distance(k, here) <= 1.0
-		if under or WorkerThreadPool.is_task_completed(j.task):
+		if WorkerThreadPool.is_task_completed(j.task):
 			WorkerThreadPool.wait_for_task_completion(j.task)
 			_solid_jobs.erase(k)
 			_harden(j)
+		elif TerrainLod.distance(k, here) <= 1.0:
+			# below it is made on the spot: that is half a millisecond, and waiting is for all that stands in line before it
+			j.passed = true
+			_passed.append(j)
+			_solid_jobs.erase(k)
+	for i in range(_passed.size() - 1, -1, -1):
+		if WorkerThreadPool.is_task_completed(_passed[i].task):
+			WorkerThreadPool.wait_for_task_completion(_passed[i].task)
+			_passed.remove_at(i)
 	var size := TerrainLod.LEAF
 	var lo := Vector2i(((here - Vector2.ONE * SOLID_NEAR) / size).floor())
 	var hi := Vector2i(((here + Vector2.ONE * SOLID_NEAR) / size).floor())

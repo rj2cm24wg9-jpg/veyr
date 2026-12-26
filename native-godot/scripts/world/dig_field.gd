@@ -17,6 +17,7 @@ const SHAPE := 1
 var size: Vector3i
 var ground: int ## the y index of the village's ground level
 var field_seed: int
+var _whole := PackedByteArray() ## `density` before anybody dug
 var density := PackedByteArray()
 var material := PackedByteArray()
 var tops := PackedFloat32Array() ## the hill's first height at each x, z: how deep a place lies is measured from it
@@ -30,6 +31,25 @@ func _init(p_size := Vector3i(64, 40, 64), p_ground := 18, p_seed := 1234) -> vo
 	ground = p_ground
 	field_seed = p_seed
 	generate()
+	_whole = density.duplicate()
+
+
+## The rock as nobody has dug it.
+func renew() -> void:
+	density = _whole.duplicate()
+	edits.clear()
+	spare.clear()
+
+
+## The rock as it is now, for a worker thread to read while digging goes on.
+func still() -> DigField:
+	var f := DigField.new(Vector3i.ZERO)
+	f.size = size
+	f.ground = ground
+	f.density = density.duplicate()
+	f.material = material # neither is ever written to again after generate()
+	f.tops = tops
+	return f
 
 
 func index(p: Vector3i) -> int:
@@ -59,8 +79,6 @@ func generate() -> void:
 	density.resize(size.x * size.y * size.z)
 	material.resize(density.size())
 	tops.resize(size.x * size.z)
-	edits.clear()
-	spare.clear()
 	for z in size.z:
 		for x in size.x:
 			var u := 2.0 * x / (size.x - 1) - 1.0
@@ -192,7 +210,7 @@ func to_data() -> Dictionary:
 
 ## Lays saved digging over a fresh field. False, and nothing dug, if it belongs to another shape or is damaged.
 func from_data(d: Dictionary) -> bool:
-	generate()
+	renew()
 	var s: Array = d.get("size", [])
 	if int(d.get("shape", 0)) != SHAPE or int(d.get("seed", 0)) != field_seed or s.size() != 3 or Vector3i(s[0], s[1], s[2]) != size:
 		return false

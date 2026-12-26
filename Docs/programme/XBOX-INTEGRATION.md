@@ -12,7 +12,7 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
 - **In main at 11:40 UTC:** steps 1 to 4, the saves, digging for two and the caves (`a6a594aad`).
 - **Newest order, 11:19 UTC, as the merging session reports it.** Package 1 is 0.2.51.0, main at `1a765b4f7`, steps 1 to 4. Package 2: 4b, 4c,
   the caves, the captions, then step 6 with the clothes. Package 3: 5b, 7, 5e, 8, then what else is finished.
-- **Where each lane stands, in the order of the notes (26 December, 12:15 UTC).** Main is `51f0c0a50`: package 2, whole.
+- **Where each lane stands, in the order of the notes (26 December, 12:15 UTC).** Main is `b06a829fb`.
 
   | Lane | Newest | Where |
   | --- | --- | --- |
@@ -29,11 +29,15 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
 
 - **Package 3's order (merging session):** `176f101ea`, building, weapon models, dark caves, Cookie with Bram, menu pages. With building in,
   `hud.gd` keeps both sides in `open()` and ends `pin()` with `Plate.dress(part)`, else `test_hud_cost` fails.
-- **Package 1, 0.2.51.0, is complete in Drive** (11:45 UTC).
+- **Package 1, 0.2.51.0, is complete in Drive** (11:45 UTC), but see below: not for an Xbox One.
 - **Package 2 is `6a901f0ed`** on `sleepy-gates-05ck02`: main, captions, speed, the second save fix, step 6 with the clothes. 14,532 checks here,
   0 failed.
 - **Any change to `CREDITS.md`, `tools/`, `Docs/art/` or `Docs/programme/` on main starts the web game's check too.** The caves did, at 11:39 UTC.
   Such a merge goes in when nothing else waits for a machine.
+- **SEEN ON A CONSOLE, 26 December, 15:34: 0.2.61.0 does not start on an Xbox One** (system 10.0.26100.9691). Its Direct3D 12 has shader model 5.1
+  and the engine asked for 6. 0.2.51.0 has the same engine files, so expect the same of it there. Neither is to be installed on an Xbox One.
+  The merging session's fix is `f8daef73a` on `claude/sleepy-gates-05ck02`: below 6.2 the game takes the Compatibility renderer, by ANGLE on
+  Direct3D 11. Not built and not seen on a console yet. Every new shader or effect must from now on also work with that renderer.
 - **Package 2 is 0.2.61.0** (xbox-native 61), made from `6a901f0ed`, which went into main unchanged. All its jobs are green, and the two-console
   trial over package 1 passed whole (xbox-two-consoles 11, 12:57 UTC). In Drive its folder is still marked "NOT COMPLETE YET": do not install
   from it before the Drive session marks it ready.

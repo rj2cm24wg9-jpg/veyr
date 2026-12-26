@@ -24,7 +24,8 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
   | Saves | `3b0796c4c` | First fix in main, the second in package 2 |
   | Captions | `19941f9d7` | Package 2, whole |
   | Playing together, the heroes | `bb63735ae`, `6bb409aed` | Package 2. `6fd0c354e` and the weapon models `da9b2f07e`: package 3 |
-  | Speed | `ed877bc8a` | Digging in package 2. The first friend's arrival is not in it: the merging session was asked |
+  | Speed | `ed877bc8a` | Digging in package 2. The first friend's arrival follows as one commit in package 3 |
+  | The web game's hero, `loving-bohr-rwn9zy` | `f2cf14340` | **Kept out** until its two save faults are fixed (saves session, 12:09 UTC) |
 
 - **Package 1, 0.2.51.0, is complete in Drive** (11:45 UTC).
 - **Package 2 is `6a901f0ed`** on `sleepy-gates-05ck02`: main, captions, speed, the second save fix, step 6 with the clothes. 14,532 checks here,

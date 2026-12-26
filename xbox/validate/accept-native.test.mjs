@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BASELINE, checkFiles, checkRun, checkSave, checkTogether, lostFrom, record } from "./accept-native.mjs";
+import { BASELINE, checkFiles, checkRun, checkSave, checkStart, checkTogether, lostFrom, record } from "./accept-native.mjs";
 import { md5, pck, root, ship } from "./native-fixtures.mjs";
 import { openNative } from "./validate-native.mjs";
 
@@ -18,7 +18,7 @@ const FIXED = BASELINE.crashFixes.join("\0");
 /** A package as the next one should be; the tests spoil one thing each. */
 const next = ({ parts = {}, ...o } = {}) => ship({ version: "0.2.21.0", game: FILES, ...o, parts: { "Veyrmarch.exe": exe(), "veyrmarch_engine.dll": exe(FIXED), ...parts } });
 const bad = (rs) => rs.filter((r) => !r.ok).map((r) => `${r.name}: ${r.note}`);
-const files = (o, base) => bad(checkFiles(openNative(next(o)), base));
+const files = (o, base, newer = true) => bad(checkFiles(openNative(next(o)), { base, newer }));
 const imported = (path) => `.godot/imported/${path.split("/").at(-1)}-${md5(`res://${path}`).toString("hex")}.oggvorbisstr`;
 
 test("a package as the next one should be passes", () => assert.deepEqual(files(), []));
@@ -27,7 +27,7 @@ test("the version goes up, and the rejected package stays out under any number",
   for (const version of ["0.2.18.0", "0.2.9.0", "0.1.99.0"]) assert.match(files({ version }).join(), /newer than 0.2.18.0/);
   assert.match(files({ version: "0.2.20.0" }).join(), /not a rejected package or its game: it is 0.2.20.0/);
   const p = openNative(next()), rejected = [{ version: "0.2.20.0", why: "old", pck: record(p).inside["Veyrmarch.pck"].sha256 }];
-  assert.match(bad(checkFiles(p, { ...BASELINE, rejected })).join(), /rejected package or its game: it is 0.2.20.0: old/);
+  assert.match(bad(checkFiles(p, { base: { ...BASELINE, rejected } })).join(), /rejected package or its game: it is 0.2.20.0: old/);
 });
 
 test("entry point, Windows version, machine and engine", () => {
@@ -36,7 +36,7 @@ test("entry point, Windows version, machine and engine", () => {
   assert.match(files({ parts: { "Veyrmarch.exe": exe("", 0xaa64) } }).join(), /x64: Veyrmarch.exe is not/);
   assert.match(files({ parts: { "veyrmarch_engine.dll": exe() } }).join(), /crash fixes: it never says/);
   const p = openNative(next()), engine = record(p).inside["veyrmarch_engine.dll"].sha256;
-  assert.match(bad(checkFiles(p, { ...BASELINE, current: { ...BASELINE.current, engine } })).join(), /it is the engine of 0.2.18.0/);
+  assert.match(bad(checkFiles(p, { base: { ...BASELINE, current: { ...BASELINE.current, engine } } })).join(), /it is the engine of 0.2.18.0/);
 });
 
 test("a file changed after signing is caught", () => {
@@ -55,6 +55,16 @@ test("multiplayer, quests and the rest must be there, and not as empty files", (
   assert.match(drop("scripts/people/person.gdc"), /^everything else of 0.2.24.0/);
   assert.match(files({ game: FILES.map((f) => (f === "scripts/net/net.gdc" ? [f, ""] : f)) }).join(), /^multiplayer is in it/);
   assert.deepEqual(files({ game: FILES.filter((x) => x !== "scripts/main.gdc") }, { ...BASELINE, gone: { ...BASELINE.gone, "scripts/main.gdc": "renamed" } }), []);
+});
+
+test("a game without Lane 6's newest work may lack what that brought, and nothing of 0.2.18.0", () => {
+  const { added, version } = BASELINE.newest, old = FILES.filter((f) => !added.includes(Array.isArray(f) ? f[0] : f)), ask = (game, newer) => checkFiles(openNative(next({ game })), { newer });
+  const older = ask(old, false);
+  assert.deepEqual(bad(older), []);
+  assert.match(older.find((r) => r.name === `an older game than ${version}`).note, /^23 of its files are not in yet: /);
+  assert.match(bad(ask(old, true)).join(), /multiplayer is in it: 1 of 8 .*friend_ring.*everything else of 0.2.24.0 is in it: 22 of/);
+  for (const f of ["scripts/net/coop.gdc", "scripts/main.gdc", "data/people.json"]) assert.match(bad(ask(old.filter((x) => x !== f), false)).join(), new RegExp(`1 of \\d+ are missing or empty: ${f}`));
+  assert.equal(ask(FILES, false).some((r) => r.name.startsWith("an older game")), false);
 });
 
 test("the game file is whole, and nothing in it points at data that is not there", () => {
@@ -121,12 +131,23 @@ test("the other save safeguards", () => {
   assert.match(checkSave(up, old).find((r) => r.info).note, /0.2.18.0 will refuse these saves/);
 });
 
+test("started by itself the game opens the journey, obeys the controller and is heard", () => {
+  const start = (spoil = {}) => bad(checkStart({ scene: "res://scenes/main.tscn", xp: old.save.player.progress.xp, walked: 6.1, paused: true, standing: -38.9, steps: -11.3, ...spoil }, old)).join("\n");
+  assert.equal(start(), "");
+  assert.match(start({ scene: undefined }), /^started by itself, it opens the old journey: it is in no village/);
+  assert.match(start({ xp: 0 }), /^started by itself, .*: the experience was 640, is 0$/);
+  for (const walked of [0.4, undefined]) assert.match(start({ walked }), /^the controller moves the hero and opens the menu: the hero went 0(\.4)? m$/);
+  assert.match(start({ paused: false }), /the Menu button does nothing/);
+  for (const standing of [-200, undefined]) assert.match(start({ standing }), /^the game is heard: no music, no wind, no fire$/);
+  assert.match(start({ steps: -200 }), /^the game is heard: the hero's steps are silent$/);
+});
+
 /** What two games say after a good visit: the host has dug four points, the guest two others at home. */
 const hill = (n) => ({ n, at: "x".repeat(n) }), world = (fibre) => ({ dig: hill(2), player: { pos: [-1.5, 0.1, 22], progress: { xp: 5, flags: ["cookie"] }, bag: fibre ? [{ def: "mat_fibre", count: fibre }] : [] } });
-const visit = (spoil = () => {}) => {
+const visit = (spoil = () => {}, newer = true) => {
   const both = { error: "", roster: ["Ash", "Bea"], friends: 1, tall: 1.8 }, host = { ...both, asked: ["Bea"], unasked: 0, hill: hill(4) }, guest = { ...both, visiting: true, hill: hill(4), home: world(0), saved: 0, during: world(1), after: world(1) };
   spoil(guest, host);
-  return bad(checkTogether(host, guest)).join("\n");
+  return bad(checkTogether(host, guest, newer)).join("\n");
 };
 
 test("two games must see each other", () => {
@@ -139,6 +160,9 @@ test("two games must see each other", () => {
 test("a guest is let in, sees the host's hill, and loses nothing of their own", () => {
   assert.match(visit((g, h) => { delete h.asked; }), /^nobody comes in unasked: the host was not asked$/);
   assert.match(visit((g, h) => { h.unasked = 1; }), /^nobody comes in unasked: the guest was in before/);
+  // an older game does not ask yet, and says so; one that asks must also wait for the answer
+  assert.equal(visit((g, h) => { delete h.asked; }, false), "");
+  assert.match(visit((g, h) => { h.unasked = 1; }, false), /^nobody comes in unasked: the guest was in before/);
   for (const spoil of [(g) => { g.tall = 0; }, (g, h) => { h.tall = 0.4; }, (g) => { delete g.tall; }]) assert.match(visit(spoil), /^they can see each other: 0(\.4)? m of a body$/);
   assert.match(visit((g) => { g.hill = hill(2); }), /^both stand on the same hill/);
   assert.match(visit((g) => { g.visiting = false; }), /^both stand on the same hill/);
@@ -170,13 +194,16 @@ test("the clothes that Charlie holds are caught, on any of the bodies, until the
   assert.match(of([["art/heroes/aldric.res", "the old tunic"]], remade), said);
 });
 
-test("the CI run is Lane 6's, holds both halves, and passed every job", () => {
-  const run = { path: ".github/workflows/xbox-native.yml", head_branch: BASELINE.branch, head_sha: "abc", run_number: 21, conclusion: "success" };
+test("the CI run is the package workflow's, holds both halves, and passed every job", () => {
+  const run = { path: ".github/workflows/xbox-native.yml", head_branch: "main", head_sha: "abc", run_number: 21, conclusion: "success" };
   const jobs = BASELINE.jobs.map((name) => ({ name, conclusion: "success" })), holds = Object.fromEntries(Object.keys(BASELINE.commits).map((c) => [c, true]));
   const ask = (r = {}, j = jobs, h = holds, v = "0.2.21.0") => bad(checkRun({ ...run, ...r }, j, h, v)).join("\n");
   assert.equal(ask(), "");
-  assert.match(ask({ path: ".github/workflows/other.yml" }), /Lane 6's own run: it is/);
-  assert.match(ask({ head_branch: "claude/sleepy-gates-05ck02" }), /it is from claude\/sleepy/);
+  assert.match(ask({ path: ".github/workflows/other.yml" }), /built by the package workflow: it is/);
+  // which branch the console gets is not decided here: another one is only named
+  const note = (head_branch) => checkRun({ ...run, head_branch }, jobs, holds, "0.2.21.0").find((r) => r.info)?.note;
+  for (const branch of BASELINE.branches) assert.equal(note(branch), undefined);
+  assert.match(note("claude/sleepy-gates-05ck02"), /^claude\/sleepy-gates-05ck02 is neither claude\/sharp-archimedes-g0u5b1 nor main: ask integration prep/);
   assert.match(ask({ run_number: 22 }), /is not run 22/);
   assert.match(ask({ conclusion: "failure" }), /ended as failure/);
   for (const [c, what] of Object.entries(BASELINE.commits)) assert.match(ask({}, jobs, { ...holds, [c]: false }), new RegExp(`without ${what}`));

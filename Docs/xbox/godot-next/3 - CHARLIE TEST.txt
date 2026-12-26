@@ -46,6 +46,7 @@ PART 2. EACH CONSOLE ALONE (A is enough)
    Y changes between weapon and pick; LB and RB do the same along the hotbar. A new journey has only the pick: the first Y takes it in the hand, and then these three do nothing until you have made the Stone Knife. That is right.
    View, D-pad right, and LB with A only say that something is not in the game yet. That is right.
    Turn the controller off. Expect: the pause menu comes up. Turn it on: it answers again.
+[pad]   The first press then may do nothing: it only tells the game that you are back. That is right.
 
 6. SCREEN. Expect: nothing cut off at any edge. Health and stamina and the step card at the top left, the hotbar at the bottom.
 [not settings]   Menu, Options, RB to the page Screen, Text and HUD size: 140 %. Expect: all words can still be read and nothing lies over anything else, in the menu and in the game. A long list scrolls.

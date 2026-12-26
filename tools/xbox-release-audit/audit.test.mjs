@@ -527,7 +527,7 @@ test("the old browser app's pages say so, and nothing here moves or replaces the
   assert.ok(problems(identity(zipEntry(zip("AppxManifest.xml", manifest("0.2.18.0", "Veyrmarch.Game"), 8), "AppxManifest.xml").toString()), "Veyrmarch_0.2.18.0_x64.msix").some((p) => /second app/.test(p)));
 });
 
-const FACTS = ["settings", "network", "1440", "people", "large", "free", "down", "report"];
+const FACTS = ["settings", "network", "1440", "people", "large", "free", "down", "pad", "report"];
 const every = Array.from({ length: 1 << FACTS.length }, (_, n) => Object.fromEntries(FACTS.map((f, i) => [f, Boolean(n & (1 << i))])));
 const drafts = Object.fromEntries(TEXTS.map((n) => [n, repo(`godot-next/${n}`)]));
 const [INSTALL, SCRIPT, REPORT, CHANGES, ISSUES, BACK] = TEXTS;
@@ -591,6 +591,7 @@ test("the drafts for the next Godot package cannot pass for a release and promis
     for (const t of [install, script, issues]) assert.equal(/The last start worked/.test(t), !known.report, said);
     for (const t of [changes, issues]) assert.equal(/next start opens the report page by itself|which the page then names/.test(t), known.report, said);
     for (const t of [install, script, back]) assert.match(t, /A report page comes first\? It tells of the start before this one, so of (the older version|\{VERSION\})/);
+    for (const t of [script, changes]) assert.equal(/only tells the game that you are back|when the controller comes back/.test(t), known.pad, said);
     for (const n of TEXTS) assert.doesNotMatch(text[n], /crickets|\brain\b|\bstream\b/, `${n} ${said}`);
     // the owner, 26 December 2026: "Hold those clothes"
     assert.match(issues, /heroes' clothes and Aldric's beard, held back on 26 December, are not in this package/);
@@ -642,8 +643,8 @@ const OLD_PICTURE = "const Size2i most = pc ? Size2i(3840, 2160) : Size2i(1920, 
 
 test("what the texts depend on is read from the package, and an unknown answer stops them", () => {
   const read = (files, names = [], size = 62_000_000) => facts({ at: (p) => files[p], names, size });
-  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false, free: false, down: false, report: false });
-  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE, NEW_START), ["art/heroes/maren.glb", "audio/free/amb_night.ogg.import", "scripts/net/downed.gdc"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true, free: true, down: true, report: true });
+  assert.deepEqual(read(source("Options", 1, OLD_PICTURE)), { settings: false, network: false, 1440: false, people: false, large: false, free: false, down: false, pad: false, report: false });
+  assert.deepEqual(read(source("Settings", 2, NEW_PICTURE, NEW_START), ["art/heroes/maren.glb", "audio/free/amb_night.ogg.import", "scripts/net/downed.gdc", "scripts/input/pad_hold.gdc"], 140_000_000), { settings: true, network: true, 1440: true, people: true, large: true, free: true, down: true, pad: true, report: true });
   assert.throws(() => read(source("Choices", 1, OLD_PICTURE)), /Options or Settings/);
   assert.throws(() => read(source("Options", "", OLD_PICTURE)), /network version/);
   assert.throws(() => read(source("Options", 1, "")), /how large the picture/);

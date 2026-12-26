@@ -42,6 +42,10 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [settings]- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
 [settings]- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
 
+[pad]CONTROLLER
+[pad]- A button still held when the controller comes back, or when the Xbox menu closes, does nothing until you let it go and press it again. Before, it could close the page or strike.
+[pad]- LB with another button counts as one press. Before, LB with B could dodge instead of heal.
+[pad]
 SOUND
 - Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and growl before they strike; Cookie's music box, which runs down as he does; the bell with no rope and the three knocks; music for a calm and for a fight.
 [free]- Where a recording waits for its licence, a free one chosen to sound like it plays: birds, wind, swings, shields, wounds, the anvil, the goblins' growl and the quest horn.

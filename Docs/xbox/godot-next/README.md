@@ -59,6 +59,7 @@ find, a line may begin with a mark. The tool looks at the package and keeps only
 | `[large]` | The game file is above 125,000,000 bytes, more than twice 0.2.18.0 | no | yes |
 | `[down]` | With a friend about, a hero at 0 health is down, not dead (`scripts/net/downed.gd`, lane 6 at `f6d10090`) | no | no |
 | `[free]` | Free recordings stand in for the held ones (`audio/free/`, sound lane at `30702cf2`): the birds are heard | no | no |
+| `[pad]` | A controller that comes back needs a fresh press (`scripts/input/pad_hold.gd`, controller lane at `afd94905`) | no | no |
 | `[report]` | After a crash in play the next start opens the report page by itself (`xbox-native/host/last_start.h`, crash lane at `a1856d79`) | no | no |
 
 `[not settings]` and so on stand for the opposite. Both sets were played step by step with a controller, two consoles at a time, in the game files

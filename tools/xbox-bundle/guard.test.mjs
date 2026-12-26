@@ -15,7 +15,9 @@ const parts = (files, holds = real) => heldParts(readPack(pack(files)).files, ho
 const run = (...files) => {
   const dir = mkdtempSync(join(tmpdir(), "guard-"));
   const names = files.map((f, i) => { const p = join(dir, i + ".pck"); writeFileSync(p, f); return p; });
-  return spawnSync(process.execPath, [fileURLToPath(new URL("guard.mjs", import.meta.url)), ...names], { encoding: "utf8" });
+  const list = join(dir, "held.json");
+  writeFileSync(list, JSON.stringify([{ ...real[0], remade: {} }]));
+  return spawnSync(process.execPath, [fileURLToPath(new URL("guard.mjs", import.meta.url)), ...names, "--held", list], { encoding: "utf8" });
 };
 
 test("the owner's hold stands, for all five bodies, their pictures and Aldric's beard", () => {
@@ -27,8 +29,9 @@ test("the owner's hold stands, for all five bodies, their pictures and Aldric's 
 });
 
 test("any one held file fails the pack, packed as it is or imported", () => {
+  const holds = [{ ...real[0], remade: {} }];
   for (const path of Object.keys(real[0].files)) {
-    assert.deepEqual(parts({ [path.endsWith(".res") ? path : made(path, "bptc.ctex")]: "x", "a.json": "y" }), [path]);
+    assert.deepEqual(parts({ [path.endsWith(".res") ? path : made(path, "bptc.ctex")]: "x", "a.json": "y" }, holds), [path]);
   }
 });
 
@@ -39,6 +42,14 @@ test("a held file under another name is known by its bytes", () => {
 
 test("armour, moves, other people and other pictures of the same name pass", () => {
   assert.deepEqual(parts({ "art/heroes/suit_l.res": "1", "art/heroes/aldric_moves.res": "2", [made("art/people/aldric_base.webp", "ctex")]: "3", "art/people/tanic.res": "4" }), []);
+});
+
+test("every body made anew says so with its licence and commit, and its held bytes are still listed", () => {
+  for (const [path, words] of Object.entries(real[0].remade)) {
+    assert.match(words, /CC0|CC BY/, path);
+    assert.match(words, /Commit [0-9a-f]{9}$/, path);
+    assert.match(real[0].files[path][0], /^[0-9a-f]{32}$/, path);
+  }
 });
 
 test("a hold ends only with evidence", () => {

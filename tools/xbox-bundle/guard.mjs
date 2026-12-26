@@ -43,7 +43,8 @@ export function heldParts(files, holds) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let code = 0;
   try {
-    const packs = process.argv.slice(2), holds = JSON.parse(readFileSync(new URL("held.json", import.meta.url), "utf8"));
+    const packs = process.argv.slice(2), at = packs.indexOf("--held"); // another list, for the tests
+    const holds = JSON.parse(readFileSync(at < 0 ? new URL("held.json", import.meta.url) : packs.splice(at, 2)[1], "utf8"));
     if (!packs.length) throw new Error("give a pack");
     for (const h of standing(holds)) console.log(`held: ${h.what}. ${h.decision}`);
     for (const path of packs) {

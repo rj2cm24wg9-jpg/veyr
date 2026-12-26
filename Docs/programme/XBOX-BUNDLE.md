@@ -120,3 +120,24 @@ To close the first line, on a computer that has downloaded the `.msix` from Driv
 ```powershell
 Get-FileHash .\Veyrmarch_0.2.18.0_x64.msix -Algorithm SHA256
 ```
+
+## The held clothes are replaced on the characters branch (26 December 2026, 10:30 UTC)
+
+`c6a478336` on `claude/busy-bohr-4zvn3y` dresses all five heroes anew. `remade` in `held.json` now names the 21 files, so a pack with
+the new ones passes. The hold itself stands: **the old files still fail**, in 0.2.24.0, 0.2.28.0 and lane 6's 0.2.42.0, all 21 each.
+
+Checked here before vouching, old bodies (`b8d7c2500`) against new:
+
+- None of the 21 old source files is left in `art/heroes` under any name.
+- Points within 1 mm of an old one: tunic, sleeves, trousers and boots 0 to 1 %; face, eyes and hands 95 to 100 %, which shows the
+  comparison works. Only a belt remnant of Hallam's (106 points) and Aldric's beard come nearer by chance: neither shares one exact point.
+- The painted sheets, looked at: the old garment pieces are gone from all five.
+
+Taken from `Docs/art/RIGHTS_PEOPLE.md` there, not checked here: the licences themselves. The Meshy models stand on the owner's decision
+of 11 December, not on proof per file; the skins of Corin and Isolde are CC0 by their pack's index only.
+
+Before a package with them ships:
+
+- [ ] Lane 6 joins `c6a478336` (no pack has been built from it yet)
+- [ ] The game's credits page shows `PersonLook.CREDITS`: CC BY 4.0 asks for the Meshy credit. Today it still names the old clothes
+- [ ] Validation adds the same `remade` words to its list, or its gate refuses the new bodies

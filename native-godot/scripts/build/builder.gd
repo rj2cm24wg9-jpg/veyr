@@ -114,9 +114,9 @@ func ground(x: float, z: float) -> float:
 	return maxf(0.0, main.world.wilds.shape.height(x, z)) if maxf(absf(x), absf(z)) < WildsShape.INNER else main.world.wilds.shape.height(x, z)
 
 
-## Nobody digs away what a house stands on.
+## Nobody digs away what a house stands on, also while friends are here and it is out of sight. In a friend's world ours is not.
 func _keeps(where: Vector3) -> String:
-	for p in main.home.around(Vector2(-where.x, -where.z), KEEPS) if _shown else []:
+	for p in main.home.around(Vector2(-where.x, -where.z), KEEPS) if not main.coop.visiting else []:
 		if where.y > view.where(p).origin.y - KEEPS_DEEP:
 			return LandHolds.PLOT
 	return ""

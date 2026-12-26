@@ -529,7 +529,8 @@ func _dig(f: Friend, d: Array) -> void:
 	p.at = now
 	var where: Vector3 = d[0]
 	if p.left < 1.0 or not where.is_finite() or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
-			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)):
+			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)) \
+			or main.world.site.keep.is_valid() and main.world.site.keep.call(where):
 		# their rock is a swing ahead of ours now, so they are given ours again
 		Net.note("a swing of %s's was refused" % f.who)
 		_mend(f.id)

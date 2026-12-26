@@ -4,7 +4,8 @@
 #   -Order    what the stand-in shall do, see there: when it takes the graphics card away, the app must say so and stay open;
 #             with 'shader 10' its compiler crashes on every tenth shader, and the game must go on without them;
 #             with 'compute' on all that are not for drawing, and the land must still be there and be lit;
-#             with 'memory 64' there is no memory for large uploads for a second, and the game must lose no more than those.
+#             with 'memory 64' there is no memory for large uploads for a second, and the game must lose no more than those;
+#             with 'crash playing' the driver crashes in play: the next start must say so by itself, and the player must get from there into the game.
 #   -Listen   Direct3D's debug layer is on, and must have no error to tell.
 param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Tools, [Parameter(Mandatory)][string]$Name, [string]$Order, [string]$Arguments, [switch]$Listen, [int]$Seconds = 240)
 $ErrorActionPreference = 'Stop'
@@ -31,6 +32,10 @@ if ($Listen) {
   '---- Direct3D'; Get-Content "$Name-heard.txt"
   Copy-Item "$Name-heard.txt", "$Name-said.txt" proof -ErrorAction SilentlyContinue
 }
+if ($Order -like 'crash *') {
+  if (-not (Test-Path "proof\$Name-logs\crash.txt")) { throw "There was no crash, or it left no report. $failed" }
+  $failed = ''
+}
 if ($failed) { throw $failed }
 if (-not ($own -match '^A device is made')) { throw 'The app did not use the stand-in.' }
 if ($with.Loss -and -not ($own -match '^As ordered')) { throw 'The graphics card was lost, but not by order.' }
@@ -47,6 +52,26 @@ if ($Order -eq 'compute') {
   $black = @($points | Where-Object { $_ -lt 16 }).Count / $points.Count
   '---- the land: {0:p0} of it black, brightness {1:n0} of 255' -f $black, ($points | Measure-Object -Average).Average
   if ($black -gt 0.5) { throw 'The land is black.' }
+}
+if ($Order -like 'crash *') {
+  $state = "$env:LOCALAPPDATA\Packages\$((Get-AppxPackage Veyrmarch.Game).PackageFamilyName)\LocalState"
+  Remove-Item "$state\stand-in.txt"
+  & "$package\prove.ps1" -Folder again -Name "$Name-next-start" -Seconds 20
+  $log = Get-Content "proof\$Name-next-start-logs\start.log"
+  if (-not ($log -match 'The report: Veyrmarch closed while you played')) { throw 'The next start does not say by itself that the game closed.' }
+  if (-not (Test-Path "proof\$Name-next-start-logs\crash-1.txt")) { throw 'The crash report was not kept.' }
+  # Once more with the report. Enter is its A.
+  $finger = Start-Job -ArgumentList "$state\logs\start.log" {
+    param($log)
+    Add-Type -AssemblyName System.Windows.Forms
+    foreach ($second in 1..60) {
+      Start-Sleep 1
+      $said = Get-Content $log -ErrorAction SilentlyContinue
+      if ($said -match 'loading the game engine') { break }
+      if ((Get-Process Veyrmarch -ErrorAction SilentlyContinue) -and $said -match ', television \d') { [Windows.Forms.SendKeys]::SendWait('{ENTER}') }
+    }
+  }
+  try { & "$package\prove.ps1" -Folder again -Name "$Name-played-on" -Seconds $Seconds -Engine -Report } finally { Remove-Job $finger -Force }
 }
 if ($Order -like 'memory *') {
   # The engine says a lost upload in two lines: no memory, and nothing to write to. The second one alone: it did not even ask, and never will.

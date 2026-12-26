@@ -45,11 +45,11 @@ it on its own: look here when the engine is updated.
 - **No enhanced barriers,** whatever the driver offers, until somebody has seen them work on a console (`barriers_uwp.h`).
 
 `tests/stand_in.c` is a `d3d12.dll` with these manners and with the limits of a Series S. The job "like a console" puts it into the
-finished package and starts that seven times: with Direct3D's debug layer, which must have no error to tell; with a picture larger than its
+finished package and starts that eight times: with Direct3D's debug layer, which must have no error to tell; with a picture larger than its
 window and, for one second, no memory to upload with, after which no upload may be lost; losing the card while the renderer starts, while
 the title screen is loaded, and in play, which must all end in the report screen; with a compiler that crashes on every tenth shader, which
-the game must outlive; and with one that crashes on every shader for computing, and the land must still be lit. With it the unchanged
-0.2.7.0 fails as it did on the console, in the same function.
+the game must outlive; with one that crashes on every shader for computing, and the land must still be lit; and with a crash in play, of
+which the next start must tell by itself. With it the unchanged 0.2.7.0 fails as it did on the console, in the same function.
 
 ## When it stops
 
@@ -58,8 +58,12 @@ Before the first scene the engine sends one small texture to the card and back (
 `Cannot go on: The system took the graphics card away while …: reason …, memory …`. All errors after it are only its consequence.
 When the picture stands still, look for `The graphics card has not answered for 5 seconds: it is at … of …`.
 
-The logs are in `LocalState\logs` (Device Portal, File explorer): `start.log`, `start-1.log`, `crash.txt`. Extra engine
-arguments can be put in `LocalState\engine-arguments.txt`:
+After a crash or a start that failed, the next start opens the report screen by itself (`host/last_start.h`): a photo of it and of its Log
+page is enough. It opens at any start with View and Menu held; if the game was closed without a crash report, it says that too.
+
+The logs are in `LocalState\logs` (Device Portal, File explorer): `start.log` and `crash.txt`, and of the start before `start-1.log` and
+`crash-1.txt`. So after a crash fetch them before the game is opened again; if it was, take the two with the 1. One more start, and
+`start-1.log` is another one. Extra engine arguments can be put in `LocalState\engine-arguments.txt`:
 
 | Argument | What it does |
 | --- | --- |

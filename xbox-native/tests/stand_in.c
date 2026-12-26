@@ -5,7 +5,8 @@
 //   - LocalState\stand-in.txt: "stage loading the title screen" takes the card away at the first thing that is made in its memory while the
 //     app does that, "second 20" twenty seconds after the first pipeline, and with "shader 10" its compiler crashes on every tenth shader,
 //     with "compute" on every one that is for computing and not for drawing: such a one is what a console's has crashed on.
-//     With "memory 64" the card stays, but for one second there is no memory for uploads of 64 KB or more.
+//     With "memory 64" the card stays, but for one second there is no memory for uploads of 64 KB or more. "crash playing" is a crash in the
+//     driver itself, with the work for the next picture, while the app does that.
 // What it did is in LocalState\logs\stand-in.log.
 #define CINTERFACE
 #define COBJMACROS
@@ -75,7 +76,7 @@ static SRWLOCK tables_lock = SRWLOCK_INIT;
 
 static LONG pipelines, lose_after_seconds, crash_each, refuse_from_kb;
 static BOOL crash_on_compute;
-static char lose_in_stage[64];
+static char lose_in_stage[64], crash_in_stage[64];
 
 static ID3D12CommandQueue *queue; // The last one made.
 static SRWLOCK handing_over = SRWLOCK_INIT; // Work to the queue.
@@ -141,11 +142,8 @@ static void count_pipeline(ID3D12Device5 *p_device, BOOL p_is_compute) {
 }
 
 // The app writes down what it is doing (host/journal.cpp).
-static void look_at_stage(ID3D12Device5 *p_device) {
+static BOOL app_is(const char *p_stage) {
 	char path[2 * MAX_PATH], text[2000] = "";
-	if (gone || !*lose_in_stage) {
-		return;
-	}
 	in_state("last-start.txt", path, sizeof(path));
 	FILE *file = fopen(path, "r");
 	if (file) {
@@ -153,7 +151,11 @@ static void look_at_stage(ID3D12Device5 *p_device) {
 		fclose(file);
 	}
 	const char *stage = strstr(text, "\nstage=");
-	if (stage && !strncmp(stage + 7, lose_in_stage, strlen(lose_in_stage))) {
+	return stage && !strncmp(stage + 7, p_stage, strlen(p_stage));
+}
+
+static void look_at_stage(ID3D12Device5 *p_device) {
+	if (!gone && *lose_in_stage && app_is(lose_in_stage)) {
 		take_away(p_device, "As ordered, in this stage");
 	}
 }
@@ -267,6 +269,14 @@ static HRESULT STDMETHODCALLTYPE create_queue(ID3D12Device5 *p_this, const D3D12
 }
 
 static void STDMETHODCALLTYPE execute(ID3D12CommandQueue *p_this, UINT p_count, ID3D12CommandList *const *p_lists) {
+	static ULONGLONG looked;
+	if (*crash_in_stage && GetTickCount64() - looked > 500) {
+		looked = GetTickCount64();
+		if (app_is(crash_in_stage)) {
+			say("As ordered, a crash in this stage.");
+			*(volatile int *)NULL = 0;
+		}
+	}
 	AcquireSRWLockShared(&handing_over);
 	// A card that is gone does nothing more. The software renderer would, with memory that the app gives back once it knows of the loss.
 	if (!gone) {
@@ -380,6 +390,7 @@ HRESULT WINAPI D3D12CreateDevice(IUnknown *p_adapter, D3D_FEATURE_LEVEL p_level,
 		}
 		order[strcspn(order, "\r\n")] = 0;
 		strcpy(lose_in_stage, strncmp(order, "stage ", 6) ? "" : order + 6);
+		strcpy(crash_in_stage, strncmp(order, "crash ", 6) ? "" : order + 6);
 		lose_after_seconds = strncmp(order, "second ", 7) ? 0 : atoi(order + 7);
 		crash_each = strncmp(order, "shader ", 7) ? 0 : atoi(order + 7);
 		refuse_from_kb = strncmp(order, "memory ", 7) ? 0 : atoi(order + 7);

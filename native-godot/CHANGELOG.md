@@ -33,6 +33,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   Heavy (+18% damage, dearer swings) or Balanced (swings cost 15% less). The name and the card say so, and your save keeps it.
   A chest does not take such a piece. The enchanter who sets the one you choose stands in Harrenvale, which is not in the game yet.
 
+- **Bars that warn you:** your health bar turns a deep red and breathes when less than three tenths is left; the stamina and ember bars turn
+  ashen and breathe when they have run out.
+
 - **Choose your hotbar:** in the bag, X puts the lit weapon, tool, food or bandage on the hotbar or takes it off; left and right
   move it along. The card shows the seven places. A place you empty stays empty. Until you choose, it fills itself:
   weapons, picks, axes, then what heals. All of it is saved with the game.

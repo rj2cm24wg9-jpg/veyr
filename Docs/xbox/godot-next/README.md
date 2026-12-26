@@ -127,8 +127,8 @@ puts into `for-drive` everything that goes to Drive: the package, these six text
 needs words; give them as `"BLANK=words"`. What the package answers itself (version, size, checksum and the like) cannot be typed over. A text keeps
 its DRAFT line until its last blank is filled.
 
-`play-with-a-friend.txt` is the multiplayer diagnostics session's page (`Docs/handover/`, `76ae2bbb` on `claude/sharp-fermat-gjchrd`); it is taken as it is,
-and belongs to them. That commit fits 0.2.51.0's menus only: the tool refuses it for package 2, and a page for package 2 is asked for. With `--after 0.2.51.0` the texts name the package that Charlie may have by then, and the tool asks for `"NEW=..."`,
+`play-with-a-friend.txt` is the multiplayer diagnostics session's page (`Docs/handover/`, `4c4f8e75` on `claude/sharp-fermat-gjchrd`, written for `6a901f0e`); it is taken as it is,
+and belongs to them. With other menus, ask them again. The older one, `76ae2bbb`, fits 0.2.51.0's menus only, and the tool refuses it for package 2. With `--after 0.2.51.0` the texts name the package that Charlie may have by then, and the tool asks for `"NEW=..."`,
 `"TRIED OVER=..."` and, with a way back, `"OLDER=..."`.
 
 `LICENCES.txt` is the one in the 0.2.18.0 folder, as long as the engine and its parts are the same. The tool adds the licences of the game's own fonts.

@@ -131,7 +131,7 @@ test("a key, a password or a personal address is found wherever it lies, and nev
   const everywhere = { "a service's key": [j("sb_", "secret_", abc), j("sk-", "ant-", abc, abc), j("sk", "_", "0123456789abcdef".repeat(3)), j("ms", "y_", abc), j("gh", "p_", abc, "wXyZ"), j("AK", "IA", "ABCDEFGH12345678")],
     "a signed token": [j("ey", "J", abc, ".ey", "J", abc, ".", abc)], "a private key": [j("-----BEGIN ", "PRIVATE KEY-----\n", abc, abc, abc), j("-----BEGIN RSA ", "PRIVATE KEY-----\\n", abc, abc)],
     "an address with a password": [j("postgres", "://someone:", abc, "@db.example.org/x")], "somebody's home folder": [j("C:\\Us", "ers\\Somebody\\x"), j("/ho", "me/somebody/x")] };
-  const written = { "an e-mail address": [j("some.body", "@", "example.com")], "a password": [j('"api', '_key": "', "12345678901", '"')] };
+  const written = { "an e-mail address": [j("some.body", "@", "example.com")], "a password": [j('"api', '_key": "', "12345678901", '"'), j('"', 'secret" : "', abc, '"')] };
   for (const [what, all] of Object.entries({ ...everywhere, ...written })) for (const text of all) {
     for (const [name, content] of [["data/new.json", `{ ${text} }`], ["scripts/new.gdc", script(`"${text}"`)], ["scenes/new.scn", scene(text)]]) {
       const said = found(name, content);
@@ -143,7 +143,8 @@ test("a key, a password or a personal address is found wherever it lies, and nev
   assert.match(found("scripts/new.gdc", script("", j("gh", "p_", abc, "wXyZ"))), /a service's key in scripts\/new.gdc/); // as a name
   assert.match(found("scripts/new.gdc", Buffer.concat([Buffer.from("GDSC"), u32(101, 9), Buffer.from("broken")])), /scripts\/new.gdc cannot be opened/);
   assert.match(found("scripts/new.gdc", "GDEC"), /scripts\/new.gdc cannot be opened/);
-  for (const fine of ["/home/runner/work/x", "C:\\Users\\Public\\x", "https://example.com:443/a@b", "sb_secret_", "task_0123456789abcdef", "M19 6h10v13h13v10"]) assert.equal(found("data/new.json", fine), "", fine);
+  for (const fine of ["/home/runner/work/x", "C:\\Users\\Public\\x", "https://example.com:443/a@b", "sb_secret_", "task_0123456789abcdef", "M19 6h10v13h13v10", '{"secret":"the_door_behind_the_mill"}', '{"secret":"crypt_door_01"}']) assert.equal(found("data/new.json", fine), "", fine);
+  assert.equal(found("scripts/ui/fonts/OFL.txt", j("Copyright (c) A Maker (maker", "@", "example.com)")), "");
 });
 
 test("sizes and hashes are those of the files", () => {

@@ -112,6 +112,7 @@ func _host() -> void:
 		return
 	_said.hill = m.world.site.field.to_data()
 	_said.tall = await _tall(m.coop.friends.values()[0])
+	_put(OS.get_environment("VEYR_DOOR") + ".seen", "seen")
 	# the world stays open until the guest has gone home
 	var net := _node("Net")
 	var until := Time.get_ticks_msec() + 45000
@@ -138,6 +139,10 @@ func _join() -> void:
 	m.player.bag.add("mat_fibre", 1)
 	_said.saved = m.save()
 	_said.during = _json((load("res://scripts/core/save_game.gd") as GDScript).path(m.slot))
+	# a host on a slow computer has not looked at the guest yet
+	until = Time.get_ticks_msec() + 45000
+	while Time.get_ticks_msec() < until and not FileAccess.file_exists(OS.get_environment("VEYR_DOOR") + ".seen"):
+		await process_frame
 	_node("Net").leave()
 	for i in 30:
 		await process_frame

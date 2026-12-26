@@ -38,8 +38,8 @@ const PRIVATE = [
   ["a private key", /\x30(?:\x82[^]{2}|\x81[^])\x02\x01(?:\x00\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01\x05\x00\x04|\x00\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01|\x00\x02\x82\x01[\x00\x01]\x00|\x03\x30\x82[^]{2}\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07)/], // as bytes, and as a .pfx
   ["an address with a password", /(?<![A-Za-z0-9])(?:https?|wss?|ftp|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?):\/\/[^\s:@/"'<>%\\\0]{1,64}:[^\s:@/"'<>%\\\0]{6,}@[A-Za-z0-9]/],
   ["somebody's home folder", /(?:\/home\/|\/Users\/|[A-Za-z]:\\{1,2}Users\\{1,2})(?!runner|Public|Default|user\/|%)[A-Za-z][\w.-]{1,30}[/\\]/],
-  ["an e-mail address", /[\w.+-]@(?:[A-Za-z0-9-]+\.)+(?:com|net|org|io|dev|me|gg|co|uk|eu|app|games?|info|biz|[a-z]{2})(?![A-Za-z0-9])/, "written"],
-  ["a password", /(?:api_?key|secret|passw(?:or)?d|access_?token|auth_?token|service_role|private_?key|credential)s?["']?\s*[:=]\s*["'][^"'\s]{8,}["']/i, "written"],
+  ["an e-mail address", /[\w.+-]@(?:[A-Za-z0-9-]+\.)+(?:com|net|org|io|dev|me|gg|co|uk|eu|app|games?|info|biz|[a-z]{2})(?![A-Za-z0-9])/, "written", /(^|\/)(OFL|LICEN[CS]E|COPYING|COPYRIGHT|NOTICE)[^/]*$/i], // a licence may say how to reach its maker
+  ["a password", /(?:(?:api_?key|passw(?:or)?d|access_?token|auth_?token|service_role|private_?key)s?["']?\s*[:=]\s*["'][^"'\s]{8,}|(?:secret|credential)s?["']?\s*[:=]\s*["'](?=[^"'\s]*\d)[^"'\s]{16,})["']/i, "written"],
 ];
 /** A file as text: compiled scripts and compressed scenes are opened, and a program is read with two bytes a letter as well. */
 function textsOf(name, d) {
@@ -63,7 +63,7 @@ function privateIn(p) {
   return files.flatMap(([name, read]) => {
     let texts; try { texts = textsOf(name, read()); } catch { return [`${name} cannot be opened`]; }
     const written = !/\.(ctex|oggvorbisstr|fontdata|exe|dll|png|cat|p7x)$/.test(name);
-    return [...new Set(PRIVATE.filter(([, re, only]) => (written || !only) && texts.some((t) => re.test(t))).map(([what]) => `${what} in ${name}`))];
+    return [...new Set(PRIVATE.filter(([, re, only, but]) => (written || !only) && !but?.test(name) && texts.some((t) => re.test(t))).map(([what]) => `${what} in ${name}`))];
   });
 }
 

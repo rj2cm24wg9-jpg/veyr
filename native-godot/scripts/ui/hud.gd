@@ -212,6 +212,11 @@ func _ready() -> void:
 	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.max_lines_visible = 2
+	_notice.add_theme_constant_override("line_spacing", -4)
+	_notice.custom_minimum_size.y = 48 # two lines: the engine draws only those that fit in the height it has
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(_notice)
 	inner.add_child(head)
 	var scroll := _scroll
@@ -258,7 +263,7 @@ func _process(dt: float) -> void:
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
 		var news := _line_left > 0.0 and _who.text == ""
-		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and screen != "together" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
+		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and together() != "main" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
 		_fit_list()
 		MenuFocus.keep(_list)
 		if _asking():

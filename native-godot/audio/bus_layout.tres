@@ -1,0 +1,97 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="AudioEffectHardLimiter_l5q6b"]
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_ioh5l"]
+threshold = -14.0
+ratio = 3.5
+attack_us = 6000.0
+release_ms = 220.0
+
+[sub_resource type="AudioEffectReverb" id="AudioEffectReverb_hp00p"]
+predelay_msec = 22.0
+predelay_feedback = 0.0
+room_size = 0.75
+damping = 0.6
+hipass = 0.2
+wet = 0.049
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_fb13i"]
+threshold = -14.0
+ratio = 3.5
+attack_us = 6000.0
+release_ms = 220.0
+
+[sub_resource type="AudioEffectReverb" id="AudioEffectReverb_uhxme"]
+predelay_msec = 22.0
+predelay_feedback = 0.0
+room_size = 0.75
+damping = 0.6
+hipass = 0.2
+wet = 0.077
+
+[sub_resource type="AudioEffectReverb" id="AudioEffectReverb_bwmh6"]
+predelay_msec = 22.0
+predelay_feedback = 0.0
+room_size = 0.75
+damping = 0.6
+hipass = 0.2
+wet = 0.0196
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_qs0mx"]
+threshold = -14.0
+ratio = 3.5
+attack_us = 6000.0
+release_ms = 220.0
+
+[resource]
+bus/0/effect/0/effect = SubResource("AudioEffectHardLimiter_l5q6b")
+bus/0/effect/0/enabled = true
+bus/1/name = &"Music"
+bus/1/solo = false
+bus/1/mute = false
+bus/1/bypass_fx = false
+bus/1/volume_db = 0.0
+bus/1/send = &"Master"
+bus/2/name = &"Ambience"
+bus/2/solo = false
+bus/2/mute = false
+bus/2/bypass_fx = false
+bus/2/volume_db = 0.0
+bus/2/send = &"Master"
+bus/2/effect/0/effect = SubResource("AudioEffectCompressor_ioh5l")
+bus/2/effect/0/enabled = true
+bus/2/effect/1/effect = SubResource("AudioEffectReverb_hp00p")
+bus/2/effect/1/enabled = true
+bus/3/name = &"Effects"
+bus/3/solo = false
+bus/3/mute = false
+bus/3/bypass_fx = false
+bus/3/volume_db = 0.0
+bus/3/send = &"Master"
+bus/3/effect/0/effect = SubResource("AudioEffectCompressor_fb13i")
+bus/3/effect/0/enabled = true
+bus/3/effect/1/effect = SubResource("AudioEffectReverb_uhxme")
+bus/3/effect/1/enabled = true
+bus/4/name = &"Voice"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = 0.0
+bus/4/send = &"Master"
+bus/4/effect/0/effect = SubResource("AudioEffectReverb_bwmh6")
+bus/4/effect/0/enabled = true
+bus/5/name = &"Interface"
+bus/5/solo = false
+bus/5/mute = false
+bus/5/bypass_fx = false
+bus/5/volume_db = 0.0
+bus/5/send = &"Master"
+bus/5/effect/0/effect = SubResource("AudioEffectCompressor_qs0mx")
+bus/5/effect/0/enabled = true
+bus/6/name = &"Chat"
+bus/6/solo = false
+bus/6/mute = false
+bus/6/bypass_fx = false
+bus/6/volume_db = 0.0
+bus/6/send = &"Master"

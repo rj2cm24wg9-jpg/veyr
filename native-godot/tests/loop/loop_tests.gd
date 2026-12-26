@@ -76,7 +76,7 @@ func test_the_loop_from_waking_to_the_pay() -> void:
 	same(m.hud._line.text, "Learned Ember · LB + X", "and how it is thrown")
 	same([p.progress.xp, p.progress.crowns, p.progress.marks.has("ember")], [80, 10, true], "80 XP, 10 crowns and the ember")
 	check(m.hud._banner.visible, "the pay is shown")
-	same(title(m), "Take a pick to the copper hill", "and the road goes on")
+	same(title(m), "Carry a stone pick to the copper rock by the creek", "and the road goes on")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	same([p.progress.xp, p.progress.crowns], [80, 10], "he pays once")

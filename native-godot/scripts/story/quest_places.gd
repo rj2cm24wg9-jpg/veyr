@@ -51,6 +51,8 @@ func _ready() -> void:
 
 
 func _hives() -> void:
+	if get_tree().root.find_child("VillageLook", true, false): # the painted village has its own
+		return
 	var here := ground(HIVES[0])
 	var wood: Array = []
 	var skeps: Array = []

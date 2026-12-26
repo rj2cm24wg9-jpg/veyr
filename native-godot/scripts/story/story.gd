@@ -3,7 +3,7 @@ extends Node3D
 ## Hearthfen's people and what they ask. Main tells it what happened and asks it three things: who and what X could turn to
 ## here, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
 
-const PEOPLE: Array[String] = ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2"]
+const PEOPLE: Array[String] = ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2", SecondBell.WIFE]
 const TICK := 0.2
 const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
 const CAMP_BACK := 75.0 ## walked this far off from an empty camp, it fills again
@@ -123,7 +123,7 @@ func in_reach() -> Array[Dictionary]:
 	var here := main.player.global_position
 	for v: Villager in people.values():
 		if v.global_position.distance_to(here) < Main.TALK_REACH:
-			var act := main._tanic if v.id == "tanic" else _speak.bind(v)
+			var act := main._tanic if v.id == "tanic" else main.second_bell.talk if v.id == SecondBell.WIFE else _speak.bind(v)
 			out.append({"at": v.global_position, "tall": 1.94, "wide": 0.38, "label": "Talk · " + GameData.npc(v.id).name, "act": act})
 	var stone := places.ground(Vector2(places.hearth.x, places.hearth.z))
 	if stone.distance_to(here) < READ_REACH and not main.player.progress.marks.has(places.hearth.id):
@@ -156,9 +156,10 @@ func place() -> Variant:
 			var n := QuestBook.count(p, main.player.bag, p.follow)
 			if n[0] >= n[1]:
 				return people[s.npc].global_position
-			if s.item == "mat_copper":
+			var at: Variant = main.nearest(s.item)
+			if at == null and s.item == "mat_copper": # the hill has some when the creek's rocks have given all
 				return GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0)
-			return main.nearest(s.item)
+			return at
 	return null
 
 

@@ -9,7 +9,6 @@ extends RefCounted
 const HERE: Array[String] = ["q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber"]
 ## Where the native land differs from the words of the live one.
 const WHERE := {
-	"q_mara": ["The copper hill, at the end of the quarry road"],
 	"q_first_hearth": ["In the forest, past the north stakes", "Deep in the forest. Look from outside the standing stones"],
 	"q_stilt_camp": ["In the forest, past the north stakes", "At the stilt camp in the forest"],
 }

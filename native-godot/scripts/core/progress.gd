@@ -119,12 +119,17 @@ func live(beat: String) -> bool:
 	return true
 
 
-## The Journal, newest first.
+## The Journal, newest first, each with where to look next until that has been followed.
 func journal() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for e: Dictionary in GameData.story.entries:
 		if beats.has(e.id):
-			out.push_front(e)
+			var told := e.duplicate()
+			var lead: Dictionary = GameData.story.leads.get(e.id, {})
+			if lead and not beats.has(lead.until) and not flags.has(lead.until):
+				told.lead = lead.text
+				told.text += "\n" + lead.text
+			out.push_front(told)
 	return out
 
 

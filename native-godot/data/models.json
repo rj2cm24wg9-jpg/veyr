@@ -214,5 +214,85 @@
 		"triangles": 382,
 		"used": "Old Penn's hives",
 		"lane": 4
+	},
+	{
+		"file": "res://art/gather/over_rock_copper_a.glb",
+		"name": "Golden Ore Cluster",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T092653.185212163Z-31-Meshy_AI_Golden_Ore_Cluster_20261104_texture.glb, 1z9LMk-v4MGcTtqnyf6wn78J8U972H_Nn (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "15,796 to 900 triangles, three laid out as one rock, gold turned to copper with a touch of green (tools/models/gather.py)",
+		"kind": "rock",
+		"triangles": 2700,
+		"used": "the copper rocks by the creek",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/laid_table.glb",
+		"name": "Abbey Long Table",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T045449.498258762Z-46-Meshy_AI_Abbey_Long_Table_LowPoly_20261117_texture.glb, 1-qax26pPH8tdGWO3m0ldKMQWF9RE-2Vc (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"parts": [
+			{
+				"name": "Abbey Long Table",
+				"maker": "Meshy library (author unknown)",
+				"licence": "CC-BY-4.0",
+				"source": "Drive: browser-download-20261208T045449.498258762Z-46-Meshy_AI_Abbey_Long_Table_LowPoly_20261117_texture.glb, 1-qax26pPH8tdGWO3m0ldKMQWF9RE-2Vc (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)"
+			},
+			{
+				"name": "Weathered Wooden Stool",
+				"maker": "Meshy library (author unknown)",
+				"licence": "CC-BY-4.0",
+				"source": "Drive: browser-download-20261208T051029.809250909Z-57-Meshy_AI_Weathered_Wooden_Stool_20261012_texture.glb, 1bQ8EhZho2FDW-Jjsk0ZrZYCIJvhkoDE_ (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)"
+			},
+			{
+				"name": "Wooden Bowl of Stew",
+				"maker": "Meshy library (author unknown)",
+				"licence": "CC-BY-4.0",
+				"source": "Drive: browser-download-20261208T055542.556435461Z-93-Meshy_AI_Wooden_Bowl_Stew_20261108_texture.glb, 1_F2V5G4LbrOiVOLZ-DoctOyckFVZuEUE (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)"
+			}
+		],
+		"changes": "a table, a stool and a bowl cut to the size of the web game's, on one baked picture of 1024 (tools/places/laid_table.py)",
+		"kind": "prop",
+		"triangles": 2550,
+		"used": "the miner's wife's table, the bowl that stays and his stool",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/bowl.glb",
+		"name": "Wooden Bowl of Stew",
+		"maker": "Meshy library (author unknown)",
+		"licence": "CC-BY-4.0",
+		"source": "Drive: browser-download-20261208T055542.556435461Z-93-Meshy_AI_Wooden_Bowl_Stew_20261108_texture.glb, 1_F2V5G4LbrOiVOLZ-DoctOyckFVZuEUE (library-plus-Terms basis, Docs/art/evidence/meshy-licence-decision-2026-12-11.md)",
+		"changes": "8,818 to 400 triangles, on the table's picture (tools/places/laid_table.py)",
+		"kind": "prop",
+		"triangles": 400,
+		"used": "her second bowl",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/lid.glb",
+		"name": "Tin Lid",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/public/models/over_prop_tinlid_a.glb (web/scripts/assets/build-tinlid.py)",
+		"changes": "none but its packing (tools/places)",
+		"kind": "prop",
+		"triangles": 688,
+		"used": "the lid of his lunch tin",
+		"lane": 4
+	},
+	{
+		"file": "res://art/places/second_bell.glb",
+		"name": "The Second Bell's set",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "web/src/game/world/second-bell.ts and props.ts, built by the web game's own code (tools/story/second_bell.mjs)",
+		"changes": "none: Drive has no bell and no such digging",
+		"kind": "set",
+		"triangles": 2827,
+		"used": "the bell, its frame and cut rope, the cloth and cup, the wheel ruts, the chalk hand, the old digging, the light",
+		"lane": 4
 	}
 ]

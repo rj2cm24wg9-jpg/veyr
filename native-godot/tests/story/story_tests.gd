@@ -58,7 +58,7 @@ func test_penn_from_asking_to_paying() -> void:
 		await tap(JOY_BUTTON_X)
 		await frames(30)
 	check(penn.global_position.distance_to(m.hud._mark.at) < 0.1, "the mark goes with him as he walks")
-	same(m.hud._card._shown.where, "Take it to Old Penn", "then back to him")
+	same(m.hud._card._shown.where.get_slice("\n", 0), "Take it to Old Penn", "then back to him")
 	await before(m, "penn")
 	same(prompt(m), "Talk · Old Penn", "prompt")
 	await tap(JOY_BUTTON_X)
@@ -69,7 +69,7 @@ func test_penn_from_asking_to_paying() -> void:
 	same(_banner(m).slice(0, 2), ["Smoke and Bees", "Quest complete · 60 XP · 15 crowns"], "as the live game writes it")
 	same([p.bag.count_of("mat_fibre"), p.progress.xp, p.progress.crowns, p.progress.level()], [0, 140, 25, 2], "60 XP and 15 crowns, and level 2")
 	same(_banner(m)[2], "Level 2 · Health 109 · Stamina 103", "the banner says so")
-	same(title(m), "Take a pick to the copper hill", "and the road is back")
+	same(title(m), "Carry a stone pick to the copper rock by the creek", "and the road is back")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	same(p.progress.xp, 140, "paid once")
@@ -187,8 +187,8 @@ func test_the_journal_chooses_what_to_follow() -> void:
 	same([m.hud.screen, title(m)], ["", "Bring Old Penn four fibre"], "Penn's, by D-pad and A")
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await tap(JOY_BUTTON_A)
-	same(title(m), "Take a pick to the copper hill", "or the road")
-	same(m.hud._mark.at, GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(0, 5, 0), "and the mark goes with it")
+	same(title(m), "Carry a stone pick to the copper rock by the creek", "or the road")
+	same(m.hud._mark.at, m.story.places.ground(m.second_bell.copper), "and the mark goes with it")
 	m.show_screen("board")
 	var says := "\n".join(m.hud._list.get_children().filter(func(c: Node) -> bool: return c is Label).map(func(l: Label) -> String: return l.text))
 	check(says.contains("Smoke and Bees   (taken)") and not says.contains("Smoke on Stilts"), "the live board's list, and no more: " + says)
@@ -231,7 +231,7 @@ func test_a_save_from_elsewhere_does_no_harm() -> void:
 	m.player.progress.quests = {"q_from_later": {"s": 2, "b": 0, "done": false}, "q_mara": {"s": -4, "b": 0, "done": false}}
 	m.story.follow("q_from_later")
 	await frames(40)
-	same(title(m), "Take a pick to the copper hill", "played, the road is shown instead")
+	same(title(m), "Carry a stone pick to the copper rock by the creek", "played, the road is shown instead")
 	check(m.hud._mark.at != null and m.story.notices().map(func(n: Dictionary) -> String: return n.id) == ["q_mara", "q_penn", "q_bridge_timber"], "with its mark, and the board can be read")
 	await stop(m)
 
@@ -264,7 +264,7 @@ func test_everybody_gets_round_the_village() -> void:
 			v._physics_process(1.0 / 60.0)
 			steps += 1
 			var went := v.global_position - at
-			if v._to != stop:
+			if v._to != stop or v._stops.size() == 1: # the miner's wife stays where she is
 				var off := (GameData.from_web(v._stops[stop].x, v._stops[stop].z) - at).length()
 				check(off < Villager.BESIDE, "%s is at stop %d, not %.1f m from it" % [v.id, stop, off])
 				been[stop] = true

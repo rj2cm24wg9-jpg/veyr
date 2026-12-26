@@ -78,7 +78,7 @@ top left says the step, what is still wanted and where; the gold mark stands ove
 2. **Speak to Tanic**, in Workshop lane. X hears each line; walking off agrees to nothing.
 3. **Gather** two flint and a piece of wood, north of the palisade. Three to a place, back after 75 s.
 4. **Make a Stone Knife** on the crafting screen. It goes straight into an empty hand.
-5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper hill and Cookie.
+5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper by the creek and Cookie.
 
 Falling wakes the hero in Hearthfen with everything still carried. **Menu, Begin again** sets the journey aside and starts from
 the first step, with the ground whole and every foe standing. A journey saved before the loop existed keeps its place: one that
@@ -117,7 +117,7 @@ the stilt camp; whoever fights the camp from afar has found it; and the world do
 | The hills | Past the village floor the land is streamed: `wilds_shape.gd` says what it is, `terrain_stream.gd` draws it in squares of 32 m and up and keeps colliders near the hero. Detail follows the preset, and `detail_governor.gd` lowers it if frames stay late. Times: `tests/world/world_tests.tscn`. |
 | Combat | Light attack, block, parry, dodge, lock-on, stamina. Goblins, and **Cookie** with the shipping peck's timing. The ember flies and burns. No heavy attack or beam. |
 | Boss order | Cookie, Bram, Shift Below, Keeper of Tolls, Boe is enforced. **Only Cookie has a fight.** Keeper of Tolls has a name and a slot: the repository holds no design for it, so none was made up. |
-| The Second Bell | Chapter one's beats, words and ids. It opens and closes no boss, as in the live game. |
+| The Second Bell | Chapter one, played through by the live game's rules (`scripts/story/second_bell.gd`; its walk is compared step by step in `tests/story/test_second_bell.gd`). It opens and closes no boss, as in the live game. |
 | Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |

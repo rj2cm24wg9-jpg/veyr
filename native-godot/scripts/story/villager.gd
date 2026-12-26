@@ -20,7 +20,7 @@ const BESIDE := 1.0 ## where something stands on the stop itself, this near to i
 const HELD_UP: Array[float] = [6.0, 30.0]
 
 ## Whose body is whose, by its file in art/people. Where the live game gives somebody a sculpt of their own, it is that one.
-const BODIES := {"v1": "harl", "v2": "edda", "v3": "mabry", "child1": "wren", "child2": "wren"}
+const BODIES := {"v1": "harl", "v2": "edda", "v3": "mabry", "child1": "wren", "child2": "wren", "miners_wife": "wife"}
 const COATS := {"child2": "bryn"}
 
 enum { NOTHING, OFFER, PAY }
@@ -29,6 +29,7 @@ var id := ""
 var hero: Node3D
 var body: Folk
 var talk := 0.0 ## seconds for which they are still being spoken with: they stand and face the hero
+var gesture := false ## their hands are moving, whatever else they do where they stand
 
 var _stops: Array = []
 var _to := 0 ## the stop they stand at or walk to
@@ -127,7 +128,7 @@ func _physics_process(dt: float) -> void:
 			if act == "talk":
 				does = "Talk"
 	rotation.y = rotate_toward(rotation.y, turn, TURN * dt)
-	body.live(pace, does)
+	body.live(pace, "Talk" if gesture else does)
 	if _staff:
 		_staff.global_basis = body.global_basis
 

@@ -1,8 +1,8 @@
-"""The three things that lie about to be gathered, made ready for the game in Blender 5.3 (no window needed):
+"""The things that lie about to be gathered, made ready for the game in Blender 5.3 (no window needed):
 
-    blender --background --python-exit-code 1 --python native-godot/tools/models/gather.py -- <sources> <out>
+    blender --background --python-exit-code 1 --python native-godot/tools/models/gather.py -- <sources> <out> [names]
 
-<sources> holds limb.glb, flint.glb and nettle.glb, the files data/models.json names under "source". Each comes out as
+<sources> holds limb.glb, flint.glb, nettle.glb and copper.glb, the files data/models.json names under "source". Each comes out as
 one mesh with one material, in metres, standing on y = 0 round its own middle, small enough for a television and a
 Series S. Same sources in, same model out.
 """
@@ -12,11 +12,12 @@ import os
 import random
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
-SRC, OUT = sys.argv[sys.argv.index("--") + 1:][:2]
+SRC, OUT, *ONLY = sys.argv[sys.argv.index("--") + 1:]
 
 
 def start(name):
@@ -155,5 +156,52 @@ def nettle():
     finish(parts, "over_plant_nettle_a", 1024, ["Base Color", "Normal", "Alpha"])
 
 
-for make in (limb, flint, nettle):
-    make()
+def aged(image):
+    """Gold to copper: the bright lumps go red-brown, green where they are worn, and the stone round them goes grey."""
+    p = np.array(image.pixels[:], dtype=np.float32).reshape(-1, 4)
+    c = p[:, :3]
+    top, low = c.max(1), c.min(1)
+    ore = np.clip(((top - low) / np.maximum(top, 1e-3) * top - 0.3) / 0.15, 0, 1)[:, None]
+    light = (c @ np.array([0.3, 0.59, 0.11], dtype=np.float32))[:, None]
+    green = np.clip((0.44 - light) / 0.1, 0, 1)
+    metal = np.array([1.12, 0.64, 0.42]) * light * (1 - green) + np.array([0.5, 0.95, 0.76]) * light * green
+    stone = np.array([1.1, 0.98, 0.92]) * light * 0.95
+    p[:, :3] = np.clip(metal * ore + stone * (1 - ore), 0, 1)
+    image.pixels = p.ravel().tolist()
+    image.pack()
+
+
+def copper():
+    """Three rocks in a row, as the live game lays them (web/src/game/world/nodes.ts)."""
+    o = start("copper")[0]
+    shader = next(n for n in o.data.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    node = shader.inputs["Base Color"].links[0].from_node
+    while node.type != "TEX_IMAGE":
+        node = next(i for i in node.inputs if i.links).links[0].from_node
+    aged(node.image)
+    lo, hi = box(o)
+    o.data.transform(Matrix.Translation(-(lo + hi) / 2))
+    o.data.transform(Matrix.Scale(1.0 / max(hi - lo), 4))
+    # its corners are split along every seam: thinned like that it falls to shards
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(o.data)
+    bm.free()
+    if o.data.attributes.get("custom_normal"):
+        o.data.attributes.remove(o.data.attributes["custom_normal"])
+    thin(o, 900)
+    parts = []
+    for size, at, turn in [(0.95, (-0.55, 0.1), (0.2, 0.1, 0.5)), (1.1, (0.0, -0.08), (-0.1, 0.25, 2.4)), (0.85, (0.56, 0.12), (0.35, -0.2, 4.3))]:
+        c = copy(o, size, turn, Vector((at[0], at[1], 0)))
+        c.data.transform(Matrix.Translation((0, 0, -box(c)[0].z - size * 0.12)))
+        parts.append(c)
+    # what is under the grass is never seen, and a rock stands on the ground
+    finish(parts, "over_rock_copper_a", 1024, ["Base Color", "Normal"])
+
+
+for make in (limb, flint, nettle, copper):
+    if not ONLY or make.__name__ in ONLY:
+        make()

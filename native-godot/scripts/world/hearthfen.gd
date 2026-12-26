@@ -38,7 +38,7 @@ func _init() -> void:
 	board = GameData.from_web(BOARD_AT.x, BOARD_AT.y)
 	var stop: Dictionary = GameData.npc("tanic").stops[0]
 	tanic = GameData.from_web(stop.x, stop.z)
-	for item: String in ["mat_flint", "mat_wood", "mat_fibre"]:
+	for item: String in ["mat_flint", "mat_wood", "mat_fibre", "mat_copper"]:
 		for row: Dictionary in GameData.rows("gather_nodes"):
 			if row.zone == "over" and row.item == item and Vector2(row.x, row.z).length() < HALF:
 				nodes.append(GatherNode.make(row))
@@ -103,12 +103,6 @@ func _village() -> void:
 	for p: Array in [[1.0, 14.0, 3.2, 100.0], [17.0, 0.5, 28.0, 3.0]]:
 		var at := GameData.from_web(p[0], p[1])
 		Kit.put(self, Kit.box(Vector3(p[2], 0.04, p[3])), at + Vector3(0, 0.02, 0), Color("7a6450"))
-	# the bell with no rope
-	for s: float in [-1.1, 1.1]:
-		Kit.put(self, Kit.box(Vector3(0.28, 3.6, 0.28)), bell + Vector3(s, 1.8, 0), Kit.TIMBER)
-	Kit.put(self, Kit.box(Vector3(2.9, 0.28, 0.34)), bell + Vector3(0, 3.6, 0), Kit.TIMBER)
-	Kit.put(self, Kit.tube(0.22, 0.55, 0.85), bell + Vector3(0, 2.95, 0), Kit.GOLD)
-	Kit.block(self, Vector3(2.6, 3.6, 0.4), bell + Vector3(0, 1.8, 0))
 	# the well, the forge and the stall
 	var well := GameData.from_web(-3.6, -6)
 	Kit.put(self, Kit.tube(1.0, 1.1, 0.9, 12), well + Vector3(0, 0.45, 0), Kit.STONE)
@@ -122,11 +116,6 @@ func _village() -> void:
 	Kit.put(self, Kit.box(Vector3(4.6, 0.2, 4.0)), forge + Vector3(0, 3.1, 0), Kit.SOOT, Vector3(0.12, 0, 0))
 	Kit.block(self, Vector3(2, 1.2, 1.6), forge + Vector3(0, 0.6, 0))
 	Kit.lamp(self, forge + Vector3(1.9, 0, 1.6), 3.0)
-	# the miner's wife, behind a table laid for two
-	Kit.put(self, Kit.box(Vector3(1.0, 0.1, 1.7)), wife + Vector3(-1.1, 0.8, 0), Kit.TIMBER)
-	for s: float in [-0.4, 0.4]:
-		Kit.put(self, Kit.tube(0.16, 0.09, 0.1), wife + Vector3(-1.1, 0.9, s), Kit.COPPER)
-	_stand(Folk.make("wife", 1.68), wife, PI / 2)
 	for p: Vector2 in [Vector2(-7, -16), Vector2(4.5, 2.5), Vector2(-13, 4), Vector2(15, 1.8), Vector2(3.6, 27), Vector2(28, 2.4)]:
 		Kit.lamp(self, GameData.from_web(p.x, p.y))
 	# palisade, open where the roads pass
@@ -140,11 +129,6 @@ func _village() -> void:
 		if i % 3 == 0:
 			Kit.block(self, Vector3(3.0, 3, 0.5), Vector3(sin(a) * 30.0, 1.5, cos(a) * 30.0), a)
 	_many(stake, at, Kit.paint(Kit.TIMBER))
-	# The Second Bell's old digging, and the lid caught in the wheel ruts
-	Kit.put(self, Kit.box(Vector3(2.6, 0.5, 1.6)), digging + Vector3(0, 0.2, 0.9), Color("6d5a49"), Vector3(0.3, 0.4, 0))
-	for s: float in [-0.25, 0.25]:
-		Kit.put(self, Kit.tube(0.09, 0.07, 0.16), digging + Vector3(s, 0.1, -0.3), Kit.BONE)
-	Kit.put(self, Kit.tube(0.22, 0.22, 0.04), lid + Vector3(0, 0.08, 0), Kit.GOLD, Vector3(0.3, 0, 0.2), 0.5)
 
 
 ## The noticeboard.
@@ -226,13 +210,6 @@ func _lookout() -> void:
 		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
 	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
 	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0)
-
-
-## Somebody who stays where they are.
-func _stand(who: Folk, at: Vector3, turn: float) -> void:
-	who.position = at
-	who.rotation.y = turn
-	add_child(who)
 
 
 static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> Node3D:

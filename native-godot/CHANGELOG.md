@@ -25,6 +25,12 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **X goes to what you look at:** between two people it is the one you face. In first person you look at a thing to use it.
 - **Tanic** gives the ember with all of his words, and the game says what to do next: "Show Tanic your knife."
 - **A new level** fills your health and stamina.
+- **The Second Bell** plays as in the web game. The bell with the cut rope rings by itself, again at 7.2, 12.5 and 18.6 on the clock, and
+  the miner's wife takes the second bowl off the table when the mine goes quiet. The first copper you break is answered by three knocks,
+  the creek bank slips, and one light leads on: the old digging, the ring in the wheel ruts, the lid of his tin, his stool.
+- **Copper rocks** stand by the creek, for whoever carries a pick.
+- **At the bell and the well:** look at the cut rope, then toss a pebble at the bell; a drink gives 15 health.
+- **The Journal** says where to look next.
 - **The noticeboard** is read when you stand up to it and look at it.
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.

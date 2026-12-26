@@ -249,6 +249,9 @@ Model created with Meshy – CC BY 4.0 License
 - `native-godot/art/people/wren.glb`: Forest Apprentice, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/fire.glb`: Fire Pit, Meshy library (author unknown). Changed for Veyrmarch.
 - `native-godot/art/places/hide.glb`: Common Dwelling Tent, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/laid_table.glb`: Abbey Long Table, Weathered Wooden Stool and Wooden Bowl of Stew, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/places/bowl.glb`: Wooden Bowl of Stew, Meshy library (author unknown). Changed for Veyrmarch.
+- `native-godot/art/gather/over_rock_copper_a.glb`: Golden Ore Cluster, Meshy library (author unknown). Changed for Veyrmarch.
 
 Not required by the licence (CC0 1.0); credited anyway:
 

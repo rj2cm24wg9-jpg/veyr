@@ -12,6 +12,7 @@ static std::deque<std::string> lines;
 static HANDLE log_file = INVALID_HANDLE_VALUE;
 static std::string version, current_stage = "opening the app", fatal_why;
 static bool is_ok = false;
+static std::atomic_flag crashed = ATOMIC_FLAG_INIT;
 static const size_t KEPT = 400;
 
 static std::wstring logs() { return paths::local + L"\\logs"; }
@@ -107,7 +108,7 @@ void stage(const std::string &p_what) {
 
 void ok() {
 	std::lock_guard lock(mutex);
-	if (!is_ok && fatal_why.empty()) {
+	if (!is_ok && fatal_why.empty() && !crashed.test()) { // An app that has crashed is still told that it is put aside.
 		is_ok = true;
 		save();
 	}
@@ -149,7 +150,6 @@ static struct {
 static std::atomic<int> module_count = 0;
 static wchar_t crash_path[1024];
 static char crash_text[16384];
-static std::atomic_flag crashed = ATOMIC_FLAG_INIT;
 
 void name_module(HMODULE p_module, const char *p_name) {
 	const int i = module_count++;

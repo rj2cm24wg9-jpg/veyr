@@ -21,6 +21,13 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   first made knife.
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
+- **Sound:** Hearthfen is heard. Steps change with the ground; swings, shields, wounds and the pick in the rock sound from where
+  they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, and her music box runs down
+  as she does. Wind, birds, the forge, the bell with no rope, three knocks from under the hill, and music for a calm and for a fight.
+- **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
+- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. It follows the
+  Subtitles setting.
+- **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the
   free recordings play in their place.
 - **Speed:** the picture's size and detail follow the console's own frame time.

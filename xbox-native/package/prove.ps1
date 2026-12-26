@@ -33,13 +33,14 @@ New-Item -ItemType Directory -Force proof | Out-Null
 $ran = $false
 for ($i = 0; $i -lt $Seconds; $i++) {
   Start-Sleep 1
-  $now = Get-Content "$state\last-start.txt" -ErrorAction SilentlyContinue
-  if ($Loss) { if ($now -match '^why=The system took the graphics card away') { $ran = $true; Start-Sleep 12; break } }
-  elseif ($Engine -and $now -contains 'ok=1') { $ran = $true; Start-Sleep 12; break }
+  # What is waited for: the game's first pictures, or after a loss the report screen, which tells the television's size.
+  if ($Engine) { $ran = [bool]((Get-Content "$state\logs\start.log" -ErrorAction SilentlyContinue) -match $(if ($Loss) { ', television \d' } else { '  Running\.$' })) }
+  if ($ran) { Start-Sleep 12; break }
   if (-not (Get-Process Veyrmarch -ErrorAction SilentlyContinue) -and $i -gt 5) { 'the app closed by itself'; break }
 }
 Photograph "$pwd\proof\$Name.png"
 $alive = [bool](Get-Process Veyrmarch -ErrorAction SilentlyContinue)
+$end = Get-Content "$state\last-start.txt" -ErrorAction SilentlyContinue
 Get-Process Veyrmarch -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 1
 Copy-Item "$state\logs" "proof\$Name-logs" -Recurse -Force
@@ -52,5 +53,10 @@ if (-not $alive) {
   Get-WinEvent -LogName Application -MaxEvents 10 | Format-List TimeCreated, ProviderName, Message | Out-Host
   throw 'The app did not stay open.'
 }
-if ($Loss -and -not $ran) { throw 'The app did not say that the graphics card was taken away.' }
-if ($Engine -and -not $ran) { throw 'The game did not show its first pictures.' }
+if ($Loss) {
+  if (-not $ran) { throw 'The report screen did not come up.' }
+  if (-not ($end -match '^why=The system took the graphics card away')) { throw 'The app did not say that the graphics card was taken away.' }
+} elseif ($Engine) {
+  if (-not $ran) { throw 'The game did not show its first pictures.' }
+  if ($end -notcontains 'ok=1') { throw 'The game stopped soon after its first pictures.' }
+}

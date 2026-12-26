@@ -101,3 +101,13 @@ bool graphics_check_uwp(ID3D12Device *p_device, const char *p_where, const char 
 bool graphics_lost_uwp() {
 	return lost;
 }
+
+bool graphics_wait_uwp(ID3D12Device *p_device, ID3D12Fence *p_fence, uint64_t p_value, void *p_event) {
+	DWORD res = WaitForSingleObjectEx(p_event, 5000, FALSE);
+	if (res == WAIT_TIMEOUT) {
+		ERR_PRINT(vformat("The graphics card has not answered for 5 seconds: it is at %d of %d, state %s.", p_fence->GetCompletedValue(), p_value, hex((uint32_t)p_device->GetDeviceRemovedReason())));
+		res = WaitForSingleObjectEx(p_event, INFINITE, FALSE);
+		print_line("The graphics card has answered.");
+	}
+	return res == WAIT_OBJECT_0;
+}

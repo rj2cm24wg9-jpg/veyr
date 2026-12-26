@@ -7,6 +7,8 @@ extends Node
 signal subtitle(speaker: String, text: String, seconds: float, channel: String, line_id: String)
 ## Lightning struck: flash now, the thunder follows by itself.
 signal lightning
+## A short sound began: which, and where it is (null when it has no place). For the words on the screen, and for tests.
+signal heard(cue: StringName, at: Variant)
 
 const Bank := preload("sound_bank.gd")
 const Pool := preload("sound_pool.gd")
@@ -14,6 +16,7 @@ const Soundtrack := preload("soundtrack.gd")
 const ThemeMusic := preload("theme_music.gd")
 const Ambience := preload("ambience.gd")
 const Voices := preload("voices.gd")
+const Fetch := preload("fetch.gd")
 
 ## web/src/audio/audio02/engineBridge.ts SPATIAL: full to 2 m, falling by the inverse rule, unheard past 80 m.
 const REFERENCE := 2.0
@@ -84,6 +87,10 @@ var _reverbs: Array[AudioEffectReverb] = []
 var _sends: Array[float] = []
 var _bells: Array[StringName] = []
 var _drips: Array[StringName] = []
+## The engine frees what a sound was playing with one frame after its volume changes, trusting the mixer to be done with it
+## (audio_server.cpp, _cleanup_lists). At 60 frames a second it is; a test runs a frame in under a millisecond and now and
+## then comes first, which crashes the mixer. So a run with no screen lets the mixer finish once a frame.
+var _unpaced := DisplayServer.get_name() == "headless"
 
 
 func _ready() -> void:
@@ -119,6 +126,7 @@ func _ready() -> void:
 	beds.setup(bank)
 	beds.play = play
 	beds.ear = ear
+	beds.toward = toward
 	beds.lightning.connect(lightning.emit)
 	voices.ear = ear
 	voices.subtitle.connect(subtitle.emit)
@@ -135,10 +143,14 @@ func _exit_tree() -> void:
 	themes.stop_all()
 	beds.stop_all()
 	pool.release()
+	Fetch.tidy(true)
 	OS.delay_msec(60)
 
 
 func _process(delta: float) -> void:
+	if _unpaced:
+		AudioServer.lock()
+		AudioServer.unlock()
 	advance(delta)
 
 
@@ -159,6 +171,7 @@ func advance(delta: float) -> void:
 	beds.theme = theme
 	beds.update(delta)
 	voices.update(delta)
+	Fetch.tidy()
 	_mix(delta)
 
 
@@ -189,24 +202,36 @@ func play(cue: StringName, at: Variant = null, gain := 1.0, pitch := 1.0, event_
 			return false
 		scale *= near
 		placed = true
-	if c.rest > 0.0:
-		if _clock - c.last_at < c.rest:
-			return false
-		c.last_at = _clock
+	if _clock - c.last_at < c.rest:
+		return false
+	c.last_at = _clock
 	var serial := pool.claim(c)
-	var heard := false
+	var began := false
 	for i in c.layers.size():
 		var l: Bank.Layer = c.layers[i]
 		var k := l.take()
 		var rate := l.rate * (1.0 - l.spread * 0.5 + randf() * l.spread) * pitch
 		var db := linear_to_db(maxf(l.gain * l.gains[k] * scale, 0.00001))
-		if pool.start(serial, c, not heard, l.streams[k], db, maxf(rate, 0.01), placed, where):
-			heard = true
-	return heard
+		if pool.start(serial, c, not began, l.streams[k], db, maxf(rate, 0.01), placed, where):
+			began = true
+	if began:
+		heard.emit(cue, at if placed else null)
+	return began
+
+
+## Seconds since a cue was last played, by anybody.
+func since(cue: StringName) -> float:
+	return _clock - bank.cues[cue].last_at
 
 
 func distance_gain(d: float) -> float:
 	return REFERENCE / (REFERENCE + ROLLOFF * (maxf(d, REFERENCE) - REFERENCE))
+
+
+## Close by, in the direction of something far off: for what carries further than a footstep (a bell, a music box). It
+## is heard from the right side, and the caller says how loud it still is.
+func toward(far: Vector3) -> Vector3:
+	return ear() + (far - ear()).limit_length(REFERENCE)
 
 
 ## One footfall. Sand and snow step like dirt; `heavy` is a landing, a big beast or an armoured boss.
@@ -416,10 +441,11 @@ func water(amount: float) -> void:
 	beds.water = clampf(amount, 0.0, 1.0)
 
 
-## Cookie's music box: how loud it is from here, and how fast it runs.
-func box(level: float, rate := 1.0) -> void:
+## Cookie's music box: how loud it is from here, how fast it runs, and where it stands if the game knows.
+func box(level: float, rate := 1.0, at: Variant = null) -> void:
 	beds.box_level = clampf(level, 0.0, 1.0)
 	beds.box_rate = rate
+	beds.box_at = at
 
 
 ## The hearths and campfires of the land that is loaded.
@@ -444,6 +470,14 @@ func ear() -> Vector3:
 		return _listener.global_position
 	var camera := get_viewport().get_camera_3d()
 	return camera.global_position if camera else Vector3.ZERO
+
+
+## Which way the ears are turned.
+func facing() -> Vector3:
+	if _listening:
+		return -_listener.global_basis.z
+	var camera := get_viewport().get_camera_3d()
+	return -camera.global_basis.z if camera else Vector3.FORWARD
 
 
 # ---------------------------------------------------------------- speech

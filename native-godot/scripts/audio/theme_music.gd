@@ -2,6 +2,8 @@ extends Node
 ## The synthesised themes (web/src/game/engine/music.ts), played as the loops the build renders from it: a base and,
 ## for most, a stem of the layers a fight brings in, locked together and faded by how hard the fight is.
 
+const Fetch := preload("fetch.gd")
+
 const ROOT := "res://audio/"
 ## These take the music at once; anything else has to be wanted for a moment first.
 const BOSS_THEMES: Array[StringName] = [&"cookie", &"boe", &"finlay", &"grave_king", &"rite"]
@@ -92,13 +94,20 @@ func _switch(id: StringName) -> void:
 		_cur.stop_in = STOP_AFTER
 		_cur = null
 	playing = id
-	_pending = null
+	_give_up()
 	if id == &"" or not themes.has(id):
 		return
 	_pending = themes[id]
 	ResourceLoader.load_threaded_request(_pending.base)
 	if _pending.fight != "":
 		ResourceLoader.load_threaded_request(_pending.fight)
+
+
+func _give_up() -> void:
+	if _pending:
+		Fetch.give_up(_pending.base)
+		Fetch.give_up(_pending.fight)
+	_pending = null
 
 
 func _ready_to_get(path: String) -> bool:
@@ -136,7 +145,7 @@ func _begin_when_loaded() -> void:
 func stop_all() -> void:
 	for d in _decks:
 		_free_deck(d)
-	_pending = null
+	_give_up()
 	playing = &""
 
 

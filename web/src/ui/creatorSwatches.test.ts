@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { PEOPLE } from "../game/cast.ts";
+import { PERSON } from "./people-copy.ts";
 
 // App.tsx is JSX, so node cannot import it; pin the swatch labels in source.
 // Creator swatches announced zero-based ("skin 0") with no selected state.
@@ -21,23 +23,35 @@ test("creator palettes derive from look.ts, not copied hex arrays", () => {
   assert.ok(!/const BODIES = \[/.test(app), "App still copies BODY_NAMES");
 });
 
-test("creator hair and beard segments announce selection, name field is labelled", () => {
+// Build, hair style and beard are no longer three rows of their own: together they are who you are (game/cast.ts),
+// chosen in ui/PeoplePicker.tsx.
+test("creator people announce selection and are told by name and title, name field is labelled", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes('aria-pressed={look.hair === i}'), "hair styles do not announce selection");
-  assert.ok(app.includes('aria-pressed={look.beard === 0}'), "clean-shaven does not announce selection");
-  assert.ok(app.includes('aria-pressed={look.beard === 1}'), "bearded does not announce selection");
-  assert.ok(app.includes('aria-label="Hair style"'), "hair segment group is unlabelled");
-  assert.ok(app.includes('aria-label="Beard"'), "beard segment group is unlabelled");
+  const picker = readFileSync(new URL("./PeoplePicker.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("<PeoplePicker who={who} choose={choose} />"), "creator does not offer the five people");
+  assert.ok(picker.includes("aria-pressed={id === who}"), "people do not announce selection");
+  assert.ok(picker.includes("aria-label={`${p.name}, ${p.role}`}"), "a person's button does not carry their name and title");
+  assert.ok(picker.includes('<div ref={list} className="vm-people" role="group" aria-label="Who you are">'), "people group is unlabelled");
+  assert.ok(picker.includes('<div className="vm-person" aria-live="polite" aria-atomic="true">'), "a new choice is not told to a screen reader");
+  assert.ok(picker.includes("{chosen.name} <span>{chosen.role}</span>"), "what is told is not the name and title");
   // Visible label is "Name" (tied by htmlFor); an aria-label of
   // "Character name" overrides it, so voice control for "Name" misses.
   assert.ok(!app.includes('aria-label="Character name"'), "name input aria-label overrides its visible Name label");
 });
 
-test("creator hair style labels derive from HAIR_STYLES in look.ts", () => {
+test("creator people derive from PEOPLE in cast.ts, and each has words of their own", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  // App copied the style list as STYLES; adding/renaming a style in look.ts
-  // would leave the creator showing stale labels (or miss a style entirely).
-  assert.ok(app.includes("HAIR_STYLES"), "App does not derive hair styles from look.ts");
+  const picker = readFileSync(new URL("./PeoplePicker.tsx", import.meta.url), "utf8");
+  // A copied list would leave the creator missing a person cast.ts has, as the
+  // copied hair styles once could.
+  assert.ok(picker.includes('import { PEOPLE, type PersonId } from "../game/cast"'), "picker does not import the people from cast.ts");
+  assert.ok(picker.includes("{PEOPLE.map((id) => {"), "picker does not show every person in cast.ts");
+  assert.ok(!/["'](hallam|edric|aldric|corin|isolde)["']/.test(app + picker), "a person is named by hand instead of taken from cast.ts");
+  assert.deepEqual(Object.keys(PERSON), PEOPLE, "the words and the people do not match");
+  for (const id of PEOPLE) {
+    const p = PERSON[id];
+    assert.ok(p.role && p.line && p.name.includes(p.short), `${id} lacks a name, title or line`);
+  }
   assert.ok(!/const STYLES = \["Tied"/.test(app), "App still hard-codes hair style labels");
 });
 
@@ -50,19 +64,24 @@ test("creator default look is single-sourced as DEFAULT_LOOK", () => {
   assert.ok(app.includes("useState<Look>({ ...DEFAULT_LOOK })"), "creator does not start from DEFAULT_LOOK");
 });
 
-test("creator index casts derive from the Look type, not copied unions", () => {
+test("creator takes build, hair and beard from CAST, not from copied numbers or unions", () => {
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  // body/hair casts copied Look's unions; widening Look in look.ts would
-  // leave the creator casting to the old, narrower union.
-  assert.ok(app.includes('i as Look["body"]'), "body cast still copies the union");
-  assert.ok(app.includes('i as Look["hair"]'), "hair cast still copies the union");
+  // body/hair casts copied Look's unions; now a person's whole look comes
+  // from cast.ts, and who is chosen is read back from the look itself.
+  assert.ok(app.includes("show(kept.current[id] ?? CAST[id])"), "a person's look does not come from CAST");
+  assert.ok(app.includes("const who = personOf(look);"), "who is chosen is not read from the look");
+  assert.ok(!/set\(\{ (body|hair|beard):/.test(app), "the creator sets build, hair or beard by hand");
+  assert.ok(!/\bas Look\[/.test(app), "the creator casts a number to a look field");
   assert.ok(!app.includes("i as 0 | 1 | 2"), "copied body/hair union cast remains");
 });
 
 test("creator confirm says why it is disabled", () => {
   const src = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  // Confirm disables on an empty name, but the click handler that set
-  // "Give your character a name" can never fire while disabled.
+  // Confirm is only aria-disabled on an empty name, so that pressing it says
+  // "Give your character a name"; its label says so beforehand.
+  assert.ok(src.includes("aria-disabled={!name.trim()}"), "confirm does not announce that it is disabled");
+  assert.ok(src.includes('setLocalErr(name.trim() ? "" : "Give your character a name.")'), "pressing confirm without a name says nothing");
+  assert.ok(src.includes("if (!name.trim()) return;"), "confirm goes ahead without a name");
   assert.ok(src.includes('${busy ? ", working" : !name.trim() ? ", give your character a name first" : ""}'), "confirm label hides why it is disabled");
 });
 

@@ -16,7 +16,8 @@ import { toolkitKtx2Urls } from "./toolkit.ts";
 import { loadClips } from "./anim/markers.ts";
 import { meshy18Ktx2Urls } from "./meshy18.ts";
 import { meshy21Ktx2Urls } from "./meshy21.ts";
-import { weapons01Ktx2Urls } from "./weapons01.ts";
+import { weapons01Ktx2Urls, weapons01Steel } from "./weapons01.ts";
+import { bareSteel } from "./surface.ts";
 import { NIGHT_CREATURE_MODELS } from "./nightCreatures.ts";
 import { BEAST_MODELS } from "./beasts.ts";
 
@@ -58,6 +59,8 @@ KTX2_URLS.add("/models/shared_boss_stevie_a.glb");
 for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
 // the boar and the crocodile: without this they never load, and the stand-in body stays
 for (const u of BEAST_MODELS) KTX2_URLS.add(u);
+// the shields that wear their own pictures (play/weapons.ts)
+for (const n of ["heater_iron", "kite_steel", "kite_silver", "round_oak", "buckler_oak", "ward_grave"]) KTX2_URLS.add(`/models/shared_shield_${n}.glb`);
 
 export function loadModel(asked: string): Promise<ModelTemplate> {
   const url = tierPropUrl(asked);
@@ -75,9 +78,11 @@ export function loadModel(asked: string): Promise<ModelTemplate> {
   const load = KTX2_URLS.has(url) ? ktx2CapableLoader().then((kl) => kl.loadAsync(url)) : l.loadAsync(url);
   const p = load.then((g) => {
     lightByTheWorld(g.scene);
+    const steel = weapons01Steel(url);
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
+      if (steel) bareSteel(m.material as THREE.MeshStandardMaterial, steel);
       m.castShadow = true;
       m.receiveShadow = true;
       // PERF-01: only skinned meshes skip frustum culling. A skinned mesh's

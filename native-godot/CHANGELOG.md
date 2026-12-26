@@ -19,6 +19,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
 - **Three caves** to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper
   Pick. A hoard and a rune stone in each, names and warnings as you go in, and more caves under them.
+- **You** are one of five people now, Hallam to begin with, each in clothes of their own, and the armour you put on shows. Their
+  makers are named under Menu, Credits.
 - **Things to gather** are real models: a mossy fallen log, split flint, nettles.
 - **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,

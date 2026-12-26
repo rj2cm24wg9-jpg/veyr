@@ -1,6 +1,6 @@
 class_name Credits
-## Whose work is in the game, as rows of ["head" or "line", words]. The models come from their own list (data/models.json) and the
-## engine's from the engine, so neither can be forgotten here. Sound: AUDIO_ASSET_CREDITS.md.
+## Whose work is in the game, as rows of ["head" or "line", words]. The models come from their own list (data/models.json), the
+## heroes' from PersonLook and the engine's from the engine, so none can be forgotten here. Sound: AUDIO_ASSET_CREDITS.md.
 
 const SOUND := [
 	["head", "Sound"],
@@ -12,6 +12,7 @@ const SOUND := [
 
 static func rows() -> Array:
 	var out := Models.credits()
+	out.append_array(PersonLook.CREDITS)
 	out.append_array(SOUND)
 	out.append(["head", "Engine"])
 	out.append(["line", "This game uses Godot Engine, available under the following licence:"])

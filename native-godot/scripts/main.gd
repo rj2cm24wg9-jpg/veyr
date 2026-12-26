@@ -106,7 +106,7 @@ func _ready() -> void:
 	_objective()
 	# only for somebody who plays: tests and pictures look at the world from its first moment
 	if saving and DisplayServer.get_name() != "headless":
-		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled)
+		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled and player.figure.ready_to_show())
 		curtain.lifted.connect(_tell_of_the_save)
 		add_child(curtain)
 	else:

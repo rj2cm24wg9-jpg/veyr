@@ -48,6 +48,8 @@ export const isGobkit = isGob;
 const cache = new Map<string, ModelTemplate>();
 const pending = new Map<string, Promise<ModelTemplate>>();
 let loader: Promise<GLTFLoader> | null = null;
+/** Hears of every try, also of those that fail before a body comes after all: `gobkitTries.onError`. */
+export const gobkitTries = new THREE.LoadingManager();
 
 function shared(): Promise<GLTFLoader> {
   if (loader) return loader;
@@ -57,7 +59,7 @@ function shared(): Promise<GLTFLoader> {
   const ktx2 = decoderReady(new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(1).detectSupport(probe));
   probe.forceContextLoss();
   probe.dispose();
-  return (loader = ktx2.then((k) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(k)).catch((e) => {
+  return (loader = ktx2.then((k) => new GLTFLoader(gobkitTries).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(k)).catch((e) => {
     loader = null; // the next body asks again
     throw e;
   }));

@@ -3,7 +3,8 @@ import { surface } from "./surface.ts";
 import { ARM_COL, type HumanLook, type HumanAction } from "./rig.ts";
 import { tag } from "./tag.ts";
 import type { Family } from "../data/items.ts";
-import { GuardView } from "../combat/blocking.ts";
+import { GuardView, hangShield } from "../combat/blocking.ts";
+import type { HandKit } from "./people-hands.ts";
 
 type Ring = [x: number, y: number, z: number, width: number, height: number];
 
@@ -90,6 +91,7 @@ export class FirstPerson {
   private right = new THREE.Group();
   private armL: THREE.Mesh;
   private armR: THREE.Mesh;
+  private kit?: HandKit;
   private weapon = new THREE.Group();
   private shield = new THREE.Group();
   private source: THREE.Object3D | null = null;
@@ -212,15 +214,18 @@ export class FirstPerson {
       this.off = off;
       this.offChild = off?.children[0];
       this.shield.clear();
-      if (off) {
-        const disc = off.clone(true);
-        disc.rotation.set(0, -.45, 0);
-        disc.position.set(-.06, -.035, -.075);
-        disc.scale.setScalar(.83);
-        this.shield.add(disc);
-      }
+      if (off) this.shield.add(hangShield(off.clone(true)));
     }
     this.shield.visible = !bow;
+  }
+
+  /** The chosen person's own hands take the place of the sculpted ones, which are there from the first frame. */
+  wear(kit: HandKit) {
+    this.kit?.dispose();
+    this.kit = kit;
+    for (const o of [this.left.children[0], this.right.children[0], this.armL, this.armR]) o.visible = false;
+    this.scene.add(kit.root);
+    this.right.add(this.right.userData.ring = kit.ring);
   }
 
   deflect() { this.parry = 1; }
@@ -255,7 +260,9 @@ export class FirstPerson {
     const bow = family === "bow", punch = family === "fists", tool = family === "axe" || family === "pick";
     const gather = p.action === "gather";
     const cast = p.action === "cast";
-    const thrust = family === "dagger" || family === "spear" || punch || cast;
+    // what is thrust never tips past level: its point stays in view, and the butt of a long one below the eye
+    const point = family === "dagger" || family === "spear" || family === "staff";
+    const thrust = point || punch || cast;
     const cut = !bow && (swing || cast || (gather && (mining || tool)));
     const hit = cut ? contact : 0;
     const lift = cut ? wind : 0;
@@ -275,24 +282,32 @@ export class FirstPerson {
     const guard = this.guard, parry = this.parry;
     const leftHit = punch && backhand ? hit : 0;
     const rightHit = hit - leftHit;
-    const brace = bow ? 0 : guard;
+    // with one hand busy and no shield, the other hangs low until it is wanted
+    const idle = !bow && !punch && !this.shield.children.length;
+    const brace = bow || idle ? 0 : guard;
     this.left.position.set(-side * (1 - .66 * Math.max(brace, reach, pull, leftHit)) + sway,
-      y - (bow ? -.046 : .016) + brace * .112 + parry * .062 + pull * .117 + leftHit * .154 + reach * .075,
+      y - (bow ? -.046 : idle ? .116 - reach * .1 : .016) + brace * .112 + parry * .062 + pull * .117 + leftHit * .154 + reach * .075,
       -.49 - reach * .25 - leftHit * .26 - pull * .17 - parry * .12);
     this.left.rotation.set(bow ? -.18 + pull * .16 : -.36 - reach * .55, bow ? 0 : -.32, bow ? .26 - pull * .22 : -.28 - parry * .44);
     const arc = !tool && !thrust && p.action !== "heavy";
+    // a real arm hangs on the hand: it swings lower and nearer, so that the forearm and not the elbow fills the view
+    const low = this.kit && !punch ? rightHit * (thrust ? .5 : 1) : 0;
     const prep = Math.max(lift, bow ? 0 : draw);
     this.right.position.set(side * (1 - rightHit * (arc ? 1.37 : .74) - .48 * guard - .82 * pull) + sway,
-      y + .13 * prep + (tool ? .07 : .14) * rightHit + guard * .095 + pull * .18,
-      -.51 - rightHit * .22 + .075 * prep + .18 * pull);
-    this.right.rotation.set(-.56 + prep * .48 - rightHit * (thrust ? .95 : .93) - reach * .45,
+      y - (bow ? .1 - .1 * pull : 0) + .13 * prep + (tool ? .07 : .14) * rightHit - .1 * low + guard * .095 + pull * .18,
+      -.51 - rightHit * .22 + .1 * low + .075 * prep + .18 * pull);
+    this.right.rotation.set(-.56 + prep * .48 - rightHit * (punch ? -.5 : point ? .3 : .94) - reach * .45,
       .2 - rightHit * .31 - .18 * narrow, .18 - .115 * narrow + (backhand ? -1 : 1) * (prep * -.62 + (arc ? 1.12 : .22) * rightHit) + guard * .67);
     this.weapon.rotation.set(bow ? 0 : -.32, bow ? Math.PI : tool ? -.6 : .28, 0);
     if (this.arrow) this.arrow.visible = false;
-    if (bow && this.string.visible) this.drawBow(pull, p.holding || (swing && t < peak));
+    const nocked = p.holding || (swing && t < peak);
+    if (bow && this.string.visible) this.drawBow(pull, nocked);
     this.guardView.pose(p, parry, dt, side, narrow, reduced);
-    this.reach(this.left, this.armL, -1);
-    this.reach(this.right, this.armR, 1);
+    if (this.kit) this.kit.pose(this.left, this.right, this.weapon, this.shield, family, nocked, reach, this.camera, reduced ? 1 : k);
+    else {
+      this.reach(this.left, this.armL, -1);
+      this.reach(this.right, this.armR, 1);
+    }
   }
 
   draw(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.Camera, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight) {
@@ -300,9 +315,12 @@ export class FirstPerson {
     this.scene.environmentIntensity = world.environmentIntensity;
     this.ambient.color.copy(sky.color);
     this.ambient.groundColor.copy(sky.groundColor);
-    this.ambient.intensity = sky.intensity + .65;
+    // no shadow and no lamp of the world falls on these hands: by night they get some light of their own. By day the person's own
+    // skin and steel are lit as they are in the world, or they turn to chalk
+    const own = this.kit ? 1 - smooth((sun.intensity - .6) / 2) : 1;
+    this.ambient.intensity = sky.intensity + .65 * own;
     this.key.color.copy(sun.color);
-    this.key.intensity = sun.intensity + .5;
+    this.key.intensity = sun.intensity + .5 * own;
     this.key.position.copy(sun.position).sub(sun.target.position).normalize().applyQuaternion(this.inverse.copy(camera.quaternion).invert());
     // this scene turns with the camera, so the surroundings its metal mirrors have to turn back
     this.scene.environmentRotation.setFromQuaternion(this.inverse.multiply(this.envTurn.setFromEuler(world.environmentRotation)));
@@ -321,6 +339,7 @@ export class FirstPerson {
     this.sleeve.dispose();
     this.material.dispose();
     this.guardView.dispose();
+    this.kit?.dispose();
     this.scene.clear();
   }
 }

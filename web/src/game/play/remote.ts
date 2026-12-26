@@ -3,12 +3,16 @@ import { bearing, cueSays, doing, gotUp, tagSays, plateY, type Box, crafted, CRA
 import { Poser, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import type { PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
-import { shieldSent, weaponModel } from "./weapons";
+import { familyOf, secondHold, shieldSent, styleOf, weaponModel } from "./weapons";
 import { REAL_SKIN_URL, RealSkin, realSkinOn } from "../engine/realskin";
+import type { Dressed } from "../engine/people";
+import type { Look } from "../look";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { loadGobkit } from "./gobkit";
 import { armourFromCode } from "./gear";
-import { type ModelActor, dressAdventurer, loadMeshyPlayer, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
+import { type ModelActor, dressAdventurer, loadMeshyPlayer, loadModel, makeMeshyPlayer, poseAdventurer, poseMeshyPlayer } from "../engine/models";
+import { resolveWeapons01Held, weapons01Url } from "../engine/weapons01";
+import { lowTier } from "../engine/lowTier";
 
 /** What a client sends about its own player every tick. */
 export type NetPlayer = {
@@ -36,6 +40,8 @@ export type NetPlayer = {
   sh: number;
   /** worn armour (play/gear.ts armourCode) */
   ar?: string;
+  /** the suits worn, with a letter for every set that is drawn (play/wardrobe.ts suitCode); a client without it is read by `ar` */
+  as?: string;
   /** pieces that matter to a boss (bosses/shift-kit.ts) */
   kt?: string;
   /** things crafted so far; a rise is them crafting */
@@ -275,11 +281,17 @@ export class RemotePlayer {
   private phase = 0;
   private weapon = "";
   private shield = 0;
-  /** the hero worn over the armoured body; a plain hero model would hide the armour */
-  private skin: RealSkin | null = null;
+  /** the person they chose, dressed; should that not load, the hero worn over the armoured body (a plain hero model would hide the armour) */
+  private skin: RealSkin | Dressed | null = null;
+  private gone = false;
+  /** draw people by their light version (Game.ts hands over the tier) */
+  static light = () => true;
   private held: THREE.Object3D | null = null;
   private off: THREE.Object3D | null = null;
-  private armour = "";
+  private armour = "-----";
+  private lightly = RemotePlayer.light();
+  /** what they hold is the simple, code-built one: on Low */
+  private plain = false;
   private actor: ModelActor | null = null;
   /** the ring on the ground; it hangs beside the body, which is rebuilt and hidden under it as armour and models change */
   private ring = ring();
@@ -320,7 +332,7 @@ export class RemotePlayer {
   private near = 0;
   private shown = -1;
 
-  constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement) {
+  constructor(public cid: string, public charId: string, public name: string, private look: HumanLook, private body: number, private parent: (zone: ZoneId) => THREE.Object3D | null, overlay: HTMLElement, private raw?: Look) {
     this.rig = buildRealisticHuman(look);
     this.poser = new Poser(this.rig);
     this.state = { x: 0, y: 0, z: 0, yaw: 0, hp: 100, maxHp: 100, iframe: 0, blocking: false, blockT: 0, shield: false, dead: false, zone: "over", cid };
@@ -347,9 +359,8 @@ export class RemotePlayer {
     this.dress();
   }
 
-  /** The modelled body takes over from the code-built one once it has loaded.
-   *  MESHY-21: remote players wear the same Meshy hero as the local player;
-   *  the KayKit adventurer is the fallback if the hero GLB fails to load. */
+  /** The person they chose takes over from the code-built body, as for the local player (Game.ts buildPlayer): weapon and
+   *  shield stay on the rig and the skin adopts them. */
   private dress() {
     const rig = this.rig;
     this.actor?.root.parent?.remove(this.actor.root);
@@ -360,6 +371,22 @@ export class RemotePlayer {
     this.bent = false;
     this.skin?.dispose();
     this.skin = null;
+    const still = () => this.rig === rig && !this.gone;
+    if (!this.raw || !realSkinOn()) return this.oldBody(rig);
+    rig.mesh.layers.disable(0);
+    void import("../engine/people").then((m) => m.appear(rig, this.raw!, this.armour, this.lightly, still)).then((s) => {
+      if (s) this.skin = s;
+    }).catch(() => {
+      if (!still()) return;
+      rig.mesh.layers.enable(0);
+      this.oldBody(rig);
+    });
+  }
+
+  /** The body everyone wore before, for when the people cannot be loaded.
+   *  MESHY-21: remote players wear the same Meshy hero as the local player;
+   *  the KayKit adventurer is the fallback if the hero GLB fails to load. */
+  private oldBody(rig: Rig) {
     if (/[a-z]/.test(this.armour) && realSkinOn()) {
       // as the local player is dressed (Game.ts buildPlayer): weapon and shield stay on the rig, the skin adopts them
       void loadGobkit(REAL_SKIN_URL).then((t) => {
@@ -376,7 +403,7 @@ export class RemotePlayer {
       return;
     }
     const kaykit = () => {
-      dressAdventurer(this.body, this.look, armourFromCode(this.armour || undefined)).then((a) => {
+      dressAdventurer(this.body, this.look, armourFromCode(this.net?.ar)).then((a) => {
         if (this.rig !== rig) { a.dispose(); return; }
         for (const c of rig.group.children) c.visible = false;
         rig.group.add(a.root);
@@ -406,15 +433,20 @@ export class RemotePlayer {
 
   private gear(n: NetPlayer) {
     const k = this.actor ? 1 / this.actor.root.scale.x : 1;
-    if (n.w !== this.weapon) {
+    const plain = lowTier();
+    if (n.w !== this.weapon || plain !== this.plain) {
       this.weapon = n.w;
+      this.plain = plain;
       if (this.held) this.held.parent?.remove(this.held);
       this.held = null;
       if (n.w && n.w !== "wpn_fists") {
         this.held = weaponModel(n.w);
         this.held.name = "peer-held";
         this.held.scale.multiplyScalar(k);
-        (this.actor?.handR ?? this.rig.sockets.gripR).add(this.held);
+        // a bow is held in the left hand, as its owner sees it
+        const bow = familyOf(n.w) === "bow";
+        (this.actor?.handR ?? this.rig.sockets[bow ? "gripL" : "gripR"]).add(this.held);
+        if (!plain) this.finer(this.held, n.w);
       }
     }
     const sh = n.sh ? n.sh : 0;
@@ -424,6 +456,7 @@ export class RemotePlayer {
       this.off = null;
       if (sh) {
         this.off = weaponModel(shieldSent(sh));
+        this.off.name = "peer-shield";
         this.off.rotation.set(0, Math.PI / 2, 0);
         if (this.actor?.handL) {
           this.off.scale.multiplyScalar(k);
@@ -434,6 +467,20 @@ export class RemotePlayer {
         }
       }
     }
+  }
+
+  /** The model its owner sees in their hand takes the place of the code-built one, once it has loaded. */
+  private finer(held: THREE.Object3D, id: string) {
+    const fine = resolveWeapons01Held({ id });
+    if (!fine) return;
+    loadModel(weapons01Url(fine.file)).then((tpl) => {
+      if (this.held !== held) return;
+      const model = tpl.scene.clone(true), { rot, scale, at } = fine.fit;
+      model.rotation.set(...rot);
+      model.scale.setScalar(scale);
+      model.position.set(...at);
+      held.clear().add(model);
+    }, () => {}); // the code-built one stays
   }
 
   /** True while this player is sending (a locked phone stops sending). */
@@ -480,9 +527,11 @@ export class RemotePlayer {
       this.job = "Trading";
       this.busy = DOING_LINGER;
     } else if (this.job === "Trading") this.busy = 0;
-    if ((n.ar ?? "") !== this.armour) {
-      // armour is part of the body mesh: rebuild it, then hang the weapon and shield again
-      this.armour = n.ar ?? "";
+    const worn = String(n.as ?? n.ar ?? "-----"), lightly = RemotePlayer.light();
+    if (worn !== this.armour || lightly !== this.lightly) {
+      // armour is part of the body, and so is how finely it is drawn: rebuild it, then hang the weapon and shield again
+      this.armour = worn;
+      this.lightly = lightly;
       const old = this.rig.group;
       this.rig = buildRealisticHuman({ ...this.look, armour: armourFromCode(n.ar), keepArmour: true });
       this.poser = new Poser(this.rig);
@@ -682,10 +731,12 @@ export class RemotePlayer {
     if (this.down < 0.01) this.down = 0;
     // both hands are on the one they are helping
     if (this.held) this.held.visible = this.down < 0.3;
+    const family = familyOf(n.w);
     const hp = {
       t: time, move: (speed / 4.2) * (n.sp ? 1.45 : 1), phase: this.phase, action: knee ? "none" as const : waving && !own ? "cheer" as const : this.action, at: waving && !own ? this.wave / WAVE : this.at,
       block: !!n.b && this.action === "none" && !knee, armed: !!n.w && n.w !== "wpn_fists",
-    };
+      style: styleOf(family), two: secondHold(family, this.action === "gather"),
+    } as const;
     this.lower();
     this.stand();
     this.fight = FIGHT.test(this.action) ? 2.5 : Math.max(0, this.fight - dt);
@@ -818,6 +869,8 @@ export class RemotePlayer {
   }
 
   remove() {
+    this.gone = true;
+    this.actor?.dispose();
     this.skin?.dispose();
     this.skin = null;
     this.rig.group.parent?.remove(this.rig.group);

@@ -46,14 +46,17 @@ var _dodge := 0.0
 var _dodge_dir := Vector3.ZERO
 var _tired := 0.0
 var _ember_wait := 0.0
-var _held_item: Node3D
-var _hand: Node3D
+## Who we are on screen: one of the five people, in what the bag has equipped.
+var figure: HeroFigure
+var _blow := 0
 
 
 func _ready() -> void:
 	floor_block_on_wall = false
 	arm.add_excluded_object(get_rid())
-	_hand = build(body, Color("5a3438"))
+	figure = HeroFigure.new()
+	figure.rotation.y = PI # a person looks along +Z, this body walks along its own -Z
+	body.add_child(figure)
 	# a lantern at the belt, for the dark of a tunnel
 	var glow := OmniLight3D.new()
 	glow.light_color = Kit.AMBER
@@ -61,7 +64,7 @@ func _ready() -> void:
 	glow.omni_range = 6.0
 	glow.position = Vector3(0, 1.3, 0)
 	add_child(glow)
-	bag.changed.connect(_show_held)
+	bag.changed.connect(_dress)
 	camera.fov = Settings.value("fov")
 	camera.far = Settings.preset().far
 	Settings.changed.connect(func(id: String) -> void:
@@ -72,7 +75,7 @@ func _ready() -> void:
 	Pad.action.connect(_on_action)
 
 
-## The hero's shape, ours and a friend's alike. Returns the hand that holds things.
+## A plain shape for a friend's hero, until Friend wears a HeroFigure too. Returns the hand that holds things.
 static func build(on: Node3D, cloak: Color) -> Node3D:
 	Kit.put(on, Kit.tube(0.24, 0.34, 0.95, 9), Vector3(0, 0.95, 0), Color("4d4a3a"))
 	Kit.put(on, Kit.tube(0.27, 0.27, 0.09, 9), Vector3(0, 0.86, 0), Kit.GOLD)
@@ -195,9 +198,13 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector3.ZERO
 	_attack(live, dt)
 	var way := want if lock_on == null and _swing <= 0.0 and not blocking else forward()
+	if _dodge > 0.0:
+		way = _dodge_dir
 	if way.length() > 0.1:
-		body.rotation.y = lerp_angle(body.rotation.y, atan2(-way.x, -way.z), 1.0 - exp(-14.0 * dt))
-	_hand.rotation.x = -1.9 * sin(PI * clampf(_swing / SWING_TIME, 0.0, 1.0))
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(-way.x, -way.z), 1.0 - exp((-30.0 if _dodge > 0.0 else -14.0) * dt))
+	var going := Vector3(velocity.x, 0, velocity.z).rotated(Vector3.UP, -body.rotation.y)
+	figure.stance = &"block" if blocking else &"idle"
+	figure.set_move(-going.z, -going.x)
 
 
 ## A low ledge ahead with room above it: hop onto it.
@@ -222,6 +229,7 @@ func dodge() -> bool:
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	_dodge_dir = Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw.rotation.y).normalized() if stick.length() > 0.2 else -forward()
 	_dodge = DODGE_TIME
+	figure.play_for(&"dodge", DODGE_TIME)
 	_spend(DODGE_COST, 0.6)
 	return true
 
@@ -246,6 +254,8 @@ func _attack(live: bool, dt: float) -> void:
 			_spend(cost * (0.5 if holding_pick() else 1.0), 0.5)
 			_swing = SWING_TIME
 			_landed = false
+			_blow = (_blow + 1) % 2
+			figure.play_for(&"mine" if holding_pick() else &"light1" if _blow else &"light2", SWING_TIME, HIT_AT)
 
 
 ## The moment a swing lands: whoever is in its arc, and if nobody is and a pick is held, the rock it points at.
@@ -313,9 +323,14 @@ func take_hit(damage: int, from: Vector3) -> String:
 	hp = maxf(0.0, hp - n)
 	var how := "block" if held_off else "hit"
 	hurt.emit(n, how)
+	if how == "hit":
+		figure.flash()
 	if hp <= 0.0:
 		lock_on = null
+		figure.die()
 		died.emit()
+	elif how == "hit" and _swing <= 0.0:
+		figure.play_for(&"hurt", 0.35)
 	return how
 
 
@@ -359,6 +374,7 @@ func reach_down() -> bool:
 		return false
 	_swing = SWING_TIME
 	_landed = true # nothing is struck by it
+	figure.play_for(&"gather", 0.7)
 	return true
 
 
@@ -419,6 +435,7 @@ func revive() -> void:
 	hp = progress.max_hp()
 	stamina = progress.max_stamina()
 	mana = progress.max_mana()
+	figure.renew()
 	global_position = home
 	velocity = Vector3.ZERO
 
@@ -440,11 +457,11 @@ func _spend(n: float, wait: float) -> void:
 	_tired = maxf(_tired, wait)
 
 
-func _show_held() -> void:
-	_held_item = put_in_hand(_hand, _held_item, bag.equipped("main"))
+func _dress() -> void:
+	figure.dress(bag.equipped)
 
 
-## Puts a weapon's shape in a hand in place of what was there, and returns it.
+## Puts a weapon's plain shape in a friend's hand in place of what was there, and returns it.
 static func put_in_hand(hand: Node3D, was: Node3D, w: Dictionary) -> Node3D:
 	if was:
 		was.queue_free()

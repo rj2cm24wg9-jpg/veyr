@@ -11,7 +11,8 @@ const MAX_GAME_BYTES = 900_000; // 900 kB (Vite decimal kB)
 
 const files = readdirSync(assetsDir).filter((f) => f.endsWith(".js"));
 const measure = (prefix) => {
-  const name = files.find((f) => f.startsWith(`${prefix}-`) && f.endsWith(".js"));
+  // Vite adds "-" and eight characters of hash: the whole name must match, as people-hands-*.js begins like people-*.js
+  const name = files.find((f) => f.startsWith(`${prefix}-`) && f.length === prefix.length + "-12345678.js".length);
   if (!name) return null;
   const buf = readFileSync(join(assetsDir, name));
   return { name, bytes: buf.byteLength, gzip: gzipSync(buf, { level: 9 }).byteLength };
@@ -36,9 +37,15 @@ else {
 
 if (three) console.log(`ok   three  ${three.name}: ${fmt(three.bytes)} minified | ${fmt(three.gzip)} gzip`);
 
-for (const lazy of ["music", "boss", "dungeon", "boe", "finlay", "graveking"]) {
+// what every visitor downloads: the page's own scripts, Game, and all that these import outright (a set may grow while it is walked)
+const atStart = new Set([...readFileSync(join(distDir, "index.html"), "utf8").matchAll(/\/assets\/([^"]+\.js)"/g)].map((m) => m[1]));
+if (game) atStart.add(game.name);
+for (const name of atStart) for (const m of readFileSync(join(assetsDir, name), "utf8").matchAll(/\b(?:from|import)\s*"\.\/([^"]+\.js)"/g)) atStart.add(m[1]);
+
+for (const lazy of ["music", "boss", "dungeon", "boe", "finlay", "graveking", "people", "hall", "people-hands"]) {
   const c = measure(lazy);
   if (!c) fails.push(`missing lazy chunk ${lazy}-*.js`);
+  else if (atStart.has(c.name)) fails.push(`${c.name} is downloaded at the start: something imports it outright, not with import()`);
   else console.log(`ok   lazy   ${c.name}: ${fmt(c.bytes)} minified | ${fmt(c.gzip)} gzip`);
 }
 

@@ -13,13 +13,15 @@ test("settings and creator segments announce selection", () => {
     ["sound on", "aria-pressed={!muted}"],
     ["sound off", "aria-pressed={muted}"],
     ["performance overlay", "aria-pressed={perfHud}"],
-    ["creator build", "aria-pressed={look.body === i}"],
   ] as const) {
     assert.ok(app.includes(needle), `${what} segment does not announce selection`);
   }
   assert.ok(app.includes('aria-label="Graphics quality"'), "graphics group unlabelled");
   assert.ok(app.includes('aria-label="Sound"'), "sound group unlabelled");
-  assert.ok(app.includes('aria-label="Build"'), "build group unlabelled");
+  // build is chosen with the person now (game/cast.ts)
+  const picker = readFileSync(new URL("./PeoplePicker.tsx", import.meta.url), "utf8");
+  assert.ok(picker.includes("aria-pressed={id === who}"), "creator people segment does not announce selection");
+  assert.ok(picker.includes('aria-label="Who you are"'), "creator people group unlabelled");
 });
 
 test("volume sliders carry their label as accessible name", () => {

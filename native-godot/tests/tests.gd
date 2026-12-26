@@ -126,7 +126,7 @@ func test_settings_keep_and_refuse() -> void:
 	Settings.read()
 	same(Settings.value("look_speed"), 100, "starts at its default")
 	Settings.put("look_speed", 9999)
-	same(Settings.value("look_speed"), 250, "held at its highest")
+	same(Settings.value("look_speed"), 220, "held at its highest")
 	Settings.put("preset", "ultra")
 	same(Settings.value("preset"), "auto", "a name that does not exist changes nothing")
 	Settings.step("preset", 1)
@@ -139,7 +139,7 @@ func test_settings_keep_and_refuse() -> void:
 	same(Settings.value("invert_y"), true, "a switch")
 	Settings.write()
 	Settings.read()
-	same([Settings.value("look_speed"), Settings.value("preset"), Settings.value("invert_y")], [250, "quality", true], "kept in the file")
+	same([Settings.value("look_speed"), Settings.value("preset"), Settings.value("invert_y")], [220, "quality", true], "kept in the file")
 	var f := FileAccess.open(Settings.file, FileAccess.WRITE)
 	f.store_string("{\"version\":1,\"values\":{\"fov\":\"wide\",\"gone\":3,\"vibration\":40.0}")
 	f.close()
@@ -187,6 +187,9 @@ func test_options_with_the_controller() -> void:
 		if c is SettingsPage:
 			page = c
 	check(page != null, "the options are there")
+	m._on_action("hotNext", true)
+	await frames(2)
+	same(Settings.PAGES[page.page], "Picture", "RB turns the page")
 	check(get_viewport().gui_get_focus_owner() is Button, "a row has the focus")
 	var fov: int = Settings.value("fov")
 	press(JOY_BUTTON_DPAD_DOWN, true)
@@ -195,11 +198,11 @@ func test_options_with_the_controller() -> void:
 	press(JOY_BUTTON_DPAD_RIGHT, true)
 	await frames(2)
 	press(JOY_BUTTON_DPAD_RIGHT, false)
-	same(Settings.value("fov"), fov + 5, "right makes the second row larger")
-	same(int(m.player.camera.fov), fov + 5, "and the camera follows")
+	same(Settings.value("fov"), fov + 1, "right makes the second row larger")
+	same(int(m.player.camera.fov), fov + 1, "and the camera follows")
 	Settings.put("fov", fov)
-	m._on_action("hotNext", true)
-	same(page.page, 1, "RB turns the page")
+	m._on_action("hotPrevious", true)
+	same(Settings.PAGES[page.page], "Controller", "and LB turns it back")
 	m._on_action("dodge", true)
 	same(m.hud.screen, "pause", "B goes back to the pause menu")
 	m._on_action("dodge", true)
@@ -308,15 +311,42 @@ func test_saves_survive_damage() -> void:
 	same(SaveGame.write(1, {"a": 1}), OK, "first")
 	same(SaveGame.write(1, {"a": 2}), OK, "second")
 	same(int(SaveGame.read(1).a), 2, "reads the newest")
+	same(SaveGame.told, "", "and has nothing to say about it")
 	_scribble(SaveGame.path(1), '{"a": 3, "ver')
 	same(int(SaveGame.read(1).a), 1, "a damaged save falls back to the kept copy")
+	check(SaveGame.told.begins_with("This journey was mended from its last good copy."), "and the player is told")
 	same(SaveGame.write(1, {"a": 4}), OK, "saving over the damaged one")
+	same(_aside(1).map(func(f: String) -> String: return FileAccess.get_file_as_string(f)), ['{"a": 3, "ver'], "which is kept beside it, for whoever can mend it")
 	_scribble(SaveGame.path(1), "")
 	same(int(SaveGame.read(1).a), 1, "the damaged one never became the kept copy")
 	_scribble(SaveGame.path(1), '{"version": 99, "a": 5}')
 	same(SaveGame.read(1), {}, "a newer version is not half-read")
 	check(SaveGame.write(1, {"a": 6}) != OK, "nor written over")
 	check(FileAccess.get_file_as_string(SaveGame.path(1)).contains("99"), "it is still there")
+	check(SaveGame.told.contains("newer version"), "and the player knows that nothing is being saved")
+	# both of them broken: never a new game without a word, and nothing is lost
+	for f in _aside(1):
+		DirAccess.remove_absolute(f)
+	_scribble(SaveGame.path(1), "one")
+	_scribble(SaveGame.path(1) + ".bak", "two")
+	same(SaveGame.read(1), {}, "nothing to be read")
+	check(SaveGame.told.begins_with("This journey cannot be read."), "is said")
+	same(_aside(1).map(func(f: String) -> String: return FileAccess.get_file_as_string(f)), ["one", "two"], "and both files are kept")
+	same(SaveGame.write(1, {"a": 7}), OK, "a new journey can be saved")
+	same([int(SaveGame.read(1).a), SaveGame.told], [7, ""], "and is as good as any")
+	# a newer game's last good copy, when its save is damaged
+	_scribble(SaveGame.path(1), "three")
+	_scribble(SaveGame.path(1) + ".bak", '{"a": 99, "version": 2}')
+	same(SaveGame.read(1), {}, "not loaded")
+	same([SaveGame.write(1, {"a": 8}), SaveGame.write(1, {"a": 9})], [ERR_FILE_UNRECOGNIZED, ERR_FILE_UNRECOGNIZED], "nor written over, not even the second time")
+	check(FileAccess.get_file_as_string(SaveGame.path(1) + ".bak").contains("99"), "it is still there")
+
+
+## The files of a slot that were put out of the way, oldest first.
+func _aside(slot: int) -> Array:
+	var all := Array(DirAccess.get_files_at(SaveGame.folder)).filter(func(f: String) -> bool: return f.begins_with("slot_%d_set_aside" % slot))
+	all.sort()
+	return all.map(func(f: String) -> String: return SaveGame.folder.path_join(f))
 
 
 func _scribble(path: String, text: String) -> void:
@@ -637,6 +667,9 @@ func test_leave_and_come_back() -> void:
 	same([p.hp, p.progress.crowns, p.first_person], [64.0, 80, true], "health, crowns and view")
 	check(p.progress.flags.has("cookie") and p.progress.beats.has("bell") and m.boss == null, "Cookie stays down")
 	check(p.global_position.distance_to(Vector3(3, 0, 9)) < 1.0, "where the hero stood")
+	m._save_soon = false
+	p.progress.live("knocks")
+	check(m._save_soon, "a beat of the story is worth writing at once")
 	Main.saving = true
 	m._begin_again()
 	Main.saving = false
@@ -644,4 +677,11 @@ func test_leave_and_come_back() -> void:
 	check(p.progress.flags.is_empty() and m.world.site.field.edits.is_empty() and m.boss != null, "a new journey starts clean")
 	var kept := Array(DirAccess.get_files_at(SAVES)).filter(func(f: String) -> bool: return f.contains("set_aside"))
 	same(kept.size(), 2, "and the old one is set aside with its last good copy, not deleted")
+	_scribble(SaveGame.path(1), '{"a": 99, "version": 2}')
+	var code := Net.code
+	Main.saving = true
+	m._begin_again()
+	Main.saving = false
+	Engine.max_fps = 0 # as fast as this machine goes
+	check(code != "" and Net.code == code, "where the journey cannot be set aside, its world keeps its code")
 	await stop(m)

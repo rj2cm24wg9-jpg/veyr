@@ -49,6 +49,8 @@ var net_yaw := 0.0
 var number := 0
 var dead_for := 0.0
 var brood: Array[Foe] = []
+## One that lives under the land: there the rock says where it stands, where it can go and whom it minds.
+var den: CaveLife
 
 var _think := 0.0
 var _way := Vector2.ZERO
@@ -99,7 +101,7 @@ func setup(key_: String, kind_: String, at: Vector2) -> void:
 
 func stand(at: Vector2) -> void:
 	_wander = at
-	position = Vector3(at.x, Land.floor_at(at.x, at.y), at.y)
+	position = Vector3(at.x, den.floor_of(self) if den else Land.floor_at(at.x, at.y), at.y)
 
 
 func flat() -> Vector2:
@@ -433,6 +435,8 @@ func _choose(dt: float) -> void:
 
 ## Hounds leave a wearer of the Hound Bell be until struck.
 func _ignores(f: Fighter) -> bool:
+	if den and not den.minds(self, f):
+		return true
 	return def.get("family", "") == "hound" and f.get_meta(&"hound_bell", false) and not _struck_by.has(f.id)
 
 
@@ -734,6 +738,9 @@ func _walk(dt: float, v: Vector2) -> void:
 	if go.length_squared() < 1e-8:
 		return
 	var to := me + go
+	if den:
+		global_position = den.step(global_position, go, radius)
+		return
 	if Land.barred(to.x, to.y):
 		return
 	var stood := Land.push_out(to.x, to.y, radius, global_position.y)

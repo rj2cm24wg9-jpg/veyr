@@ -8,6 +8,7 @@ extends Node3D
 const SYSTEMS: Array[String] = [
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
+	"res://scripts/dig/earthworks.gd",
 	"res://scripts/story/second_bell.gd",
 	"res://scripts/build/builder.gd",
 	"res://scripts/combat/fight_reads.gd",
@@ -16,7 +17,6 @@ const SYSTEMS: Array[String] = [
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
 const NOT_YET := {
-	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
 	"ember magic": {"path": "res://scripts/hero/ember.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd throws it"},
 	"techniques": {"path": "res://scripts/hero/techniques.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd holds the first ones"},

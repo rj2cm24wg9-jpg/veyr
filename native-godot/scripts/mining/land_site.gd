@@ -98,6 +98,12 @@ func dig_at(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	return r
 
 
+## One stone, where LandField.room_for() found room.
+func fill(points: PackedInt32Array) -> void:
+	_touched(of_land().fill(points).cells)
+	_see_breaks()
+
+
 func lay_at(where: Vector3, body := AABB()) -> Dictionary:
 	var r := super(where, body)
 	_see_breaks()

@@ -16,6 +16,7 @@ var dark := 0.0
 var _outside: Environment
 var _inside: Environment
 var _sun: DirectionalLight3D
+var _marks: Array[Node] = [] ## the big marks of the land (LandMarks): their feet reach down into the caves
 
 
 func _ready() -> void:
@@ -44,6 +45,7 @@ func _process(dt: float) -> void:
 	_inside.background_mode = Environment.BG_COLOR if dark >= 1.0 else _outside.background_mode
 	if is_instance_valid(_sun):
 		_sun.visible = dark < 1.0
+	_show_marks(dark < 1.0)
 
 
 func _take() -> void:
@@ -58,6 +60,7 @@ func _take() -> void:
 		if l.visible:
 			_sun = l
 			break
+	_marks = get_tree().root.find_children("*", "LandMarks", true, false)
 
 
 func _give_back() -> void:
@@ -67,3 +70,11 @@ func _give_back() -> void:
 	if is_instance_valid(_sun):
 		_sun.visible = true
 	_sun = null
+	_show_marks(true)
+	_marks.clear()
+
+
+func _show_marks(on: bool) -> void:
+	for m: Variant in _marks:
+		if is_instance_valid(m):
+			m.visible = on

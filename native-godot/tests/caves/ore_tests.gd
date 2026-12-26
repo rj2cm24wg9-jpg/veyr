@@ -1,0 +1,67 @@
+extends "res://tests/caves/join_tests.gd"
+## The web game's ore in the caves: every deposit stands on its cave's floor, leaves the ways free, is offered, worked and
+## paid once.
+
+const WIDE := 1.35
+
+
+func _ready() -> void:
+	Main.saving = false
+	SaveGame.folder = "user://test_ore_%d" % OS.get_process_id()
+	await get_tree().process_frame
+	Settings.file = SaveGame.folder.path_join("settings.json") # never the player's own
+	DirAccess.make_dir_recursive_absolute(SaveGame.folder)
+	Settings.put("preset", "performance")
+	RenderingServer.render_loop_enabled = false
+	begin()
+	_set_seed(1)
+	Foes.held = true
+	for l: CaveNet.Live in land.of_land().rock().net.live:
+		await worked(l)
+	DirAccess.remove_absolute(Settings.file)
+	DirAccess.remove_absolute(SaveGame.folder)
+	print("ore: %d checks, %d failed" % [_checks, _failed])
+	print("RESULT PASS" if _failed == 0 else "RESULT FAIL")
+	get_tree().quit(0 if _failed == 0 else 1)
+
+
+func worked(l: CaveNet.Live) -> void:
+	var f := land.of_land()
+	f.break_wall(l.id)
+	var rows: Array = GameData.rows("seams").filter(func(r: Dictionary) -> bool: return r.zone == l.id)
+	var here: Array = site.seams.filter(func(s: OreSeam) -> bool: return s.id.begins_with("seam_%s_" % l.id))
+	ok("%s has all of the web's ore" % l.id, here.size() == rows.size(), [here.size(), rows.size()])
+	for s: OreSeam in here:
+		var room := l.room_at(s.position)
+		var row: Dictionary = rows.filter(func(r: Dictionary) -> bool: return r.id == s.id)[0]
+		var web := l.place(row.x, row.z)
+		var off := Vector2(s.position.x, s.position.z).distance_to(web)
+		ok("%s is in its place of the plan, or near by" % s.id, off < 7.0, off)
+		var to := Vector3(room.at.x - s.position.x, 0, room.at.z - s.position.z).normalized()
+		await stand(s.position + to * 2.2 + Vector3(0, 0.4, 0))
+		for i in 40:
+			await step()
+		var under := s.position
+		ok("%s stands on the floor" % s.id, f.solid_at(under - Vector3(0, 0.5, 0)) and not f.solid_at(under + Vector3(0, 1.0, 0)) and absf(under.y - room.at.y) < 1.2, [under.y, room.at.y])
+		hold("wpn_iron_pick")
+		no_stone()
+		var item: String = GameData.ores[s.ore].item
+		var had: int = hero.bag.count_of(item)
+		for one: CaveFind in main.systems["caves"]._finds: # what is nearer is offered first, so the hoard beside one is opened before
+			one.show_found(true)
+		ok("%s is offered" % s.id, str(main._near().get("label", "")).begins_with("Mine "), main._near().get("label", ""))
+		for blow in 12:
+			if s.left == 0:
+				break
+			hero.stamina = 100.0
+			Pad.send("interact", true)
+			Pad.send("interact", false)
+			for i in 45:
+				await step()
+		ok("%s is worked out and pays the web's share" % s.id, s.left == 0 and hero.bag.count_of(item) - had == int(GameData.ores[s.ore]["yield"]), [s.left, hero.bag.count_of(item) - had])
+		JourneyAid.take(item, hero.bag.count_of(item))
+	for w in l.ways:
+		for p in w:
+			ok("the ways are free", not here.any(func(s: OreSeam) -> bool: return absf(s.position.y - p.y) < 2.5 and Vector2(s.position.x - p.x, s.position.z - p.z).length() < WIDE + 0.4), p)
+
+

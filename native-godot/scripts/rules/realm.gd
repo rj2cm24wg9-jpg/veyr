@@ -26,7 +26,7 @@ const RULES: Dictionary = {
 	"claim_runner": [CHARACTER, &"_rule_claim_runner"], "peer_sessions": [CHARACTER, &"_rule_peer_sessions"],
 	"talent": [CHARACTER, &"_rule_talent"], "mark_note": [CHARACTER, &"_rule_mark_note"],
 	"progress_sync": [CHARACTER, &"_rule_progress_sync"], "gather": [CHARACTER, &"_rule_gather"], "mine": [CHARACTER, &"_rule_mine"],
-	"hill_ore": [CHARACTER, &"_rule_hill_ore"], "land_ore": [CHARACTER, &"_rule_land_ore"], "find": [CHARACTER, &"_rule_find"],
+	"hill_ore": [CHARACTER, &"_rule_hill_ore"], "land_ore": [CHARACTER, &"_rule_land_ore"], "land_stone": [CHARACTER, &"_rule_land_stone"], "find": [CHARACTER, &"_rule_find"],
 	"craft": [CHARACTER, &"_rule_craft"], "equip": [CHARACTER, &"_rule_equip"], "use": [CHARACTER, &"_rule_use"],
 	"trade": [CHARACTER, &"_rule_trade"], "enchant": [CHARACTER, &"_rule_enchant"], "buy": [CHARACTER, &"_rule_buy"],
 	"sell": [CHARACTER, &"_rule_sell"], "loot": [CHARACTER, &"_rule_loot"], "mob_engage": [CHARACTER, &"_rule_mob_engage"],

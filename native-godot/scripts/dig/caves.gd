@@ -26,6 +26,10 @@ func _ready() -> void:
 	_dark.hero = main.player
 	_dark.land = land
 	add_child(_dark)
+	add_child(CaveLife.new())
+	var ore := CaveOre.new()
+	ore.site = site
+	add_child(ore)
 	site.dug.connect(func(_r: Dictionary, where: Vector3) -> void:
 		for d in _dress:
 			if d.laid and where.distance_to(d.room().at) < d.room().r + 3.0:
@@ -83,11 +87,22 @@ func near(here: Vector3) -> Dictionary:
 		var m := _walls[id].global_position
 		if here.distance_to(m) < WALL_REACH:
 			return {"label": "Break the ore wall", "act": _break.bind(id)}
+	var best := _find(here)
+	return {} if best == null else {"label": best.words(), "act": _take.bind(best)}
+
+
+func _find(here: Vector3) -> CaveFind:
 	var best: CaveFind = null
 	for f in _finds:
 		if f.placed and not f.found and here.distance_to(f.global_position) < (CaveFind.REACH if best == null else here.distance_to(best.global_position)):
 			best = f
-	return {} if best == null else {"label": best.words(), "act": _take.bind(best)}
+	return best
+
+
+## Is a hoard or a rune stone in reach, and nearer than that?
+func is_nearer(here: Vector3, than: Vector3) -> bool:
+	var f := _find(here)
+	return f != null and here.distance_to(f.global_position) < here.distance_to(than)
 
 
 # ------------------------------------------------------------------ the walls

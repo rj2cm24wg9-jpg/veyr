@@ -160,6 +160,7 @@ func _rule_mine(a: Dictionary) -> Dictionary:
 	if not content.seams.has(node):
 		return _refuse("No known ore seam")
 	var d: Dictionary = content.seams[node]
+	var in_cave: Dictionary = GameData.table("caves").get(d["zone"], {}) # which lies under the land here: measured from its mouth, as a hoard is
 	var left: int = d["hits"]
 	var regrow: Variant = _now
 	if mine.has(node) and (mine[node]["regrow_at"] == null or mine[node]["regrow_at"] > _now):
@@ -171,7 +172,7 @@ func _rule_mine(a: Dictionary) -> Dictionary:
 		if receipts[strike] != node:
 			return _refuse("Mining strike already used")
 	else:
-		if m["x"] == null or m["pos_at"] < _now - 10 * SECOND or not _near(m, d["zone"], d["x"], d["z"], 3.3):
+		if m["x"] == null or m["pos_at"] < _now - 10 * SECOND or not _near(m, in_cave.get("host", d["zone"]), in_cave.get("x", d["x"]), in_cave.get("z", d["z"]), CAVE_WIDE if in_cave else 3.3):
 			return _refuse("Too far from the seam")
 		var tool := _worn(id, "main")
 		var tier: int = content.items[tool["def"]]["tier"] if not tool.is_empty() and content.items[tool["def"]]["pick"] else 0
@@ -220,6 +221,20 @@ func _rule_land_ore(a: Dictionary) -> Dictionary:
 	for ore: Dictionary in GameData.ores.values():
 		gives[ore.item] = int(ore.tier)
 	return _broke(m, a, gives, "The rock did not give that")
+
+
+## One stone out of the bag and into the ground, or `back` when the host had no room for it: never more than were laid.
+func _rule_land_stone(a: Dictionary) -> Dictionary:
+	var id: String = _me["id"]
+	var out := int(_me["flags"].get("stones_out", 0))
+	if a.get("back", false):
+		if out < 1:
+			return _refuse("materials")
+		_put_item(id, "mat_stone", 1)
+	elif not _take_item(id, "mat_stone", 1):
+		return _refuse("materials")
+	_put_char(_me, "flags", _with(_me["flags"], "stones_out", out - 1 if a.get("back", false) else mini(out + 1, 8)))
+	return {"items": _items_json(id)}
 
 
 func _broke(m: Dictionary, a: Dictionary, gives: Dictionary, no: String) -> Dictionary:

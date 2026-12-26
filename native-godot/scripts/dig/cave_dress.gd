@@ -61,6 +61,9 @@ func lay(land: LandSite) -> void:
 	_stood.clear()
 	for f in cave.finds:
 		_stood.append(f.at)
+	var ores := CaveOre.spots(cave).filter(func(o: Dictionary) -> bool: return cave.room_at(o.at) == r)
+	for o: Dictionary in ores:
+		_stood.append(o.at)
 	var c: Dictionary = GameData.table("caves")[cave.id]
 	_dice.seed = int(c.seed) * 31 + i
 	var how := look(cave.id)
@@ -81,6 +84,20 @@ func lay(land: LandSite) -> void:
 		var at := _by_wall(0.4, 1.4)
 		if at != Vector3.INF:
 			_cluster(glows, at, Color("ffd86a"), 0.6, true)
+	for o: Dictionary in ores: # glowing ore grows crystal out of its rock, in its own colour, and lights the rock round it
+		var ore: Dictionary = GameData.ores[o.row.ore]
+		if not ore.get("glow", false):
+			continue
+		var paint := Color.hex((int(ore.color) << 8) | 0xff)
+		var big: bool = ore.rarity == "legendary"
+		for k in 5 if big else 3:
+			var a := _dice.randf() * TAU
+			var by: Vector3 = o.at + Vector3(cos(a), 0, sin(a)) * _dice.randf_range(0.9, 1.4) + Vector3(0, 0.8, 0)
+			by.y = _field.floor_at(by)
+			if absf(by.y - r.at.y) < 1.2:
+				_add(glows, "crystal_c" if k else "crystal_a", by - Vector3(0, 0.04, 0), (0.9 if big else 0.55) + _dice.randf() * 0.3, paint)
+		var rich: bool = big or ore.rarity == "epic"
+		_light(o.at + Vector3(0, 2.0, 0), paint, 7.0 if rich else 4.5, 1.6 if rich else 1.1)
 	var caps := roundi(how.spores / maxf(3.0, rooms) * (2.0 if r.role in ["lake", "falls", "nest"] else 1.0))
 	for k in caps:
 		var at := _by_wall(0.4, 0.6)

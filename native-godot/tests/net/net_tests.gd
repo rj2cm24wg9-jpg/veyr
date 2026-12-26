@@ -35,7 +35,7 @@ class Console:
 		return s if s is Dictionary else {}
 
 const CAMP_FOES := 4 ## three goblins and the redcap
-const LAND_FOES := 13 ## the web's 25 of this land, less eleven animals without a body and the wolf by the ring
+const LAND_FOES := 22 ## the web's 25 of this land, less eleven animals without a body and the wolf by the ring, and the nine of its caves
 var _checks := 0
 var _failed := 0
 var _server := TCPServer.new()

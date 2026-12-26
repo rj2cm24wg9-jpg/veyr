@@ -80,6 +80,11 @@ func _on_got(_from: int, what: StringName, data: Variant) -> void:
 		Net.send(&"ground", null)
 
 
+## Our own work on the ground may still be on its way to the host.
+func touched() -> void:
+	_swung_at = Time.get_ticks_msec()
+
+
 ## The layers whose boss still stands do not give.
 func _gates() -> void:
 	var table: Dictionary = GameData.table("godot/mine_layers")
@@ -96,7 +101,7 @@ func near(here: Vector3) -> Dictionary:
 	for s in site.seams:
 		if s.left > 0 and here.distance_to(s.global_position) < (OreSeam.REACH if best == null else here.distance_to(best.global_position)):
 			best = s
-	if best == null:
+	if best == null or (main.systems.has("caves") and main.systems["caves"].is_nearer(here, best.global_position)):
 		return {}
 	return {"label": best.words(main.player), "act": func() -> void:
 		var hero: VillageHero = main.player

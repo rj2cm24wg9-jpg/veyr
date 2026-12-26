@@ -1,13 +1,15 @@
 class_name SettingsPage
 extends VBoxContainer
-## The options, for a stick and two buttons: up and down choose, left and right change, LB and RB turn the page.
+## The settings, for a stick and two buttons: up and down choose, left and right change, LB and RB turn the page.
 
-const BRIGHT := Color("e9bd68")
+const BRIGHT := Ui.GOLD
 
 ## How long a row waits for its new button before it gives up.
 const PATIENCE := 6.0
 
 signal turned
+## Something the page has to say: where a button went, or why it could not go there.
+signal told(text: String)
 
 var page := 0
 var _waiting := ""
@@ -38,14 +40,13 @@ func draw_page(focus := 0) -> void:
 	for i in Settings.PAGES.size():
 		var l := Label.new()
 		l.text = Settings.PAGES[i]
-		l.add_theme_color_override("font_color", BRIGHT if i == page else Color("b9b1bf"))
+		l.add_theme_color_override("font_color", BRIGHT if i == page else Ui.DUST)
 		tabs.add_child(l)
 	tabs.add_child(PadGlyph.fixed(5, "]"))
 	add_child(tabs)
 	var rows: Array[Button] = []
-	for id: String in Settings.ALL:
-		if Settings.ALL[id].page == Settings.PAGES[page]:
-			rows.append(_row(id))
+	for id: String in Settings.shown(Settings.PAGES[page]):
+		rows.append(_row(id))
 	if Settings.PAGES[page] == "Controller":
 		for a: String in GameData.pad:
 			if PadLayout.may_move(a, GameData.pad):
@@ -87,6 +88,7 @@ func _with_value(words: String, value: String) -> Button:
 	var l := Label.new()
 	l.name = "Value"
 	l.text = value
+	l.add_theme_constant_override("outline_size", 0) # that is for words over the world
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -141,7 +143,8 @@ func _button_row(a: String) -> Button:
 		if not is_instance_valid(b) or _waiting != a or not is_inside_tree():
 			return
 		Pad.listen(func(code: int) -> void:
-			Pad.give(a, code)
+			if code != Pad.MENU:
+				told.emit(Pad.move(a, code))
 			draw_page(row))
 		await get_tree().create_timer(PATIENCE, true).timeout
 		if is_instance_valid(b) and b.is_inside_tree() and _waiting == a:

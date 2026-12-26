@@ -110,6 +110,9 @@ Each region: one signature colour, one material dressing, one weather, one landm
 
 ## 2. The player character (brief A-02 / A-03)
 
+> **Built, 24 Dec 2026, and differently from this brief.** Every player is one of five realistic people on one 52-joint skeleton (`mixamorig:` names, not KayKit's), with nine fitted suits of armour, two levels of detail and no animation clips.
+> What exists and how to add to it: `Docs/art/CHARACTER_PIPELINE.md`. The brief below stays as the record of what was asked for.
+
 | Requirement | Specification |
 | --- | --- |
 | Purpose | Replace the KayKit adventurer as the player and as the base for named NPCs |
@@ -140,7 +143,7 @@ Each region: one signature colour, one material dressing, one weather, one landm
 | Materials | <ul><li>Leather roughness 0.6–0.75, metal 0.3–0.45 with metalness 1 on plate.</li><li>Cloth 0.85.</li><li>A painted macro pass in the albedo, so it never looks like raw scan.</li></ul> | Material reference sheet (§1.2) per set |
 | Motion | Natural speeds as §5.4; turn-in-place and starts/stops (N-01); directional reactions (N-03) | N-01 foot-slide test; the CB-08 human feel check |
 | LOD | <ul><li>LOD0 at 0–12 m; LOD1 at 12–25 m; LOD2 beyond 25 m.</li><li>Remote players in co-op use LOD1 by default.</li><li>The local player never drops below LOD1.</li></ul> | BENCH counts with four players |
-| Equipment visibility | <ul><li>Every one of the 6 armour sets and 6 weapon families changes the model.</li><li>Today the KayKit adventurer swaps bodies and grafts limbs from the 5 adventurer GLBs (`engine/models.ts` `dressAdventurer`); this stays the fallback until A-03 lands.</li></ul> | Screenshot per set and family |
+| Equipment visibility | <ul><li>Every one of the 6 armour sets and 6 weapon families changes the model.</li><li>Since 24 Dec 2026 each worn piece draws the matching part of a fitted suit and hides the body under it (`engine/people-cut.ts`, `Docs/art/CHARACTER_PIPELINE.md`).</li></ul> | Screenshot per set and family |
 
 ### 2.2 NPC variety (V5)
 

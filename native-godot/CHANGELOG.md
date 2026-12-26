@@ -13,6 +13,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   Lamps burn after dark.
 - **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
 - **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
+- **Large boulders and fallen logs** round Hearthfen stop you, as in the browser game. You used to walk through them.
 - **Cookie's ring** stands between mossy rocks, and the cairn on the hill is a heap of them. They were plain grey blocks.
 - **Xbox One** shows Hearthfen in the same colours as the full picture, by day, in the evening and at night. The simpler renderer burnt out
   the ground in the sun and greyed the trees. Seen on a desktop with that renderer, not yet on a console.

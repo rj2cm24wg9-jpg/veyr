@@ -98,7 +98,7 @@ func test_it_lies_on_any_land() -> void:
 	var trunks := Woods.lay(under, area, land, func(at: Vector3) -> bool: return at.x < 70.0 and at.y > 3.0)
 	var rows := _rows(area).filter(func(r: Row) -> bool: return r.at.x < 70.0)
 	var places := {}
-	for s: Stand in under.get_children():
+	for s: Stand in under.get_children().filter(func(n: Node) -> bool: return n is Stand): # and the rocks one cannot walk through
 		var squares := {}
 		for t: Array in s.showing():
 			places[_spot(t[0])] = t[0].y
@@ -125,6 +125,33 @@ func test_nobody_walks_through_a_trunk() -> void:
 			if not _solid(w, p, 0.05):
 				open[r.kind] = open.get(r.kind, 0) + 1
 	check(open.is_empty(), "trunks one can walk into: %s" % open)
+	w.free()
+
+
+## Large boulders and logs stop a walker as in the browser game (overworld.ts, the undergrowth); stumps and small rocks do not.
+func test_large_rocks_and_logs_are_solid() -> void:
+	var w := await _village()
+	var rows := _rows(Rect2(-Hearthfen.HALF, -Hearthfen.HALF, Hearthfen.HALF * 2, Hearthfen.HALF * 2)).filter(func(r: Row) -> bool: return _is_free(w, r.at))
+	var trees := rows.filter(func(r: Row) -> bool: return r.is_tree())
+	var stops := 0
+	var wrong := {}
+	for r: Row in rows:
+		if not r.kind in ["boulder", "log", "stump"]:
+			continue
+		var reach := 0.8 if r.kind == "log" else (r.wide * 0.75 if r.kind == "boulder" and r.wide > 0.8 else 0.0)
+		var p := Vector3(r.at.x, 0.5, r.at.z)
+		if reach == 0.0:
+			# unless something else stands there
+			var alone := trees.all(func(t: Row) -> bool: return t.at.distance_to(r.at) > 4.5) and rows.all(func(t: Row) -> bool: return t == r or not t.kind in ["boulder", "log"] or t.at.distance_to(r.at) > 2.0)
+			if alone and absf(p.x) > 40.0 and _solid(w, p, 0.05):
+				wrong[r.kind + " in the way"] = wrong.get(r.kind + " in the way", 0) + 1
+			continue
+		stops += 1
+		for d: Vector2 in [Vector2.ZERO, Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			if not _solid(w, p + Vector3(d.x, 0, d.y) * (reach - 0.1), 0.05):
+				wrong[r.kind] = wrong.get(r.kind, 0) + 1
+	check(stops > 30, "%d of them stop a walker" % stops)
+	check(wrong.is_empty(), "not as there: %s" % wrong)
 	w.free()
 
 

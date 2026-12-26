@@ -34,6 +34,10 @@ const SMALL: Array[String] = ["fern", "flower", "mushroom"]
 ## How far from its middle a trunk stops whoever walks into it: this for a width of 1, and GIRTH more.
 const GIRTHS := {"oak": 0.7, "snag": 0.7, "beech": 0.3, "pine": 0.4, "young": 0.2, "giant": 3.287}
 const GIRTH := 0.15
+## A log stops one this near its middle, a boulder at this much of its width, if it is as wide as BULKY (overworld.ts).
+const LOG := 0.8
+const BOULDER := 0.75
+const BULKY := 0.8
 
 ## The browser game's leaf colours (engine/wind.ts): how common each is, and what it multiplies the leaves by.
 const BROADLEAF := [[0.3, Color(1, 1, 1)], [0.24, Color(0.78, 0.92, 0.74)], [0.14, Color(0.9, 1, 0.92)], [0.18, Color(1.22, 1.06, 0.66)], [0.09, Color(1.42, 1, 0.5)], [0.05, Color(1.5, 0.78, 0.46)]]
@@ -45,9 +49,11 @@ static var _laid: Dictionary[Vector2i, Array] = {} ## square of the ground -> [s
 
 ## Puts everything of the browser game's wood that lies inside `area` under `parent`: a Stand for the trees of each square of
 ## the ground and one for what grows under them. `ground` tells how high the land is at x and z, `free` whether a thing may
-## stand at a place. Returns where each tree stands and, in w, how far from its middle nobody comes.
+## stand at a place. Large boulders and logs are solid already. Returns where each tree stands and, in w, how far from its middle nobody comes.
 static func lay(parent: Node3D, area: Rect2, ground: Callable, free: Callable) -> Array[Vector4]:
 	var trunks: Array[Vector4] = []
+	var rocks := StaticBody3D.new()
+	rocks.name = "Rocks"
 	var first := Still.square(Vector3(area.position.x, 0, area.position.y))
 	var last := Still.square(Vector3(area.end.x, 0, area.end.y))
 	for x in range(first.x, last.x + 1):
@@ -69,9 +75,18 @@ static func lay(parent: Node3D, area: Rect2, ground: Callable, free: Callable) -
 				into[one[0]][1].append(one[2])
 				if GIRTHS.has(kind):
 					trunks.append(Vector4(at.origin.x, at.origin.y, at.origin.z, GIRTHS[kind] * at.basis.x.length() + GIRTH))
+				elif kind == "log" or kind == "boulder" and at.basis.x.length() > BULKY:
+					var round_ := CylinderShape3D.new()
+					round_.radius = LOG if kind == "log" else at.basis.x.length() * BOULDER
+					round_.height = 1.4
+					var shape := CollisionShape3D.new()
+					shape.shape = round_
+					shape.position = at.origin + Vector3.UP * 0.5
+					rocks.add_child(shape)
 			for all: Dictionary in [trees, low]:
 				if not all.is_empty():
 					parent.add_child(Stand.make(all.keys().map(func(shape: String) -> Array: return all[shape] + dressed(shape)), all == trees))
+	parent.add_child(rocks)
 	return trunks
 
 

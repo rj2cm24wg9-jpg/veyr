@@ -41,6 +41,7 @@ var safe := 0.0 ## seconds in which nothing hurts: somebody has just pulled us u
 var hands := false ## they are at something, so what holds the arm is no blow
 var open_to_harm := 1.0 ## how much worse a blow is just now
 var home := Vector3.ZERO
+var lowest := -20.0 ## whoever is under this has fallen out of the world and wakes at home; Digging opens the land under it
 
 var _pitch := -0.18
 var _swing := 0.0
@@ -198,7 +199,7 @@ func _physics_process(dt: float) -> void:
 	if live and is_on_floor() and is_on_wall() and want.length() > 0.3:
 		_climb(want.normalized())
 	move_and_slide()
-	if global_position.y < -20.0:
+	if global_position.y < lowest:
 		global_position = home
 		velocity = Vector3.ZERO
 	_attack(live, dt)
@@ -267,17 +268,18 @@ func _attack(live: bool, dt: float) -> void:
 			figure.play_for(&"mine" if holding_pick() else &"light1" if _blow else &"light2", SWING_TIME, HIT_AT)
 
 
-## The moment a swing lands: rock if a pick is held and rock is what it points at, otherwise whatever is in the arc.
+## The moment a swing lands: whoever is in its arc, and if nobody is and a pick is held, the rock it points at.
 func strike() -> void:
-	if holding_pick():
-		var hit := rock_ahead()
-		if not hit.is_empty():
-			mine(hit.position, hit.normal)
-			return
 	var w := _weapon()
+	var met := false
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f.alive() and CombatRules.in_arc(global_position, forward(), f.global_position, float(w.range) + f.radius + 0.35, 0.95):
 			f.take_hit(CombatRules.strike(w.damage, false, progress.power()), global_position)
+			met = true
+	if holding_pick() and not met:
+		var hit := rock_ahead()
+		if not hit.is_empty():
+			mine(hit.position, hit.normal)
 
 
 func rock_ahead() -> Dictionary:
@@ -536,13 +538,13 @@ func to_data() -> Dictionary:
 
 
 func from_data(d: Dictionary) -> void:
-	bag.from_data(d.get("bag", []))
-	progress.from_data(d.get("progress", {}))
-	var p: Array = d.get("pos", [])
-	if p.size() == 3:
+	bag.from_data(SaveGame.part(d, "bag", []))
+	progress.from_data(SaveGame.part(d, "progress", {}))
+	var p: Array = SaveGame.part(d, "pos", [])
+	if p.size() == 3 and p.all(func(n: Variant) -> bool: return n is float and is_finite(n)):
 		global_position = Vector3(p[0], p[1], p[2])
-	yaw.rotation.y = float(d.get("yaw", 0.0))
-	hp = clampf(float(d.get("hp", 100.0)), 1.0, progress.max_hp())
+	yaw.rotation.y = float(SaveGame.part(d, "yaw", 0.0))
+	hp = clampf(float(SaveGame.part(d, "hp", 100.0)), 1.0, progress.max_hp())
 	stamina = progress.max_stamina()
 	mana = progress.max_mana()
-	set_first_person(bool(d.get("first", false)))
+	set_first_person(SaveGame.part(d, "first", false))

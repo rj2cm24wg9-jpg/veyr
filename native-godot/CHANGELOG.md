@@ -48,6 +48,25 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Two controllers on one console:** one that switches off takes nothing from the other, and only the one in use shakes.
 - **The five people** each wear clothes of their own: a quilted coat, a hooded tunic, a leather jerkin, a waistcoat, a laced tunic with a
   sash. The menu's Credits page names whose work they are.
+- **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for a third of a second,
+  and digging, alone or two at once, no longer makes frames late. Counted on a desktop processor, not on a console yet.
+- **Speed, digging:** rock is worked out about four times as fast. The rock looks the same.
+- **Speed, over land:** walking into new land while the console is still loading no longer stops the game until it is done.
+- **Speed, in the log:** once a minute the log says what the longest late frames were late with.
+- **Your journey:** closing the game while your hero lies dead keeps everything you earned; you wake in Hearthfen. A game cut off in
+  the very moment of saving goes on from the newest save. After Start again the old journey cannot come back by itself, and the new one
+  is saved at once. One spoiled part in a save no longer stops the game from starting.
+- **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
+  Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
+- **A cave** to walk into: Moss Hollow, behind a wall of ore that wants a Copper Pick, with a hoard and a rune stone in it and names
+  and warnings as you go in. Fernhollow Burrow and the Bramble Grotto are made as well but cannot be reached yet: they open with
+  Hearthfen's real land.
+- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Settings, Interface,
+  Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
+  bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
+- **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
+  without a button press. A cry or a line half said is not finished on return.
+- **Playing together, the host's network:** "Your world is open again." now waits until the network really is back.
 - **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
   world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
 - **Fighting:** the edges of the picture redden when a blow lands, and beat slowly while your health is low. The healing button takes

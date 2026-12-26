@@ -17,7 +17,7 @@ func test_every_item_has_a_picture() -> void:
 	check(ItemIcon.of("no_such_thing") == null, "and nothing for what is no item")
 
 
-func test_the_bar_tells_hand_worn_and_food() -> void:
+func test_the_bar_tells_hand_and_food() -> void:
 	var m := await start()
 	var bag := m.player.bag
 	bag.stacks = [{"def": "wpn_stone_pick", "count": 1, "equipped": false}, {"def": "wpn_stone_knife", "count": 1, "equipped": false},
@@ -25,24 +25,25 @@ func test_the_bar_tells_hand_worn_and_food() -> void:
 	bag.changed.emit()
 	await frames(2)
 	var bar := m.hud._slots
-	check([0, 1, 2, 3, 4].map(func(i: int) -> String: return said_in(bar.get_child(i))) == ["", "", "×1", "", "×9"], "counts as the web game writes them")
+	check([0, 1, 2].map(func(i: int) -> String: return said_in(bar.get_child(i))) == ["", "", "×1"], "counts as the web game writes them")
+	check([3, 4, 5, 6].all(func(i: int) -> bool: return not (bar.get_child(i).get_node("Picture") as Control).visible), "the shield and the wood stay in the bag")
 	check(not bar.held.is_visible_in_tree(), "empty hands have no name")
 	bag.equip(0)
 	bag.equip(3)
 	await frames(2)
-	var looks := [0, 1, 2, 3].map(func(i: int) -> StyleBox: return (bar.get_child(i) as Control).get_theme_stylebox("panel"))
-	for i in 4:
+	var looks := [0, 1, 2].map(func(i: int) -> StyleBox: return (bar.get_child(i) as Control).get_theme_stylebox("panel"))
+	for i in 3:
 		for k in i:
-			check(looks[i] != looks[k], "in hand, carried, food and worn look different: %d, %d" % [i, k])
+			check(looks[i] != looks[k], "in hand, carried and food look different: %d, %d" % [i, k])
 	check(bar.held.is_visible_in_tree() and said_in(bar.held) == "Stone Pick LB and RB switch", "what comes to hand is named: " + said_in(bar.held))
 	m.player.step_hotbar(1)
 	await frames(2)
 	check(said_in(bar.held).begins_with("Stone Knife"), "and so is the next: " + said_in(bar.held))
 	await frames(170)
 	check(not bar.held.is_visible_in_tree(), "for two and a half seconds")
-	bag.add("mat_wood", 1)
+	bag.add("cons_bandage", 1)
 	await frames(2)
-	check(not bar.held.is_visible_in_tree() and said_in(bar.get_child(4)) == "×10", "other changes do not name it again")
+	check(not bar.held.is_visible_in_tree() and said_in(bar.get_child(2)) == "×2", "other changes do not name it again")
 	await stop(m)
 
 
@@ -50,7 +51,7 @@ func test_seven_pictures_at_every_text_size() -> void:
 	var m := await start()
 	var bag := m.player.bag
 	bag.stacks.clear()
-	for id: String in ["wpn_stone_pick", "wpn_stone_knife", "mat_wood", "mat_fibre", "mat_coal", "mat_flint", "mat_stone"]:
+	for id: String in ["wpn_stone_pick", "wpn_stone_knife", "cons_bandage", "cons_roast", "cons_bread", "cons_draught", "wpn_copper_pick"]:
 		bag.stacks.append({"def": id, "count": 1 if id.begins_with("wpn") else 40, "equipped": false})
 	bag.equip(0)
 	var was: int = Settings.value("hud_scale")
@@ -171,7 +172,7 @@ func test_no_item_makes_the_card_too_tall() -> void:
 		var over: Array[String] = []
 		for id: String in GameData.table("items"):
 			var s := {"def": id, "count": 1, "equipped": false}
-			m.hud._item.tell(s, p.bag.stacks + [s] as Array[Dictionary])
+			m.hud._item.tell(s, p.bag.stacks + [s] as Array[Dictionary], [])
 			await frames(2)
 			if m.hud._panel.size != panel:
 				over.append("%s %s" % [id, m.hud._panel.size - panel])
@@ -184,28 +185,30 @@ func test_a_thing_is_put_on_the_hotbar() -> void:
 	var m := await start()
 	var bag := m.player.bag
 	bag.stacks.clear()
-	for id: String in ["wpn_stone_pick", "mat_wood", "mat_flint", "mat_copper", "mat_fibre", "mat_coal", "cons_bandage", "wpn_stone_knife", "mat_tin"]:
-		bag.add(id, 1)
+	# seven for the bar, with wood, a shield and flint among them; then the knife, a sword, and tin
+	for id: String in ["wpn_stone_pick", "mat_wood", "wpn_copper_pick", "wpn_iron_pick", "arm_stump_shield", "wpn_iron_axe", "wpn_iron_mace", "mat_flint", "wpn_iron_spear", "cons_bandage", "wpn_stone_knife", "wpn_copper_sword", "mat_tin"]:
+		check(bag.add(id, 1) == 1, "room for " + id)
 	bag.equip(0)
-	var order := func() -> Array: return bag.stacks.map(func(s: Dictionary) -> String: return s.def)
+	var bar := func() -> Array: return bag.bar().map(func(i: int) -> String: return bag.stacks[i].def)
+	same(bar.call(), ["wpn_stone_pick", "wpn_copper_pick", "wpn_iron_pick", "wpn_iron_axe", "wpn_iron_mace", "wpn_iron_spear", "cons_bandage"], "seven, and none that is only carried or worn")
 	var card := m.hud._item
 	m.show_screen("bag")
 	await frames(3)
-	for i in 7:
+	for i in 10:
 		await tap(JOY_BUTTON_DPAD_DOWN)
-	same([card._name.text, card._where.text], ["Stone Knife", "Not on the hotbar"], "the eighth thing")
+	same([card._name.text, card._where.text], ["Stone Knife", "Not on the hotbar"], "the eighth of its kind")
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await frames(3)
-	same([order.call().slice(5), card._name.text, card._where.text], [["mat_coal", "wpn_stone_knife", "cons_bandage", "mat_tin"], "Stone Knife", "Hotbar, place 7"], "one push puts it on the last place, still lit")
+	same([bar.call().slice(5), card._name.text, card._where.text], [["wpn_iron_spear", "wpn_stone_knife"], "Stone Knife", "Hotbar, place 7"], "one push puts it on the last place, still lit")
 	check((m.hud._slots.get_child(6).get_node("Picture") as TextureRect).texture == ItemIcon.of("wpn_stone_knife"), "and the bar in play has it")
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await frames(3)
-	same([bag.stacks[5].def, bag.stacks[6].def, card._where.text], ["wpn_stone_knife", "mat_coal", "Hotbar, place 6"], "and further along")
+	same([bar.call().slice(5), card._where.text], [["wpn_stone_knife", "wpn_iron_spear"], "Hotbar, place 6"], "and further along")
 	axis(JOY_AXIS_LEFT_X, -1.0)
 	await frames(2)
 	axis(JOY_AXIS_LEFT_X, -0.9)
 	await frames(2)
-	same(bag.stacks[4].def, "wpn_stone_knife", "one push of the stick is one place")
+	same(bar.call().slice(4), ["wpn_stone_knife", "wpn_iron_mace", "wpn_iron_spear"], "one push of the stick is one place, over the flint between")
 	axis(JOY_AXIS_LEFT_X, 0.0)
 	await frames(3)
 	check(bag.equipped("main").id == "wpn_stone_pick", "what is in the hand stays there")
@@ -215,12 +218,15 @@ func test_a_thing_is_put_on_the_hotbar() -> void:
 	for i in 3:
 		await tap(JOY_BUTTON_DPAD_RIGHT)
 		await frames(3)
-	same([bag.stacks[7].def, card._where.text, legend(m)], ["wpn_stone_knife", "Not on the hotbar", "Equip Hotbar place Back"], "right from the last place is off the bar")
+	same([bar.call().slice(4), card._name.text, card._where.text, legend(m)], [["wpn_iron_mace", "wpn_iron_spear", "cons_bandage"], "Stone Knife", "Not on the hotbar", "Equip Hotbar place Back"], "right from the last place is off the bar, and the next takes it")
+	var was := bag.to_data()
 	await tap(JOY_BUTTON_DPAD_RIGHT)
-	same(bag.stacks[7].def, "wpn_stone_knife", "and no further")
-	var was: Array = order.call()
-	await tap(JOY_BUTTON_DPAD_DOWN)
+	same(bag.to_data(), was, "and no further")
+	m.hud._light(bag.stacks.size() - 1)
+	await frames(2)
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await frames(3)
-	same([order.call(), card._name.text, legend(m)], [was, "Tin Ore", "Back"], "tin is no thing for the bar")
+	same([bag.to_data(), card._name.text, card._where.text, legend(m)], [was, "Tin Ore", "Only weapons, tools and consumables go on the hotbar.", "Back"], "tin is no thing for the bar, and it says why")
+	bag.stacks.append({"def": "cons_bandage", "count": 2, "equipped": false})
+	same([bag.bar().size(), bag.step_to(bag.stacks.size() - 1, -1), bar.call().count("cons_bandage")], [7, -1, 1], "a second heap of the same has no second place")
 	await stop(m)

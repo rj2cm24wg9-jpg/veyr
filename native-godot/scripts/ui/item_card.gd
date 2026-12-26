@@ -66,8 +66,8 @@ func _init() -> void:
 		_bar.add_child(p)
 
 
-## `s` is one of `items`, the bag's own stacks.
-func tell(s: Dictionary, items: Array) -> void:
+## `s` is one of `items`, the bag's own stacks; `bar` is what stands on the hotbar.
+func tell(s: Dictionary, items: Array, bar: Array) -> void:
 	var d := GameData.item(s.def)
 	_picture.texture = ItemIcon.of(s.def)
 	_put(_name, d.name)
@@ -87,12 +87,12 @@ func tell(s: Dictionary, items: Array) -> void:
 	_than.add_theme_color_override("font_color", GearMath.tone(than.get("tone", "")))
 	_put(_does, d.get("passive", ""))
 	_put(_about, GameData.table("item_descriptions").get(s.def, ""))
-	var at := items.find_custom(func(o: Dictionary) -> bool: return is_same(o, s))
-	_put(_where, "Hotbar, place %d" % (at + 1) if at >= 0 and at < Inventory.HOTBAR else "Not on the hotbar")
+	var at := bar.find(s.def)
+	_put(_where, "Hotbar, place %d" % (at + 1) if at >= 0 else ("Not on the hotbar" if Inventory.for_bar(d) else "Only weapons, tools and consumables go on the hotbar."))
 	for i in Inventory.HOTBAR:
 		var p := _bar.get_child(i) as PanelContainer
 		p.add_theme_stylebox_override("panel", _here if i == at else _place)
-		(p.get_child(0) as TextureRect).texture = ItemIcon.of(items[i].def) if i < items.size() else null
+		(p.get_child(0) as TextureRect).texture = ItemIcon.of(bar[i]) if i < bar.size() else null
 
 
 static func _put(l: Label, words: Variant) -> void:

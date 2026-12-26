@@ -432,13 +432,14 @@ func swap() -> void:
 
 
 func step_hotbar(way: int) -> void:
-	var n := mini(Inventory.HOTBAR, bag.stacks.size())
+	var bar := bag.bar()
+	var n := bar.size()
 	var at := 0
-	for i in n:
-		if bag.stacks[i].equipped and GameData.item(bag.stacks[i].def).slot == "main":
-			at = i
+	for k in n:
+		if bag.stacks[bar[k]].equipped and GameData.item(bag.stacks[bar[k]].def).slot == "main":
+			at = k
 	for k in range(1, n + 1):
-		var i := posmod(at + way * k, n)
+		var i := bar[posmod(at + way * k, n)]
 		if GameData.item(bag.stacks[i].def).get("slot", "") == "main":
 			bag.equip(i)
 			return

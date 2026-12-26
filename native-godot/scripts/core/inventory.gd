@@ -8,7 +8,7 @@ signal changed
 const HOTBAR := 7
 const SLOTS := 27
 
-## Each: {def: String, count: int, equipped: bool}. The first seven are the hotbar.
+## Each: {def: String, count: int, equipped: bool}. The hotbar is what bar() says.
 var stacks: Array[Dictionary] = []
 
 
@@ -146,13 +146,32 @@ static func for_bar(d: Dictionary) -> bool:
 	return d.get("kind", "") in ["weapon", "consumable"]
 
 
+## The hotbar: which stacks stand on it, in its order. The first seven things in the bag that may, each kind once.
+func bar() -> Array[int]:
+	var out := _for_bar()
+	out.resize(mini(HOTBAR, out.size()))
+	return out
+
+
+func _for_bar() -> Array[int]:
+	var out: Array[int] = []
+	var seen := {}
+	for i in stacks.size():
+		if not seen.has(stacks[i].def) and for_bar(GameData.item(stacks[i].def)):
+			seen[stacks[i].def] = true
+			out.append(i)
+	return out
+
+
 ## Where one step left (-1) or right (1) along the hotbar takes this stack, or -1 for nowhere. From the backpack the way
-## is left, onto the last place; right from the last place is off the bar again.
+## is left, onto the last place; right from the last place is off the bar again, when something is there to take it.
 func step_to(from: int, way: int) -> int:
-	if from < 0 or from >= stacks.size() or not for_bar(GameData.item(stacks[from].def)):
+	var all := _for_bar()
+	var at := all.find(from)
+	if at < 0 or at >= HOTBAR and way > 0:
 		return -1
-	var to := mini(from + way, HOTBAR - 1) if way < 0 else from + way
-	return -1 if to < 0 or to >= stacks.size() or to > HOTBAR else to
+	var to := mini(at + way, HOTBAR - 1) if way < 0 else at + way
+	return -1 if to < 0 or to >= all.size() else all[to]
 
 
 ## The others keep their order. Says where it is now.

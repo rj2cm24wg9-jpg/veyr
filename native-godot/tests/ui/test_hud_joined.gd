@@ -344,15 +344,15 @@ func test_death_and_waking() -> void:
 func test_the_hotbar_is_the_bag() -> void:
 	var m := await start()
 	var p := m.player
-	for s in p.bag.stacks:
-		check(slot(m, GameData.item(s.def).name) != null, "%s is shown" % s.def)
-	check(slot(m, "Coal") == null, "no coal yet")
-	p.bag.add("mat_coal", 5)
+	for s in p.bag.stacks: # as the web game: no armour, nothing that is only carried
+		check((slot(m, GameData.item(s.def).name) != null) == (GameData.item(s.def).kind in ["weapon", "consumable"]), "%s is shown if it is for the bar" % s.def)
+	check(slot(m, "Roast Meat") == null, "no meat yet")
+	p.bag.add("cons_roast", 2)
 	await frames(2)
-	check(said_in(slot(m, "Coal")).contains("5"), "five coal, picked up: " + said_in(slot(m, "Coal")))
-	p.bag.take("mat_coal", 5)
+	check(said_in(slot(m, "Roast Meat")).contains("2"), "two of it, picked up: " + said_in(slot(m, "Roast Meat")))
+	p.bag.take("cons_roast", 2)
 	await frames(2)
-	check(slot(m, "Coal") == null, "and gone when it is spent")
+	check(slot(m, "Roast Meat") == null, "and gone when it is eaten")
 	var idle := look_of(slot(m, "Stone Pick"))
 	var food := look_of(slot(m, "Bandage"))
 	check(not aims(m), "nothing in hand to aim")
@@ -367,13 +367,15 @@ func test_the_hotbar_is_the_bag() -> void:
 	check(p.holding_pick() and look_of(slot(m, "Stone Pick")) != idle and look_of(slot(m, "Stone Knife")) == idle, "and LB goes back")
 	await use("hotNext")
 	p.bag.take("wpn_stone_knife")
-	for id: String in ["mat_coal", "mat_copper", "mat_flint", "mat_wood", "mat_tin", "mat_iron"]:
-		p.bag.add(id, 1)
+	var more: Array[String] = ["mat_coal", "mat_copper", "wpn_copper_pick", "wpn_copper_sword", "wpn_iron_sword", "wpn_iron_pick", "wpn_iron_axe", "wpn_iron_spear"]
+	for id in more:
+		check(p.bag.add(id, 1) == 1, "room for " + id)
 	await frames(2)
+	check(slot(m, "Coal") == null and slot(m, "Copper") == null, "coal and copper stay in the bag")
 	var shown := 0
 	for i in p.bag.stacks.size():
 		shown += 1 if slot(m, GameData.item(p.bag.stacks[i].def).name) != null else 0
-	check(p.bag.stacks.size() > Inventory.HOTBAR and shown == Inventory.HOTBAR, "seven places, whatever else is carried: %d of %d" % [shown, p.bag.stacks.size()])
+	check(p.bag.stacks.filter(func(s: Dictionary) -> bool: return Inventory.for_bar(GameData.item(s.def))).size() > Inventory.HOTBAR and shown == Inventory.HOTBAR, "seven places, whatever else is carried: %d of %d" % [shown, p.bag.stacks.size()])
 	m.hud.say("", 0.0) # "new recipes", said of what was just picked up, would stand where level and crowns do
 	await use("bag")
 	for s in p.bag.stacks:
@@ -621,6 +623,7 @@ func test_a_kept_journey_comes_back_on_the_screen() -> void:
 	p.progress.crowns = 23
 	p.progress.mark("read")
 	p.bag.add("mat_copper", 4)
+	p.bag.add("cons_roast", 2)
 	p.hp = 61.0
 	same(m.save(), OK, "kept")
 	await stop(m)
@@ -628,7 +631,7 @@ func test_a_kept_journey_comes_back_on_the_screen() -> void:
 	var now := m.player.progress
 	check(now.xp == 130 and await soon(func() -> bool: return reads(m, 61.0, now.max_hp())), "health: %s" % [bars(m)])
 	check(counts(m, now.level(), "Level") and counts(m, 30, "XP") and purse(m, 23), "level, experience and crowns: " + words(m))
-	check(said_in(slot(m, "Copper")).contains("4"), "the bag: " + words(m))
+	check(said_in(slot(m, "Roast Meat")).contains("2") and m.player.bag.count_of("mat_copper") == 4, "the bag: " + words(m))
 	check(words(m).contains("Speak to Tanic"), "the step: " + words(m))
 	Main.saving = false
 	await stop(m)

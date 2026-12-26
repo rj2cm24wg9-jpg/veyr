@@ -11,7 +11,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   The first start takes longer. Xbox Series X|S keep the picture they had. Not yet seen on a console.
 
 - **Pictures of your things:** the hotbar, the bag, chests and crafting show each item's own picture, the same drawings as in the
-  web game. The hotbar is smaller and hides less of the ground: gold is in your hand, a pale edge is worn, green can be used up.
+  web game. The hotbar is smaller and hides less of the ground: gold is in your hand, green can be used up. It holds
+  weapons, tools, food and bandages; armour, wood and ore stay in the bag.
   What you take in hand is named for a moment, with the buttons that change it.
 
 - **Use things from the bag:** A on a bandage uses it, on food eats it; before, nothing happened. The button's word says what it
@@ -21,7 +22,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   does, and in green or red whether it is better or worse than what you wear.
 
 - **Choose your hotbar:** in the bag, left and right move the lit weapon, tool, food or bandage along the hotbar. The card shows the
-  seven places. Right from the last place takes it off. It is saved with the game.
+  seven places. Right from the last place takes it off when an eighth thing waits. It is saved with the game.
 
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.

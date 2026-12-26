@@ -10,11 +10,29 @@ it whole; ask it (Node, from the repository root, nothing to install):
 ```sh
 node native-godot/tools/migration.mjs find weather rain    # is it here already? Always ask before building
 node native-godot/tools/migration.mjs show land-loader     # everything known about a row
-node native-godot/tools/migration.mjs lane 4 missing       # a lane's rows, by state if one is named
-node native-godot/tools/migration.mjs differs 2            # where Godot is not the web game: file and line on both sides
+node native-godot/tools/migration.mjs lane mining missing  # a lane's rows, by state if one is named
+node native-godot/tools/migration.mjs differs mining       # where Godot is not the web game: file and line on both sides
+node native-godot/tools/migration.mjs plan                 # every ticket of the roadmap: how far, whose, after which
+node native-godot/tools/migration.mjs plan 10              # one ticket as a checklist
+node native-godot/tools/migration.mjs plan mining          # all a lane has left to bring over, ticket by ticket
 node native-godot/tools/migration.mjs counts               # how far it is
 node native-godot/tools/migration.mjs --check              # is the map still true? Runs on every push
+node native-godot/tools/migration.mjs join                 # a merge stopped at migration.jsonl: takes both sides' changes
 ```
+
+## The plan
+
+`migration_plan.jsonl` lays the rows over the tickets of the roadmap in Notion, in the order they are picked up. A number such as 10
+is `GB-GODOT-10` there: a planning number, the tracker stays the one list of work. The plan says of each row
+
+- **whose it is.** The lanes are the ones Charlie gave out on 26 Dec 2026, by name. The number in a row's own `lane` is the older
+  division; where the two disagree the plan is right.
+- **which ticket brings it.** Ticket 0 holds what is in the web game and in no ticket, and says which ticket each goes best with.
+  Those are part of the same game too: they need a ticket, or Charlie's word to leave them out.
+- **how its 3D is made**, if it needs a shape: a finished model from Charlie's Drive or from the web game, named; Blender; or code,
+  with the reason. The best result decides, and Drive is looked through first. Register what you use in `ASSETS.md`.
+
+In which order the branches go into `main` is not here: the integration session keeps that.
 
 ## Reading a row
 
@@ -26,6 +44,7 @@ node native-godot/tools/migration.mjs --check              # is the map still tr
 | `web`, `godot` | Where it is on both sides. `trunk` is this tree, `half` the branch `claude/intelligent-feynman-qapok4`, `lane3` the branch `claude/sharp-ritchie-gqzoaf` |
 | `wired`, `test` | Who calls it in the running game, and what proves it. A row may only say `works` with both |
 | `diff` | Where the two are not the same, or where Godot has something nobody asked for. `notes` is what the design notes in Notion say of it: `silent` or `as web`, and the web's value stands; anything else is a value of their own. `by` says who wanted Godot's way. "For Charlie to confirm" stands on a draft page only: leave it as it is, and do not build more on it |
+| `unmerged` | Work on the web game for this row that never went into `main`: branch, commit, files. Look there before writing it again |
 | `plain` | Functions of the web game that touch neither screen nor engine: these can be converted and compared by tool |
 
 **A change is finished when its rows are.** Put a number right: delete its `diff` entry. Decided otherwise: add `"by"` with who, when

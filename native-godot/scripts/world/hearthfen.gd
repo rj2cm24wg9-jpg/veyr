@@ -125,14 +125,39 @@ func _lane(parent: Node3D, at: Vector3, width: float, length: float, turn: float
 	parent.add_child(lane)
 
 
+func _chimneys(flues: Array[Vector3]) -> void:
+	var ribbon := QuadMesh.new()
+	ribbon.size = Vector2(4.0, 4.8)
+	var smoke := ShaderMaterial.new()
+	smoke.shader = preload("res://art/dusk/hearth_smoke.gdshader")
+	ribbon.material = smoke
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = ribbon
+	batch.instance_count = flues.size()
+	for i in flues.size():
+		batch.set_instance_transform(i, Transform3D(Basis.IDENTITY, flues[i]))
+	var plumes := MultiMeshInstance3D.new()
+	plumes.multimesh = batch
+	plumes.extra_cull_margin = 3.0
+	plumes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plumes.visibility_range_end = 56.0
+	add_child(plumes)
+
+
 func _village() -> void:
+	var flues: Array[Vector3] = []
 	# x, z, width, depth, turn, thatch
 	for h: Array in [
 		[-12, -13, 6.2, 4.6, PI / 2 + 0.25, true], [-11.5, 10, 7, 5, PI / 2 - 0.08, false], [-18.5, -1, 5.4, 4.4, PI / 2 + 0.15, true],
 		[-19, 16.5, 6, 4.6, PI / 2 + 0.55, true], [14.5, -7, 6, 4.8, -PI / 2 - 0.12, false], [20.5, 7.5, 5.2, 4.4, -PI / 2 + 0.3, true],
 		[12, 19.5, 5.6, 4.4, PI + 0.2, true], [-8.5, 23, 4.2, 3.8, PI - 0.4, false],
 	]:
-		Kit.house(self, GameData.from_web(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
+		var house := Kit.house(self, GameData.from_web(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
+		# Kit.house places its chimney cap 5.4 metres above the foundation.
+		if h[5]:
+			flues.append(house.transform * Vector3(h[2] * 0.32, 5.38, -0.5))
+	_chimneys(flues)
 	_approach()
 	# the bell with no rope
 	for s: float in [-1.1, 1.1]:

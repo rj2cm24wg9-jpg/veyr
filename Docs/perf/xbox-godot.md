@@ -11,11 +11,11 @@ Measured on 26 December 2026. Series S and One play on the preset `performance` 
 
 | In the tables | What it is |
 | --- | --- |
-| **Package 1** | Map, sound, crash fixes (`ee32a1a61`) and caves (`d34b22aae`) joined: the scripts of main `6be351df8` with the caves. Without the controller, save and quest panel fixes, which may still come into it |
+| **Package 1** | Map, sound, crash fixes (`ee32a1a61`) and caves (`d34b22aae`) joined: the scripts of main `6be351df8` with the caves. Without the fixes for the controller, saves and playing together that also go into it. If the caves stay out, only their rows fall away, and the start is shorter |
 | cheaper HUD | `f9f7e6d46`, on package 1 before the caves could be walked into (`cab853c23`) |
 | new look | `claude/vibrant-mayer-bxok4k`, `e4434061c`, on the same |
 | playing together | `claude/sharp-archimedes-g0u5b1`, `630f564bd` |
-| speed | `claude/amazing-mendel-9nl1rm`, `f20e2510b`, on playing together |
+| speed | `claude/amazing-mendel-9nl1rm`, on playing together: counts at `f20e2510b`, times at `ed877bc8a` |
 | new land | `claude/loving-bohr-rwn9zy`, `b64bd8812`, on playing together |
 
 Every join was a throwaway copy.
@@ -23,8 +23,9 @@ Every join was a throwaway copy.
 ## In short
 
 1. **What is missing is a console's own numbers.** Three minutes of play and one file, next section.
-2. **Digging in the copper hill makes one long frame at every blow**, 15 to 21 ms here. The speed branch brings it down to 5. It is not
-   in package 1 and cannot be picked onto it as it stands. Digging in the grass, new with the caves, does not do this.
+2. **Digging in the copper hill makes one long frame at every blow**, 15 to 21 ms here. The speed branch, meant for package 2, brings
+   it down to 4 and the world's start to a third. Most of that is one file, which also works on main by itself, see below. Digging in
+   the grass, new with the caves, does not do this.
 3. **Opening Credits stops the game for about a tenth of a second.** The cheaper HUD opens it in 10 ms. It also takes 11 to 16
    draw calls off play and 10 to 56 off the pages: Controls 121 to 65, Credits 59 to 14.
 4. **The caves cost the village nothing.** Inside Moss Hollow it is 64 + 45 draw calls on S and One and 79 + 86 on X, half of the
@@ -48,7 +49,7 @@ graphics driver refused the shader"; the Direct3D 12 lane wants that file.
 | --- | --- |
 | middle frame | 16.7 ms is 60 frames a second |
 | slowest 1%, worst, late | the hitches ("worst" and memory are in the file only) |
-| graphics card | Over 15 ms for a second, and the game makes its picture smaller. **If it stays at 0.0, the picture never adapts.** No log from Direct3D 12 has shown it above 0.0 yet |
+| graphics card | Over 15 ms for a second, and the game makes its picture smaller. **If it stays at 0.0, the picture never adapts.** Direct3D 12 can tell it: 19.0 ms with a software card (`xbox-native`, run 51910294340). Whether a console does is not known |
 | scripts | **Not the scripts' time**, see below. The corner adds physics to it |
 | draws | with the HUD's own |
 | memory | of the 5 GB that a Game may use |
@@ -109,33 +110,50 @@ surfaces (X: 42) and 4 for the HUD, and 31 (37) finer ones beside the picture. A
 program of the kind that is made while drawing. It does make one for the HUD when Controls is first opened, and one (X: two) for a
 surface, which is new with the caves: on S and One it comes with the first blow in the grass.
 
+The new look makes 50 for surfaces before the curtain is gone on S and One, where package 1 makes 29, and 39 finer ones. After it, all
+the way to Cookie, only the one for Controls.
+
 ## What holds the main thread
 
 Not drawn, at 60 frames a second: the longest frame of each step in ms, middle of three runs (package 1: six). The middle frame is
 0.4 to 3.4 ms everywhere, and all other steps stay under 17 ms. The machine was slower for the first three columns than for the last
-three (one version, digging in the hill: 22 and 15), so compare within each half.
+three (one version, digging in the hill: 22 and 15), so compare within each half. "And speed" was timed later than its neighbours, on
+a slower machine still: "playing together" then started in 600 ms, not 490.
 
 | | Package 1 | cheaper HUD | new look | playing together | and speed | and the new land |
 | --- | --- | --- | --- | --- | --- | --- |
-| Digging in the copper hill, twelve blows | 21 | 20 | 20 | 15 | **5** | 15 |
+| Digging in the copper hill, twelve blows | 21 | 20 | 20 | 15 | **4** | 15 |
 | of its 320 frames, over 5 ms | 31 | 30 | 31 | 30 | **0** | 30 |
 | Digging in the grass, twelve blows | 6 | | | | | |
 | Walking into Moss Hollow | 10 | | | | | |
-| Credits opens | 91 | **10** | 104 | 89 | 85 | 87 |
-| The noticeboard opens | 14 | **7** | 19 | 12 | 11 | 12 |
-| Options opens | 6 | 7 | 6 | 13 | 13 | 15 |
-| The first knife made | 12 | 10 | 11 | 11 | 12 | 11 |
-| The world is put together, once (five runs) | 640, before the caves 540 | 550 | 690 | 490 | 780 | 665 |
+| Credits opens | 91 | **10** | 104 | 89 | 92 | 87 |
+| The noticeboard opens | 14 | **7** | 19 | 12 | 12 | 12 |
+| Options opens | 6 | 7 | 6 | 13 | 14 | 15 |
+| The first knife made | 12 | 10 | 11 | 11 | 14 | 11 |
+| The world is put together, once (five runs) | 640, before the caves 540 | 550 | 690 | 490 | **200** | 665 |
 
 Where it goes: Credits, half of it in `hud.gd` `_text`, one label for every line, made anew each time. Digging, `dig_mesher.gd`
 `build` and `dig_field.gd`.
+
+**One file does most of it.** The speed branch's `dig_mesher.gd` was put, alone, into main `1a765b4f7` and into package 1 with its
+caves; old and new file in turn, three runs each:
+
+| Longest frame, ms | Main | with the file | Package 1 with the caves | with the file |
+| --- | --- | --- | --- | --- |
+| Digging in the copper hill | 19 | **8** | 23 | **10** |
+| of its 320 frames, over 8.3 ms | 30 | 0 | 30 | 5 |
+| The world is put together | 540 | **240** | 690 | **330** |
+
+The rock is the same to the last bit: 164 chunks of the hill and of the land over the caves, untouched and dug, 75,000 vertices. On
+main with the file, all 26 parts of `tests/run.sh` pass, the sound part in a run of its own. The file already holds what the caves
+added to it, so where the two meet in a join, the speed branch's side is the right one, whole.
 
 **Threads that share one object hold each other up.** At the start, worker threads and the main thread shape the copper hill's 48
 chunks through one shared `DigField`: 1,120 ms of work over all threads, against 165 ms when one thread does it alone. The likely
 reason is that the engine counts who holds a shared object, and every call on it changes that count. In a bare test, 400,000 calls a
 thread through one object took 41 ms with one thread, 368 with two and 652 with four; with an object each, 33, 71 and 309. Giving
-each job a copy (`j.rock = field.still()`) took the speed branch's start from 780 ms to 440. The land's jobs and the caves' read one
-shared object too; what that costs there has not been measured.
+each job a copy (`j.rock = field.still()`) took the speed branch's start from 780 ms to 440; the branch does so now, and with its
+faster shaper it is at 200. The land's jobs and the caves' read one shared object too; what that costs there has not been measured.
 
 ## The first start is slower than the next
 
@@ -158,12 +176,12 @@ the Windows editor and
 
 | | |
 | --- | --- |
-| Integration | The late-frame log (`e0fa9c8b7`) would make the first console test tell far more. On package 1 it conflicts in `curtain.gd` only, tests and changelog aside; the digging fix in `dig_field.gd` and `dig_site.gd`. Their lane has to bring them over |
+| Integration | Speed is for package 2. In that join: its `dig_mesher.gd` whole. Its late-frame log (`e0fa9c8b7`) makes a console test tell far more. By itself it meets main `7f5fd35f9` in `curtain.gd` only, tests and changelog aside |
 | Graphics | The grass is the first place to save. On S and One the new look has more than twice the visible triangles that package 1 has on X |
 | Mining | The first blow in the grass makes a program that could be made behind the curtain. The new land brings 1.4 to 3.2 times the shadow triangles. If making land is slow, try giving each job its own copy of what it reads |
 | TV HUD and menus | On the line for playing together, opening Settings takes twice as long as on main's |
 | Build pipeline | Baking shaders needs a Windows job with a screen |
-| Direct3D 12 | The first console log shows whether "graphics card" is ever above 0.0 |
+| Direct3D 12 | The first console log shows whether "graphics card" is above 0.0 there too |
 
 ## Doing it again
 

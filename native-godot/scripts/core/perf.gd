@@ -10,6 +10,10 @@ const GPU_ROOM := 0.90 ## the graphics card may use this much of a frame before 
 const GPU_SPARE := 0.62 ## under this it gets larger again
 const DOWN_AFTER := 1.0
 const UP_AFTER := 8.0
+## Godot's Compatibility renderer on OpenGL ES (an Xbox One) has no clock on the graphics card. There the frames themselves say it.
+const LATE_FRAME := 1.15 ## of a frame's time; more than this for a while is a picture too large
+const STEADY_FRAME := 1.05
+const TRY_LARGER_AFTER := 60.0 ## doubled each time the larger picture turned out too much
 
 var scale_now := 1.0
 var late := LateFrames.new()
@@ -26,6 +30,10 @@ var _drawn := DisplayServer.get_name() != "headless"
 var _told := false ## the graphics card has said how long it needs
 var _high := 0.0
 var _low := 0.0
+var _frame := 0.0 ## a frame's usual length, for a card without a clock
+var _try_after := TRY_LARGER_AFTER
+var _tried := false ## the last step was one up
+var _compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 var _since_log := 0.0
 var _since_draw := 0.0
 var _label := Label.new()
@@ -74,7 +82,10 @@ func _process(_dt: float) -> void:
 	_cpu = lerpf(_cpu, RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu(), 0.1)
 	_scripts = lerpf(_scripts, late.scripts if _drawn else Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1)
 	_physics = lerpf(_physics, late.physics if _drawn else Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1)
-	_hold(ms / 1000.0)
+	if _drawn and _compatibility and card <= 0.0:
+		_hold_by_frames(ms)
+	else:
+		_hold(ms / 1000.0)
 	_since_log += ms / 1000.0
 	if _since_log > LOG_SECONDS:
 		_since_log = 0.0
@@ -111,12 +122,33 @@ func _hold(dt: float) -> void:
 		set_picture(minf(scale_now + STEP, p.high))
 
 
+## The same without the card's own time. A frame that waits for the screen never looks short, so a larger picture is only ever a try.
+func _hold_by_frames(ms: float) -> void:
+	var p := Settings.preset()
+	var budget := 1000.0 / float(p.fps)
+	ms = minf(ms, budget * 4.0) # one long hitch is not a picture too large
+	_frame = lerpf(_frame, ms, 0.1)
+	var dt := ms / 1000.0
+	# a smaller picture does not help scripts and physics that are late themselves
+	_high = _high + dt if _frame > budget * LATE_FRAME and _scripts + _physics < budget * 0.6 else 0.0
+	_low = _low + dt if _frame < budget * STEADY_FRAME else 0.0
+	if _high > DOWN_AFTER and scale_now > float(p.low) + 0.001:
+		if _tried:
+			_try_after *= 2.0
+		_tried = false
+		set_picture(maxf(scale_now - STEP, p.low))
+	elif _low > _try_after and scale_now < float(p.high) - 0.001:
+		_tried = true
+		set_picture(minf(scale_now + STEP, p.high))
+
+
 func set_picture(to: float) -> void:
 	_high = 0.0
 	_low = 0.0
 	scale_now = to
 	var view := get_tree().root
-	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if to >= 0.999 else Viewport.SCALING_3D_MODE_FSR
+	# the Compatibility renderer has no FSR and warns when asked for it
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if to >= 0.999 or _compatibility else Viewport.SCALING_3D_MODE_FSR
 	view.scaling_3d_scale = to
 
 

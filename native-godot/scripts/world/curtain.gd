@@ -3,7 +3,7 @@ extends CanvasLayer
 ## What stands before the world while it is being made ready. The first picture of a land makes the graphics card's
 ## programs for everything in it, which holds the game still; the far hills arrive a little later. The curtain is drawn
 ## first, alone, so that this wait has a picture, and it lifts when the land stands. Behind it everything a first fight
-## would draw for the first time is drawn once, so that the first blow does not stop the game.
+## or a friend's coming would draw for the first time is drawn once, so that neither stops the game.
 
 signal lifted
 
@@ -24,6 +24,7 @@ var _rehearsed := 0.0
 var _lifting := false
 var _face := Control.new()
 var _props: Node3D
+var _friend: Friend
 
 
 ## `is_ready` answers whether the land stands; `eye` is the camera the world is seen through.
@@ -78,9 +79,11 @@ func _process(dt: float) -> void:
 		_rehearsed = _waited
 		_rehearse()
 	elif _drawn > ALONE + 1:
-		_calm = _calm + 1 if _ready_yet.call() else 0
+		var drawn := _friend_stands()
+		_calm = _calm + 1 if _ready_yet.call() and drawn else 0
 	if _calm >= CALM and _waited - _rehearsed > SHORTEST or _waited > LONGEST:
 		_lifting = true
+		_friend = null
 		if _props:
 			_props.queue_free()
 
@@ -100,6 +103,21 @@ func _rehearse() -> void:
 	var glow := OmniLight3D.new()
 	glow.omni_range = 5.0
 	_props.add_child(glow)
+	# a friend in armour, as one comes to play, with their ring and their name. Every suit is drawn by the same programs
+	_friend = Friend.new()
+	_friend.who = "-"
+	_friend.dress = [PackedInt32Array([-1, -1, -1, -1, -1, -1]), "lllll", "", ""]
+	_props.add_child(_friend)
+	_friend.collision_layer = 0
+
+
+## Keeps them there, for a friend who says nothing is soon not drawn. True once they are dressed.
+func _friend_stands() -> bool:
+	if _friend == null:
+		return true
+	var at := _props.global_position
+	_friend.hear(PackedFloat32Array([at.x, at.y - 1.0, at.z, 0.0, 1.0, 1.0, 0.0, 0.0]))
+	return _friend.visible and _friend.figure.ready_to_show()
 
 
 ## Dusk over a ridge of pines, the same every time.

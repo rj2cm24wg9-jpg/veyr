@@ -75,14 +75,14 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _start(name_: String) -> Far:
+func _start(name_: String, drawn := false) -> Far:
 	var c := Far.new()
 	c.name = name_
 	c.folder = "user://perf_%d_%s" % [OS.get_process_id(), name_]
 	_sweep(c.folder)
-	var args: Array = ["--headless"]
+	var args: Array = ["--rendering-driver", "vulkan", "--resolution", "640x360"] if drawn else ["--headless"]
 	if OS.has_feature("editor"): # a packed game begins with this scene, see packed.sh
-		args.append_array(["--path", ProjectSettings.globalize_path("res://"), "res://tests/perf/measure/two_consoles.tscn"])
+		args.append_array(["--path", ProjectSettings.globalize_path("res://"), scene_file_path])
 	args.append_array(["--", "console", "name=" + name_, "folder=" + c.folder, "port=%d" % _port, "find=%d" % (_port + 1), "line=%d" % _server.get_local_port()])
 	c.pid = OS.create_process(OS.get_executable_path(), args, false)
 	var end := Time.get_ticks_msec() + 60000
@@ -118,13 +118,14 @@ func _measure(name_: String, seconds := SECONDS, doing := Callable()) -> void:
 		_rows.append(r)
 
 
-func _until(c: Far, holds: Callable) -> void:
+func _until(c: Far, holds: Callable, what := "see", last := true) -> void:
 	var end := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < end:
-		if holds.call(c.ask(["see"])):
+		if holds.call(c.ask([what])):
 			return
 		OS.delay_msec(25)
-	push_error("%s never got there" % c.name)
+	if last:
+		push_error("%s never got there" % c.name)
 
 
 func _together() -> void:

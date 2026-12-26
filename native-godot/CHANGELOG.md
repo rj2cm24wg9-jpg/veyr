@@ -35,8 +35,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   free recordings play in their place.
 - **Speed:** the picture's size and detail follow the console's own frame time.
 - **Speed, playing together:** coming into a friend's world and going home again no longer stop the game for half a second, and
-  digging, alone or two at once, no longer makes frames late. The game is ready to start in a third of the time. Counted with two
-  games on a desktop processor, not on a console yet (`tests/perf/measure`).
+  digging, alone or two at once, no longer makes frames late, also while the console is busy loading. The game is ready to start in a
+  third of the time. Counted with two games on a desktop processor, not on a console yet (`tests/perf/measure`).
+- **Speed, first sight:** the first friend to come, and the first armour anybody puts on, no longer hold the picture still: what the
+  graphics card needs for them is made behind the title picture.
 
 ## 0.2.9.0 and before
 

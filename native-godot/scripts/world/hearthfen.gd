@@ -33,7 +33,7 @@ var digging: Vector3
 var lid: Vector3
 var lookout: Vector3
 var board: Vector3
-var tanic: Vector3
+var tanic: Vector3 ## where he is just now: Story walks him
 var well: Vector3
 var forge: Vector3
 var grass: Grass
@@ -53,7 +53,7 @@ func _init() -> void:
 	forge = GameData.from_web(FORGE_AT.x, FORGE_AT.y)
 	var stop: Dictionary = GameData.npc("tanic").stops[0]
 	tanic = GameData.from_web(stop.x, stop.z)
-	for item: String in ["mat_flint", "mat_wood", "mat_fibre"]:
+	for item: String in ["mat_flint", "mat_wood", "mat_fibre", "mat_copper"]:
 		for row: Dictionary in GameData.rows("gather_nodes"):
 			if row.zone == "over" and row.item == item and Vector2(row.x, row.z).length() < HALF:
 				nodes.append(GatherNode.make(row))
@@ -114,11 +114,8 @@ func _village() -> void:
 	add_child(VillageLook.new())
 	for h: Array in HOUSES:
 		Kit.block(self, Vector3(h[2], EAVES, h[3]), GameData.from_web(h[0], h[1]) + Vector3(0, EAVES / 2, 0), float(h[4]) + PI)
-	Kit.block(self, Vector3(2.6, 3.6, 0.4), bell + Vector3(0, 1.8, 0))
 	Kit.block(self, Vector3(2, 1.2, 2), well + Vector3(0, 0.6, 0))
 	Kit.block(self, Vector3(1.6, 1.4, 2.2), forge + Vector3(0, 0.7, 0))
-	# the miner's wife, behind a table laid for two
-	_stand(Folk.make("edda", 1.68, "wife"), wife, PI / 2)
 	# palisade, open where the roads pass
 	for i in range(0, 210, 3):
 		var a := TAU * i / 210.0
@@ -134,17 +131,15 @@ static func blocked(at: Vector2) -> bool:
 		var q := Basis(Vector3.UP, float(h[4]) + PI).inverse() * Vector3(at.x - home.x, 0, at.y - home.z)
 		if absf(q.x) < float(h[2]) / 2 + 0.3 and absf(q.z) < float(h[3]) / 2 + 0.3:
 			return true
-	for c: Vector3 in [Vector3(-4.5, 3, 1.5), Vector3(WELL_AT.x, WELL_AT.y, 1.6), Vector3(FORGE_AT.x, FORGE_AT.y, 0.7), Vector3(BOARD_AT.x, BOARD_AT.y, 1.4)]:
+	for c: Vector3 in [Vector3(WELL_AT.x, WELL_AT.y, 1.6), Vector3(FORGE_AT.x, FORGE_AT.y, 0.7), Vector3(BOARD_AT.x, BOARD_AT.y, 1.4)]:
 		if at.distance_to(-Vector2(c.x, c.y)) < c.z:
 			return true
 	return false
 
 
-## The noticeboard, and Tanic at the mouth of Workshop lane.
+## The noticeboard.
 func _board() -> void:
 	Kit.block(self, Vector3(2.1, 2.4, 0.3), board + Vector3(0, 1.2, 0), BOARD_TURN)
-	_stand(Folk.make("tanic", GameData.table("npc_plans").tanic.height), tanic, PI + float(GameData.npc("tanic").stops[0].face))
-	Kit.block(self, Vector3(0.7, 1.9, 0.7), tanic + Vector3(0, 0.95, 0))
 
 
 ## The wood round the village, every tree and bush where the browser game has it, but where this floor needs the room: the
@@ -193,13 +188,6 @@ func _lookout() -> void:
 		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
 	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
 	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0, 0.0, &"lamps")
-
-
-## Somebody who stays where they are.
-func _stand(who: Folk, at: Vector3, turn: float) -> void:
-	who.position = at
-	who.rotation.y = turn
-	add_child(who)
 
 
 static func figure(parent: Node3D, at: Vector3, cloth: Color, turn := 0.0) -> Node3D:

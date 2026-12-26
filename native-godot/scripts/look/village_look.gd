@@ -2,11 +2,8 @@ class_name VillageLook
 extends Node3D
 ## Hearthfen as it is seen: houses, forge, well, market, palisade and all that lies about, cut into squares of the ground so
 ## that each is one draw; smoke from its chimneys; and the solid things among it that Hearthfen does not already block.
-## tools/look/village.ts makes the shapes from the browser game's own builders, on the same places.
+## What The Second Bell shows, moves or hides is SecondBell's (scripts/story). tools/look/village.ts makes the shapes from the browser game's own builders, on the same places.
 
-const WAITS: Array[String] = ["hand", "bowl"] ## what of the story's things is not there until it shows them
-
-var story: Dictionary[String, MeshInstance3D] = {}
 var lamplight: Lamplight
 var fires: Array[OmniLight3D]
 
@@ -17,13 +14,6 @@ func _init() -> void:
 		if k.begins_with("hearthfen_"):
 			Look.put(self, Look.mesh("village", k), Transform3D(), Look.fabric())
 	var notes: Dictionary = (load("res://art/world/village.json") as JSON).data
-	# what the story shows or hides: the second bowl, the hand on the bell, the old digging, the lid in the ruts
-	for k: String in notes.story:
-		var p: Array = notes.story[k]
-		if k != "stool":
-			story[k] = Look.put(self, Look.mesh("village", "bell_" + k), Transform3D(Basis(Vector3.UP, p[3]), Vector3(p[0], p[1], p[2])), Look.fabric())
-			story[k].name = "Bell_" + k
-			story[k].visible = k not in WAITS
 	# Corrin wants hide one day and copper the next, by the calendar
 	Look.signs().set_shader_parameter(&"copper", float(int(Time.get_unix_time_from_system() / 86400.0) % 2))
 	Look.put(self, Look.mesh("village", "signs"), Transform3D(), Look.signs()).name = "Signs"

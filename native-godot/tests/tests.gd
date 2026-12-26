@@ -494,14 +494,9 @@ func test_first_ore_is_answered() -> void:
 	for i in 8:
 		m.player.mine(m.world.site.to_global(Vector3(at) * DigField.CELL), Vector3.UP)
 	check(m.player.progress.beats.has("knocks"), "three knocks")
-	m.player.global_position = m.world.digging
-	check(m._near().has("act"), "the old digging can be looked at")
-	m._near().act.call()
-	m.player.global_position = m.world.lid
-	m._near().act.call()
-	m.player.global_position = m.world.wife + Vector3(-1.5, 0, 0)
-	m._near().act.call()
-	check(m.player.progress.beats.has("home"), "the lid comes home")
+	check(not m.second_bell.slipped(), "and the bank still holds")
+	await frames(345)
+	check(m.second_bell.slipped(), "until it slips")
 	await stop(m)
 
 

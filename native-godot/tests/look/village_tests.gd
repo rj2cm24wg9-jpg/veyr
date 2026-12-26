@@ -169,13 +169,39 @@ func test_the_signs_take_the_sun() -> void:
 	w.free()
 
 
-## What the story shows later is not there from the start; what lies about from the start is.
-func test_the_storys_things_wait() -> void:
-	var w := await _village()
-	var look: VillageLook = w.find_child("VillageLook", false, false)
-	check(not look.story.hand.visible and not look.story.bowl.visible, "the hand on the bell and the second bowl")
-	check(look.story.digging.visible and look.story.lid.visible, "the old digging and the lid are to be found")
-	w.free()
+## The Second Bell's things are SecondBell's own: the village draws the bell's frame and the cut rope, and nothing in the places
+## where the bell swings, her table is laid, the chalk hand shows or the lid lies.
+func test_the_storys_things_stand_once() -> void:
+	var m: Main = await start()
+	var set_: Dictionary = GameData.story.set
+	var spot := func(p: Array) -> Vector3: return GameData.from_web(p[0], p[2]) + Vector3(0, p[1], 0)
+	var bell: Vector3 = spot.call(set_.bell)
+	var table := GameData.from_web(set_.table[0], set_.table[1]) + Vector3(0, 0.76, 0)
+	var round_ := {"bell": [bell + Vector3(0, -0.5, 0), 0.3], "table": [table, 0.3], "lid": [m.world.lid, 0.4]}
+	var frame := 0
+	for n: Node in m.world.find_child("VillageLook", true, false).get_children():
+		if n is MeshInstance3D:
+			for v: Vector3 in n.global_transform * (n.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				frame += int(Vector2(v.x - bell.x, v.z - bell.z).length() < 1.8)
+				for k: String in round_:
+					if v.distance_to(round_[k][0]) < round_[k][1]:
+						check(false, "the village has a corner of the %s at %s" % [k, v])
+	check(frame > 100, "the bell hangs in a frame: %d corners" % frame)
+	var tale: SecondBell = m.find_children("*", "SecondBell", true, false)[0]
+	check(not tale._parts.has("frame"), "the story brings no second frame")
+	check(tale._bell.visible and tale._bell.global_position.distance_to(bell) < 0.05, "and hangs the bell in it")
+	for post: Array in set_.posts:
+		check(_solid(m, GameData.from_web(post[0], post[1]) + Vector3(0, 0.6, 0), 0.05), "the bell is solid")
+	# the wife's table stands before her own house, turned with it, and there is room for her behind it
+	var home := GameData.from_web(-18.5, -1.0) + Basis(Vector3.UP, PI / 2 + 0.15 + PI) * Vector3(-1.6, 0.5, 4.2)
+	check(home.distance_to(Vector3(table.x, 0.5, table.z)) < 0.05 and _solid(m, home, 0.2), "her table is solid")
+	var laid: MeshInstance3D = tale._parts.laid_table
+	var seen := 0
+	for v: Vector3 in laid.global_transform * (laid.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		seen += int(Vector2(v.x - home.x, v.z - home.z).length() < 0.8 and v.y > 0.7 and v.y < 1.05)
+	check(laid.visible and seen > 60, "her table is laid: %d points on it" % seen)
+	check(m.world.wife.distance_to(home) < 1.7, "she stands at it, %.2f m from its middle" % m.world.wife.distance_to(home))
+	await stop(m)
 
 
 ## What a thing is made of decides how it is drawn: scans for walls, roofs and wood; none for what is plain, of cloth or of iron.
@@ -243,3 +269,12 @@ func _village() -> Hearthfen:
 	add_child(w)
 	await frames(3)
 	return w
+
+
+func _solid(m: Main, at: Vector3, r: float) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := SphereShape3D.new()
+	s.radius = r
+	q.shape = s
+	q.transform.origin = at
+	return not m.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()

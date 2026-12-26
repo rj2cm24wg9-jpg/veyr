@@ -53,6 +53,7 @@ func _initialize() -> void:
 			begin(0)
 			beard()
 		tailor()
+		fit_cuffs()
 		if ResourceSaver.save(data,target.path_join(who+".res"),ResourceSaver.FLAG_COMPRESS)!=OK:
 			quit(1)
 			return
@@ -220,6 +221,28 @@ func tube(a:Vector3,b:Vector3,rows:Array,j:int,k:int,dye:=0,n:=12) -> void:
 	for r in rows:
 		profile.append([a.lerp(b,r[0]),r[1]*bulk,r[2]*bulk,j,k,r[3],r[4]])
 	weave(profile,n,dye,(profile[-1][0]-profile[0][0]).normalized(),0.026)
+
+# A gauntlet replaces most of the forearm. Draw only the wrist end of
+# the sleeve in beneath it, keeping the elbow seam closed in mixed sets.
+func fit_cuffs() -> void:
+	var ids:=PackedInt32Array()
+	var tucked:=PackedVector3Array()
+	var marks:=PackedByteArray()
+	for s in range(0,skin.sections.size(),3):
+		if skin.sections[s]!=12: continue
+		var first:int=skin.sections[s+1]
+		for i in range(first,first+skin.sections[s+2]):
+			var arm:int=skin.bones[4*i]
+			var elbow:Vector3=data.rests[arm+1]
+			var wrist:Vector3=data.rests[arm+2]
+			var p:Vector3=fit.at[i]
+			var along:float=(p-elbow).dot(wrist-elbow)/elbow.distance_squared_to(wrist)
+			if along<=.14: continue
+			ids.append(i)
+			tucked.append(p.lerp(elbow.lerp(wrist,along),.55*smoothstep(.14,.47,along)))
+			marks.append_array([0,0,0,0])
+	for letter in ["l","i","s","h","g","b","z","v","o"]:
+		fit.ways[StringName("12:hands-"+letter)]=[ids,tucked,marks]
 
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests

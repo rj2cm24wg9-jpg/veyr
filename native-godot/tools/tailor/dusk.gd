@@ -18,6 +18,9 @@ var bulk: float
 var part: int
 var section: int
 var swatches: Array[Vector2i]
+var panel: Vector2i
+# Height along the fabric at each ring, from the bound hem to the shoulders.
+const WEFT := [0.0,.036,.09,.46,.73,.91,1.0]
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -124,7 +127,18 @@ func reserve_swatches() -> bool:
 	for y in range(1,15):
 		for x in range(1,15):
 			if not used.has(Vector2i(x,y)): swatches.append(Vector2i(x,y))
-			if swatches.size()==PAINT.size(): return true
+			if swatches.size()==PAINT.size(): break
+		if swatches.size()==PAINT.size(): break
+	if swatches.size()!=PAINT.size(): return false
+	for tile in swatches: used[tile]=true
+	for y in range(1,13):
+		for x in range(1,13):
+			var clear:=true
+			for i in 9:
+				if used.has(Vector2i(x+i%3,y+i/3)): clear=false
+			if clear:
+				panel=Vector2i(x,y)
+				return true
 	return false
 
 func pigment_uv(pigment:int,u:float,v:float) -> Vector2:
@@ -156,7 +170,53 @@ func atlas(who:String,suffix:String,m:Resource) -> bool:
 					for x in tile.size.x:
 						var thread:=.028*cos(.44*x+.7*y)+.04*sin(.22*y-.07*x)+.025*cos(.13*x)
 						image.set_pixelv(tile.position+Vector2i(x,y),Color(c.r*(1+thread),c.g*(1+thread),c.b*(1+thread)))
+		paint_panel(image,suffix)
 	return image.save_webp(target.path_join(file),true)==OK
+
+# One continuous piece of cloth across the whole back. The light still
+# comes from the scene. Only the gathers and the thread relief are baked.
+func paint_panel(image:Image,suffix:String) -> void:
+	var unit:=image.get_width()/16
+	var area:=Rect2i(panel*unit,Vector2i.ONE*(3*unit))
+	if suffix=="normal":
+		image.fill_rect(area,Color("8080ff"))
+		return
+	var wool:=Color(PAINT[embroidery(3,2)]).lerp(Color(PAINT[embroidery(3,3)]),.45)
+	var gold:=Color(PAINT[5])
+	var copper:=Color(PAINT[4])
+	var dusk:=Color("35263f")
+	var moss:bool=data.who==&"edric"
+	var accent:=Color(PAINT[3]) if moss else copper
+	for y in area.size.y:
+		var v:=clampf((float(y)/unit-.15)/2.7,0,1)
+		var row:=0
+		while row<WEFT.size()-2 and v>=WEFT[row+1]: row+=1
+		for x in area.size.x:
+			var u:=clampf((float(x)/unit-.15)/2.7,0,1)
+			var side:=minf(u,1-u)
+			var border:=minf(side,1.35*v)
+			var ridge:=absf(border-.052)
+			# Lozenge chain inside two parallel lines of couching.
+			var along:=v*13 if side<1.35*v else u*10
+			var diamond:=absf(ridge/.019+absf(fposmod(along,1)-.5)*2-1)
+			var stitch:=minf(absf(ridge-.027),diamond*.015)
+			var thread:=1.0-smoothstep(.002,.006,stitch)
+			var fold:=.5+.5*cos(8*PI*u+.35*sin(6*(.792+.676*v))*4*u*(1-u))
+			var occlusion:=.22*fold+.32*smoothstep(.81,1,v)
+			var at:=area.position+Vector2i(x,y)
+			if suffix=="orm":
+				image.set_pixelv(at,Color(1-.45*occlusion,.92-.4*thread,0))
+				continue
+			# Edric uses moss yarn for his stepped device instead of gold.
+			var yarn:=embroidery(row,mini(7,int(side*16)))
+			var inlay:=yarn==5 or (moss and yarn==3)
+			var nap:=.025*cos(.9*x+.67*y)+.028*sin(.18*y+.11*x)+.016*cos(.83*x)
+			var wool_tone:=wool.lerp(accent,.36 if inlay else .05)
+			wool_tone=wool_tone.lerp(dusk,occlusion)
+			wool_tone=wool_tone.lightened(.08*(1-fold)+nap)
+			if border<.08: wool_tone=dusk.lerp(wool,.32)
+			var metal:=copper.lerp(gold,.51+.32*cos(.5*y+.8*x))
+			image.set_pixelv(at,wool_tone.lerp(metal,thread))
 
 func begin(id:int) -> void:
 	part=id
@@ -367,8 +427,6 @@ func fall() -> void:
 		grid.append(line)
 	for j in rows.size()-1:
 		for i in 16:
-			var edge:=mini(i,15-i)
-			var pigment:=embroidery(j,edge)
 			var first:int=fit.at.size()
 			for k in [j,j+1]:
 				var r:Array=rows[k]
@@ -377,7 +435,7 @@ func fall() -> void:
 					var up:=grid[mini(k+1,rows.size()-1)][h]-grid[maxi(0,k-1)][h]
 					fit.at.append(grid[k][h])
 					skin.normal.append(up.cross(across).normalized())
-					skin.uv.append(pigment_uv(pigment,h-i,k-j))
+					skin.uv.append((Vector2(panel)+Vector2.ONE*.15+Vector2(h/16.0,WEFT[k])*2.7)/16.0)
 					skin.bones.append_array([r[3],r[4],0,0])
 					skin.weights.append_array([1.0-r[5],r[5],0,0])
 					skin.kind.append_array([0,0,0,0])

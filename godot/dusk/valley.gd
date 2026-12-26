@@ -36,7 +36,6 @@ func dress():
 	var paint := StandardMaterial3D.new()
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	paint.vertex_color_use_as_albedo = true
-	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var target := preload("res://dusk/ring_post.glb").instantiate()
 	var rail := preload("res://dusk/quarry_rim.glb").instantiate()
 	for model in [target, rail]:

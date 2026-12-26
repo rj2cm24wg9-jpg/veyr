@@ -259,10 +259,12 @@ func away() -> void:
 			lost = lost or not site.is_seen(k)
 	for i in 600:
 		await _step()
-		if site.is_seen(k) and stream.is_settled:
+		# the pit lies 0.3 m from the next column, which opens by itself some frames later
+		if site.is_seen(k) and site.is_seen(CaveLand.column(at.x + 1.0, at.z)) and stream.is_settled:
 			break
 	ok("the pit was let go of from afar", lost)
 	ok("and is back when one is", site.is_seen(k))
 	ok("with ground to see all the while", gap == "", gap)
+	ok("and it looks as it stands", absf(_seen(at.x, at.z) - _stood(at.x, at.z)) < 0.05, _seen(at.x, at.z) - _stood(at.x, at.z))
 	ok("a pit is still a pit", _stood(at.x, at.z) < at.y - 3.0, _stood(at.x, at.z) - at.y)
 	print("%d frames there and back; dearest hand-over %.1f ms" % [frames, site.worst_apply_ms])

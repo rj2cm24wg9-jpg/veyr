@@ -70,6 +70,8 @@ Text is never under `HudLayout.TEXT` (27 pixels at 1080p), every part of the HUD
 HUD is put away while a menu is open. `tests/controller/` checks the real nodes at text sizes 80 to 140 % and edges 0 to 10 %.
 `tests/ui/test_hud_joined.gd` plays the real scenes and holds what can be read on the screen against the hero, the bag, the road
 and the foe. Run it first when the HUD is changed for another; one that draws its own bars needs its readers taught.
+The step card is shown in full for twelve seconds and then at 55 %, as the design page has it (4.2), beside the middle of the
+picture; what tells that a quest is done stays over the hero's head. `tests/ui/test_quest_panels.gd` holds both to that.
 
 ## The first loop
 

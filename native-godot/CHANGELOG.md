@@ -4,6 +4,11 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
+  world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
+- **A finished quest** is told in a smaller box at the top, and the world shows through it. With the largest letters it no
+  longer hides your hero.
+
 ## 0.2.29.0 (26 December 2026)
 
 Both consoles need this version: it does not play together with 0.2.18.0 or older.

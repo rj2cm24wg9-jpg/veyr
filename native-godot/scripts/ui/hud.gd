@@ -145,6 +145,7 @@ func _ready() -> void:
 	_boss.visible = false
 	_banner.visible = false
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	_banner.add_theme_stylebox_override("panel", _box(0.74, 0.0, 0, PLATE_SIDE, 6)) # the ground the web game gives it
 	_banner.add_child(_banner_rows)
 	top.add_child(_banner)
 	var door := HBoxContainer.new()
@@ -477,15 +478,19 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 	for c in _banner_rows.get_children():
 		_banner_rows.remove_child(c)
 		c.queue_free()
-	for r: Array in [[title, Ui.TITLE, BRIGHT], [pay, Ui.HUD, BONE], [next, Ui.SMALL, StepCard.DIM]]:
+	var room := _banner.custom_minimum_size.x - PLATE_SIDE * 2.0
+	for r: Array in [[title, Ui.SERIF, Ui.TITLE, Ui.HEAD, BRIGHT], [pay, Ui.SANS, Ui.HUD, Ui.SMALL, BONE], [next, Ui.SANS, Ui.SMALL, Ui.SMALL, StepCard.DIM]]:
+		# rather smaller letters than one more line: the box has to stay over the hero's head
+		var letters: int = r[2]
+		while letters > r[3] and (r[1] as Font).get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > room:
+			letters -= 1
 		var l := Label.new()
 		l.text = r[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_font_size_override("font_size", r[1])
-		l.add_theme_color_override("font_color", r[2])
-		if r[0] == title:
-			l.add_theme_font_override("font", Ui.SERIF)
+		l.add_theme_font_override("font", r[1])
+		l.add_theme_font_size_override("font_size", letters)
+		l.add_theme_color_override("font_color", r[4])
 		_banner_rows.add_child(l)
 	_banner_left = seconds
 

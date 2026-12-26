@@ -1,0 +1,21 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+Import("env")
+
+sources = []
+env.add_source_files(
+    sources,
+    [
+        "engine_uwp.cpp",
+        "os_uwp.cpp",
+        "display_server_uwp.cpp",
+        "joypad_uwp.cpp",
+        "missing_uwp.cpp",
+        "preflight_uwp.cpp",
+        "graphics_lost_uwp.cpp",
+        "#platform/windows/key_mapping_windows.cpp",
+    ],
+)
+prog = env.add_shared_library("#bin/veyrmarch_engine", sources)
+env.platform_sources += sources

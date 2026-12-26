@@ -1,4 +1,7 @@
-# Xbox performance profile
+# Xbox performance profile: the web fallback
+
+**Godot is the primary game, and the Xbox comes first: its numbers are in [`xbox-godot.md`](xbox-godot.md).** This page is
+about the web build in Xbox mode, which is kept as a fallback and gets no new work.
 
 Xbox mode runs the same web build. Series X is the main target, Series S and Xbox One second. **Nothing here has been
 measured on a console**: the counts come from Chromium's software renderer at 1920×1080, which says what is drawn and
@@ -92,15 +95,21 @@ a Series X). These compare two builds on one machine; they are not console times
 | Canvas | 1600×900 (after the step-down) | 640×360 |
 
 The helper used to go on into the world reloads the page, so the "World reached" row above includes a second
-start. `xbox-startup.mjs` no longer reloads; the same build measured that way:
+start. `xbox-startup.mjs` no longer reloads. Measured that way, on the same machine:
 
-| Branch, same machine (several runs) | |
-| --- | --- |
-| World reached, from page open | 44 to 60 s |
-| Longest freeze on the way in | 7.5 to 10.6 s |
+| | `main` (04e2e5fe) | scene readied in steps |
+| --- | --- | --- |
+| New player, Low: world reached | 44.7 s | 33.8 s |
+| New player, Low: longest freeze on the way in | 12.2 s | about 1.2 s |
+| Returning player, Low: in play | 29.4 s | 29.5 s |
+| Returning player, Low: longest freeze | 12.1 s | 1.24 s |
+| High: title / world reached | 12.2 s / 114.9 s | 6.4 s / 99.7 s |
+| Shader programs held in the world, High / Low | 272 / 145 to 150 | 196 / 61 to 68 |
 
-That freeze is mostly the first frame's shader links and texture uploads. Linking and uploading them in slices beforehand
-was tried and did not shorten it or bring the world sooner on the software renderer, so it was left out.
+An earlier version of this page said that preparing the first frame in slices had not helped. That was wrong: it takes the
+long freeze away. The work is parked in commit `ff55ae7a8` and taken out again by the next one, because no new work goes
+into the web build. The right-hand column comes from trial builds before its last tidying; on the parked version only the
+types and its own 17 tests were run, not the full suite, the build or a browser, and nobody has reviewed it.
 
 Presses of 100 ms seen by the game, with the shell's `bridge.js` (`--bridge`), sent from outside the page:
 
@@ -116,5 +125,5 @@ read. A fix on the game's side (keep what was pressed since the last read) needs
 Before, the game compiled High's shaders, stepped down at the title screen and compiled Low's as well.
 
 Not established: whether the console draws with its graphics chip. Read the shell's report (hold both sticks in)
-or `?diag=1`. Still open: freezes of several seconds while shaders compile; a short press can fall between two
-controller reads when frames are slow (controller input).
+or `?diag=1`. Still open on `main`: the long freeze above; a short press can fall between two controller reads when frames
+are slow (controller input).

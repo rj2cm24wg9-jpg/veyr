@@ -16,6 +16,11 @@ const PHRASES := ["Hello!", "Come to me.", "Wait for me.", "Follow me.", "Help!"
 const TITLES := {"main": "Play together", "talk": "Write to friends", "write": "Write to friends", "name": "Your name", "code": "Enter world code", "advanced": "Advanced", "address": "A friend's address", "details": "Connection details"}
 ## Where B leads from each of the others.
 const UP := {"write": "talk", "address": "advanced", "details": "advanced"}
+## Seconds in which a row that has come under the thumb by itself does not answer: whoever presses twice meant the one before
+## it, and "Give up", "Not now" or "Open my world" may stand in its place. A row that the player walks to answers at once.
+const CALM := 0.35
+## A thumb that goes on drumming goes on being ignored, but not longer than this.
+const CALM_MOST := 1.0
 
 ## "main" or "talk": the view it opened with, which B leaves.
 var root := "main"
@@ -30,6 +35,11 @@ var _sure_of := 0 ## whom, by network id, the next press sends away; 1 is our ow
 var _board: PadBoard
 var _details: Label
 var _clock := 0.0
+var _calm := 0.0
+var _calm_most := 0.0
+var _deaf := false
+var _under := "" ## the row that came under the thumb
+var _was := -1 ## Net.state when it was last drawn
 
 
 ## `room`: how wide it is, and how tall it can be before it has to be scrolled.
@@ -83,9 +93,11 @@ func takes(a: String) -> bool:
 
 
 func go(to: String) -> void:
+	# A on "Keep" or "Join" leaves the thumb where "Open my world" comes to stand, as if a row had gone
+	var thumb := "key" if _board and Input.is_action_just_released("ui_accept") else ""
 	view = to
 	_sure_of = 0
-	_show("")
+	_show(thumb)
 	turned.emit()
 
 
@@ -119,6 +131,8 @@ func _on_found(worlds: Array[Dictionary]) -> void:
 
 func _process(dt: float) -> void:
 	_clock += dt
+	_calm -= dt
+	_calm_most -= dt
 	if _details and _clock > 1.0:
 		_clock = 0.0
 		_details.text = "\n".join(Net.report())
@@ -159,6 +173,12 @@ func _show(lit: String) -> void:
 			if str(rows[i].get_meta("row")) == lit:
 				at = i
 		rows[at].grab_focus()
+		var there := str(rows[at].get_meta("row"))
+		if there != lit and (lit or _was not in [-1, Net.state]):
+			_calm = CALM
+			_calm_most = CALM_MOST
+			_under = there
+	_was = Net.state
 	drawn.emit(false)
 
 
@@ -301,7 +321,14 @@ func _row(id: String, words: String, act: Callable) -> void:
 	b.custom_minimum_size.y = 46
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
-	b.pressed.connect(act)
+	# judged when the press begins: one that is held would outlast the calm
+	b.button_down.connect(func() -> void: _deaf = id == _under and _calm > 0.0 and _calm_most > 0.0)
+	b.pressed.connect(func() -> void:
+		if _deaf:
+			_deaf = false
+			_calm = CALM
+		else:
+			act.call())
 	add_child(b)
 
 

@@ -32,7 +32,9 @@ func _ready() -> void:
 	await grass()
 	await seams()
 	await refused()
+	Foes.held = true # the ways are walked here; who lives there is met in life_tests.gd
 	await walk()
+	Foes.held = false
 	await kept()
 	for f in DirAccess.get_files_at(SaveGame.folder):
 		DirAccess.remove_absolute(SaveGame.folder.path_join(f))

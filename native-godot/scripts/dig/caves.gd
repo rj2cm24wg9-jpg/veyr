@@ -26,6 +26,7 @@ func _ready() -> void:
 	_dark.hero = main.player
 	_dark.land = land
 	add_child(_dark)
+	add_child(CaveLife.new())
 	site.dug.connect(func(_r: Dictionary, where: Vector3) -> void:
 		for d in _dress:
 			if d.laid and where.distance_to(d.room().at) < d.room().r + 3.0:

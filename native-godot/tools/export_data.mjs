@@ -635,6 +635,26 @@ export async function build() {
     Object.fromEntries(Object.entries(m.BUILD).map(([id, p]) => [id, { ...p, tier: m.pieceTier({ kind: id }), wall: m.isWall(id) }])));
   await bag("homestead", { [S + "homestead.ts"]: ["PLOT", "BUILD_LIMIT", "GRID_Z", "WORLD_BOUNDS", "MAX_GROUND_VARIATION", "WOOD_DECK_TOP", "WOOD_DECK_BOTTOM",
     "TERRAIN_SAMPLE_COUNT", "TERRAIN_HEIGHT_MIN", "TERRAIN_HEIGHT_MAX", "STONE_PIECES"], [S + "build-site.ts"]: "*" });
+  // each piece as the web game draws it: corners and the way they face, three numbers each, and [colour, how many corners], in triangles
+  await table("homestead_shapes", ["game/world/homestead-view.ts", S + "homestead.ts"], (view, m) => {
+    const col = { drop() {}, scoped: () => ({ box() {} }) };
+    const round = (list, by) => Array.from(list, (n) => Math.round(n * by) / by + 0);
+    const screen = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); // three keeps colours in linear light
+    return Object.fromEntries(m.pieceKinds().map((kind) => {
+      const drawn = view.createHomesteadView(col, () => 0);
+      drawn.refresh({ pieces: [m.snapPiece(kind, 0, 0, 0)], chests: {}, bed: null }, true);
+      const made = drawn.root.children.find((c) => c.isInstancedMesh && c.count).geometry;
+      const geo = made.index ? made.toNonIndexed() : made;
+      const paint = [];
+      const { array } = geo.getAttribute("color");
+      for (let i = 0; i < array.length; i += 3) {
+        const c = "#" + [0, 1, 2].map((k) => Math.round(255 * screen(array[i + k])).toString(16).padStart(2, "0")).join("");
+        if (paint.at(-1)?.[0] === c) paint.at(-1)[1]++;
+        else paint.push([c, 1]);
+      }
+      return [kind, { at: round(geo.getAttribute("position").array, 1000), facing: round(geo.getAttribute("normal").array, 100), paint }];
+    }));
+  });
 
   // ---- sky and weather
   await data("climate", S + "weather.ts", "CLIMATE");

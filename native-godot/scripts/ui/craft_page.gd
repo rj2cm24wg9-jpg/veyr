@@ -14,6 +14,8 @@ const SHORT := Color("d08a60")
 var _bag: Inventory
 var _room := Vector2(600, 400)
 var _recipes: Array[Dictionary] = []
+## Where this is, as Builder.workplace tells it. Empty: by hand, anywhere.
+var _place: Dictionary = {}
 var _rows: Array[Button] = []
 var _at := 0
 var _times := 1
@@ -21,15 +23,19 @@ var _card := VBoxContainer.new()
 ## The way the stick has already been taken, until it comes back.
 var _pushed := ""
 var _stale := false
+var _scroll := ScrollContainer.new()
+## Frames left in which the lit row is brought into sight: rows have no place until they have been laid out.
+var _bring := 3
 
 
 ## `lit`: the recipe to stand on, or "" for the first that can be made.
-static func make(bag: Inventory, room: Vector2, lit := "") -> CraftPage:
+static func make(bag: Inventory, room: Vector2, lit := "", place := {}) -> CraftPage:
 	var p := CraftPage.new()
 	p._bag = bag
 	p._room = room
-	for r: Dictionary in GameData.rows("recipes"):
-		if r.station == "hand":
+	p._place = place
+	for r: Dictionary in place.get("recipes", GameData.rows("recipes")):
+		if r.station == "hand" or place.has("recipes"):
 			p._recipes.append(r)
 	p._at = p._recipes.find_custom(func(r: Dictionary) -> bool: return r.id == lit if lit else p._most(r) > 0)
 	p._at = maxi(p._at, 0)
@@ -41,7 +47,12 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 14)
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = _room.x * 0.44
-	add_child(left)
+	# a bench has more to make than fits: the list moves, and the card beside it stays
+	_scroll.follow_focus = true
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_scroll.add_child(left)
+	add_child(_scroll)
 	var plate := PanelContainer.new()
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# always as tall, so that nothing moves when another row is lit
@@ -69,6 +80,7 @@ func _ready() -> void:
 	MenuFocus.chain(_rows)
 	_bag.changed.connect(func() -> void: _stale = true)
 	_draw_page()
+	_scroll.custom_minimum_size.y = minf(_room.y, left.get_combined_minimum_size().y)
 	if _rows:
 		_rows[_at].grab_focus()
 
@@ -78,6 +90,9 @@ func _process(_dt: float) -> void:
 		_pushed = ""
 	if _stale: # with friends the world goes on, and what they win is shared
 		_draw_page()
+	if _bring > 0 and _rows:
+		_bring -= 1
+		_scroll.ensure_control_visible(_rows[_at])
 
 
 ## The buttons and what they do now, as the foot of a screen takes them.
@@ -88,7 +103,7 @@ func hints() -> Array:
 	if most > 0:
 		if most > 1:
 			says = [[14, "Left", ""], [15, "Right", "How many"]] + says
-		says.push_front([0, "Enter", "Craft %d" % _times if _times > 1 else "Craft"])
+		says.push_front([0, "Enter", "Craft %d" % _times if _times > 1 else ("Improve" if r.has("improves") else "Craft")])
 	elif _idle(r) >= 0:
 		says.push_front([0, "Enter", "Equip"])
 	return says
@@ -136,17 +151,36 @@ func _count(e: InputEvent, b: Button) -> void:
 
 
 func _worn(r: Dictionary) -> bool:
-	return GameData.item(r.out).slot != "none"
+	return GameData.item(r.out).get("slot", "none") != "none"
+
+
+## Why it cannot be made here yet, whatever is carried, or "".
+func _lock(r: Dictionary) -> String:
+	if Home.level_of(r) > int(_place.get("level", Home.level_of(r))):
+		return "Unlocks at level %d" % Home.level_of(r)
+	if int(r.get("stationTier", 1)) > int(_place.get("tiers", {}).get(r.station, 1)):
+		return "Requires %s · Tier %d" % [GameData.table("station_rules").base_stations.BASE_STATIONS[r.station].name, int(r.stationTier)]
+	return ""
+
+
+## What there is of a material: a home station also takes from the chests.
+func _have(r: Dictionary, id: String) -> int:
+	return _bag.count_of(id) + (_place.home.stored(id) if r.has("stationTier") else 0)
 
 
 ## The most that can be made now, tried on a copy of the bag so that its rules stand in one place. What is worn is made once.
 func _most(r: Dictionary) -> int:
 	if _worn(r) and _bag.count_of(r.out) > 0:
 		return 0
+	if _lock(r):
+		return 0
+	if r.has("improves"):
+		return 1 if r.inputs.all(func(i: Dictionary) -> bool: return _have(r, i.id) >= int(i.n)) else 0
 	var copy := Inventory.new()
 	copy.from_data(_bag.to_data())
+	var stores: Home = _place.home.twin() if r.has("stationTier") else null
 	var n := 0
-	while n < (1 if _worn(r) else 99) and copy.craft(r) == "":
+	while n < (1 if _worn(r) else 99) and (stores.spend(r, copy) if stores else copy.craft(r)) == "":
 		n += 1
 	return n
 
@@ -167,11 +201,15 @@ func _draw_page() -> void:
 	if _recipes.is_empty():
 		return
 	for i in _rows.size():
-		var needs := FirstLoop.needs_of(_recipes[i], _bag)
+		var needs: Array = _recipes[i].inputs.map(func(n: Dictionary) -> Dictionary:
+			return {"name": GameData.item(n.id).name, "have": mini(int(n.n), _have(_recipes[i], n.id)), "n": int(n.n)})
 		var ready_ := needs.all(func(n: Dictionary) -> bool: return n.have >= n.n)
 		var under := ",  ".join(needs.map(func(n: Dictionary) -> String: return "%s %d / %d" % [n.name, n.have, n.n]))
 		if _worn(_recipes[i]) and _bag.count_of(_recipes[i].out) > 0:
 			under = _whose(_recipes[i])
+			ready_ = false
+		elif _lock(_recipes[i]):
+			under = _lock(_recipes[i])
 			ready_ = false
 		_rows[i].text = "%s%s\n%s" % [_recipes[i].name, "   ready" if ready_ else "", under]
 		if ready_:
@@ -196,17 +234,19 @@ func _draw_card(r: Dictionary, most: int) -> void:
 	var d := GameData.item(r.out)
 	var mine := _worn(r) and _bag.count_of(r.out) > 0
 	_say(r.name, Hud.BONE, 22)
-	_say(_whose(r) if mine else "%s · tier %d" % [d.rarity, int(d.tier)], Hud.BRIGHT if mine else StepCard.DIM)
+	_say(_whose(r) if mine else ("This station, tier 2" if d.is_empty() else "%s · tier %d" % [d.rarity, int(d.tier)]), Hud.BRIGHT if mine else StepCard.DIM)
 	var short: Array[String] = []
 	var done: Array[String] = []
 	var missing := 0
 	for i: Dictionary in r.inputs:
-		var have := _bag.count_of(i.id)
+		var have := _have(r, i.id)
 		var need := int(i.n) * _times
 		(done if have >= need else short).append("%s %d / %d" % [GameData.item(i.id).name, have, need])
 		if have < need:
 			short.append(grows(i.id))
 			missing += need - have
+	if not mine and _lock(r):
+		_say(_lock(r), SHORT)
 	if not mine:
 		_say("Still missing %d material%s" % [missing, "" if missing == 1 else "s"] if missing else "All materials ready", SHORT if missing else READY)
 	for i in short.size():
@@ -215,7 +255,7 @@ func _draw_card(r: Dictionary, most: int) -> void:
 	for line in done:
 		_say(line, READY)
 	_say(str(GameData.table("item_descriptions").get(r.out, "")), StepCard.DIM)
-	if not mine and short.is_empty() and most == 0:
+	if not mine and short.is_empty() and most == 0 and _lock(r) == "":
 		_say("Not enough room for more healing items." if d.kind == "consumable" and d.heal > 0 else "No room for that in your pack.", SHORT)
 	if most > 1:
 		_say("%d / %d" % [_times, most], Hud.BRIGHT, 22)

@@ -36,6 +36,7 @@
 "home":{"source":["web/src/game/data/home.ts"],"rows":5,"x":"local"},
 "homestead":{"source":["web/src/game/systems/homestead.ts","web/src/game/systems/build-site.ts"],"rows":12},
 "homestead_pieces":{"source":["web/src/game/systems/homestead.ts","web/src/game/data/base-stations.ts"],"rows":30},
+"homestead_shapes":{"source":["web/src/game/world/homestead-view.ts","web/src/game/systems/homestead.ts"],"rows":30},
 "hotbar":{"source":["web/src/game/systems/hotbar.ts"],"rows":1},
 "hunger":{"source":["web/src/game/systems/hunger.ts"],"rows":14},
 "inner_constants":{"source":["web/src/game/Game.ts"],"rows":10},

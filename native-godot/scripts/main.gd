@@ -7,12 +7,12 @@ extends Node3D
 const SYSTEMS: Array[String] = [
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
+	"res://scripts/build/builder.gd",
 ]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
 const NOT_YET := {
-	"build": {"says": "Building", "path": "res://scripts/build/builder.gd", "ticket": "GB-GODOT-43", "lane": 3},
 	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
 	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
@@ -46,6 +46,8 @@ var hud: Hud
 var boss: SliceFoe
 var coop: Coop
 var story: Story
+## What the hero has built, and the recipes they know. The Builder draws it.
+var home := Home.new()
 var _clock := 0.0
 var _since_save := 0.0
 ## What somebody is still saying, whose place it is said from, and what happens when it has all been heard.
@@ -93,6 +95,7 @@ func _ready() -> void:
 	hud.restarted.connect(_begin_again)
 	hud.crafted.connect(_craft)
 	hud.story = story
+	hud.home = home
 	player.progress.changed.connect(_objective)
 	player.bag.changed.connect(_objective)
 	hud.saved.connect(func() -> void:
@@ -187,11 +190,12 @@ func _saved(err: Error) -> Error:
 
 
 func snapshot() -> Dictionary:
-	return coop.own({"player": player.to_data(), "dig": world.site.field.to_data()})
+	return coop.own({"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data()})
 
 
 func restore(d: Dictionary) -> void:
 	player.from_data(d.get("player", {}))
+	home.from_data(d.get("home", {}))
 	if not world.site.load_data(d.get("dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
 		player.global_position = player.home
@@ -234,6 +238,8 @@ func _on_action(a: String, down: bool) -> void:
 			show_screen("")
 		elif a in ["hotNext", "hotPrevious"]:
 			hud.turn(1 if a == "hotNext" else -1)
+	elif systems.has("builder") and (systems["builder"] as Builder).takes(a):
+		pass
 	elif a in ["bag", "craft", "journal", "pause"]:
 		show_screen(a)
 	elif a == "talk":
@@ -258,6 +264,8 @@ func _near() -> Dictionary:
 	var p := player.progress
 	var here := player.global_position
 	if player.hp <= 0.0:
+		return {}
+	if player.building:
 		return {}
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
@@ -339,10 +347,14 @@ func _craft(r: Dictionary, times: int) -> void:
 	show_screen("craft")
 
 
+func _make(r: Dictionary) -> String:
+	return (systems["builder"] as Builder).make(r) if systems.has("builder") else player.bag.craft(r)
+
+
 func _on_crafted(r: Dictionary) -> void:
 	# what is worn does not stack: spare ones would fill the pack and leave no room for what a boss gives
-	var spare: bool = GameData.item(r.out).slot != "none" and player.bag.count_of(r.out) > 0
-	var why := "You already carry one." if spare else player.bag.craft(r)
+	var spare: bool = GameData.item(r.out).get("slot", "none") != "none" and player.bag.count_of(r.out) > 0
+	var why := "You already carry one." if spare else _make(r)
 	if why:
 		hud.say(why)
 		Sound.play(&"deny")
@@ -353,7 +365,7 @@ func _on_crafted(r: Dictionary) -> void:
 			if player.bag.stacks[i].def == r.out and player.bag.equip(i):
 				break
 	show_screen("")
-	hud.say("%s made." % r.name, 5.0)
+	hud.say("%s made." % r.name if not r.has("improves") else "%s: done." % r.name, 5.0)
 
 
 func _tanic() -> void:
@@ -482,6 +494,7 @@ func _begin_again() -> void:
 		return
 	player.bag.from_data([])
 	player.progress.from_data({})
+	home.from_data({})
 	player.give_starter(TO_BE_MADE)
 	player.revive()
 	world.site.load_data({})

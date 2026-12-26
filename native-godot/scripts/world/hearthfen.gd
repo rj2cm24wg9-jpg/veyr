@@ -193,6 +193,9 @@ func _forest(hill: Vector3, half: Vector2) -> void:
 		# after the dice, so the rest of the forest stands where it always has
 		if nodes.any(func(n: GatherNode) -> bool: return n.position.distance_to(p) < 3.5) or QuestPlaces.CLEAR.any(func(c: Vector3) -> bool: return web.distance_to(Vector2(c.x, c.y)) < c.z):
 			continue
+		# the web game's homestead ground is open (homestead.ts PLOT)
+		if Rect2(4, -55, 24, 24).has_point(web):
+			continue
 		var k := Still.square(p)
 		if not squares.has(k):
 			squares[k] = []

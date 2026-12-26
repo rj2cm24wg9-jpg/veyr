@@ -28,6 +28,11 @@ var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
 var came_from := ""
+## Asked when crafting opens: where the hero stands and what can be made there (Builder.workplace). Unset: by hand.
+var places := Callable()
+var home: Home
+## The chest that is open, by its place on the grid.
+var chest := ""
 
 var _health := ProgressBar.new()
 var _breath := ProgressBar.new()
@@ -439,6 +444,14 @@ func _draw_worth() -> void:
 		_worth_left = 6.0
 
 
+## Something of its own at the right of the picture.
+func pin(part: Control) -> void:
+	_page.add_child(part)
+	part.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	part.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	part.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
 func prompt(text: String) -> void:
 	if text != _prompt.text:
 		_prompt.text = text
@@ -480,6 +493,7 @@ func open(which: String) -> void:
 	_repeat.rest()
 	_frame.visible = false
 	_scroll.scroll_vertical = 0
+	_scroll.follow_focus = true
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
@@ -497,15 +511,23 @@ func open(which: String) -> void:
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
 		"craft":
-			_title.text = "Crafting, by hand"
-			var crafts := CraftPage.make(player.bag, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0), _made)
+			var place: Dictionary = places.call() if places.is_valid() else {}
+			_title.text = place.name if place.get("name", "") else "Crafting, by hand"
+			var crafts := CraftPage.make(player.bag, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0), _made, place)
 			_made = ""
 			crafts.turned.connect(_draw_legend)
 			crafts.wanted.connect(func(r: Dictionary, times: int) -> void:
 				_made = r.id
 				crafted.emit(r, times))
+			_scroll.follow_focus = false # its own list moves
 			_list.add_child(crafts)
-			_bring = 3
+		"chest":
+			var store := ChestPage.make(home, chest, player.bag, _list_room)
+			store.turned.connect(func() -> void:
+				_title.text = store.title()
+				_draw_legend())
+			store.refused.connect(say)
+			_list.add_child(store)
 		"board":
 			_title.text = "Hearthfen noticeboard"
 			var bell: Dictionary = FirstLoop.data().BELL
@@ -590,7 +612,7 @@ func open(which: String) -> void:
 				_scroll.follow_focus = not anew
 				_bring = 3)
 			_list.add_child(page)
-	if not which in ["options", "together", "talk", "craft"]:
+	if not which in ["options", "together", "talk", "craft", "chest"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():
@@ -637,6 +659,8 @@ func _draw_legend() -> void:
 			says = (c as TogetherPage).hints()
 		elif c is CraftPage:
 			says = (c as CraftPage).hints()
+		elif c is ChestPage:
+			says = (c as ChestPage).hints()
 	# a button and its word stay together when there are too many for one line
 	for s: Array in says:
 		var pair := HBoxContainer.new()

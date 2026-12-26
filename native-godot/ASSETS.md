@@ -21,6 +21,7 @@ shows it in the game.
 | Rune stones, the ore wall's boulders | `art/places/stone.glb` (above) and nuggets in `scripts/dig/` | Drive: Poly Haven, as above | CC0 1.0 | From Drive. No rune stone was found there |
 | Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
 | Hero, friends, goblins, Cookie | `scripts/player/`, `scripts/net/friend.gd`, `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's; friends take the same body when it comes |
+| The 30 pieces of a homestead, Hearthfen's bench, the hunters' fire | `data/homestead_shapes.json` | the web game's own shapes (`web/src/game/world/homestead-view.ts`), written out by `tools/export_data.mjs` | the project's own | They fit the 2 m grid and each other, and a kind is one draw. Drive has benches, anvils, a bedroll and a campfire from several makers: none is a set, and none fits the grid. Better looks: open, lane 5 |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Hills, trees, the copper hill, the ground and its caves, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 

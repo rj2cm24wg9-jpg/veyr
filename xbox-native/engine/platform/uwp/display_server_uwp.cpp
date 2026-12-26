@@ -1,6 +1,7 @@
 #include "display_server_uwp.h"
 
 #include "os_uwp.h"
+#include "picture_uwp.h"
 
 #include <windows.h>
 
@@ -311,10 +312,8 @@ bool DisplayServerUWP::has_feature(DisplayServerEnums::Feature p_feature) const 
 
 void DisplayServerUWP::_read_display(bool p_tell) {
 	host->display(&display);
-	// On a console never more than this, whatever the window says: the picture is stretched over the television. Another game drew at 3840 x 2160,
-	// used more of the card's memory than it was given, and stood still.
-	const Size2i most = host->device == VEYR_DEVICE_PC ? Size2i(3840, 2160) : Size2i(1920, 1080);
-	const Size2i now(CLAMP(display.window_width, 1, most.x), CLAMP(display.window_height, 1, most.y));
+	const Picture most = largest_picture(host->device);
+	const Size2i now(CLAMP(display.window_width, 1, most.width), CLAMP(display.window_height, 1, most.height));
 	if (now == size) {
 		return;
 	}

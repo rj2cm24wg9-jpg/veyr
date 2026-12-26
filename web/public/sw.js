@@ -35,8 +35,13 @@ self.addEventListener("message", (e) => {
   );
 });
 
+// The cache only helps. Damaged (a forced close) or full, it must never cost a file the host is serving.
+const kept = (req) => caches.match(req, { ignoreVary: true }).catch(() => undefined);
 const keep = async (req, res) => {
-  if (res && res.ok && res.status === 200) (await caches.open(CACHE)).put(req, res.clone());
+  if (res && res.ok && res.status === 200) {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+  }
   return res;
 };
 
@@ -52,19 +57,19 @@ self.addEventListener("fetch", (e) => {
       fetch(req)
         // the component sheet (`?ui=`) never loads the game's files, so it must not become the kept page
         .then((res) => (url.searchParams.has("ui") ? res : keep("/", res)))
-        .catch(async () => (await caches.match("/", { ignoreVary: true })) ?? Response.error()),
+        .catch(async () => (await kept("/")) ?? Response.error()),
     );
     return;
   }
   // built files carry their version in their name and never change: serve the kept copy first
   if (own && url.pathname.startsWith("/assets/")) {
-    e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
+    e.respondWith(kept(req).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
     return;
   }
   // art, models and textures keep their names between releases: show the kept copy now, fetch a newer one for next time
   if (own && /^\/(art|models|textures)\//.test(url.pathname)) {
     e.respondWith(
-      caches.match(req, { ignoreVary: true }).then((hit) => {
+      kept(req).then((hit) => {
         const fresh = fetch(req).then((res) => keep(req, res));
         if (!hit) return fresh;
         e.waitUntil(fresh.catch(() => undefined));
@@ -76,7 +81,7 @@ self.addEventListener("fetch", (e) => {
   // everything else (icons, manifest, the texture decoder): network first, the kept copy if that fails or the host refuses
   e.respondWith(
     fetch(req)
-      .then(async (res) => (res.status >= 400 && (await caches.match(req, { ignoreVary: true }))) || keep(req, res))
-      .catch(async () => (await caches.match(req, { ignoreVary: true })) ?? Response.error()),
+      .then(async (res) => (res.status >= 400 && (await kept(req))) || keep(req, res))
+      .catch(async () => (await kept(req)) ?? Response.error()),
   );
 });

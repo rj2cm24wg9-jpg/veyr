@@ -53,6 +53,7 @@ var _card := StepCard.new()
 var _mark := Waymark.new()
 var _banner := PanelContainer.new()
 var _banner_rows := VBoxContainer.new()
+var _banner_room := MarginContainer.new() ## keeps it off the words for sounds at the right
 var _banner_left := 0.0
 var _prompt := Label.new()
 var _line := Label.new()
@@ -113,7 +114,7 @@ func _ready() -> void:
 	safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_edges)
 	Settings.changed.connect(func(id: String) -> void:
-		if id in ["safe_area", "hud_scale"]:
+		if id in ["safe_area", "hud_scale", "captions"]:
 			_edges())
 	var edge := HurtEdge.new()
 	edge.hero = player
@@ -163,7 +164,10 @@ func _ready() -> void:
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
 	_banner.add_theme_stylebox_override("panel", _box(0.74, 0.0, 0, PLATE_SIDE, 6)) # the ground the web game gives it
 	_banner.add_child(_banner_rows)
-	top.add_child(_banner)
+	_banner_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_room.visible = false
+	_banner_room.add_child(_banner)
+	top.add_child(_banner_room)
 	var door := HBoxContainer.new()
 	door.add_theme_constant_override("separation", 10)
 	door.add_child(_door_who)
@@ -265,6 +269,7 @@ func _process(dt: float) -> void:
 	if screen == "":
 		_banner_left -= dt
 	_banner.visible = _banner_left > 0.0 and screen == "" and not _boss.visible
+	_banner_room.visible = _banner.visible
 	_banner.modulate.a = clampf(_banner_left, 0.0, 1.0)
 	_mark.follow(player.camera, screen == "" and player.hp > 0.0)
 	_health.max_value = player.progress.max_hp()
@@ -274,6 +279,7 @@ func _process(dt: float) -> void:
 	_line_left = maxf(0.0, _line_left - dt)
 	_line_plate.modulate.a = minf(_line_left, 1.0)
 	_line_plate.visible = _line_left > 0.0 and _line.text != ""
+	_mark.give_way([_line_plate, _banner])
 	if screen == "":
 		_worth_left = maxf(0.0, _worth_left - dt)
 	_worth.visible = _worth_left > 0.0
@@ -333,7 +339,13 @@ func _edges() -> void:
 	# the larger the text, the narrower that column, and a line of a friend's would be a tower of single words
 	_chat.custom_minimum_size.x = maxf(fit.side, minf(320.0, get_viewport().get_visible_rect().size.x * 0.42 - size.x))
 	_boss.custom_minimum_size.x = fit.boss
-	_banner.custom_minimum_size.x = fit.boss
+	# with large letters and a wide edge the words for sounds reach under it: it ends before them
+	var over := 0.0
+	if Settings.value("captions") == "all":
+		var view := get_viewport().get_visible_rect().size.x
+		over = maxf(0.0, (view + fit.boss) / 2.0 + 8.0 - (view - size.x - SoundCaptions.widest()))
+	_banner.custom_minimum_size.x = fit.boss - over
+	_banner_room.add_theme_constant_override("margin_right", ceili(over))
 	_mark.margin = size.x
 	_list_room = fit.list
 	_fit_list()
@@ -395,7 +407,8 @@ func together() -> String:
 	return ""
 
 
-## Written lines keep to the left edge: over the speech where that is wide enough to reach them, and never up into the step.
+## Written lines keep to the left edge: over the speech where that is wide enough to reach them, and never up into the step
+## or what is told in the middle.
 func _fit_chat() -> void:
 	var foot := _page.size.y - CHAT_ABOVE
 	var speech := _line_plate.get_global_rect()
@@ -403,6 +416,10 @@ func _fit_chat() -> void:
 		foot = minf(foot, speech.position.y - _page.global_position.y - 8.0)
 	_chat.offset_bottom = foot - _page.size.y
 	_chat.room = foot - _left.size.y - 12.0
+	# older lines step aside while something is told in the middle, and are back after it
+	var told := _banner.get_global_rect()
+	if _banner.is_visible_in_tree() and told.position.x < _page.global_position.x + _chat.size.x + 8.0:
+		_chat.room = minf(_chat.room, foot - (told.end.y - _page.global_position.y) - 8.0)
 
 
 func _make_party() -> void:

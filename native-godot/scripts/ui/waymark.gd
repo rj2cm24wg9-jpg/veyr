@@ -12,6 +12,7 @@ var margin := 0.0 ## what a television may hide at each side
 
 var _side := 0.0
 var _text := ""
+var _wide := 41.0 ## of the arrow, or of the distance under it if that is wider
 
 
 func _ready() -> void:
@@ -27,18 +28,31 @@ func follow(camera: Camera3D, open: bool) -> void:
 	var view := get_parent_area_size()
 	var local := camera.global_transform.affine_inverse() * there
 	var spot := camera.unproject_position(there) * view / get_viewport_rect().size
-	var edge := margin + 24.0
+	var text := "%d m" % roundi(from.global_position.distance_to(at))
+	var new_text := text != _text
+	if new_text:
+		_text = text
+		_wide = maxf(41.0, get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, HudLayout.TEXT).x + 6.0)
+	var edge := margin + maxf(24.0, _wide / 2.0)
 	var side := 0.0
 	if local.z > -0.1 or spot.x < edge or spot.x > view.x - edge:
 		side = 1.0 if local.x > 0.0 else -1.0
 		spot = Vector2(view.x - edge if side > 0.0 else edge, view.y * LOW)
 	position = Vector2(spot.x, clampf(spot.y, view.y * 0.12, view.y * LOW))
-	var text := "%d m" % roundi(from.global_position.distance_to(at))
 	# to move it costs nothing; to draw it anew does
-	if side != _side or text != _text:
+	if side != _side or new_text:
 		_side = side
-		_text = text
 		queue_redraw()
+
+
+## What is told in words goes first: it fades where it would lie on them, and is back after.
+func give_way(told: Array[Control]) -> void:
+	modulate.a = 0.0 if visible and told.any(func(c: Control) -> bool: return c.is_visible_in_tree() and c.get_global_rect().intersects(covers())) else 1.0
+
+
+## What it takes up on the canvas: the arrow or the gem, and the distance under it.
+func covers() -> Rect2:
+	return Rect2(position + Vector2(-_wide / 2.0, -18.0), Vector2(_wide, 60.0))
 
 
 func _draw() -> void:

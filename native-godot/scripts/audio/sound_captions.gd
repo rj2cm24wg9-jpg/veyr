@@ -43,6 +43,7 @@ class Row:
 var _rows: Array[Row] = []
 var _told: Dictionary[String, float] = {}
 var _clock := 0.0
+static var _widest := 0.0
 var _edge := MarginContainer.new()
 var _stack := VBoxContainer.new()
 
@@ -85,6 +86,14 @@ func _ready() -> void:
 				r.left = 0.0)
 	Sound.heard.connect(_on_heard)
 	Sound.subtitle.connect(_on_said)
+
+
+## How wide a row can be, for whatever stands beside them.
+static func widest() -> float:
+	if _widest == 0.0:
+		for w: Array in WORDS.values():
+			_widest = maxf(_widest, Ui.SANS.get_string_size("[%s, behind]" % w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, HudLayout.TEXT).x + 24.0)
+	return _widest
 
 
 ## What is on the screen now, from the top.

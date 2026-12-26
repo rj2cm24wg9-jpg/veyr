@@ -184,6 +184,34 @@ func test_the_rock_under_our_feet_comes_first() -> void:
 
 
 ## Swings of ours and of a friend come while a hill is being laid, and another hill comes before the first is done.
+## Counted in steps of the game, with no thread free: what is under the pick may not stand in line behind its surroundings.
+func test_the_ground_one_digs_in_gives_way_first() -> void:
+	var s := await _site()
+	var feet := HILL + Vector3(0.6, 0.0, 0.6) # beside the edge where four stacks of chunks meet
+	var ray := func() -> float:
+		var q := PhysicsRayQueryParameters3D.create(s.to_global(feet + Vector3(0, 12, 0)), s.to_global(feet - Vector3(0, 9, 0)), 2)
+		var hit := s.get_world_3d().direct_space_state.intersect_ray(q)
+		return hit.position.y if hit else -INF
+	await get_tree().physics_frame
+	var top: float = ray.call()
+	check(is_finite(top), "there is ground (%.2f)" % top)
+	var tasks := _keep_busy()
+	for i in 5:
+		s.dig_at(Vector3(s.to_global(feet).x, top - 0.1, s.to_global(feet).z), 1.0, 9)
+	await get_tree().physics_frame
+	var together := s._jobs.size()
+	check(s._struck.is_empty() and together > 1, "five swings of one moment are one piece of work, of %d chunks" % together)
+	var steps := 1
+	while ray.call() > top - 0.6 and steps < 200:
+		await get_tree().physics_frame
+		steps += 1
+	check(steps <= DigSite.LATE + together + 3, "the ground is gone after %d steps, before the rest of %d chunks" % [steps, together])
+	_let_go(tasks)
+	await _settled(s, 600, true)
+	_all_true(s, "after that")
+	s.queue_free()
+
+
 func test_nothing_is_lost_in_a_hurry() -> void:
 	var s := await _site()
 	var far := s.to_global(Vector3(-40, 9, 16))

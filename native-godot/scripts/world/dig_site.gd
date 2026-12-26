@@ -11,7 +11,7 @@ signal swung(where: Vector3, radius: float, pick_tier: int)
 
 const CHUNK := 16
 const BATCH := 8 ## chunks worked out together: as many as one swing can touch
-const LATE := 8 ## physics steps without a chunk finished after which we shape one a step ourselves, so that the rock is never far behind the pick
+const LATE := 8 ## physics steps after which we shape a chunk a step ourselves: of a swing, so that the rock is never far behind the pick, or of a whole hill if no thread has finished one in that time
 const SHOWN_A_STEP := 2 ## pictures of a whole new hill handed over in one physics step
 const SOLID_A_STEP := 1500 ## triangles of colliders the same, which cost far more than pictures; or one, if it has more
 const REACH := 2.0 ## metres round somebody where the rock is there at once when the whole hill changes
@@ -81,6 +81,7 @@ var _jobs: Array[Job] = [] ## the batch that is being worked out
 var _by_swing := false ## it is what swings have touched
 var _ready_jobs := 0 ## how many of it are done
 var _idle := 0 ## physics steps since another one was
+var _age := 0 ## and since it began
 var _spent: Array[Job] = [] ## done with, but the worker threads have yet to see that
 var _pictures: Array[Job] = [] ## still to hand over
 var _solid: Array[Job] = [] ## colliders the same
@@ -139,8 +140,7 @@ func rebuild_all(near := Vector3.INF) -> void:
 					now.append(c)
 				else:
 					_dirty.append(c)
-	_dirty.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
-		return ((Vector3(a) + Vector3.ONE * 0.5) * side).distance_squared_to(here) < ((Vector3(b) + Vector3.ONE * 0.5) * side).distance_squared_to(here))
+	_nearest_first(_dirty, here)
 	var jobs := _send(now, true)
 	for j in jobs:
 		j.run()
@@ -148,6 +148,11 @@ func rebuild_all(near := Vector3.INF) -> void:
 		WorkerThreadPool.wait_for_task_completion(j.task)
 		_show(j)
 		_harden(j)
+
+
+static func _nearest_first(chunks: Array[Vector3i], here: Vector3) -> void:
+	var at := here / (CHUNK * DigField.CELL) - Vector3.ONE * 0.5
+	chunks.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return Vector3(a).distance_squared_to(at) < Vector3(b).distance_squared_to(at))
 
 
 ## One swing at a place in the world.
@@ -172,15 +177,17 @@ func _dig(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 		# a cell reads the points one further on, and a chunk draws cells one further back
 		var lo: Vector3i = (r.lo - Vector3i.ONE).clamp(Vector3i.ZERO, field.size) / CHUNK
 		var hi: Vector3i = (r.hi + Vector3i.ONE).clamp(Vector3i.ZERO, field.size - Vector3i.ONE) / CHUNK
+		var hit: Array[Vector3i] = []
 		for y in range(lo.y, hi.y + 1):
 			for z in range(lo.z, hi.z + 1):
 				for x in range(lo.x, hi.x + 1):
 					var c := Vector3i(x, y, z)
 					_dirty.erase(c)
 					if not _struck.has(c):
-						_struck.append(c)
-		if _jobs.is_empty():
-			_begin()
+						hit.append(c)
+		_nearest_first(hit, to_local(where)) # what is under the pick, and mostly under the feet, has its ground first
+		_struck.append_array(hit)
+		_begin.call_deferred() # still in this step, but with every swing of it
 		dug.emit(r, where)
 	return r
 
@@ -201,8 +208,7 @@ func _physics_process(_dt: float) -> void:
 		var j: Job = _solid.pop_front()
 		room -= maxi(1, j.triangles())
 		_harden(j)
-	if _jobs.is_empty():
-		_begin()
+	_begin()
 	last_remesh_ms = (Time.get_ticks_usec() - t) / 1000.0
 
 
@@ -214,6 +220,8 @@ func load_data(d: Dictionary, near := Vector3.INF) -> bool:
 
 
 func _begin() -> void:
+	if not _jobs.is_empty() or not is_inside_tree():
+		return
 	_by_swing = not _struck.is_empty()
 	var next := _struck if _by_swing else _dirty
 	if next.is_empty():
@@ -225,6 +233,7 @@ func _begin() -> void:
 		_dirty = _dirty.slice(BATCH)
 	_ready_jobs = 0
 	_idle = 0
+	_age = 0
 
 
 func _send(chunks: Array[Vector3i], at_once: bool) -> Array[Job]:
@@ -243,8 +252,9 @@ func _send(chunks: Array[Vector3i], at_once: bool) -> Array[Job]:
 func _follow() -> void:
 	var now := _jobs.reduce(func(n: int, j: Job) -> int: return n + int(j.done()), 0) as int
 	_idle = _idle + 1 if now == _ready_jobs else 0
+	_age += 1
 	_ready_jobs = now
-	if _idle >= LATE:
+	if _idle >= LATE or _by_swing and _age >= LATE:
 		for j in _jobs:
 			if not j.done() and j.take():
 				j.shape_here()

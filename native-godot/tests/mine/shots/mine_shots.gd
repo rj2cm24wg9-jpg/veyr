@@ -27,6 +27,7 @@ func _ready() -> void:
 			_hero.bag.equip(i)
 	await get_tree().create_timer(0.5).timeout
 	m.hud.hush(true)
+	_mine._raise(true)
 	var out := Vector3(sin(_mine.DOOR_TURN + PI), 0, cos(_mine.DOOR_TURN + PI)) * -1.0
 	await _take("adit", m, _mine.door() + out * 7.0, -out)
 	await _take("adit_near", m, _mine.door() + out * 2.6, -out)

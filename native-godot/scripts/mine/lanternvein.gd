@@ -9,7 +9,7 @@ extends Node3D
 const DOOR := Vector2(33.5, 12.5) ## on the web's map
 const DOOR_TURN := 0.9 ## which way out of it, from the web's north
 const DOOR_REACH := 3.2
-const MAKE_FROM := 60.0 ## metres from the door at which the rock below is made ready
+const MAKE_FROM := 25.0 ## metres from the door at which the rock below is made ready: not while the village itself is being made
 const FALL := Vector3(70.0, 5.0, 4.8) ## where the deep roof is loose: past this z, and this near to this x
 const FALL_AGAIN := 8.0
 const FLARE := 5.0

@@ -84,6 +84,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
 - **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
   without a button press. A cry or a line half said is not finished on return.
+- **Playing together, the host's network:** "Your world is open again." now waits until the network really is back.
+- **Play together, the menu:** a friend who knocks is announced on every page of it. A quick second press of A no longer gives up your own
+  knocking or answers the next friend: a row that slides under the thumb by itself waits a third of a second.
 
 ## 0.2.29.0 (26 December 2026)
 

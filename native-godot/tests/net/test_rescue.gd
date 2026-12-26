@@ -23,6 +23,15 @@ func beside() -> Main:
 	return m
 
 
+## Time goes by, and Bea is still there. Whoever says nothing for 6 s of the real clock is out (Friend.LIVE), and a slow machine
+## takes longer than that.
+func beside_her(m: Main, n: int) -> void:
+	for i in n:
+		if i % 15 == 0:
+			tell(m, HERE + Vector3(0, 0, -1.5))
+		await get_tree().physics_frame
+
+
 func bea_lies(m: Main) -> void:
 	tell(m, HERE + Vector3(0, 0, -1.5), 0.0)
 	m.coop.rescue.rule = Downed.new()
@@ -121,17 +130,17 @@ func test_struck_down_behind_a_screen_is_said() -> void:
 		m.player.hp = 100.0
 		tell(m, HERE + Vector3(0, 0, -1.5)) # a friend who is silent for six real seconds is gone, and a slow machine takes those
 		m.show_screen(which)
-		await frames(10)
+		await beside_her(m, 10)
 		m.player.take_hit(100000, HERE)
-		await frames(300)
+		await beside_her(m, 300)
 		check(r.down and not r._view.visible, which + ": down, and the card is behind it")
 		var seen := m.hud.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text.begins_with("You fell."))
 		check(seen.size() == 1, which + ": and that is said, five seconds later still")
 		m.show_screen("")
-		await frames(4)
+		await beside_her(m, 4)
 		check(r._view._card.is_visible_in_tree(), which + ": closed, there is the card")
 		r.wake()
-		await frames(200)
+		await beside_her(m, 200)
 	await alone_again(m)
 
 

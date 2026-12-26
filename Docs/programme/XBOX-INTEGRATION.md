@@ -9,20 +9,14 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
 
 - **Charlie's order this morning: sound, crash fixes, caves, then the controller fix.** One session merges, the crash session
   (`sleepy-gates-05ck02`), one piece at a time, stopping at the first failure. Everybody else only checks, and pushes nothing to main.
-- **Steps 1 to 4 are in main** (`1a765b4f7`). **The caves are on hold:** their lane is checking whether a player can dig too low in Mosshollow and not
-  get out. If they are not cleared in time, package 1 goes without them.
+- **In main at 11:40 UTC:** steps 1 to 4, the saves, digging for two and the caves (`a6a594aad`).
 - **Newest order, 11:19 UTC, as the merging session reports it.** Package 1 is 0.2.51.0, main at `1a765b4f7`, steps 1 to 4. Package 2: 4b, 4c,
   the caves, the captions, then step 6 with the clothes. Package 3: 5b, 7, 5e, 8, then what else is finished.
-- **Package 2 was tried in that order:** 14,428 checks, one failed, a test, put right below. With 5b at `77800232c` on top: 15,233 checks; the
-  two parts that failed pass after the repair.
-- **Charlie's decision for package 1 (26 December, 11:15 UTC):** steps 4b, 4c and the captions go in; the caves only if they are cleared in
-  time, else into package 2; no Hearthfen loop. Joined on `1a765b4f7` without the caves, the whole suite passes: 10,832 checks, 0 failed.
-  With the caves at `59f9b769c`: 11,150 checks, 0 failed.
-- **Package 1 as a whole passes:** all of it joined on a local copy with the commits below, no conflict, 11,019 checks, 0 failed. The bundling
-  lane has cleared the same commits on licences: none of the 61 held recordings, no hero clothes.
-- **One red comes by chance and can stop the merging again:** `_rock`, below, about one first try in ten. Its cure is two numbers in a test.
-- **Package 2, the better game for two, is step 6, and it no longer waits for the clothes:** the character lane replaced them at 10:27 UTC.
-  Joined with package 1 it passes. The crash session makes that join too, see "The join for step 6".
+- **Package 2 passes in that order:** caves, captions `c449e9466`, step 6, clothes `6bb409aed`: 14,428 checks, 0 failed.
+- **The start of package 3 passes on top of it:** crafting by controller `d273b505b` (`dreamy-rubin-87rm8a`, no conflict), then 5b at
+  `23f40f246`: 15,570 checks, 0 failed.
+- **Without an owner on 26 December, 11:40 UTC:** the whole fights of Cookie and Bram. They are written on `intelligent-feynman-qapok4`,
+  `scripts/bosses`; main has one peck of Cookie's and no Bram. The character session was asked.
 - On GitHub `godot` takes 2 to 3 minutes after each piece, and `xbox-native` with the signed package 5 to 9.
 - **0.2.33.0 and 0.2.40.0, both from main, are not to be installed:** the same game, silent at a normal start, and without step 3.
 
@@ -36,19 +30,19 @@ other sessions before; the table is the order.
 | 1 | Map: names four new web files | `inspiring-carson-3zu971` | `fede44fe4` | Nothing: main is green again | **In main:** `21fb6a4a8` |
 | 2 | Sound | `great-heisenberg-2wyst2` | `17f41b5ef` | Hearthfen is heard in a game started the normal way, birds and rain too | **In main:** `e2c7d6537` |
 | 3 | Crash fixes | `sleepy-gates-05ck02` | `ee32a1a61` | The light stays when the console refuses an effect; 2560 x 1440 on a Series X; the report page after a crash in play | **In main:** `6be351df8` |
-| 5 | Caves | `sharp-ritchie-gqzoaf` | `59f9b769c` | The hero walks into three caves and digs outside the village | **On hold**, see above |
+| 5 | Caves | `sharp-ritchie-gqzoaf` | `59f9b769c` | The hero walks into three caves and digs outside the village | **In main:** `a6a594aad` |
 | 4 | Controller | `upbeat-darwin-ydseuf` | `24843df48` and `cb073ab5e` | A button still held when the controller or the game comes back does nothing until it is pressed again; LB + B heals and never dodges | **In main:** `1a765b4f7` |
-| 4b | Saves | `tender-bell-dq359w` | `37a7de39a`, only this commit | A save that will not open for a moment is no longer lost; a save that fails says so and is tried again | **Goes into package 1 (Charlie)** by its lane: it joins after the four and passes |
-| 4c | Digging for two | `inspiring-carson-3zu971` | `878032678`, only this commit | On a slow network the host no longer refuses a guest's swing, blow or ember | **Goes into package 1 (Charlie)**: joins and passes, and it holds the cure for `_rock`. The merging session decides |
+| 4b | Saves | `tender-bell-dq359w` | `37a7de39a`, only this commit | A save that will not open for a moment is no longer lost; a save that fails says so and is tried again | **In main:** `7f5fd35f9` |
+| 4c | Digging for two | `inspiring-carson-3zu971` | `878032678`, only this commit | On a slow network the host no longer refuses a guest's swing, blow or ember | **In main:** `aee494a9d`, with the cure for `_rock` |
 | 7a | Quest panel, on main | `godot-quest-panels-main` | `c0f517f7b` | What to do now grows faint after twelve seconds; a finished quest no longer covers the hero | **Optional:** it joins after the four and passes |
 | | **Package 1** | | | **The first one to try on both consoles**, once the last of these is in main | |
-| 6 | Playing together, and the heroes | `sharp-archimedes-g0u5b1`, then `busy-bohr-4zvn3y` | `bb63735ae`, then `6bb409aed` (tested: `c6a478336`) | The host is asked before anybody comes in; a friend helps a fallen hero up; an arrow to the friend; the five people in their armour | **Ready to be joined:** its lane makes the join on its own branch, below |
+| 6 | Playing together, and the heroes | `sharp-archimedes-g0u5b1`, then `busy-bohr-4zvn3y` | `bb63735ae`, then `6bb409aed` | The host is asked before anybody comes in; a friend helps a fallen hero up; an arrow to the friend; the five people in their armour | **Ready to be joined:** its lane makes the join on its own branch, below |
 | 7 | Quest panels, the rest | `godot-hud-joined-17982312583544` | `86f23d146` | The same, on step 6 | With step 6 where 7a is in already, else after it |
-| 8 | Speed | `amazing-mendel-9nl1rm` | `f20e2510b` | No stop when a friend comes in or goes; digging does not make frames late | After step 6. Its lane has moved on to `0e36f83c3`, not joined here yet |
-| 5b | Hearthfen's core loop | `wonderful-lovelace-l2b32g` | `47fa3f135` | Eleven people walk the web game's rounds and talk in its words; five quests; X goes to what the hero looks at | Tested here at `47fa3f135`. Its lane has moved on to `4f59b59c0`, with The Second Bell, copper rocks and the well: not joined here yet. Not for package 1 |
+| 8 | Speed | `amazing-mendel-9nl1rm` | `ed877bc8a` | No stop when a friend comes in or goes; digging does not make frames late | After step 6 and 5b |
+| 5b | Hearthfen's core loop | `wonderful-lovelace-l2b32g` | `23f40f246` | Eleven people walk the web game's rounds and talk in its words; five quests; X goes to what the hero looks at | With The Second Bell, copper rocks and the well. After step 6 |
 | 5e | Cheaper HUD | `loving-bohr-rwn9zy` | `f9f7e6d46`, never the branch | Looks as before; 26 draws in play in place of 37 | **Ready.** Next in line once package 1 has started on a console: Charlie's word, as its lane reports |
 | | **Package 2** | | | | |
-| 9 | Hearthfen's look | `vibrant-mayer-bxok4k` | `e4434061c` | The web game's village house for house, its ground, trees, sky and hours | Ready, its web part is gone. Not before package 1 has been seen on a console: it brings new shaders, and a console can refuse one |
+| 9 | Hearthfen's look | `vibrant-mayer-bxok4k` | `1b97783b9` | The web game's village house for house, its ground, trees, sky and hours | Ready, its web part is gone. Not before package 1 has been seen on a console: it brings new shaders, and a console can refuse one |
 | 10 | Hearthfen's land | `loving-bohr-rwn9zy` | `c6ed96fa3` | The web game's hills, rivers, roads and castle front | **Not ready:** handed to the mining lane with its known faults |
 
 - What the player gets is in each lane's own words. None of it has been seen on a console.
@@ -147,7 +141,7 @@ One commit on main, after package 1. The parts were tested by the character lane
 
 ## Not in the order
 
-- **Captions**, `friendly-bohr-p29tqq` at `83b3bbdcb`: now in package 1 (Charlie), after 4b and 4c. No media files.
+- **Captions**, `friendly-bohr-p29tqq` at `c449e9466`: in package 2, after the caves. No media files.
 - **The two-console check**, `eager-ritchie-ur8szf` at `35f6f5516`: only `.github/workflows/xbox-two-consoles.yml` and
   `xbox-native/tests/two_consoles*`.
 - **`codex/visual-hearthfen-dusk`** makes a second Godot game in a folder `godot/`: never merge. **`codex/visual-hero-licence-clean`** starts the

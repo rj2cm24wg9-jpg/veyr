@@ -36,7 +36,7 @@ other sessions before; the table is the order.
 | | **Package 1** | | | **The first one to try on both consoles**, once the last of these is in main | |
 | 6 | Playing together, and the heroes | `sharp-archimedes-g0u5b1`, then `busy-bohr-4zvn3y` | `bb63735ae`, then `c6a478336` | The host is asked before anybody comes in; a friend helps a fallen hero up; an arrow to the friend; the five people in their armour | **Ready to be joined:** one commit, below |
 | 7 | Quest panels, the rest | `godot-hud-joined-17982312583544` | `86f23d146` | The same, on step 6 | With step 6 where 7a is in already, else after it |
-| 8 | Speed | `amazing-mendel-9nl1rm` | `f20e2510b` | No stop when a friend comes in or goes; digging does not make frames late | After step 6: it stands on it |
+| 8 | Speed | `amazing-mendel-9nl1rm` | `f20e2510b` | No stop when a friend comes in or goes; digging does not make frames late | After step 6. Its lane has moved on to `0e36f83c3`, not joined here yet |
 | 5b | Hearthfen's core loop | `wonderful-lovelace-l2b32g` | `47fa3f135` | Eleven people walk the web game's rounds and talk in its words; five quests; X goes to what the hero looks at | Ready but for one line of a sound test, see below |
 | 5e | Cheaper HUD | `loving-bohr-rwn9zy` | `f9f7e6d46`, never the branch | Looks as before; 26 draws in play in place of 37 | **Ready.** Next in line once package 1 has started on a console: Charlie's word, as its lane reports |
 | | **Package 2** | | | | |

@@ -373,16 +373,25 @@ func test_cookie_and_his_music_box() -> void:
 	var here: Vector3 = all("box_")[-1][1]
 	check(Sound.ear().distance_to(here) < 2.1 and (here - Sound.ear()).normalized().dot(Sound.ear().direction_to(b.global_position)) > 0.95, "from his side")
 	var calm := Sound.beds.box_level
+	var slides := [0]
+	var was := [0]
+	var watch := func() -> void:
+		var sliding: bool = b.state == SliceFoe.STRIKE and (b as BossFoe).move == "slide"
+		slides[0] += int(sliding and not was[0])
+		was[0] = int(sliding)
+	get_tree().physics_frame.connect(watch)
 	await put(m.player, m.world.ring + Vector3(0, 0.1, 10), Vector3.FORWARD)
 	check(await until("bell_660"), "he calls when he sees the hero")
 	check(await until("clack"), "his key ticks before the peck")
 	check(await until("squeak"), "and the beak squeaks")
 	check(all("squeak")[0][2] - all("clack")[0][2] > 0.35, "with time to move")
 	check(count("clack") > 3, "it ticks quickly: %d" % count("clack"))
-	same(count("swing_"), 0, "a toy has no arm to swing")
+	same(count("swing_light"), 0, "a toy has no arm to swing")
+	check(count("swing_heavy") <= slides[0], "only his slide rushes, as in the web game: %d in %d slides" % [count("swing_heavy"), slides[0]])
 	check(all("step_").all(func(e: Array) -> bool: return (e[1] as Vector3).distance_to(b.global_position) > 1.5), "nor feet that are heard")
 	check(Sound.beds.box_level > calm, "the box is louder in the ring")
 	same(Sound._boss, "cookie", "the boss's own music")
+	get_tree().physics_frame.disconnect(watch)
 	b.set_physics_process(false)
 	await frames(3)
 	_log.clear()

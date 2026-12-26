@@ -2,7 +2,7 @@ class_name FoeSound
 extends Node
 ## What one SliceFoe sounds like, from where it stands. A goblin shrieks when it sees somebody, snarls before a blow,
 ## swings, and has a last cry; its steps are heard. Cookie is a toy and nothing about him breathes: he rings to call, his
-## key ticks before the peck, his beak squeaks. It is a child of the foe and only reads it. (foes/foe.gd makes its own.)
+## key ticks before the peck, his beak squeaks, his look hums, his arms whirl. It is a child of the foe and only reads it. (foes/foe.gd makes its own.)
 ## The web game has the shriek, the swing, the blow, the bell and the squeak. The rest is asked for by the design notes and
 ## the audio brief: a wind-up that can be heard, movement, a death.
 
@@ -15,6 +15,8 @@ const ANSWER := 0.5
 const CALM := 5.0
 ## Seconds from one tick of Cookie's key to the next.
 const KEY := 0.13
+## And from one ring of his bell to the next while he calls his toys (web: six a second).
+const RINGS := 1.0 / 6.0
 ## An ember that bursts so near was thrown at this foe.
 const SCORCHED := 3.0
 
@@ -25,6 +27,7 @@ var _state := SliceFoe.IDLE
 var _hp := 0.0
 var _most := 0.0
 var _phase := 1
+var _move := ""
 var _struck := false
 var _answer := 0.0
 var _down := 0.0
@@ -118,19 +121,48 @@ func _toy(mouth: Vector3) -> void:
 			Sound.play(&"clack", mouth, 0.8, 0.7)
 
 
+## Every move of his has a sound of its own, at the moments of the web game (play/boss.ts): the burning look hums while it
+## aims and again when it strikes, the leap winds up, the slide rushes, the arms whirl, and he rings for his toys. The key
+## ticks before what the web game leaves silent until it comes. The leap's landing sounds from combat/boss_foe.gd.
 func _cookie(dt: float, mouth: Vector3) -> void:
-	if foe.state == SliceFoe.TELL:
+	var move: String = foe.move if foe is BossFoe else "peck"
+	var begins := foe.state != _state or move != _move
+	_move = move
+	if foe.state == SliceFoe.TELL and move in ["peck", "slide", "spin"]:
 		_tick -= dt
 		if _tick <= 0.0:
 			_tick += KEY
 			Sound.play(&"clack", mouth, 0.5, 1.6)
+	elif foe.state == SliceFoe.TELL and move == "call":
+		_tick -= dt
+		if _tick <= 0.0:
+			_tick += RINGS
+			Sound.bell(0.08, 880.0, mouth)
 	else:
 		_tick = 0.0
-	if foe.state != _state:
-		if foe.state == SliceFoe.CHASE and _calm >= CALM:
-			Sound.bell(0.2, 660.0, mouth)
-		elif foe.state == SliceFoe.STRIKE:
-			Sound.play(&"squeak", mouth)
+	if begins:
+		match foe.state:
+			SliceFoe.CHASE:
+				if foe.state != _state and _calm >= CALM:
+					Sound.bell(0.2, 660.0, mouth)
+			SliceFoe.TELL:
+				match move:
+					"beam":
+						Sound.play(&"beam", mouth)
+					"slam":
+						Sound.play(&"charge", mouth)
+					"call":
+						Sound.bell(0.2, 660.0, mouth)
+			SliceFoe.STRIKE:
+				match move:
+					"peck":
+						Sound.play(&"squeak", mouth)
+					"slide":
+						Sound.swing(true, mouth)
+					"spin":
+						Sound.play(&"wind", mouth)
+					"beam":
+						Sound.play(&"beam", mouth)
 	var now := VillageSound._phase(foe)
 	if now > _phase and foe.alive():
 		Sound.play(&"squeak", mouth)

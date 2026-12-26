@@ -30,7 +30,8 @@ shows it in the game.
 
 ## Sound
 
-Every file with its source page: `AUDIO_ASSET_CREDITS.md`, `Docs/audio/SFX_MANIFEST.md`, `Docs/audio/AUDIO_MANIFEST.md`.
+Every file with its source page: `AUDIO_ASSET_CREDITS.md`, `audio/CREDITS.md`, `Docs/audio/SFX_MANIFEST.md`,
+`Docs/audio/AUDIO_MANIFEST.md`.
 
 | What | Files (`audio/`) | Source | Licence |
 | --- | --- | --- | --- |
@@ -42,7 +43,8 @@ Every file with its source page: `AUDIO_ASSET_CREDITS.md`, `Docs/audio/SFX_MANIF
 | Steps on wood 3 to 5 | `sfx/step_wood_*` | TinyWorlds, opengameart.org | CC0 1.0 |
 | `chop_4`, `chop_5`, `mine_3` to `mine_5`, `hit_l_4`, `hit_l_5`, `hit_h_3`, `hit_h_4`, `block_2`, `block_3`, `wolf_1`, `drip_1`, `drip_2` | `sfx/` | rubberduck, opengameart.org | CC0 1.0 |
 | `wolf_2`; `thunder_1` | `sfx/` | CaveboyTup; WuxiaScrub, opengameart.org | CC0 1.0 |
-| Instruments, themes, noise beds, and what plays where a recording is held | `synth/`, `themes/`, the rest of `amb/` | the game's own synthesiser | the project's own |
+| What plays where a recording is held: swings, shields, wounds, falls, fire, coins, anvil, horn, gate, growl, and the wind, birds, crickets, rain and stream; 39 takes and 5 loops | `free/` | Joseph Sardin, bigsoundbank.com; artisticdude, StarNinjas, rubberduck, TinyWorlds, Kenney, Jan Schupke, opengameart.org | CC0 1.0 |
+| Instruments, themes, noise beds, and a new level and the hero's fall where their recordings are held | `synth/`, `themes/`, the rest of `amb/` | the game's own synthesiser | the project's own |
 
 What is held is listed in `exclude_filter` in `export_presets.cfg`. Once the owner has confirmed a licence, take the files out of
 that list and credit them in `AUDIO_ASSET_CREDITS.md`; `tests/audio` holds the two lists to each other.

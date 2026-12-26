@@ -151,6 +151,7 @@ func _draw_text() -> void:
 
 func _key(words: String, wide: float) -> Button:
 	var b := Button.new()
+	MenuFocus.at_once(b)
 	b.text = words
 	b.custom_minimum_size = Vector2(wide, _tall)
 	b.add_theme_font_size_override("font_size", 22 if _tall > 40.0 else 20)

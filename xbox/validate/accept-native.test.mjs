@@ -96,7 +96,7 @@ test("sizes and hashes are those of the files", () => {
 const saves = new URL("./native-saves/0.2.18.0/", import.meta.url), read = (f) => JSON.parse(readFileSync(new URL(f, saves), "utf8"));
 const old = { save: read("saves/slot_1.json"), settings: read("settings.json"), name: "Ash" };
 /** What a game that keeps everything answers. */
-const answer = () => JSON.parse(JSON.stringify({ path: "user://saves/slot_1.json", saving: true, version: 1, saved: 0, first: old.save, later: old.save, backup: old.save, settings: old.settings, name: "Ash", tall: 1.8,
+const answer = () => JSON.parse(JSON.stringify({ path: "user://saves/slot_1.json", saving: true, version: 1, saved: 0, first: old.save, later: old.save, backup: old.save, settings: old.settings, buttons: { ...old.settings.buttons, heal: 101 }, name: "Ash", tall: 1.8,
   newer: { read: {}, refused: true, same: true }, damaged: { read: { kept: true }, written: true, copy: { kept: true } }, ...BASELINE.knows }));
 const save = (spoil) => { const r = answer(); spoil(r); return bad(checkSave(r, old)).join("\n"); };
 
@@ -124,7 +124,9 @@ test("the other save safeguards", () => {
   assert.match(save((r) => { r.backup = null; }), /kept as a copy/);
   for (const spoil of [(n) => { n.read = { player: {} }; }, (n) => { n.refused = false; }, (n) => { n.same = false; }]) assert.match(save((r) => spoil(r.newer)), /newer game is left alone/);
   for (const spoil of [(d) => { d.read = {}; }, (d) => { d.written = false; }, (d) => { d.copy = null; }]) assert.match(save((r) => spoil(r.damaged)), /damaged save/);
-  assert.match(save((r) => { r.settings.values.vol_music = 80; }), /settings and name are kept: vol_music was 35, is 80/);
+  assert.match(save((r) => { r.settings.values.vol_music = 80; }), /^settings, moved buttons and name are kept: vol_music was 35, is 80$/);
+  assert.match(save((r) => { r.buttons.dodge = 1; }), /^settings, moved buttons and name are kept: button.dodge was 2, is 1$/);
+  assert.match(save((r) => delete r.buttons), /name are kept: button is gone$/);
   assert.match(save((r) => { r.name = "Wanderer"; }), /the name is Wanderer/);
   for (const kind of Object.keys(BASELINE.knows)) assert.match(save((r) => { r[kind] = r[kind].slice(1); }), new RegExp(`is known: ${kind} `));
   const up = answer(); up.version = 2;

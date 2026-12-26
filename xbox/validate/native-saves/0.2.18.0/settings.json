@@ -1,5 +1,8 @@
 {
-	"buttons": {},
+	"buttons": {
+		"dodge": 2,
+		"interact": 1
+	},
 	"values": {
 		"hud_scale": 120,
 		"invert_y": true,

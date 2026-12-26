@@ -130,7 +130,7 @@ export function checkSave(r, old, base = BASELINE) {
   out.push(say("the save before is kept as a copy", isDeepStrictEqual(r.backup, old.save) ? "" : "slot_1.json.bak is not the old save"));
   out.push(say("a save of a newer game is left alone", isDeepStrictEqual(r.newer?.read, {}) && r.newer.refused && r.newer.same ? "" : "it was opened or written over"));
   out.push(say("a damaged save gives way to its copy", r.damaged?.read?.kept === true && r.damaged.written && r.damaged.copy?.kept === true ? "" : "the copy was not used, or was lost"));
-  out.push(say("settings and name are kept", lostFrom(old.settings.values, r.settings?.values ?? null) || (r.name !== old.name && `the name is ${r.name}`)));
+  out.push(say("settings, moved buttons and name are kept", lostFrom(old.settings.values, r.settings?.values ?? null) || lostFrom(old.settings.buttons, r.buttons ?? null, "button") || (r.name !== old.name && `the name is ${r.name}`)));
   const gone = Object.entries(base.knows).flatMap(([kind, ids]) => ids.filter((i) => !r[kind]?.includes(i)).map((i) => `${kind} ${i}`));
   out.push(say("every item, quest, boss and person is known", gone.length && few(gone)));
   out.push(seen("the hero can be seen", r.tall));

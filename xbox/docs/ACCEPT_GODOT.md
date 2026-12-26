@@ -48,7 +48,7 @@ A `note` is something to read; it does not refuse the package.
 | Held clothes | None of the 21 files with the heroes' tunic, trousers and boots or Aldric's beard, by path or by content. Charlie, 26 Dec 2026: "Hold those clothes" |
 | Its build | The `xbox-native` workflow, with both `76bb0eea` and `3e27787f` in it, and every CI job passed, also those added since. A branch other than `main` or Lane 6's gets a `note` |
 | A real start | Started by itself, as on a console, it opens a journey of 0.2.18.0, the controller moves the hero and opens the menu, and the game is heard: music, wind or fire, and the hero's steps |
-| Saves | The packaged game opens a journey saved by 0.2.18.0 and keeps bag, quests, marks, kills, owed things, digging, settings and name. It keeps the old save as `.bak`, leaves a newer game's save alone, and recovers from a damaged one |
+| Saves | The packaged game opens a journey saved by 0.2.18.0 and keeps bag, quests, marks, kills, owed things, digging, settings, moved buttons and name. It keeps the old save as `.bak`, leaves a newer game's save alone, and recovers from a damaged one |
 | The hero | Hero and friend have a body to look at, and nothing fails to load. With only the held files taken out, the game starts and plays, but the hero is invisible |
 | Multiplayer | On one computer, two copies of the packaged game: the host is asked before anybody comes in (0.2.18.0 did not ask, so an older game gets a `note`), both see each other and the host's digging, and the guest goes home with their own hill, place and story and what they gathered |
 
@@ -82,14 +82,14 @@ What it measures against is `xbox/validate/native-baseline.json`. Change it only
 
 | Package | Answer |
 | --- | --- |
-| **0.2.33.0**, run 51902626447, `main` | `REFUSED`, 2 failed: silent at a real start, and the check `loses-it-at-the-start` did not run. The build lane's own check on GitHub gives the same answer. It is 0.2.18.0's game with sound, caves and the crash fixes: the host is not asked, no friend ring, the older hero |
+| **0.2.33.0**, run 51902626447, `main` | `REFUSED`, 2 failed: silent at a real start, and the check `loses-it-at-the-start` did not run. It is 0.2.18.0's game with sound, caves and the crash fixes: the host is not asked, no friend ring, the older hero. On Windows it passes the build lane's 160 two-console checks, the update over 0.2.18.0 and the way back (run 51904322206 of `xbox-two-consoles`, which also ran this gate and got the same answer) |
 | **0.2.24.0**, run 51874249152, Lane 6 | `REFUSED`, 2 failed: all 21 files with held clothes, and silent at a real start. On Windows it passes the build lane's 192 two-console checks and the update over 0.2.18.0 (run 51877636161 of `xbox-two-consoles`) |
 | 0.2.20.0, 0.2.26.0, 0.2.27.0, 0.2.34.0 | `REFUSED`: the crash-fix branch alone. No multiplayer or quests, 61 of 61 held recordings. Opening a 0.2.18.0 save in one and saving **loses quests, marks, kills and owed things** (they stay in `slot_1.json.bak` until the next save) |
 | 0.2.18.0, run 51847102125 | `REFUSED` as its own successor: not newer, without the crash fixes, and silent. Saves, joining and visiting pass |
 | 0.2.24.0 with the 21 files taken out, a trial copy, never shared | `REFUSED`: the hero cannot be loaded and is invisible |
 
-**A higher number does not mean a better package.** All branches share one count. A console is expected to refuse a lower number over a higher one, so
-installing a crash-fix package would block the real one, until the app and its saves are gone.
+**A higher number does not mean a better package.** All branches share one count. Windows refuses a lower number over a higher one (error 0x80073D06,
+seen in the build lane's check), so installing a crash-fix package would block the real one, until the app and its saves are gone.
 
 0.2.18.0 and 0.2.24.0 do not play together: each side is told to install the same version.
 

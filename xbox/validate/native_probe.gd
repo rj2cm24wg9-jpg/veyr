@@ -51,6 +51,7 @@ func _make() -> void:
 	_said.saved = m.save()
 	for id: String in ["hud_scale", "vol_music", "invert_y", "voice_chat"]:
 		_node("Settings")._values[id] = {"hud_scale": 120, "vol_music": 35, "invert_y": true, "voice_chat": false}[id]
+	_node("Pad").give("dodge", 2) # X, and what was there goes to B
 	_node("Settings").write()
 	_node("Net").rename("Ash")
 
@@ -71,6 +72,9 @@ func _keep() -> void:
 	_said.tall = await _tall(m.player)
 	_node("Settings").write()
 	_said.settings = _json("user://settings.json")
+	_said.buttons = {}
+	for a: String in _node("GameData").pad:
+		_said.buttons[a] = _node("Pad").code_of(a)
 	if _node("Net"):
 		_said.name = _node("Net").my_name
 		_said.proto = _node("Net").get_script().get_script_constant_map().get("PROTO")

@@ -7,13 +7,18 @@ const TITLE := 30
 const AMBER := Color("ffa62e")
 const TONE := {"open": Color("ffc265"), "won": Color("ffc265"), "mark": Hud.BRIGHT, "miss": Hud.BONE}
 
-var stars: Array[Dictionary] = []
+var stars: Array[Dictionary] = []:
+	set(v):
+		if v or stars: # nothing is drawn anew while nothing is there
+			queue_redraw()
+		stars = v
 var camera: Camera3D
 var over: Control ## what is said, X and the hotbar: the plaque stands on it, under the hero
 
 var _plaque := PanelContainer.new()
 var _title := Label.new()
-var _bar := ProgressBar.new()
+var _bar := ColorRect.new()
+var _left := ColorRect.new()
 var _note := Label.new()
 
 
@@ -30,17 +35,19 @@ func _ready() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_size_override("font_size", TITLE)
 	_note.add_theme_font_size_override("font_size", HudLayout.TEXT)
-	Hud._bar(_bar, AMBER, Vector2(210, 8))
-	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bar.max_value = 1.0
-	_bar.step = 0.0
+	_bar.color = Color(AMBER, 0.18)
+	_bar.custom_minimum_size = Vector2(210, 8)
+	_left.color = AMBER
+	_left.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bar.add_child(_left)
 	rows.add_child(_title)
 	rows.add_child(_bar)
 	rows.add_child(_note)
 
 
 func tell(line: Dictionary) -> void:
-	_plaque.visible = not line.is_empty()
+	if _plaque.visible == line.is_empty():
+		_plaque.visible = not line.is_empty()
 	if line.is_empty():
 		return
 	if _title.text != line.title or _note.text != line.note:
@@ -50,7 +57,7 @@ func tell(line: Dictionary) -> void:
 		_plaque.add_theme_stylebox_override("panel", Hud._box(0.84, 1.0 if line.tone in ["open", "won"] else 0.35, 2 if line.tone in ["open", "won"] else 1, 18, 8))
 	_note.visible = line.note != ""
 	_bar.visible = line.fill >= 0.0
-	_bar.value = line.fill
+	_left.anchor_right = maxf(0.0, line.fill)
 	_plaque.reset_size()
 	_plaque.position = Vector2((size.x - _plaque.size.x) / 2.0, over.get_global_rect().position.y - HudLayout.GAP - _plaque.size.y)
 

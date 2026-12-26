@@ -123,7 +123,6 @@ func _process(_dt: float) -> void:
 		var jolt := Fx.shake * 0.3
 		_him.camera.h_offset = randf_range(-jolt, jolt)
 		_him.camera.v_offset = randf_range(-jolt, jolt)
-	signs.queue_redraw()
 
 
 ## Every blow in the air that would reach us: where its star stands, and 0 to 1 how far it has closed. Whole, a shield raised parries.

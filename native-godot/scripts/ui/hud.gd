@@ -769,7 +769,7 @@ func _stack(parent: Control, where: Control.LayoutPreset) -> VBoxContainer:
 	return v
 
 
-static func _bar(b: ProgressBar, color: Color, size: Vector2) -> void:
+func _bar(b: ProgressBar, color: Color, size: Vector2) -> void:
 	b.show_percentage = false
 	b.custom_minimum_size = size
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

@@ -32,4 +32,4 @@ export function speakLine(text: string, vol: Volumes, muted: boolean, synth: Syn
 }
 
 // a hidden page (the Xbox guide, another app) must not keep talking
-if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => document.hidden && stopVoice());
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", () => document.hidden && stopVoice());

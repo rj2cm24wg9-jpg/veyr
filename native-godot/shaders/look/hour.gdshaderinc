@@ -16,7 +16,7 @@ global uniform vec4 hour_drift; // the clouds' way over us, in tiles; seconds fo
 global uniform vec4 hour_cloud; // where cloud begins and is thickest in the noise; how much shows; the rim's light
 global uniform vec4 hour_lit; // a cloud's light side and its base, as they look on the screen
 global uniform vec4 hour_shade;
-global uniform vec4 hour_deck; // the grey deck, and the low sun under it
+global uniform vec4 hour_deck; // the grey deck, how much of its colour the far air has; and the low sun under it
 global uniform vec4 hour_deck_glow;
 
 // How far the lamps of the evening are lit, 0 by day to 1.
@@ -35,6 +35,11 @@ float home_lit(float turn, float lamps) {
 	return smoothstep(due, due + 0.06, lamps);
 }
 
+// The colour of the far air. Under cloud it goes toward the cloud above it: a dark sky lights no pale mist.
+vec3 far_air() {
+	return mix(hour_haze.rgb, hour_deck.rgb, hour_deck.w);
+}
+
 // The air before what is seen, for FOG (engine/shading.ts there): thicker below the eye and thinner above it, cool before it
 // fades, and bright round a low sun. `ray` leads from the eye to the place, on our own map. The engine's own haze knows
 // nothing of height and lies over the crowns of trees as thick as over the road.
@@ -46,7 +51,7 @@ vec4 air(vec3 ray) {
 	lost = mix(lost, vec3(1.0), smoothstep(0.75, 0.97, far / hour_thick.z));
 	float mu = max(0.0, dot(ray, vec3(-hour_sun.x, hour_sun.y, -hour_sun.z)) / max(far, 0.001));
 	mu *= mu;
-	vec3 colour = mix(hour_haze.rgb, hour_glow.rgb, hour_glow.w * (0.25 * mu + 0.75 * mu * mu * mu * mu));
+	vec3 colour = mix(far_air(), hour_glow.rgb, hour_glow.w * (0.25 * mu + 0.75 * mu * mu * mu * mu));
 	return vec4(colour * lost / max(lost.g, 0.00001), lost.g);
 }
 

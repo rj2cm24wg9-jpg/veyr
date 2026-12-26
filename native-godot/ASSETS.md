@@ -22,7 +22,9 @@ shows it in the game.
 | The caves' hoards and lamps | `art/caves/chest.glb`, `lantern.glb`, 1,505 and 624 triangles | Drive: "Woodland Overgrown Chest" and "Rustic Lantern", Meshy Community; the chest cut into box and lid in Blender | CC BY 4.0, credited in the game | From Drive |
 | Crystals, glow-caps, stalagmites, stalactites, columns, rubble | `art/caves/cave_kit.glb`, 10 shapes, 1,150 triangles | the live game's own cave kit, made in Blender (`web/scripts/cave01/make_cave_kit.py`) | the project's own | Drive's crystal clusters are 6 to 43 MB each and one colour; these ten are tinted for each cave and drawn by the dozen |
 | Rune stones, the ore wall's boulders | `art/places/stone.glb` (above) and nuggets in `scripts/dig/` | Drive: Poly Haven, as above | CC0 1.0 | From Drive. No rune stone was found there |
-| The bridge, huts on stilts, the ring of stones, the cairn | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
+| The ring of stones, the cairn | `boulder_4` of `art/world/floor.glb` (above) | as the trees | the project's own | The forest's own boulders: moss, rain and snow lie on them as on the rest, which the Drive stone's material cannot do |
+| Rain, snow, lightning, the far front | `scripts/world/weather.gd`, `shaders/look/falling`, `front`, `bolt` | drawn in code after the web game's own | the project's own | Not models: thousands of drops placed by the graphics card |
+| The bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
 | Copper rocks | `art/gather/over_rock_copper_a.glb`, 2,700 triangles | Drive: Meshy "Golden Ore Cluster", coloured as copper; Drive has no copper ore; finished in Blender (`tools/models/gather.py`) | CC BY 4.0, credited in the game | From Drive |
 | The miner's wife's table, stool and two bowls | `art/places/laid_table.glb`, `bowl.glb`, 2,550 and 400 triangles | Drive: Meshy (3); cut to size and baked in Blender (`tools/places/laid_table.py`) | CC BY 4.0, credited in the game | From Drive |
 | The lid of his tin | `art/places/lid.glb`, 688 triangles | The project's own, from the web game | The project's own | Web game's |
@@ -37,6 +39,7 @@ shows it in the game.
 | --- | --- | --- | --- |
 | Walls, roofs, wood, bark, the ground and its rock | `art/look/fabric_*`, `ground_*`, `wood_*` | 19 scans, 16 from Poly Haven and 3 from ambientCG, graded and packed by `tools/look/scans.py`; each is named in `CREDITS.md` | CC0 1.0 |
 | Leaves, ferns, clouds, the plan of Hearthfen, the colours, roads and growth of the land | `art/look/leaves.webp`, `fern.webp`, `clouds.png`, `hearthfen_plan.png`, `over_*.png` | drawn by the web game's own code (`tools/look`) | the project's own |
+| Where Hearthfen's roofs are, for the rain | `art/look/roofs.png` | read off `art/world/village.glb` by `tools/look/roofs.gd` | the project's own |
 | The painted signs | `art/look/signs.png` | drawn by the web game's own code in Cinzel and Alegreya Sans | the project's own; the letters SIL OFL 1.1 |
 | Title picture, HUD, controller buttons | `scripts/world/curtain.gd`, `scripts/ui/` | drawn in code | the project's own |
 | App icon and store pictures | `icon.svg`, `xbox-native/package/Assets/` | the project's own | the project's own |

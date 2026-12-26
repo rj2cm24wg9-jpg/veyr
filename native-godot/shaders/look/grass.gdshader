@@ -13,6 +13,9 @@ render_mode skip_vertex_transform, cull_disabled;
 #include "wind.gdshaderinc"
 #include "hour.gdshaderinc"
 
+global uniform vec4 sky_fall; // scripts/world/weather.gd: wet, snow lying, rain falling, how hard the wind blows
+global uniform vec4 sky_bolt; // toward the last stroke of lightning, and how bright it is
+
 const float SWARD = 430.0; // blades to a square metre before thinning, at density 1, and where thinning starts
 const float NEAR = 6.0;
 const float THIN = 1.45;
@@ -32,9 +35,6 @@ uniform float reach = 40.0;
 uniform vec4 low[32]; // what the grass must not hide: x, z, radius, how high it may stand there
 uniform int lows = 0;
 uniform vec4 hole; // where there is no ground: x and z, from and to
-uniform float wind = 1.125; // a clear day's: the original takes 0.75 and 1.5 times its weather's 0.25
-uniform float wet = 0.0; // for the weather: soaked, and lying snow
-uniform float snow = 0.0;
 
 varying vec3 tint;
 varying vec3 leaf; // how much light passes through here, how matt it is, how much light finds its way in
@@ -85,6 +85,9 @@ vec4 gf_cover(vec2 p) {
 // Everything about a blade is settled here; the light only falls on the colour it is given.
 // VERTEX: across, up, and a petal's rim or how much stouter a blade without a knee is. UV: the number of the blade in its patch (of a plant: of the frond), and what it is.
 void vertex() {
+	float wind = 0.75 + 1.5 * sky_fall.w;
+	float wet = sky_fall.x;
+	float snow = sky_fall.y;
 	int own = int(UV.x + 0.5);
 	int sort = int(UV.y + 0.5); // 0 a blade, 1 the flower on a blade's tip, 2 the frond of a leafy plant
 	vec3 eye = turned(CAMERA_POSITION_WORLD);
@@ -252,14 +255,15 @@ void vertex() {
 
 // A sward shades itself: a lone flat blade would throw the whole sky back and look frosted.
 float shine() {
-	return mix(0.2, 0.8, wet);
+	return mix(0.2, 0.8, sky_fall.x);
 }
 
 void fragment() {
 	FOG = air(mat3(INV_VIEW_MATRIX) * VERTEX);
 	ALBEDO = tint;
-	ROUGHNESS = mix(0.78 - 0.3 * wet, 0.96, leaf.y);
+	ROUGHNESS = mix(0.78 - 0.3 * sky_fall.x, 0.96, leaf.y);
 	SPECULAR = 0.5 * sqrt(shine() * 0.33); // only for the sky's reflection: the original gives back about a third of it
+	EMISSION = tint * vec3(0.62, 0.73, 1.0) * sky_bolt.w * 0.5;
 	AO = leaf.z;
 	AO_LIGHT_AFFECT = 1.0;
 	// both faces of a blade are lit alike

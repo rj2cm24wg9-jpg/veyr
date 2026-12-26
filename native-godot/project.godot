@@ -137,6 +137,22 @@ hour_deck_glow={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+sky_fall={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0.25)
+}
+sky_bolt={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+sky_mist={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sky_roofs={
+"type": "sampler2D",
+"value": "res://art/look/roofs.png"
+}
 brush_hero={
 "type": "vec4",
 "value": Vector4(0, 0, -10000, 0)

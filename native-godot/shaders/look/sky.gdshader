@@ -152,7 +152,9 @@ vec3 grey_deck(vec3 d) {
 	float y = max(d.y, 0.0);
 	float n = fbm(d.xz / (y + 0.22) * vec2(1.1, 1.8) + vec2(hour_drift.z * 0.012, 0.0));
 	float to_sun = dot(normalize(d.xz + 1e-5), normalize(hour_sun.xz + 1e-5)) * 0.5 + 0.5;
-	return hour_deck.rgb * (0.62 + 0.76 * n) + hour_deck_glow.rgb * (1.0 - smoothstep(0.04, 0.55, y)) * (0.15 + 0.85 * to_sun * to_sun) * smoothstep(0.3, 0.75, n);
+	vec3 deck = hour_deck.rgb * (0.62 + 0.76 * n) + hour_deck_glow.rgb * (1.0 - smoothstep(0.04, 0.55, y)) * (0.15 + 0.85 * to_sun * to_sun) * smoothstep(0.3, 0.75, n);
+	// it melts into the far air as clear sky does, or far trees stand pale before a dark storm; the browser game's does not
+	return mix(far_air(), deck, smoothstep(0.02, 0.42, y));
 }
 
 // What the browser game lights the shade with, all in one: its hemisphere light, and the sky photographed over plain ground.

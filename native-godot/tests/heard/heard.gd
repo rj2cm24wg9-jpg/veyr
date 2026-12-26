@@ -82,6 +82,7 @@ func axis(a: JoyAxis, value: float) -> void:
 func start() -> Main:
 	var m := (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_child(m)
+	m.systems.weather.turn("clear") # the sky is given, like the hour
 	await frames(20)
 	_log.clear()
 	return m

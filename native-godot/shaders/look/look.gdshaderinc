@@ -31,10 +31,3 @@ vec3 leant(vec3 normal, vec3 at, vec2 ux, vec2 uy, vec2 lean) {
 	float k = inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-14)) * sign(dot(cross(px, py), normal));
 	return normalize(normal + (t * lean.x - s * lean.y) * k);
 }
-
-// Which way the wind goes, and how hard it blows at a place just now (0 to 1): long gusts that cross the land.
-const vec2 WIND = vec2(0.86, 0.51);
-float gust(vec2 at, float time) {
-	float far = dot(at, WIND) * 0.045 - time * 0.32;
-	return 0.35 + 0.65 * smoothstep(0.2, 0.9, soft(vec2(far, dot(at, vec2(-WIND.y, WIND.x)) * 0.03)));
-}

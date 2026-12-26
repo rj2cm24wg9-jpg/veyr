@@ -11,6 +11,12 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   Lamps burn after dark.
 - **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
 - **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
+- **Weather:** rain, storms, mist and snow come and go over the land by the browser game's own rules, the same sky for whoever plays
+  together. Roofs, wood and mud turn dark and wet, water stands in the wheel ruts and gives back the sky, drops run off the eaves and
+  none fall under a roof. Snow settles on roofs, trees and grass, and melts. Far off you see the rain coming.
+- **Storms** gather under a dark sky; forked lightning lights the whole village before the thunder comes.
+- **Trees** lean and toss in the browser game's gusts, and a band of light runs over the leaves.
+- **Cookie's ring and the lookout** in the hills are stones with moss on them, no longer boxes.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.

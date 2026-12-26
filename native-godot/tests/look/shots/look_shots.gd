@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the land from fixed places, for a person to compare one version with another. Needs a screen (or xvfb):
-##   godot --path native-godot res://tests/look/shots/look_shots.tscn -- /absolute/folder [preset] [view,view...] [hour]
+##   godot --path native-godot res://tests/look/shots/look_shots.tscn -- /absolute/folder [preset] [view,view...] [hour] [sky] [bolt]
 ## It also prints what each view asks of the graphics card. Those are counts, the same on any machine; the time is not.
 
 ## name: eye and what it looks at, on the browser game's map, metres above the ground there
@@ -24,6 +24,7 @@ func _ready() -> void:
 	add_child(m)
 	Game.hour = float(args[3]) if args.size() > 3 else 18.6
 	Game.day = 0
+	m.systems.weather.turn(args[4] if args.size() > 4 else "clear")
 	m.player.controls = false
 	m.player.visible = false
 	m.hud.visible = false
@@ -59,6 +60,14 @@ func _ready() -> void:
 			Perf.set_picture(1.0)
 		if args.size() > 3:
 			Game.hour = float(args[3])
+		if args.has("bolt"):
+			m.systems.weather.strike()
+			# held at its brightest: a picture here takes longer to draw than the whole stroke
+			m.systems.weather.set_process(false)
+			m.systems.weather._bolt.visible = true
+			PaintedDusk.flash = 1.0
+			RenderingServer.global_shader_parameter_set(&"sky_bolt", Vector4(m.systems.weather._toward.x, 0.62, m.systems.weather._toward.z, 1.6))
+			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(args[0].path_join(view + ".png"))
 		var seen: Array[int] = []

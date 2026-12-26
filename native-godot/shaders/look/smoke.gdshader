@@ -17,6 +17,8 @@ const vec3 DUSK = vec3(0.3324515, 0.2462013, 0.2307400);
 const vec3 NIGHT = vec3(0.0612461, 0.0648033, 0.0975873);
 const vec3 MORNING = vec3(0.3813260, 0.3277781, 0.3324515);
 
+global uniform vec4 sky_bolt;
+
 varying flat vec4 puff;
 varying vec2 at_;
 
@@ -47,6 +49,8 @@ void vertex() {
 		grow = 3.0 + 0.6 * lit + up;
 		blown = vec2(0.3 + 0.45 * lit * sin(sway), 0.15 + 0.3 * lit * cos(sway));
 	}
+	// under a dark sky it is no paler than the air round it, and a stroke of lightning lights it too
+	puff.rgb = mix(puff.rgb, far_air(), min(1.0, hour_deck.w * 1.5)) + vec3(0.62, 0.7, 1.0) * sky_bolt.w * 0.2;
 	float gone = clamp(age / life, 0.0, 1.0);
 	puff.a *= min(1.0, (1.0 - gone) * 3.0) * min(1.0, gone * 8.0 + 0.2);
 	// slowed by the air and lifted by its own warmth

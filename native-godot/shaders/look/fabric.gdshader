@@ -7,6 +7,7 @@ shader_type spatial;
 #include "look.gdshaderinc"
 #include "worn.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "weathered.gdshaderinc"
 
 const int MASONRY = 0;
 const int THATCH = 2;
@@ -196,11 +197,21 @@ void fragment() {
 				dent = 0.012 * fine * mix(0.4, 1.0, pale);
 			}
 		}
+		vec3 plain = NORMAL;
 		NORMAL = dented(leant(NORMAL, VERTEX, dFdx(UV), dFdy(UV), lean), VERTEX, dent);
+		rough = clamp(rough + more, 0.06, 1.0);
+		vec3 thrown = vec3(0.0);
+		if (sky_fall.x + sky_fall.y + sky_bolt.w > 0.004) {
+			vec3 n = to_web(face);
+			float open = open_sky(place, n);
+			float filled = weathered(c, rough, metal, place, n, open, kind == CLOTH ? 0.62 : mix(0.36, 0.2, smoothstep(0.3, 0.9, n.y)), 1.0);
+			NORMAL = normalize(mix(NORMAL, plain, filled));
+			thrown = struck(c, n, open);
+		}
 		ALBEDO = c;
-		ROUGHNESS = clamp(rough + more, 0.06, 1.0);
+		ROUGHNESS = rough;
 		METALLIC = metal;
 		RADIANCE = vec4(0.0, 0.0, 0.0, 1.0 - mix(1.0, mix(0.24, 1.0, metal), smoothstep(0.3, 0.75, ROUGHNESS)));
-		EMISSION = unlit(c, face);
+		EMISSION = unlit(c, face) + thrown;
 	}
 }

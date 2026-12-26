@@ -172,20 +172,29 @@ func _grow(hill: Vector3, half: Vector2) -> void:
 
 func _ring() -> void:
 	Look.land().set_shader_parameter("ring", Vector3(ring.x, ring.z, 11.0))
+	var stones: Array[Transform3D] = []
 	for i in 12:
 		var a := TAU * i / 12.0
 		var at := ring + Vector3(sin(a), 0, cos(a)) * 12.0
-		Kit.put(self, Kit.box(Vector3(1.0, 1.6 + (i % 3) * 0.5, 0.7)), at + Vector3(0, 0.8, 0), Kit.STONE, Vector3(0.08, a, 0.05))
+		# the forest's own boulder stood on end, a third of it in the ground, no two turned or tilted alike
+		var stood := Basis.from_euler(Vector3(PI / 2 + 0.09 * sin(i * 2.3), a + 0.35 * sin(i * 1.7), 0.08 * cos(i * 3.1)))
+		stones.append(Transform3D(stood.scaled_local(Vector3(0.62, 0.75, 1.4 + (i % 3) * 0.35)), at + Vector3(0, 0.75 + (i % 3) * 0.2, 0)))
 		if i % 3 == 1:
 			Kit.lamp(self, ring + Vector3(sin(a), 0, cos(a)) * 10.8, 2.6, 9.0, 0.0, &"lamps")
+	add_child(Look.many(Look.mesh("floor", "boulder_4_1"), stones, Look.grown()))
 
 
 ## A lit cairn in the hills past Cookie's ring, to be seen from the wood's edge and walked to.
 func _lookout() -> void:
 	lookout = GameData.from_web(LOOKOUT_AT.x, LOOKOUT_AT.y)
 	lookout.y = wilds.shape.height(lookout.x, lookout.z)
-	for i in 4:
-		Kit.put(self, Kit.box(Vector3(2.2 - i * 0.45, 0.7, 2.0 - i * 0.4)), lookout + Vector3(0, 0.25 + i * 0.65, 0), Kit.STONE, Vector3(0, i * 0.5, 0))
+	var stones: Array[Transform3D] = []
+	for i in 7: # a wide foot of three, and four upon each other
+		var turn := Basis(Vector3.UP, i * 2.4)
+		var size := 1.0 if i < 3 else 1.12 - (i - 3) * 0.2
+		var at := Vector3(sin(i * TAU / 3.0), 0.05, cos(i * TAU / 3.0)) * Vector3(0.75, 1, 0.75) if i < 3 else Vector3(0.06 * sin(i * 2.0), 0.55 + (i - 3) * 0.66 - (i - 3) * (i - 3) * 0.045, 0.06 * cos(i * 2.0))
+		stones.append(Transform3D(turn.scaled(Vector3(size, size * (1.0 if i < 3 else 0.95), size)), lookout + at))
+	add_child(Look.many(Look.mesh("floor", "boulder_4_1"), stones, Look.grown()))
 	Kit.block(self, Vector3(2, 3, 2), lookout + Vector3(0, 1.5, 0))
 	Kit.lamp(self, lookout + Vector3(1.8, 0, 0), 4.0, 16.0, 0.0, &"lamps")
 

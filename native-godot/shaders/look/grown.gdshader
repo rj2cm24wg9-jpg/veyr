@@ -7,6 +7,8 @@ render_mode cull_disabled, world_vertex_coords;
 
 #include "look.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "weathered.gdshaderinc"
+#include "wind.gdshaderinc"
 
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D fern : source_color, filter_linear_mipmap, repeat_disable;
@@ -22,7 +24,6 @@ varying float mossy;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
-	float own = dot_of(root.xz);
 	skin = UV2.x;
 	mossy = max(UV2.y, 0.0);
 	paint = paint_of(COLOR.rgb);
@@ -32,14 +33,31 @@ void vertex() {
 	}
 	paint *= skin < 0.5 ? INSTANCE_CUSTOM.rgb : vec3(INSTANCE_CUSTOM.a);
 	float high = max(VERTEX.y - root.y, 0.0);
-	float blow = gust(VERTEX.xz, TIME);
-	// the whole tree leans and comes back; its leaves shiver on top of that
-	float lean = smoothstep(1.0, 14.0, high) * (0.10 + 0.22 * blow) * (0.55 + 0.45 * sin(TIME * (0.9 + 0.35 * own) + own * 40.0));
-	VERTEX.xz += WIND * lean;
-	if (UV2.x < 0.5 || UV2.y < 0.0) {
-		vec3 q = VERTEX * 1.9 + own * 9.0;
-		float t = TIME * 3.1;
-		VERTEX += vec3(sin(t + q.y + q.z), 0.6 * sin(t * 1.21 + q.x), sin(t * 0.87 + q.x + q.y)) * 0.035 * blow * smoothstep(0.1, 1.2, high);
+	// the browser game's own gusts (engine/kit.ts, windyBaked): a front leans the whole tree, its boughs of leaves toss, each
+	// card shivers, and leaves turned over show their pale undersides, a band of light that crosses the wood
+	vec3 at = VERTEX;
+	float wind = 0.75 + 1.5 * sky_fall.w;
+	float some = min(wind, 1.6);
+	float front = v_front(at.xz, TIME);
+	float sway = max(0.0, high - 4.0) / 12.0;
+	if (UV2.x < 0.5) {
+		sway = max(sway, clamp((high - 0.2) / 5.0, 0.0, 0.2)); // a bush gives from near the ground
+	}
+	float leafy = UV2.x < 0.5 ? min(1.0, sway * 5.0) : 0.0;
+	float limb = UV2.x < 6.5 ? max(0.0, -UV2.y) : 0.0;
+	if (UV2.x < 3.5 || UV2.x > 6.5) {
+		float push = 0.35 * sway * v_lean(at.xz, TIME, front, wind);
+		push += limb * some * front * (0.42 + 0.14 * sin(TIME * 1.7 - dot(root.xz, vec2(0.7, 1.1))));
+		if (leafy > 0.0) {
+			float bough = dot(floor(at / 2.5), vec3(1.7, 2.9, 2.3));
+			float toss = leafy * some * front;
+			push += toss * (0.42 + 0.2 * sin(TIME * 3.1 + bough));
+			VERTEX.y += toss * 0.24 * sin(TIME * 2.6 + bough * 1.3);
+			VERTEX += leafy * wind * (0.3 + 1.6 * front) * 0.055 * vec3(sin(TIME * 5.3 + dot(at, vec3(2.7, 1.9, 3.3))), sin(TIME * 6.1 + dot(at, vec3(1.7, 3.1, 2.3))), sin(TIME * 4.7 + dot(at, vec3(3.1, 2.3, 1.3))));
+			paint *= mix(vec3(1.0), 0.94 + vec3(0.95, 0.9, 0.72) * front * min(wind, 1.2), leafy);
+			VERTEX += v_brush(at, at.y - brush_hero.z, TIME);
+		}
+		VERTEX.xz += V_WIND * push;
 	}
 	place = VERTEX;
 }
@@ -127,6 +145,17 @@ void fragment() {
 		ALBEDO = mix(c, mix(vec3(0.045, 0.065, 0.018), vec3(0.125, 0.16, 0.04), n2 * 0.6 + 0.2), soaked);
 		ROUGHNESS = mix(relief.z, 0.97, soaked);
 	}
+	if (sky_fall.x + sky_fall.y + sky_bolt.w > 0.004) {
+		// nothing here stands under a roof
+		vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		bool leafy = skin < 0.5 || skin > 6.5;
+		vec3 c = ALBEDO;
+		float rough = ROUGHNESS;
+		weathered(c, rough, 0.0, place, n, 1.0, leafy ? 0.62 : mix(0.36, 0.2, smoothstep(0.3, 0.9, n.y)), leafy ? 0.75 : 1.0);
+		ALBEDO = c;
+		ROUGHNESS = rough;
+		EMISSION = struck(c, n, 1.0);
+	}
 }
 
 // As the browser game lights its wood (look/wood-shader.ts): evenly by the sun, and through a leaf from behind it, most of
@@ -148,5 +177,5 @@ void light() {
 	float spread = pow(max(dot(NORMAL, h), 0.0), 2.0) * (a2 - 1.0) + 1.0;
 	float hidden = to_sun * sqrt(a2 + (1.0 - a2) * to_eye * to_eye) + to_eye * sqrt(a2 + (1.0 - a2) * to_sun * to_sun);
 	float sheen = 0.04 + 0.96 * pow(1.0 - max(dot(VIEW, h), 0.0), 5.0);
-	SPECULAR_LIGHT += sun * to_sun * sheen * a2 / (spread * spread) * 0.5 / max(hidden, 0.000001) * SPECULAR_AMOUNT;
+	SPECULAR_LIGHT += sun * to_sun * sheen * a2 / (spread * spread) * 0.5 / max(hidden, 0.000001) * SPECULAR_AMOUNT * (skin < 0.5 ? 1.0 - 0.8 * sky_fall.x : 1.0); // or wet leaves against the sun are white
 }

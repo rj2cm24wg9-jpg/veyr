@@ -18,6 +18,8 @@ const LUT := 24
 
 ## What the weather does to the light, 0 to 1 each (GameData.table("world").skies). Whoever makes the weather sets it.
 static var weather: Dictionary = {}
+static var cut := false ## the weather changed unseen: its light is there at once
+static var flash := 0.0 ## the light of a stroke of lightning, 1 as it lands
 
 static var evening := 0.0 ## how far the village's lamps are lit, 0 by day to 1
 static var waking := 0.0 ## 1 from when all of them burn until all are out: they go out in the morning's order
@@ -43,6 +45,7 @@ var _since := LOOK
 var _drift := 0.0
 var _given := Color() ## the light of the shade when it was last painted
 var _given_from := Vector3.UP
+var _shaded := 1.0
 var _film := ImageTexture3D.new()
 var _film_tint := Vector3.ZERO
 var _film_rest := Vector3.ZERO
@@ -136,6 +139,8 @@ func _process(dt: float) -> void:
 	var eye := get_viewport().get_camera_3d()
 	var at := eye.global_position if eye else Vector3.ZERO
 	RenderingServer.global_shader_parameter_set(&"hour_drift", Vector4(fposmod(_drift * 5.2 / TILE, 1.0) - at.x / TILE, fposmod(_drift * 2.1 / TILE, 1.0) - at.z / TILE, fmod(_drift, 3600.0), 0.0))
+	if flash > 0.0 or _env.ambient_light_energy != _shaded:
+		_env.ambient_light_energy = _shaded * (1.0 + 1.1 * flash * flash / maxf(0.2, light.hemi_i + light.env_i))
 	_since += dt
 	if _since >= LOOK:
 		look(_since, at)
@@ -151,7 +156,7 @@ static func clock() -> Vector2:
 func look(dt := 0.0, at := Vector3.ZERO) -> void:
 	var now := clock()
 	var woods := Game.zone == "over" and HourLight.in_woods(at)
-	var jumped := _hour < 0.0 or Game.zone != _zone or absf(fposmod(now.x - _hour + 12.0, 24.0) - 12.0) > JUMP
+	var jumped := cut or _hour < 0.0 or Game.zone != _zone or absf(fposmod(now.x - _hour + 12.0, 24.0) - 12.0) > JUMP
 	if jumped or now.x != _hour or int(now.y) != _day or woods != _woods or not weather.is_empty():
 		_hour = now.x
 		_day = int(now.y)
@@ -159,6 +164,7 @@ func look(dt := 0.0, at := Vector3.ZERO) -> void:
 		_woods = woods
 		_want.at(_hour, _day, _zone, _woods, weather)
 		_moving = true
+	cut = false
 	if _film_job >= 0 and WorkerThreadPool.is_task_completed(_film_job):
 		WorkerThreadPool.wait_for_task_completion(_film_job)
 		_film_job = -1
@@ -210,12 +216,18 @@ func _air() -> void:
 	_env.tonemap_exposure = l.exposure / ACES * Settings.part("brightness")
 	_env.glow_hdr_threshold = 0.95 * _env.tonemap_exposure
 	_env.glow_intensity = l.bloom
-	_env.fog_light_color = l.fog.linear_to_srgb()
+	_sun.shadow_opacity = 1.0 - maxf(0.7 * l.storm, 0.45 * minf(1.0, l.cloud)) # no sharp shadows under thick cloud
+	_env.fog_light_color = l.fog.lerp(l.deck(), _murk()).linear_to_srgb() # far_air() there
 	_env.fog_depth_end = minf(sqrt(3.0) / (l.density * 1.0577), float(Settings.preset().far) * 0.97)
 	_tell(&"hour_glow", Vector4(l.glow.r, l.glow.g, l.glow.b, l.glow_k))
 	_tell(&"hour_thick", Vector4(l.density, 1.0, Settings.preset().far, 0.0))
 	var sun := l.sun.get_luminance() * l.sun_i
 	_env.fog_sun_scatter = maxf(0.0, (l.glow.get_luminance() - l.fog.get_luminance()) * l.glow_k / sun) if sun > 0.01 else 0.0
+
+
+## How far the far air has the cloud's colour: a dark sky lights no pale mist.
+func _murk() -> float:
+	return maxf(light.storm * 0.6, minf(1.0, light.cloud) * 0.4)
 
 
 func _picture_of_the_sky() -> void:
@@ -244,7 +256,7 @@ func _picture_of_the_sky() -> void:
 	_tell(&"hour_lit", Vector4(0.93, 0.89, 0.82, 0).lerp(Vector4(0.95, 0.56, 0.36, 0), low).lerp(Vector4(0.12, 0.14, 0.22, 0), l.night))
 	_tell(&"hour_shade", Vector4(0.45, 0.45, 0.54, 0).lerp(Vector4(0.27, 0.2, 0.33, 0), low).lerp(Vector4(0.045, 0.055, 0.1, 0), l.night))
 	var deck := l.deck()
-	_tell(&"hour_deck", Vector4(deck.r, deck.g, deck.b, 0.0))
+	_tell(&"hour_deck", Vector4(deck.r, deck.g, deck.b, _murk()))
 	_tell(&"hour_deck_glow", (Vector4(0.8, 0.34, 0.28, 0) if l.morning else Vector4(0.85, 0.3, 0.09, 0)) * l.dusk * (1.0 - l.storm * 0.8))
 
 
@@ -276,6 +288,7 @@ func _shade(at_once: bool) -> void:
 		_sky.set_shader_parameter(&"own", l.env_i)
 		_sky.set_shader_parameter(&"violet", HourLight.SHADE * l.fill if l.fill > 0.0 else Vector3.ONE)
 		_sky.set_shader_parameter(&"shut", 0.4 + 0.22 * (1.0 - l.night))
+	_shaded = k
 	_env.ambient_light_energy = k
 
 

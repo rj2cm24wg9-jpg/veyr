@@ -80,13 +80,16 @@ static func put(parent: Node3D, mesh_: Mesh, at: Transform3D, look: Material) ->
 
 
 ## Many of one shape, as one draw.
-static func many(mesh_: Mesh, at: Array[Transform3D], look: Material) -> MultiMeshInstance3D:
+static func many(mesh_: Mesh, at: Array[Transform3D], look: Material, tint := Color.WHITE) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = look == grown() # its own colour: see grown.gdshader
 	mm.mesh = mesh_
 	mm.instance_count = at.size()
 	for i in at.size():
 		mm.set_instance_transform(i, at[i])
+		if mm.use_custom_data:
+			mm.set_instance_custom_data(i, tint)
 	return shown(mm, look)
 
 

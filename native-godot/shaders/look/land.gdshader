@@ -6,6 +6,7 @@ shader_type spatial;
 
 #include "ground.gdshaderinc"
 #include "hour.gdshaderinc"
+#include "weathered.gdshaderinc"
 
 uniform sampler2DArray over_ground : source_color, filter_linear, repeat_disable;
 uniform sampler2D over_way : filter_linear, repeat_disable;
@@ -28,6 +29,15 @@ void vertex() {
 
 float past_edge(vec2 at) {
 	return (texture(over_way, (at - FROM + 0.25) / 348.5 * vec2(1.0, 348.5 / 284.5)).r - 0.5) * 6.0;
+}
+
+// The ring of one drop on water: a new one in each cell, fewer as the rain eases.
+float drop_ring(vec2 p, float k) {
+	vec2 i = floor(p);
+	float h = dot_of(i + k);
+	float t = fract(TIME * (1.1 + h * 0.5) + h * 7.0);
+	float d = length(fract(p) - 0.5 - (vec2(dot_of(i + k + 3.1), dot_of(i + k + 9.7)) - 0.5) * 0.4);
+	return (1.0 - smoothstep(0.0, 0.05, abs(d - t * 0.34))) * (1.0 - t) * clamp((sky_fall.z * 1.3 - dot_of(i + k + 5.3)) * 6.0, 0.0, 1.0);
 }
 
 void fragment() {
@@ -201,16 +211,74 @@ void fragment() {
 	c *= 1.0 - 0.45 * under;
 	pooled *= 0.2; // a hollow is a mirror only while it is wet
 	float shade = drawn.a * (1.0 - out_);
+	rough = mix(clamp(rough, 0.45, 1.0), 0.16, pooled * 0.85);
+	float shine = mix(0.25, 0.5, pooled);
+	float level_ = smoothstep(0.93, 0.99, n.y);
+	vec3 thrown = vec3(0.0);
+	float open = 1.0;
+	if (sky_fall.x + sky_fall.y + sky_bolt.w > 0.004) {
+		open = open_sky(place, vec3(0.0));
+	}
+	// what the sky has done to it (engine/ground.ts, SKY_COLOR): water stands where the ground is low and bare, and only on
+	// the flat; the crowns dry first and the hollows last
+	float pool = 0.0;
+	float ring_ = 0.0;
+	if (sky_fall.x > 0.004) {
+		float wetness = sky_fall.x * open;
+		float dip = rut * 0.4 + (0.5 - high) * 0.22;
+		float q = soft(at * 0.34) * 0.64 + soft(at * 1.05 + 19.0) * 0.36 + dip;
+		float level = mix(0.9, 0.7, wetness) - earth * 0.09 + w[4] * 0.12;
+		pool = smoothstep(level, level + 0.1, q) * level_ * smoothstep(0.15, 0.6, wetness);
+		float from_ = clamp((0.75 - q) * 1.3, 0.0, 0.75);
+		float soaked = smoothstep(from_, from_ + 0.2, wetness) * sqrt(wetness);
+		c *= 1.0 - soaked * (green * 0.12 + earth * 0.34 + w[4] * 0.28);
+		float muddy = clamp(earth * 1.15 + w[4] * 0.25, 0.0, 1.0) * soaked * level_;
+		c *= mix(vec3(1.0), vec3(1.02, 0.84, 0.64), muddy);
+		c *= 1.0 - 0.22 * soaked * smoothstep(level - 0.08, level, q) * level_;
+		c = mix(c, c * vec3(0.62, 0.56, 0.48), pool);
+		// a film on the mud, slick in patches, and the water itself: both give back the sky
+		float slick = smoothstep(0.48, 0.72, soft(at * vec2(1.5, 0.8) + 11.0)) * muddy;
+		rough = mix(rough, 0.42, max(slick * 0.8, soaked * 0.35));
+		rough = mix(rough, 0.07, pool);
+		shine = mix(shine, 0.5, max(pool, slick));
+		lean *= 1.0 - smoothstep(0.0, 0.35, pool); // level before it is a mirror, or a bright line runs round its edge
+		if (sky_fall.z > 0.02 && far < 34.0) {
+			float struck_ = smoothstep(0.6, 0.95, pool) + 0.3 * smoothstep(0.5, 0.8, muddy);
+			ring_ = struck_ > 0.01 ? (drop_ring(at * 1.7, 0.0) + drop_ring(at * 2.3 + 0.5, 17.0)) * struck_ * (1.0 - smoothstep(18.0, 34.0, far)) : 0.0;
+		}
+	}
+	if (sky_fall.y > 0.004) {
+		// high ground takes it first and keeps it longest; steep faces, trodden earth and wheel tracks show through
+		float depth = sky_fall.y * open * (1.0 + 0.6 * smoothstep(3.0, 16.0, place.y));
+		float sn = soft(at * 0.21 + 7.0) * 0.6 + soft(at * 1.3) * 0.25 + soft(at * 6.0) * 0.15;
+		float cover = smoothstep(0.0, 0.22, depth * 1.12 - sn - earth * 0.45) * smoothstep(0.72, 0.92, n.y);
+		cover *= 1.0 - 0.5 * smoothstep(0.35, 0.85, max(earth, way)) * (0.7 + 0.6 * soft(at * 0.9 + 3.0));
+		c = mix(c, vec3(0.56, 0.6, 0.73) * (0.9 + 0.2 * soft(at * 2.6)), cover * 0.93);
+		c *= 1.0 - 1.2 * sky_fall.x * cover * (1.0 - cover) * (1.0 - cover); // slush where it thaws
+		lean *= 1.0 - cover * 0.6;
+		pool *= 1.0 - cover;
+		ring_ *= 1.0 - cover;
+		rough = mix(rough, 0.78, cover);
+	}
+	thrown = struck(c, n, open) + (hour_haze.rgb * vec3(0.27, 0.31, 0.48) + 0.045) * ring_ * 0.6;
+	if (sky_mist.x > 0.001) {
+		// mist that drifts over the ground in the middle distance
+		vec2 mp = -at - sky_mist.yz;
+		float mist = smoothstep(0.42, 0.78, soft(mp * 0.085) * 0.68 + soft(mp * 0.23 - sky_mist.yz * 0.11 + 41.0) * 0.32) * sky_mist.x * smoothstep(5.0, 16.0, far) * 0.72;
+		float all_ = 1.0 - (1.0 - mist) * (1.0 - FOG.a);
+		FOG = vec4(((hour_haze.rgb * 1.28 + 0.025) * mist * (1.0 - FOG.a) + FOG.rgb * FOG.a) / max(all_, 0.0001), all_);
+	}
 	ALBEDO = c * (1.0 - 0.3 * shade);
-	AO = (1.0 - 0.6 * shade) * mix(0.62, 1.0, smoothstep(0.1, 0.6, high)) * (1.0 - 0.25 * rut);
+	EMISSION = thrown;
+	AO = (1.0 - 0.6 * shade) * mix(0.62, 1.0, max(pool, smoothstep(0.1, 0.6, high))) * (1.0 - 0.25 * rut);
 	AO_LIGHT_AFFECT = 0.2;
-	ROUGHNESS = mix(clamp(rough, 0.45, 1.0), 0.16, pooled * 0.85);
-	SPECULAR = mix(0.25, 0.5, pooled);
+	ROUGHNESS = rough;
+	SPECULAR = shine;
 	// the scan's top is north: up the picture is against z
 	vec3 to = side ? vec3(along_z ? 0.0 : lean.x, lean.y, along_z ? lean.x : 0.0) : vec3(lean.x, 0.0, -lean.y);
 	if (rut > 0.01) {
 		vec2 out_way = vec2(past_edge(at + vec2(0.4, 0.0)), past_edge(at + vec2(0.0, 0.4))) - past;
-		to.xz -= out_way * wheel * rut * 7.0;
+		to.xz -= out_way * wheel * rut * 7.0 * (1.0 - smoothstep(0.0, 0.35, pool));
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n + to + vec3(0.0, up_, 0.0), 0.0)).xyz);
 }

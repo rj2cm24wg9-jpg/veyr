@@ -176,7 +176,7 @@ func test_what_a_quest_paid_stays_over_the_heros_head() -> void:
 				check(not at.intersects(card(m).get_global_rect()), what + ": beside the step card")
 				var lines := box.find_children("*", "Label", true, false).map(func(l: Label) -> int: return l.get_line_count())
 				check(lines[1] == 1 and (lines[0] == 1 or text > 100), what + ": name and pay on a line each: %s" % [lines])
-	near((m.hud._banner.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a, 0.74, 0.01, "and the world shows through as on the web")
+	near(m.hud._banner.get_theme_stylebox("panel").bg_color.a, 0.74, 0.01, "and the world shows through as on the web")
 	Settings.put("hud_scale", 100)
 	Settings.put("safe_area", 5)
 	await stop(m)

@@ -8,7 +8,9 @@ extends Node
 const HERO_EVERY := 1.0 / 15.0
 const FOES_EVERY := 0.1
 const SUM_EVERY := 5.0
-const FOE_REPORT := 8
+const FOE_REPORT := Foe.REPORT
+## Metres from a friend within which we tell where a foe is: further off nobody sees it.
+const TELL_FAR := 110.0
 ## Slack for what a guest saw a moment late.
 const HIT_SLACK := 3.0
 const DIG_SLACK := 5.0
@@ -24,7 +26,7 @@ var visiting := false
 ## Their world has arrived and is drawn. Until then ours is still under our feet.
 var arrived := false
 var friends: Dictionary = {} ## network id -> Friend
-var foes: Dictionary = {} ## number -> SliceFoe
+var foes: Dictionary = {} ## number -> SliceFoe or Foe: Cookie is the one until slice 7 of GB-GODOT-01, the land's own the other
 ## Whether our rock is the host's, for the connection page: "", "same" or "mended".
 var ground := ""
 
@@ -54,6 +56,7 @@ func _ready() -> void:
 	main.world.site.swung.connect(_on_swung)
 	main.player.bag.changed.connect(_show_ourselves)
 	main.player.threw.connect(_on_thrown)
+	Foes.came.connect(know)
 
 
 func _exit_tree() -> void:
@@ -189,46 +192,55 @@ func _go_home() -> void:
 
 # ------------------------------------------------------------------ foes
 
-## Main tells us of every foe it makes.
-func know(f: SliceFoe) -> void:
+## Main tells us of every boss it makes, `Foes` of everybody else and of each that stands again.
+func know(f: Node3D) -> void:
 	if visiting:
 		return
-	f.number = _next
-	_next += 1
+	if f.number == 0:
+		f.number = _next
+		_next += 1
+		f.fell.connect(_on_foe_fell)
 	foes[f.number] = f
-	f.fell.connect(_on_foe_fell)
 	if not friends.is_empty():
-		f.meet(heroes())
+		if f is SliceFoe:
+			f.meet(heroes())
 		Net.send(&"foe", _paper(f))
 
 
 ## It is taken away, and nobody is the better for it.
-func forget(f: SliceFoe) -> void:
+func forget(f: Node3D) -> void:
 	if foes.get(f.number) == f:
 		foes.erase(f.number)
 		if not visiting:
 			Net.send(&"gone", f.number)
 
 
-func _on_foe_fell(f: SliceFoe) -> void:
+func _on_foe_fell(f: Node3D) -> void:
 	foes.erase(f.number)
 	Net.send(&"fell", f.number)
 
 
 ## Who the foes have to do with now.
 func _meet() -> void:
-	for f: SliceFoe in foes.values():
-		f.meet(heroes())
+	for f: Node3D in foes.values():
+		if f is SliceFoe:
+			f.meet(heroes())
 
 
-func _paper(f: SliceFoe) -> Array:
-	return [f.number, f.kind, f.boss_id, f.report()]
+## A foe as a guest first hears of it: its number, its kind, which one it is (a boss, or one of the land's), and how it stands.
+func _paper(f: Node3D) -> Array:
+	return [f.number, f.kind, f.boss_id if f is SliceFoe else f.key, f.report()]
 
 
 func _puppet(paper: Array) -> void:
-	if foes.has(paper[0]) or not GameData.foes.has(paper[1]) or paper[2] and not GameData.bosses.has(paper[2]):
+	if foes.has(paper[0]):
 		return
 	var r: PackedFloat32Array = paper[3]
+	if not GameData.bosses.has(paper[2]):
+		_puppet_of_the_land(paper)
+		return
+	if not GameData.foes.has(paper[1]):
+		return
 	var f := SliceFoe.make(paper[1], Vector3(r[0], r[1], r[2]), main.player, paper[2])
 	f.puppet = true
 	f.number = paper[0]
@@ -236,7 +248,7 @@ func _puppet(paper: Array) -> void:
 	f.asked.connect(func(foe: SliceFoe, n: int, _from: Vector3) -> void:
 		if not foe.burnt: # a blow comes from where we stand
 			stand_here()
-		Net.send(&"burn" if foe.burnt else &"hit", [foe.number, n]))
+		Net.send(&"burn" if foe.burnt else &"hit", [foe.number, n] if foe.burnt else [foe.number, n, false]))
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
@@ -244,9 +256,28 @@ func _puppet(paper: Array) -> void:
 		main.boss = f
 
 
+func _puppet_of_the_land(paper: Array) -> void:
+	if not GameData.table("foes").has(paper[1]):
+		return
+	var r: PackedFloat32Array = paper[3]
+	var lies := Foes.by_key(paper[2])
+	if lies: # it stands again
+		Foes.forget(lies)
+	var f := Foes.add(paper[2], paper[1], Vector2(r[0], r[2]))
+	f.puppet = true
+	f.number = paper[0]
+	f.asked.connect(func(foe: Foe, b: Blow) -> void:
+		if not b.fire: # a blow comes from where we stand
+			stand_here()
+		Net.send(&"burn" if b.fire else &"hit", [foe.number, b.damage] if b.fire else [foe.number, b.damage, b.heavy]))
+	foes[f.number] = f
+	f.hear(r)
+
+
 func _clear_foes() -> void:
-	for f: SliceFoe in foes.values():
-		if is_instance_valid(f):
+	Foes.clear()
+	for f: Node3D in foes.values():
+		if is_instance_valid(f) and f is SliceFoe:
 			f.remove_from_group("foes")
 			f.queue_free()
 	foes.clear()
@@ -254,7 +285,9 @@ func _clear_foes() -> void:
 
 
 ## A foe of ours caught a friend: their own console knows whether they dodged.
-func _on_struck(friend: Friend, foe: SliceFoe, damage: int) -> void:
+func _on_struck(friend: Friend, foe: Node3D, damage: int) -> void:
+	if visiting or foe == null or not foes.has(foe.number):
+		return
 	Net.send(&"blow", [foe.number, damage, foe.global_position], friend.id)
 
 
@@ -286,7 +319,8 @@ func _process(dt: float) -> void:
 		_foes_wait = maxf(_foes_wait + FOES_EVERY, 0.0)
 		var all := {}
 		for n: int in foes:
-			all[n] = (foes[n] as SliceFoe).report()
+			if foes[n] is SliceFoe or friends.values().any(func(f: Friend) -> bool: return f.global_position.distance_to(foes[n].global_position) < TELL_FAR):
+				all[n] = foes[n].report()
 		Net.send(&"foes", all, 0, true)
 	_sum_wait -= dt
 	if _sum_wait <= 0.0:
@@ -370,8 +404,8 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 					if other != f.id:
 						Net.send(&"look", [f.id, data], other)
 		&"hit":
-			if _list(data, [TYPE_INT, TYPE_INT]) and foes.has(data[0]):
-				_hit(f, foes[data[0]], data[1])
+			if _list(data, [TYPE_INT, TYPE_INT, TYPE_BOOL]) and foes.has(data[0]):
+				_hit(f, foes[data[0]], data[1], data[2])
 		&"ember":
 			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]):
 				_ember(f, data)
@@ -380,7 +414,7 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 				_burn(f, foes[data[0]], data[1])
 		&"parry":
 			if data is int and foes.has(data):
-				(foes[data] as SliceFoe).parried()
+				foes[data].parried()
 		&"dig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				_dig(f, data)
@@ -391,16 +425,16 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 				rescue.asked(f.id, data[0], data[1], data[2])
 
 
-func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
+func _hit(f: Friend, foe: Node3D, n: int, heavy: bool) -> void:
 	var w := GameData.item(f.held if f.held else "wpn_fists")
 	var far := Vector2(f.trail.last.x - foe.global_position.x, f.trail.last.z - foe.global_position.z).length()
 	var now := Time.get_ticks_msec()
 	var key := [f.id, foe.number]
-	if not f.alive() or not foe.alive() or far > float(w.range) + foe.radius + 0.35 + HIT_SLACK or now - int(_hits.get(key, -10000)) < HIT_REST * 1000.0:
+	if not f.alive() or not _stands(foe) or far > float(w.range) + foe.radius + 0.35 + HIT_SLACK or now - int(_hits.get(key, -10000)) < HIT_REST * 1000.0:
 		return
 	_hits[key] = now
 	# no harder than this weapon in the hands of a hero of their level, which their health tells
-	foe.take_hit(clampi(n, 1, VillageHero.heaviest(w, 1 + roundi((f.max_hp - 100.0) / 9.0))), f.trail.last)
+	_strike(f, foe, clampi(n, 1, VillageHero.heaviest(w, 1 + roundi((f.max_hp - 100.0) / 9.0))), heavy, false)
 
 
 ## A friend threw their ember: once in the time it takes to throw one.
@@ -421,15 +455,29 @@ func _ember(f: Friend, d: Array) -> void:
 
 
 ## It struck a foe. One burn for each ember still in the air, as hard as embers are and no further off than they fly.
-func _burn(f: Friend, foe: SliceFoe, n: int) -> void:
+func _burn(f: Friend, foe: Node3D, n: int) -> void:
 	var far := Vector2(f.trail.last.x - foe.global_position.x, f.trail.last.z - foe.global_position.z).length()
 	var lit: Array = _lit.get(f.id, [])
 	while not lit.is_empty() and Time.get_ticks_msec() - int(lit[0]) > (EmberBolt.LIFE + 1.0) * 1000.0:
 		lit.pop_front()
-	if lit.is_empty() or not foe.alive() or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
+	if lit.is_empty() or not _stands(foe) or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
 		return
 	lit.pop_front()
-	foe.take_hit(clampi(n, 1, roundi(EmberBolt.HURT * float(GameData.table("combat").staff.EMBER_BASE.power))), f.trail.last)
+	_strike(f, foe, clampi(n, 1, roundi(EmberBolt.HURT * float(GameData.table("combat").staff.EMBER_BASE.power))), false, true)
+
+
+static func _stands(foe: Node3D) -> bool:
+	return foe.alive() if foe is SliceFoe else foe.alive
+
+
+## A friend's blow lands on a foe of ours.
+func _strike(f: Friend, foe: Node3D, n: int, heavy: bool, fire: bool) -> void:
+	if foe is SliceFoe:
+		foe.take_hit(n, f.trail.last)
+		return
+	var b := Blow.of(n, f.trail.last, "friend:%d" % f.id, heavy, fire)
+	b.family = GameData.item(f.held if f.held else "wpn_fists").get("family", "")
+	(foe as Foe).take(b)
 
 
 func _dig(f: Friend, d: Array) -> void:
@@ -475,7 +523,7 @@ func _from_host(what: StringName, data: Variant) -> void:
 		&"foes":
 			for n: Variant in _reports(data, FOE_REPORT):
 				if foes.has(n):
-					(foes[n] as SliceFoe).hear(data[n])
+					foes[n].hear(data[n])
 		&"look":
 			if _list(data, [TYPE_INT, TYPE_ARRAY]) and friends.has(data[0]) and Friend.can_wear(data[1]):
 				(friends[data[0]] as Friend).wear(data[1])
@@ -495,15 +543,21 @@ func _from_host(what: StringName, data: Variant) -> void:
 				_puppet(data)
 		&"fell":
 			if data is int and foes.has(data):
-				var f: SliceFoe = foes[data]
+				var f: Node3D = foes[data]
 				foes.erase(data)
-				f.fall()
+				if f is SliceFoe:
+					f.fall()
+				else:
+					f.die()
 		&"gone":
 			if data is int and foes.has(data):
-				var f: SliceFoe = foes[data]
+				var f: Node3D = foes[data]
 				foes.erase(data)
-				f.remove_from_group("foes")
-				f.queue_free()
+				if f is SliceFoe:
+					f.remove_from_group("foes")
+					f.queue_free()
+				else:
+					Foes.forget(f)
 		&"blow":
 			if _list(data, [TYPE_INT, TYPE_INT, TYPE_VECTOR3]) and main.player.take_hit(maxi(0, data[1]), data[2]) == "parry":
 				Net.send(&"parry", data[0])

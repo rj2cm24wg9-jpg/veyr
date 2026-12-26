@@ -59,10 +59,10 @@ func test_fighting() -> void:
 	await tap(JOY_BUTTON_Y)
 	if p.holding_pick():
 		await tap(JOY_BUTTON_Y)
-	var foe: SliceFoe = get_tree().get_nodes_in_group("foes").filter(func(f: SliceFoe) -> bool: return f.boss_id == "")[0]
+	var foe := Foes.by_key("w2")
 	p.global_position = foe.global_position + Vector3(0, 0.1, 1.6)
 	p.face(Vector3.FORWARD)
-	foe.set_physics_process(false) # it stands for it: this is about the hand, not the foe
+	Foes.held = true # it stands for it: this is about the hand, not the foe
 	await tap(JOY_BUTTON_A)
 	check(p.lock_on != null, "A holds the foe in sight")
 	var hp := foe.hp
@@ -75,6 +75,7 @@ func test_fighting() -> void:
 	await frames(30)
 	check(p.blocking, "LT raises the shield")
 	same(p.take_hit(1, foe.global_position), "block", "and it holds")
+	Foes.held = false
 	went(0)
 	await frames(3)
 	await drops([[LT, 1.0]])

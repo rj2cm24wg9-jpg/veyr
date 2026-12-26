@@ -6,18 +6,18 @@ extends Node3D
 const PEOPLE: Array[String] = ["mara", "penn", "bramble", "sera", "corrin", "v2", "v3", "child1"]
 const REACH := 3.0
 const TICK := 0.2
-const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
-const CAMP_BACK := 75.0 ## walked this far off from an empty camp, it fills again
+const CAMP: Array[String] = ["g1", "g2", "g3", "g4"] ## who holds the camp, by the web's own keys
 
 var main: Main
 var people: Dictionary = {} ## id -> Villager
 var places: QuestPlaces
-var camp: Array[SliceFoe] = []
+## The goblins at the camp on stilts who still stand.
+var camp: Array[Foe]:
+	get: return Foes.all.filter(func(f: Foe) -> bool: return f.alive and f.key in CAMP)
 
 var _since := 0.0
 var _turn: Dictionary = {} ## who -> how many times they have been spoken to
 var _level := 1
-var _fill := true ## the camp has not been filled since this journey was opened
 var _owed: Dictionary = {} ## what the realm was keeping for us when we last looked
 
 
@@ -43,9 +43,7 @@ func _ready() -> void:
 func begin() -> void:
 	_level = main.player.progress.level()
 	_turn.clear()
-	_fill = true
 	_owed = main.player.progress.owed.duplicate()
-	_clear_camp()
 	_signs()
 
 
@@ -55,7 +53,6 @@ func _process(dt: float) -> void:
 		return
 	_since = 0.0
 	var p: Progress = main.player.progress
-	_camp() # also while we lie waiting for a friend: they may be standing in it
 	if main.player.hp <= 0.0:
 		return
 	for id in QuestBook.HERE:
@@ -74,16 +71,17 @@ func new_level() -> String:
 	return "Level %d reached" % _level if up else ""
 
 
-func fell(f: SliceFoe) -> void:
-	# whoever fights the camp has found it, from however far off; in a friend's world the camp is theirs
-	var theirs := main.coop.visiting and f.global_position.distance_to(places.ground(QuestPlaces.CAMP)) < CAMP_WAKE
-	if (f in camp or theirs) and QuestBook.step(main.player.progress, "q_stilt_camp").get("k", "") == "reach":
+func fell(f: Foe) -> void:
+	# whoever fights the camp has found it, from however far off
+	if f.key in CAMP and QuestBook.step(main.player.progress, "q_stilt_camp").get("k", "") == "reach":
 		_after("q_stilt_camp", QuestBook.pass_step(main.player.progress, main.player.bag, "q_stilt_camp", QuestPlaces.CAMP))
 
 
 ## Shows what has come into the pack: `pay`, [[item, count]], and whatever was kept for us until there was room. The realm
 ## hands it over; the rest stays owed, and is saved.
 func hand_over(pay: Array = []) -> void:
+	if not main.player.progress.owed.is_empty():
+		Game.beat() # any word to the realm hands over what there is room for by now
 	var due := _owed
 	for r: Array in pay:
 		due[r[0]] = int(due.get(r[0], 0)) + int(r[1])
@@ -265,49 +263,6 @@ func _business(npc: String) -> bool:
 func _signs() -> void:
 	for v: Villager in people.values():
 		v.show_sign(Villager.PAY if _ready_for(v.id) else (Villager.OFFER if _offers(v.id) else Villager.NOTHING))
-
-
-# ------------------------------------------------------------------ the camp on stilts
-
-func _camp() -> void:
-	if main.coop.visiting: # the goblins there are our friend's, and ours are back when we are
-		_clear_camp()
-		_fill = true
-		return
-	var heroes := main.coop.heroes()
-	var far := _nearest(heroes, places.ground(QuestPlaces.CAMP))
-	camp.assign(camp.filter(func(f: Variant) -> bool: return is_instance_valid(f) and (f as SliceFoe).alive()))
-	if camp.size() < QuestPlaces.CAMP_FOES.size() and far < CAMP_BACK + 60.0 and (_fill or far > CAMP_BACK):
-		_fill = false
-		_clear_camp()
-		for web in QuestPlaces.CAMP_FOES:
-			var f := main._spawn("goblin", places.ground(web) + Vector3(0, 0.1, 0))
-			f.set_physics_process(false)
-			camp.append(f)
-	for f in camp:
-		f.set_physics_process(_nearest(heroes, f.global_position) < CAMP_WAKE and (f.is_physics_processing() or _on_ground(f)))
-
-
-func _nearest(heroes: Array[Node3D], to: Vector3) -> float:
-	var near := INF
-	for h in heroes:
-		near = minf(near, h.global_position.distance_to(to))
-	return near
-
-
-## The land is made solid on other threads, and may come after the hero does.
-func _on_ground(f: SliceFoe) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(f.global_position + Vector3.UP, f.global_position + Vector3.DOWN * 2.0, 0xffffffff, [f.get_rid()])
-	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
-
-
-func _clear_camp() -> void:
-	for f: Variant in camp:
-		if is_instance_valid(f):
-			main.coop.forget(f)
-			f.remove_from_group("foes")
-			f.queue_free()
-	camp.clear()
 
 
 ## The hero's place on the web's map, which is what the quests are written in.

@@ -4,6 +4,11 @@ extends Target
 ## states, the same tells, reach, turns, courage and numbers, from data/foes.json. `Foes` runs them all, near ones every
 ## frame and far ones now and then; a foe has no _process of its own.
 
+## A puppet was struck: the console that moves it has to say what that did.
+signal asked(foe: Foe, blow: Blow)
+## Stands again as new.
+signal rose
+
 enum {IDLE, CHASE, TELL, ACTIVE, RECOVER, STAGGER, FLEE, DEAD, RETURN}
 
 const LURKERS: Array[String] = ["spider", "broodmother", "ooze", "bear"]
@@ -16,6 +21,8 @@ const FRENZY_TIME := 8.0
 const BROOD_MAX := 4
 const POISE_BAR := 600.0
 const LIFE := 150.0 ## seconds before a slain foe stands again, once nobody can see it
+## What `report` holds: place, facing, state and blow, time left of it, health, the most, where the blow goes.
+const REPORT := 10
 const STATE_NAMES: Array[StringName] = [&"idle", &"chase", &"tell", &"active", &"recover", &"stagger", &"flee", &"dead", &"return"]
 
 var def: Dictionary
@@ -38,6 +45,8 @@ var body: Node3D
 var puppet := false
 var net_at := Vector3.ZERO
 var net_yaw := 0.0
+## Its number between consoles, 0 while nobody else needs one.
+var number := 0
 var dead_for := 0.0
 var brood: Array[Foe] = []
 
@@ -119,6 +128,10 @@ func opening(from: Vector3) -> String:
 func take(b: Blow) -> int:
 	if not alive:
 		return 0
+	if puppet:
+		_show_blow(b, false)
+		asked.emit(self, b)
+		return b.damage
 	var d := b.damage
 	if b.fire:
 		d = roundi(d * float(def["fireWeak"]))
@@ -187,7 +200,7 @@ func _show_blow(b: Blow, guarded: bool) -> void:
 
 
 func stagger(seconds: float) -> void:
-	if not alive:
+	if not alive or puppet:
 		return
 	state = STAGGER
 	t = seconds * float(def.get("reel", 1.0))
@@ -233,12 +246,51 @@ func reset() -> void:
 	visible = true
 	_drop_mark()
 	stand(home)
+	rose.emit()
 
 
 func rouse(delay: float) -> void:
 	state = CHASE
 	roused = true
 	_cd = delay
+
+
+## What the console that moves it tells the others.
+func report() -> PackedFloat32Array:
+	var at := global_position
+	return PackedFloat32Array([at.x, at.y, at.z, yaw, state + 10 * (1 + attacks.find(atk)), t, hp, max_hp, aim.x, aim.y])
+
+
+## The same, as another console hears it.
+func hear(r: PackedFloat32Array) -> void:
+	if not alive:
+		return
+	net_at = Vector3(r[0], r[1], r[2])
+	net_yaw = r[3]
+	if global_position.distance_squared_to(net_at) > 36.0:
+		global_position = net_at
+	var was := state
+	var blow := floori(r[4] / 10.0) - 1
+	atk = attacks[blow] if blow >= 0 and blow < attacks.size() else {}
+	state = clampi(int(r[4]) % 10, IDLE, RETURN)
+	if state == DEAD or atk.is_empty() and (state == TELL or state == ACTIVE):
+		state = IDLE
+	t = r[5]
+	max_hp = maxf(1.0, r[7])
+	hp = clampf(r[6], 1.0, max_hp)
+	aim = Vector2(r[8], r[9])
+	roused = state != IDLE
+	if state != TELL:
+		_drop_mark()
+	if state == ACTIVE and was != ACTIVE:
+		_last = atk["name"]
+		Sound.swing(float(atk["dmg"]) > 14.0, global_position)
+
+
+## A friend parried its blow: word of it comes a moment after.
+func parried() -> void:
+	if state == ACTIVE or state == RECOVER:
+		stagger(1.3)
 
 
 func _drop_mark() -> void:
@@ -281,7 +333,9 @@ func step(dt: float, pack: Array[Foe]) -> void:
 		_lie(dt)
 		return
 	if puppet:
+		var was := global_position
 		global_position = global_position.lerp(net_at, 1.0 - exp(-12.0 * dt))
+		speed = lerpf(speed, Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(dt, 0.001), 0.3)
 		yaw = lerp_angle(yaw, net_yaw, 1.0 - exp(-12.0 * dt))
 		t -= dt
 		_show_mark()
@@ -359,7 +413,7 @@ func step(dt: float, pack: Array[Foe]) -> void:
 
 
 func _choose(dt: float) -> void:
-	if victim and (not is_instance_valid(victim) or not victim.fair_game() or _ignores(victim)):
+	if not is_instance_valid(victim) or not victim.fair_game() or _ignores(victim):
 		victim = null
 	_retarget -= dt
 	if victim and _retarget > 0.0:
@@ -710,6 +764,9 @@ func _lie(dt: float) -> void:
 ## The body's pose from the state. Only for foes close enough to see.
 func pose(dt: float) -> void:
 	rotation.y = yaw
+	if body is FoeFigure:
+		(body as FoeFigure).follow(self, dt)
+		return
 	if body == null or not body.has_method("play"):
 		return
 	match state:

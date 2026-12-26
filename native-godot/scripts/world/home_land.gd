@@ -47,8 +47,7 @@ var _body := PhysicsShapeQueryParameters3D.new()
 var _shapes: Dictionary[float, Shape3D] = {}
 
 
-## Makes it for a village that stands in the tree, and has everybody walk on it. The land's foes are not called: that is
-## Land.arrived, and Main's own foes stand here until slice 3.
+## Makes it for a village that stands in the tree, and has everybody walk on it. Main calls the land's foes.
 static func under(village_: Hearthfen, root: Node3D) -> HomeLand:
 	var h := HomeLand.new()
 	h.name = "HomeLand"
@@ -63,6 +62,7 @@ static func under(village_: Hearthfen, root: Node3D) -> HomeLand:
 	Land.scene = h
 	Land.data = h
 	Land.zone = ZONE
+	Foes.at_home = true
 	Land.floors.append(h._floor)
 	return h
 
@@ -80,6 +80,8 @@ func _exit_tree() -> void:
 	_space = null
 	if Land.scene != self:
 		return
+	Foes.clear()
+	Foes.at_home = false
 	Land.scene = null
 	Land.data = null
 	Land.root = null
@@ -109,6 +111,11 @@ func _learn() -> void:
 ## The bare ground, with nothing built on it and nothing dug out of it.
 func height_at(x: float, z: float) -> float:
 	return village.height_at(x, z)
+
+
+## Whether a place lies on the land that is built.
+func holds(at: Vector3) -> bool:
+	return WildsShape.BOUNDS.has_point(Vector2(at.x, at.z))
 
 
 func surface_at(x: float, z: float) -> StringName:

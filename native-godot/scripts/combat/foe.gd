@@ -215,7 +215,7 @@ func hear(r: PackedFloat32Array) -> void:
 
 func report() -> PackedFloat32Array:
 	var at := global_position
-	return PackedFloat32Array([at.x, at.y, at.z, rotation.y, state, _clock, hp, max_hp])
+	return PackedFloat32Array([at.x, at.y, at.z, rotation.y, state, _clock, hp, max_hp, 0, 0])
 
 
 func _follow() -> void:

@@ -9,7 +9,6 @@ const HEARTH := Vector2(-34, 62)
 const BRIDGE := Vector2(82, 0)
 const SHRINE := Vector2(40.77, 115.4)
 const CAMP := Vector2(-42, 96)
-const CAMP_FOES: Array[Vector2] = [Vector2(-38.5, 93), Vector2(-45, 98.5), Vector2(-40.5, 101)]
 ## Where the forest leaves room: x, z, how far.
 const CLEAR: Array[Vector3] = [Vector3(-34, 62, 6), Vector3(82, 0, 13)]
 

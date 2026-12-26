@@ -1,10 +1,5 @@
 {
 	"_note": "Rows laid over the realm's tables for the running village only (Content.laid_over). A row whose id the tables know changes just the columns it names; any other is a new row. Nothing here is the web game's: each row says whose it is and until when.",
-	"mob_spawns": [
-		{"key": "rg1", "kind": "goblin", "dungeon": false, "respawns": true, "zone": "over", "x": -18, "z": 46, "note": "The prototype's own goblin on the road north, not the web game's. Goes in slice 3 of GB-GODOT-01."},
-		{"key": "rg2", "kind": "goblin", "dungeon": false, "respawns": true, "zone": "over", "x": -14, "z": 52, "note": "The prototype's own goblin on the road north, not the web game's. Goes in slice 3 of GB-GODOT-01."},
-		{"key": "rg3", "kind": "goblin", "dungeon": false, "respawns": true, "zone": "over", "x": 24, "z": 48, "note": "The prototype's own goblin on the road north, not the web game's. Goes in slice 3 of GB-GODOT-01."}
-	],
 	"bosses": [
 		{"id": "cookie", "zone": "over", "x": 5, "z": 62, "note": "The prototype's ring north of the village. In the web game he stands in the castle: until that is built here."}
 	]

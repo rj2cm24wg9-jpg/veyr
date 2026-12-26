@@ -4,7 +4,7 @@ extends AnimatableBody3D
 ## own hero, and the blow is sent to its owner, who alone decides whether it was dodged, parried or taken.
 ## Who they are, what they wear, the ring at their feet and the name over them are the web game's (web/src/game/play/remote.ts).
 
-signal struck(friend: Friend, foe: SliceFoe, damage: int)
+signal struck(friend: Friend, foe: Node3D, damage: int)
 
 ## What a hero's report holds: place, facing, health, the most it can be, flags, the swing under way.
 const REPORT := 8
@@ -71,6 +71,7 @@ func _ready() -> void:
 	shape.position.y = 0.9
 	add_child(shape)
 	add_child(_body)
+	add_child(FriendFighter.new(self))
 	figure = HeroFigure.new()
 	figure.rotation.y = PI # a person looks along +Z, a hero walks along its own -Z
 	_body.add_child(figure)

@@ -226,6 +226,9 @@ func _fight() -> void:
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f.boss_id == "" and f.state != SliceFoe.IDLE and _far(f) < FIGHT_NEAR:
 			roused += 1
+	for f in Foes.all:
+		if f.state in [Foe.CHASE, Foe.TELL, Foe.ACTIVE, Foe.RECOVER, Foe.STAGGER] and f.global_position.distance_to(hero.global_position) < FIGHT_NEAR:
+			roused += 1
 	Sound.fight(roused > 0, "", roused / 2.0)
 
 

@@ -18,7 +18,9 @@ shows it in the game.
 | Houses, bell, board, lamps, fences, the bridge, huts on stilts | `scripts/world/`, `scripts/story/quest_places.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 4 and 5 |
 | The hero, one of five people, and friends in co-op | `art/heroes/` (`tools/heroes`), 5 bodies | The web game: MakeHuman and its community, shaped and dressed in Blender | CC0 1.0; **open** for the tunic, trousers and boots and for Aldric's beard (Rehman Polanski: the pack says CC0, one of its files AGPL3; Charlie decides) | The web game's own heroes. Evidence: `Docs/art/RIGHTS_PEOPLE.md` |
 | Nine suits of armour | `art/heroes/` | The web game: figures by Mint (mint.gg), cut out, fitted and recoloured in Blender | CC0 1.0 | The web game's own suits |
-| Goblins, Cookie | `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox. Bodies from Drive are lane 2's |
+| Foes of the land (17 bodies) | `art/foes/*.glb`, converted by `tools/models/foes.mjs` | the web game's own files in `web/public/models`: name, maker and licence of each in `data/models.json` (lane 1) | CC-BY-4.0 (the wolf and the warlord, Meshy Community); CC0 for the rest (Gobkit, KayKit, Daniel Gruginski) | Shown in the credits. Deer and stag left out: their licence labels conflict |
+| Soldier's musket | `scripts/foes/foe_figure.gd` | built in code from the web's three shapes | the project's own | |
+| Cookie | `scripts/combat/foe.gd` | built in code (`Kit`) | the project's own | Greybox until slice 7 |
 | Weapons and tools in the hand | `scripts/player/player.gd` | built in code (`Kit`) | the project's own | Greybox: open, lanes 2 and 3 |
 | Hills, trees, the copper hill, the deep | `scripts/world/`, `scripts/mining/` | made from a seed | the project's own | Stays code: the rock is dug point by point, and the land is made square by square round the hero |
 

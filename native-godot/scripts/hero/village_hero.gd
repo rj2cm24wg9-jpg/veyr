@@ -2,7 +2,7 @@ class_name VillageHero
 extends Hero
 ## The hero of the web game in today's village: `Hero` under the names the game, the HUD, the story and the consoles of
 ## friends know from `Player`. Health is `Game.hp`; the bag and what was lived are what Main puts in `bag` and `progress`.
-## The village's foes are still `SliceFoe`: each is a `Target` here through its `OldFoe`.
+## Cookie is still a `SliceFoe`: he is a `Target` here through his `OldFoe`, until slice 7 of GB-GODOT-01.
 
 signal mined(result: Dictionary, where: Vector3)
 ## Everything the player is told, the realm's refusals too.
@@ -360,12 +360,17 @@ func fair_game() -> bool:
 	return exposed and not dead and not downed and (controls or Net.shared())
 
 
-## A blow coming in. Returns "dodge", "parry", "block" or "hit".
+## A blow coming in, from Cookie or from the console that moves the foes. Returns "dodge", "parry", "block" or "hit".
 func take_hit(damage: int, from: Vector3) -> String:
-	var had := hp
 	hurt(damage, from, {"parryable": true, "source": _who_strikes(from)})
-	hurt_shown.emit(ceili(maxf(0.0, had - hp)), met_with)
 	return met_with
+
+
+func hurt(damage: float, from: Vector3, how: Dictionary = {}) -> bool:
+	var had := hp
+	var did := super(damage, from, how)
+	hurt_shown.emit(ceili(maxf(0.0, had - hp)), met_with)
+	return did
 
 
 ## A blow comes from where its foe stands.
@@ -373,7 +378,7 @@ func _who_strikes(from: Vector3) -> Target:
 	var best: Target = null
 	var least := 1.0
 	for t in Target.all:
-		if t is OldFoe and t.open() and t.global_position.distance_to(from) < least:
+		if (t is OldFoe or t is Foe) and t.open() and t.global_position.distance_to(from) < least:
 			least = t.global_position.distance_to(from)
 			best = t
 	return best

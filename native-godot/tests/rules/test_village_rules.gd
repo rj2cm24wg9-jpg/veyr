@@ -83,11 +83,8 @@ func test_the_web_is_untouched() -> void:
 	var shared := Realm.Content.shared()
 	var laid := Realm.Content.laid_over(VILLAGE)
 	check(is_same(laid, Realm.Content.laid_over(VILLAGE)), "laid once for a path")
-	check(not shared.spawns.has("rg1") and shared.bosses.cookie.zone == "castle" and int(shared.bosses.cookie.x) == 1200, "the shared tables stay as they were")
-	same(laid.spawns.size(), shared.spawns.size() + 3, "three goblins more")
-	for at: Array in [["rg1", -18, 46], ["rg2", -14, 52], ["rg3", 24, 48]]:
-		var s: Dictionary = laid.spawns[at[0]]
-		check(s.kind == "goblin" and s.zone == "over" and s.x == at[1] and s.z == at[2] and not s.has("note"), "%s stands on the road north" % at[0])
+	check(shared.bosses.cookie.zone == "castle" and int(shared.bosses.cookie.x) == 1200, "the shared tables stay as they were")
+	check(laid.spawns == shared.spawns, "the foes are the web's own")
 	var row: Dictionary = shared.bosses.cookie.duplicate()
 	row.merge({"zone": "over", "x": 5, "z": 62}, true)
 	check(laid.bosses.cookie == row, "Cookie's row changes in its place alone")
@@ -472,11 +469,13 @@ func test_a_tunnel_into_the_hill() -> void:
 
 # ------------------------------------------------------------------ foes
 
-func test_a_goblin_of_the_road() -> void:
+func test_a_goblin_of_the_camp() -> void:
 	_open_up()
 	_go(Vector2(-8, 20))
 	_go(Vector2(-16, 44))
-	var at := {"mob": "rg1", "x": -18.0, "z": 46.0}
+	_go(Vector2(-26, 68))
+	_go(Vector2(-37, 90))
+	var at := {"mob": "g1", "x": -39.0, "z": 93.0}
 	_put("coin_crown", 10)
 	same(Game.at_once("mob_killed", at).get("why", ""), "unengaged", "nobody fought it")
 	check(Game.at_once("mob_engage", at).get("new", false), "the fight begins")
@@ -484,13 +483,13 @@ func test_a_goblin_of_the_road() -> void:
 	check(Game.at_once("mob_killed", at).get("ok", false), "it falls")
 	_fill()
 	Game.realm.deal(PackedFloat64Array([0.0, 0.0, 0.0]))
-	var r := Game.at_once("mob_reward", {"mob": "rg1"})
+	var r := Game.at_once("mob_reward", {"mob": "g1"})
 	check(r.get("ok", false) and r.xp_gained == 14 and Game.sheet["xp"] == 14, "14 experience: %s" % r)
 	same(Game.sheet["kill_counts"], {"goblin": 1}, "and a goblin counted")
 	same(Game.count("coin_crown"), 13, "its crowns need no place")
 	same(_owed(), {"mat_leather": 1, "mat_fibre": 2}, "its leather and fibre wait")
 	same(r.full, 3, "and the answer says so")
-	check(Game.at_once("mob_reward", {"mob": "rg1"}).xp_gained == 14 and Game.sheet["xp"] == 14, "asked again it answers the same and pays nothing")
+	check(Game.at_once("mob_reward", {"mob": "g1"}).xp_gained == 14 and Game.sheet["xp"] == 14, "asked again it answers the same and pays nothing")
 	_wait(1.0)
 	check(Game.at_once("mob_engage", at).get("dead", false), "it stays down")
 	_shut()
@@ -658,7 +657,7 @@ func test_what_waits_is_kept() -> void:
 	same(_owed(), {"wpn_steel_sword": 1, "mat_leather": 5}, "it still waits")
 	same(_owed().keys(), ["wpn_steel_sword", "mat_leather"], "in its order")
 	same(_places(), 27, "and the bag is as it was")
-	check(Game.realm.content.spawns.has("rg1") and Game.realm.bag_slots == 27, "with the village's rows and the 27 places")
+	check(Game.realm.content.spawns.has("g1") and Game.realm.bag_slots == 27, "with the village's rows and the 27 places")
 	near(Game.realm.world.hour, hour, 0.05, "at the hour it was left")
 	_sell_one()
 	check(Game.count("wpn_steel_sword") == 1 and _owed() == {"mat_leather": 5}, "and is handed over")

@@ -65,7 +65,10 @@ func see() -> Dictionary:
 		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "worn": f.dress[1] if f.dress else "", "shown": f.visible, "drawn": f.figure.person.code, "fares": f.fares(), "tag": f.tag()}
 	var foes := {}
 	for n: int in main.coop.foes:
-		var f: SliceFoe = main.coop.foes[n]
+		var f: Node3D = main.coop.foes[n]
+		if f is Foe:
+			foes[n] = {"kind": f.kind, "key": f.key, "pos": f.global_position, "hp": float(f.hp), "max": float(f.max_hp), "state": f.state, "puppet": f.puppet, "target": f.victim.friend.who if is_instance_valid(f.victim) and f.victim is FriendFighter else "me"}
+			continue
 		foes[n] = {"kind": f.kind, "pos": f.global_position, "hp": f.hp, "max": f.max_hp, "state": f.state, "puppet": f.puppet, "target": f.target.get("who") if f.target is Friend else "me"}
 	return {
 		"state": Net.state, "roster": Net.roster.values().map(func(r: Dictionary) -> String: return r.name), "id": Net.me(),
@@ -73,7 +76,7 @@ func see() -> Dictionary:
 		"bag": p.bag.to_data(), "friends": friends, "foes": foes, "visiting": main.coop.visiting, "arrived": main.coop.arrived,
 		"rock": hash(main.world.site.field.density), "ground": main.coop.ground, "paused": get_tree().paused, "said": said,
 		"lines": Net.lines, "shown": main.hud._chat.get_children().map(func(c: Node) -> String: return c.get_meta("words")),
-		"group": get_tree().get_nodes_in_group("foes").size(), "screen": main.hud.screen,
+		"group": get_tree().get_nodes_in_group("foes").size() + Foes.all.size(), "screen": main.hud.screen,
 		"asking": Net.asking.values().map(func(a: Dictionary) -> String: return a.name), "code": Net.world_code(), "seat": int(Net.roster.get(Net.me(), {}).get("seat", -1)),
 		"waits": Net.waiting_for() if Net.state == Net.JOINING else "", "party": [main.hud._party.visible, main.hud._party_head.get_child(0).text, main.hud._party_head.get_child(1).text],
 		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home, "camp": main.story.camp.size(),
@@ -212,25 +215,45 @@ func ready_to_parry() -> void:
 
 ## The host's foe strikes a friend, as at the end of its tell.
 func foe_strikes(n: int, who: String) -> void:
-	var f: SliceFoe = main.coop.foes[n]
+	var f: Node3D = main.coop.foes[n]
 	for friend: Friend in main.coop.friends.values():
 		if friend.who == who:
+			if f is Foe:
+				f.atk = f.attacks[0]
+				f.state = Foe.ACTIVE
+				f.t = 0.4
+				f._spent = true
+				friend.struck.emit(friend, f, int(f.atk.dmg))
+				continue
 			f._enter(SliceFoe.STRIKE)
 			f._landed = true
 			f._strike(friend)
 
 
 func opened_by_parry(n: int) -> bool:
-	var f: SliceFoe = main.coop.foes[n]
-	return f.state == SliceFoe.RECOVER and f._clock < 0.0
+	var f: Node3D = main.coop.foes[n]
+	return f.state == Foe.STAGGER if f is Foe else f.state == SliceFoe.RECOVER and f._clock < 0.0
 
 
 func blunt(n: int, by: int) -> void:
-	(main.coop.foes[n] as SliceFoe).take_hit(by, Vector3.ZERO)
+	_hurt(main.coop.foes[n], by)
 
 
 func fell_foe(n: int) -> void:
-	(main.coop.foes[n] as SliceFoe).take_hit(100000, Vector3.ZERO)
+	_hurt(main.coop.foes[n], 100000)
+
+
+func _hurt(f: Node3D, by: int) -> void:
+	if f is Foe:
+		f.take(Blow.of(by, f.global_position + Vector3.FORWARD))
+	else:
+		f.take_hit(by, Vector3.ZERO)
+
+
+## The time a fallen foe lies there is over.
+func hasten() -> void:
+	for f in Foes.all:
+		f._again = minf(f._again, 0.0)
 
 
 ## Autosaves as the game does, and reads back what is on the disk: {rock, pos, xp, hp}.

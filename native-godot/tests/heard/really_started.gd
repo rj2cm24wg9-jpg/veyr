@@ -24,6 +24,7 @@ func _ready() -> void:
 	var foes := get_tree().get_nodes_in_group("foes")
 	check(foes.all(func(f: Node) -> bool: return _under(f, FoeSound) == 1), "each of the %d foes has its own" % foes.size())
 	check(Sound.beds.live and Sound.theme != &"none", "the place has its air and its music: %s" % Sound.theme)
+	Foes.clear()
 	for f in foes: # so that nobody interrupts the walk
 		f.queue_free()
 	var began := Time.get_ticks_msec()

@@ -4,6 +4,8 @@ extends Node
 
 ## A foe the realm knows fell. Who fought it: `Engage` asks the realm for the reward.
 signal slain(foe: Foe, by_us: bool)
+## One has come into the land, or stands again where it fell.
+signal came(foe: Foe)
 
 const NEAR := 45.0
 const FAR := 90.0
@@ -12,6 +14,11 @@ const CELL := 10.0
 var all: Array[Foe] = []
 ## Foes stand still: a story scene, a guest whose host moves them.
 var held := false
+## The village is one console's own world, and Main pays by its rule "felled" as the web game does alone: the realm is not asked
+## about each fight.
+var at_home := false
+## Foes that do not come for now, by key.
+var away: Array[String] = []
 
 var _cells: Dictionary = {}
 var _turn := 0
@@ -21,14 +28,11 @@ var _none: Array[Foe] = []
 var _shots: Array[MeshInstance3D] = []
 var _shot_i := 0
 var _asked: Dictionary = {}
-var _figure: GDScript
 
 
 func _ready() -> void:
 	Land.leaving.connect(func(_zone: String) -> void: clear())
 	Land.arrived.connect(fill)
-	if ResourceLoader.exists("res://scripts/core/figure.gd"):
-		_figure = load("res://scripts/core/figure.gd")
 	for i in 8:
 		var m := MeshInstance3D.new()
 		var rod := BoxMesh.new()
@@ -46,8 +50,11 @@ func _ready() -> void:
 func fill(zone: String) -> void:
 	clear()
 	for s: Dictionary in GameData.rows("mob_spawns"):
-		if s["zone"] == zone:
+		if s["zone"] == zone and not s["key"] in away:
 			var at := Zones.here(Vector2(s["x"], s["z"]))
+			# an animal we have no body for stays away (ASSETS.md), and so does whoever stands outside the land that is built
+			if at_home and not (FoeFigure.known(s["kind"]) and Land.scene.holds(at)):
+				continue
 			var f := add(s["key"], s["kind"], Vector2(at.x, at.z))
 			if Game.dead_mobs.has(s["key"]) and Game.dead_mobs[s["key"]] != null:
 				f.alive = false
@@ -57,23 +64,25 @@ func fill(zone: String) -> void:
 				f._again = Foe.LIFE
 
 
-func add(key: String, kind: String, at: Vector2) -> Foe:
+func add(key: String, kind: String, at: Vector2, known := true) -> Foe:
 	var f := Foe.new()
+	f.known = known
 	(Land.root if Land.root else self).add_child(f)
 	f.setup(key, kind, at)
 	f.body = _make_body(f)
 	f.add_child(f.body)
 	f.fell.connect(_on_fell)
+	f.rose.connect(came.emit.bind(f))
 	all.append(f)
 	_owed.append(0.0)
+	came.emit(f)
 	return f
 
 
 func _make_body(f: Foe) -> Node3D:
-	if _figure:
-		var made: Node3D = _figure.make(f.kind)
-		if made:
-			return made
+	var made := Figure.make(f.kind, {"nr": all.size()})
+	if made:
+		return made
 	var m := MeshInstance3D.new()
 	var shape := CapsuleMesh.new()
 	shape.radius = f.radius * 0.8
@@ -87,8 +96,7 @@ func _make_body(f: Foe) -> Node3D:
 func call_up(by: Foe, kind: String, at: Vector2, delay: float) -> Foe:
 	if by.puppet or Land.barred(at.x, at.y):
 		return null
-	var f := add("%s_%d" % [by.key, Time.get_ticks_usec()], kind, at)
-	f.known = false
+	var f := add("%s_%d" % [by.key, Time.get_ticks_usec()], kind, at, false)
 	f.respawns = false
 	f.rouse(delay)
 	return f
@@ -102,6 +110,17 @@ func clear() -> void:
 	_owed.clear()
 	_cells.clear()
 	_asked.clear()
+
+
+## Takes one away for good.
+func forget(f: Foe) -> void:
+	var i := all.find(f)
+	if i >= 0:
+		all.remove_at(i)
+		_owed.remove_at(i)
+	_asked.erase(f.key)
+	_cells.clear()
+	f.queue_free()
 
 
 func by_key(key: String) -> Foe:
@@ -215,8 +234,10 @@ func shot(from: Vector3, to: Vector3, what: String) -> void:
 
 ## Our hero struck this foe: the realm must hear that we are fighting it, once in each of its lives.
 func engage(f: Foe) -> void:
-	if f.known and not _asked.has(f.key):
+	if (f.known or at_home) and not _asked.has(f.key):
 		_asked[f.key] = true
+		if at_home:
+			return
 		var r := await Game.ask("mob_engage", _where(f))
 		if r.has("error") or not r.get("ok", false):
 			_asked.erase(f.key)
@@ -233,7 +254,7 @@ func _on_fell(target: Target) -> void:
 	var ours := _asked.has(f.key)
 	_asked.erase(f.key)
 	slain.emit(f, ours)
-	if not f.known or f.puppet:
+	if not f.known or f.puppet or at_home:
 		return
 	var said := await Game.ask("mob_killed", _where(f))
 	if said.get("ok", false) and ours:

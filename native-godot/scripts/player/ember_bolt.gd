@@ -35,11 +35,13 @@ func _physics_process(dt: float) -> void:
 	var to := from + way * SPEED * dt
 	_left -= dt
 	Fx.burst(2, from, 0.6, Color("ffc060"), 0.35, 0.3, 0.3, -1.0)
-	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
-		var mid := f.global_position + Vector3.UP * minf(1.2, float(GameData.foes[f.kind].height) / 2.0)
-		if f.alive() and Geometry3D.get_closest_point_to_segment(mid, from, to).distance_to(mid) < f.radius + REACH:
-			f.take_hit(damage, from)
-			Fx.number("%d fire" % damage, f.global_position + Vector3(0, 2.0, 0), "crit")
+	for f: Target in Target.all:
+		var mid := f.global_position + Vector3.UP * minf(1.2, f.height / 2.0)
+		if f.open() and not f.calm and Geometry3D.get_closest_point_to_segment(mid, from, to).distance_to(mid) < f.radius + REACH:
+			if f is Foe:
+				Foes.engage(f)
+			var dealt := f.take(Blow.of(damage, from, Fighter.mine.id if Fighter.mine else "", false, true))
+			Fx.number("%d fire" % dealt, f.global_position + Vector3(0, 2.0, 0), "crit")
 			_burst(to)
 			return
 	var q := PhysicsRayQueryParameters3D.create(from, to, 3)

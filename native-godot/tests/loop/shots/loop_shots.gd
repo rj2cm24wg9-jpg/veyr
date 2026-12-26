@@ -44,7 +44,7 @@ func _ready() -> void:
 	while not m._lines.is_empty():
 		m._next_line()
 	await _take("13_paid", p, p.global_position, Vector3(1, 0, -0.5))
-	var goblin := w.foe_spots[0]
+	var goblin := Foes.by_key("g1").global_position
 	p.set_down((goblin + Vector3(0, 0, 9)) * Vector3(1, 0, 1), PI)
 	for i in 3:
 		await get_tree().physics_frame

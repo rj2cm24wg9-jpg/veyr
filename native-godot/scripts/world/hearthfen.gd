@@ -28,7 +28,6 @@ var lid: Vector3
 var board: Vector3
 var tanic: Vector3
 var nodes: Array[GatherNode] = []
-var foe_spots: Array[Vector3] = []
 
 
 func _init() -> void:
@@ -49,9 +48,6 @@ func _init() -> void:
 				nodes.append(GatherNode.make(row))
 				nodes[-1].position = ground(Vector2(row.x, row.z))
 	# w2, w3 and w4 of the live game; w1 waits, for Cookie's ring is on its ground
-	for row: Dictionary in GameData.rows("mob_spawns"):
-		if row.zone == "over" and row.key in ["w2", "w3", "w4"]:
-			foe_spots.append(ground(Vector2(row.x, row.z)))
 
 
 ## A place of the live map, on the ground there.
@@ -96,7 +92,7 @@ func _ready() -> void:
 	for n in nodes:
 		add_child(n)
 	_ring()
-	wilds.stays.assign(foe_spots + [ring])
+	wilds.stays.assign([ring])
 	add_child(wilds)
 	var marks := LandMarks.make(wilds.shape)
 	marks.water.set_shader_parameter("to_sun", (dusk.get_node("Sun") as Node3D).basis.z)

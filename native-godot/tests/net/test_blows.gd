@@ -17,13 +17,13 @@ func test_a_friends_blow() -> void:
 	var most := VillageHero.heaviest(knife, 1)
 	check(most > 2 * CombatRules.strike(knife.damage, true, 1.0), "a combo, a parry and a back turned are worth more than a plain heavy blow")
 	foe.hp = foe.max_hp
-	m.coop._hit(f, foe, 9999)
+	m.coop._hit(f, foe, 9999, false)
 	same(foe.max_hp - foe.hp, float(most), "no harder than the weapon in the hands of a hero of their level")
 	foe.hp = foe.max_hp
-	m.coop._hit(f, foe, 26)
+	m.coop._hit(f, foe, 26, false)
 	same(foe.hp, foe.max_hp, "no second one at once")
 	OS.delay_msec(260)
-	m.coop._hit(f, foe, 26)
+	m.coop._hit(f, foe, 26, false)
 	same(foe.max_hp - foe.hp, 26.0, "but as quickly as a knife can be drawn back, and as hard as it was struck")
 	check(VillageHero.heaviest(knife, 5) > most, "a hero of level 5 strikes harder")
 	await alone_again(m)

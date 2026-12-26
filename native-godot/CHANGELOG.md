@@ -10,6 +10,13 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   each weapon has its own reach and speed. A blow met at the last moment opens the foe for a riposte, a stab in the back counts more,
   and a guard without breath breaks. Health mends by itself once nobody has hit you for six seconds, and running costs breath only in
   a fight. The camera stands further back, as it does there.
+- **Foes** of the browser game stand in the land, where they stand there: wolves in the forest, three goblins and a redcap at the camp
+  on stilts with their warlord close by, soldiers by the castle road. They have the browser game's bodies, circle you, take turns,
+  call each other and run when hurt; each blow is painted on the ground before it lands. They pay what they pay there, and stand
+  again two and a half minutes later when nobody is near. The three goblins on the road north were ours alone and are gone. Edda's
+  camp is these foes now. The wolf beside the ring stays away until Cookie has fallen.
+- **Playing together:** a guest sees and fights the same foes.
+- **A full bag:** what waited for room is handed over at once when there is some.
 - **A new level** fills health and breath.
 - **A full bag** no longer costs you a reward: what a quest, a boss or a foe pays waits until there is a place for it. Goblins pay crowns,
   leather and fibre as well as experience.

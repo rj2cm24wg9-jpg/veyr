@@ -19,7 +19,7 @@ var stance := &"idle"
 static func make(kind: StringName, look := {}) -> Figure:
 	if kind == &"hero":
 		return HeroFigure.new(look)
-	return null
+	return FoeFigure.of(kind, look.get("nr", 0))
 
 
 func wear(_slot: StringName, _what: StringName) -> void:

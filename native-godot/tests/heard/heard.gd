@@ -125,6 +125,7 @@ func put(p: VillageHero, at: Vector3, way: Vector3) -> void:
 func alone(m: Main, but: SliceFoe = null) -> void:
 	for v: Villager in m.story.people.values():
 		v.set_physics_process(false)
+	Foes.clear()
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		if f != but:
 			f.remove_from_group("foes")
@@ -277,10 +278,9 @@ func test_the_shield_and_a_wound() -> void:
 
 func test_a_goblin_is_heard_where_it_stands() -> void:
 	var m := await start()
-	var f: SliceFoe
-	for g: SliceFoe in get_tree().get_nodes_in_group("foes"):
-		if g.kind == "goblin":
-			f = g
+	var f := SliceFoe.make("goblin", m.world.ground(Vector2(-18, 46)), m.player)
+	m.add_child(f)
+	await frames(2)
 	await alone(m, f)
 	await put(m.player, (f.global_position + Vector3(0, 0, 9)) * Vector3(1, 0, 1), Vector3.FORWARD)
 	check(await until("shriek"), "it cries when it sees the hero")
@@ -316,7 +316,7 @@ func test_a_goblin_is_heard_where_it_stands() -> void:
 	await stop(m)
 
 
-## The camp's goblins stand quite still until somebody is near (story.gd).
+## One that has stood quite still.
 func test_a_goblin_wakes_without_a_step() -> void:
 	var m := await start()
 	await alone(m)

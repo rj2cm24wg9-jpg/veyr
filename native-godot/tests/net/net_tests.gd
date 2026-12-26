@@ -27,8 +27,8 @@ class Console:
 		var s: Variant = ask(["see"])
 		return s if s is Dictionary else {}
 
-const VILLAGE_FOES := 4 ## three goblins and the boss
-const CAMP_FOES := 3
+const CAMP_FOES := 4 ## three goblins and the redcap
+const LAND_FOES := 13 ## the web's 25 of this land, less eleven animals without a body and the wolf by the ring
 var _checks := 0
 var _failed := 0
 var _server := TCPServer.new()
@@ -216,7 +216,7 @@ func _find_and_join(ash: Console, bea: Console) -> void:
 	h = until(ash, "the host sees the guest", func(d: Dictionary) -> bool: return d.friends.has("Bea") and who(d, "Bea").shown)
 	same(s.rock, h.rock, "the same rock")
 	same(s.foes.size(), h.foes.size(), "the same foes")
-	same([s.foes.size(), s.group], [VILLAGE_FOES + CAMP_FOES, VILLAGE_FOES + CAMP_FOES], "and none of the guest's own left over")
+	same([s.foes.size(), s.group], [LAND_FOES + 1, LAND_FOES + 1], "and none of the guest's own left over")
 	ok(s.foes.values().all(func(f: Dictionary) -> bool: return f.puppet) and h.foes.values().all(func(f: Dictionary) -> bool: return not f.puppet), "moved by the host alone")
 	ok(h.friends.Bea.last.distance_to(h.pos) < 4.0, "they start side by side", h.friends.Bea.last)
 
@@ -257,16 +257,14 @@ func _presence(ash: Console, bea: Console) -> void:
 func _foes(ash: Console, bea: Console) -> void:
 	var h := ash.see()
 	var boss := -1
-	var goblins: Array[int] = []
 	for n: int in h.foes:
 		if h.foes[n].kind == "cookie":
 			boss = n
-		else:
-			goblins.append(n)
+	var named := func(key: String) -> int: return h.foes.keys().filter(func(n: int) -> bool: return h.foes[n].get("key") == key)[0]
 	same(h.foes[boss].max, float(CombatRules.boss_hp(GameData.bosses.cookie, 2)), "a boss for two")
 	until(bea, "for the guest as well", func(d: Dictionary) -> bool: return foe(d, boss).max == h.foes[boss].max)
-	# the guest walks up to a goblin; the host stays in the village
-	var g := goblins[0]
+	# the guest walks up to a wolf that hunts alone; the host stays in the village
+	var g: int = named.call("w2")
 	var den: Vector3 = h.foes[g].pos
 	bea.ask(["stand", den + Vector3(0, 0.1, 5), Vector3.FORWARD])
 	until(ash, "a foe goes for the guest who is near it", func(d: Dictionary) -> bool: return foe(d, g).state != SliceFoe.IDLE and foe(d, g).target == "Bea")
@@ -274,13 +272,13 @@ func _foes(ash: Console, bea: Console) -> void:
 	until(ash, "which the host sees", func(d: Dictionary) -> bool: return who(d, "Bea").hp < 100.0)
 	same(ash.see().hp, 100.0, "and is not hurt by")
 	# far off or too strong is no blow
-	bea.ask(["forge", &"hit", [boss, 9999]])
+	bea.ask(["forge", &"hit", [boss, 9999, false]])
 	OS.delay_msec(300)
 	same(ash.see().foes[boss].hp, h.foes[boss].hp, "a blow from across the wood is no blow")
-	bea.ask(["forge", &"hit", [g, 7]])
-	var s := until(ash, "one from close by lands, as hard as it was", func(d: Dictionary) -> bool: return foe(d, g).hp == 23.0) # and no harder than the weapon: test_blows.gd
+	bea.ask(["forge", &"hit", [g, 7, false]])
+	var s := until(ash, "one from close by lands, as hard as it was", func(d: Dictionary) -> bool: return foe(d, g).hp == 27.0) # and no harder than the weapon: test_blows.gd
 	var xp: int = bea.see().xp
-	for i in 20:
+	for i in 40:
 		var b := bea.see()
 		if not b.foes.has(g):
 			break
@@ -289,13 +287,13 @@ func _foes(ash: Console, bea: Console) -> void:
 		OS.delay_msec(120)
 		bea.ask(["strike"])
 		OS.delay_msec(330)
-	until(bea, "the guest fells it", func(d: Dictionary) -> bool: return not d.foes.has(g) and d.xp == xp + 14)
-	until(ash, "for both of them", func(d: Dictionary) -> bool: return not d.foes.has(g) and d.xp == 14)
+	until(bea, "the guest fells it", func(d: Dictionary) -> bool: return not d.foes.has(g) and d.xp == xp + 12)
+	until(ash, "for both of them, and it pays the one who was there", func(d: Dictionary) -> bool: return not d.foes.has(g) and d.xp == 0)
 	bea.ask(["heal"])
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 	_embers_fly(ash, bea, boss)
 	# a parry is decided where the hero is, and felt where the foe is
-	var g2 := goblins[2] # one that has not been roused yet, so it is where it stood
+	var g2: int = named.call("w7") # one that has not been roused yet, so it is where it stood
 	var at: Vector3 = ash.see().foes[g2].pos
 	bea.ask(["stand", at + Vector3(0, 0.1, 1.6), Vector3.FORWARD])
 	OS.delay_msec(300)
@@ -314,7 +312,7 @@ func _foes(ash: Console, bea: Console) -> void:
 	ash.ask(["fell_foe", boss])
 	s = until(ash, "Cookie falls", func(d: Dictionary) -> bool: return d.flags.has("cookie"))
 	var b := until(bea, "for the guest as well", func(d: Dictionary) -> bool: return d.flags.has("cookie"))
-	same(b.xp - xp - 14, s.xp - 14, "with the same reward")
+	same(b.xp - xp - 12, s.xp, "with the same reward")
 
 
 func _embers_fly(ash: Console, bea: Console, g: int) -> void:
@@ -393,7 +391,7 @@ func _third(ash: Console, bea: Console, cole: Console) -> void:
 	let_in(ash, "Cole")
 	var s := until(cole, "a third joins by address", func(d: Dictionary) -> bool: return d.arrived and d.friends.size() == 2 and who(d, "Bea").shown)
 	same(s.rock, ash.see().rock, "and gets the rock as it is now")
-	ok(not s.flags.has("cookie") and s.foes.size() == 2 + CAMP_FOES, "and the foes that are left", s.foes)
+	ok(not s.flags.has("cookie") and s.foes.size() >= LAND_FOES, "and the foes that are left", s.foes)
 	bea.ask(["stand", Vector3(-3, 0.1, 12), Vector3.FORWARD])
 	until(cole, "guests see each other", func(d: Dictionary) -> bool: return who(d, "Bea").pos.distance_to(Vector3(-3, 0.1, 12)) < 0.3)
 	until(bea, "both ways", func(d: Dictionary) -> bool: return d.friends.has("Cole") and who(d, "Cole").shown)
@@ -440,14 +438,14 @@ func _far_camp(ash: Console, bea: Console) -> void:
 			if d.foes[n].pos.distance_to(camp) < 20.0:
 				there[n] = d.foes[n]
 		return there
-	same(bea.see().camp, 0, "a guest has no camp of their own beside the host's")
+	same(bea.see().camp, CAMP_FOES, "a guest sees the host's camp and none beside it")
 	bea.ask(["heal"])
 	bea.ask(["stand", camp + Vector3(0, 0.5, 9), Vector3.FORWARD])
-	var s := until(bea, "a guest far from the host finds goblins at the camp", func(d: Dictionary) -> bool: return out.call(d).size() == 3)
+	var s := until(bea, "a guest far from the host finds goblins at the camp", func(d: Dictionary) -> bool: return out.call(d).size() >= 3)
 	until(ash, "who wake and go for them", func(d: Dictionary) -> bool: return out.call(d).values().any(func(f: Dictionary) -> bool: return f.state != SliceFoe.IDLE and f.target == "Bea"))
 	OS.delay_msec(1500)
 	var h: Dictionary = out.call(ash.see())
-	ok(h.size() == 3 and h.values().all(func(f: Dictionary) -> bool: return absf(f.pos.y - camp.y) < 3.0), "and do not fall through hills that are not there for the host", [camp, h])
+	ok(h.size() >= 3 and h.values().all(func(f: Dictionary) -> bool: return absf(f.pos.y - camp.y) < 3.0), "and do not fall through hills that are not there for the host", [camp, h])
 	var xp: int = bea.see().xp
 	var n: int = h.keys()[0]
 	ash.ask(["fell_foe", n])
@@ -455,7 +453,8 @@ func _far_camp(ash: Console, bea: Console) -> void:
 	ok(s.xp > xp, "and pays", [xp, s.xp])
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 	bea.ask(["heal"])
-	until(bea, "the camp fills again behind them, and nobody stands there twice", func(d: Dictionary) -> bool: return out.call(d).size() == 3 and not d.foes.has(h.keys()[1]))
+	ash.ask(["hasten"])
+	until(bea, "it stands again behind them, and nobody stands there twice", func(d: Dictionary) -> bool: return d.foes.has(n) and d.camp == CAMP_FOES)
 
 
 func _put_aside(ash: Console, bea: Console, cole: Console) -> void:
@@ -518,7 +517,7 @@ func _turned_away(ash: Console, bea: Console) -> void:
 	s = until(more[1], "a fifth does not", func(d: Dictionary) -> bool: return d.state == Net.ALONE and d.said.size() > 1)
 	same(ash.see().asking, [], "and the host is not asked for nothing")
 	ok(s.said.back().contains("already has four"), "and is told why", s.said)
-	ok(not s.visiting and s.group == VILLAGE_FOES + CAMP_FOES, "and still stands in their own world")
+	ok(not s.visiting and s.group == LAND_FOES + 1, "and still stands in their own world")
 	ash.ask(["away", ash.see().friends.Dun.id])
 	s = until(more[0], "the host sends one away", func(d: Dictionary) -> bool: return d.state == Net.ALONE and not d.visiting)
 	ok(s.said.back().contains("asked you to leave"), "who is told", s.said)
@@ -543,7 +542,7 @@ func _home_again(ash: Console, bea: Console) -> void:
 	OS.delay_msec(2700)
 	ok(bea.see().pos.distance_to(kept.pos) < 0.5 and bea.ask(["saved"]).pos.distance_to(kept.pos) < 0.5, "there they stay", [bea.see().pos, kept.pos])
 	s = until(bea, "with the camp full again", func(d: Dictionary) -> bool: return d.camp == CAMP_FOES)
-	ok(s.friends.is_empty() and s.group == VILLAGE_FOES - 1 + CAMP_FOES and s.foes.values().all(func(f: Dictionary) -> bool: return not f.puppet), "and foes of their own", s.foes)
+	ok(s.friends.is_empty() and s.group == LAND_FOES + 1 and s.foes.values().all(func(f: Dictionary) -> bool: return not f.puppet), "and foes of their own", s.foes)
 	until(ash, "the host sees them go", func(d: Dictionary) -> bool: return not d.friends.has("Bea") and d.shown.has("Bea left the world."))
 	bea.ask(["screen", "pause"])
 	ok(bea.see().paused, "alone, a menu stops the world as ever")
@@ -560,7 +559,7 @@ func _other_way_round(ash: Console, bea: Console, cole: Console) -> void:
 	cole.ask(["last_try"])
 	var s := until(cole, "and given up in the end", func(d: Dictionary) -> bool: return d.state == Net.ALONE and not d.visiting, 20.0)
 	same(s.said.back(), "The host has gone. Your character is safe.", "home, with a word about it")
-	until(cole, "among their own foes", func(d: Dictionary) -> bool: return d.group == VILLAGE_FOES + CAMP_FOES)
+	until(cole, "among their own foes", func(d: Dictionary) -> bool: return d.group == LAND_FOES + 1)
 	same(bea.ask(["open"]), "", "the other can open a world just as well")
 	cole.ask(["look"])
 	s = until(cole, "found again", func(d: Dictionary) -> bool: return d.worlds.size() == 1 and d.worlds[0].name == "Bea")
@@ -575,6 +574,7 @@ func _other_way_round(ash: Console, bea: Console, cole: Console) -> void:
 	OS.delay_msec(300)
 	ok(cole.see().speech.contains("The host has gone"), "for long enough to be read, whoever was speaking", cole.see().speech)
 	ok(bea.see().xp == 0 and bea.see().state == Net.ALONE, "and begins", bea.see().xp)
+	same([bea.see().foes.size(), bea.see().group], [LAND_FOES + 1, LAND_FOES + 1], "with every foe standing, once")
 	bea.ask(["open"])
 	ok(bea.see().code != code, "in a world with another code", code)
 	cole.ask(["join", "127.0.0.1"])

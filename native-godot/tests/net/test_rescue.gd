@@ -200,7 +200,7 @@ func test_the_camp_wakes_while_the_host_lies_there() -> void:
 	tell(m, camp + Vector3(0, 0.1, 0))
 	await frames(200)
 	check(m.coop.rescue.down, "the host is down")
-	check(not m.story.camp.is_empty() and m.story.camp.any(func(f: SliceFoe) -> bool: return f.is_physics_processing()), "and the goblins see who comes")
+	check(not m.story.camp.is_empty() and m.story.camp.any(func(f: Foe) -> bool: return f.state != Foe.IDLE and f.victim is FriendFighter), "and the goblins see who comes")
 	await alone_again(m)
 
 

@@ -121,5 +121,7 @@ func _in_the_game() -> void:
 	ok(m.player.hp == health and m.player.progress.xp == 0, "the hero is as before")
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		ok(f.hp == f.max_hp, "and so is every foe", f.kind)
+	for f in Foes.all:
+		ok(f.alive and f.hp == f.max_hp, "and so is every foe", f.key)
 	m.queue_free()
 	await frames(2)

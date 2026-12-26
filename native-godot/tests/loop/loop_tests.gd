@@ -136,7 +136,8 @@ func test_the_ember_burns() -> void:
 	same(m.hud._line.text, said, "and not a word of it, as in the web game")
 	check(JourneyAid.past_tanic(), "Tanic has given it")
 	p.mana = p.progress.max_mana()
-	var goblin: SliceFoe = get_tree().get_nodes_in_group("foes").filter(func(f: SliceFoe) -> bool: return f.boss_id == "")[0]
+	var goblin := Foes.by_key("g1")
+	Foes.held = true
 	m.set_down(goblin.global_position + Vector3(0, 0.1, 8), PI)
 	await frames(2)
 	var was := goblin.hp
@@ -144,7 +145,8 @@ func test_the_ember_burns() -> void:
 	Pad.send("ember", true)
 	Pad.send("ember", false)
 	await frames(50)
-	same(goblin.hp, was - EmberBolt.HURT, "it hits for 14")
+	Foes.held = false
+	same(goblin.hp, was - roundi(EmberBolt.HURT * 1.25), "it hits for 14, and goblins burn a quarter worse")
 	check(p.mana < had, "and costs breath")
 	await stop(m)
 
@@ -161,14 +163,14 @@ func test_it_is_kept_and_begins_again() -> void:
 	m = await start()
 	p = m.player
 	same([title(m), p.bag.count_of("mat_flint")], ["Gather wood", 2], "comes back at the same step")
-	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
-		if f.boss_id == "":
-			f.take_hit(999, f.global_position)
+	var standing := Foes.all.size()
+	for f: Foe in Foes.all.duplicate():
+		f.take(Blow.of(999, f.global_position))
 	m.world.nodes[0].take()
 	m._begin_again()
 	await frames(3)
 	same([title(m), p.bag.count_of("mat_flint"), p.bag.count_of("wpn_stone_knife")], ["Read the noticeboard", 0, 0], "a new journey is at the board")
-	same([m.world.nodes[0].left, get_tree().get_nodes_in_group("foes").size()], [3, 4], "with the ground whole and every foe standing")
+	same([m.world.nodes[0].left, m.boss.alive(), Foes.all.filter(func(f: Foe) -> bool: return f.alive).size()], [3, true, standing], "with the ground whole and every foe standing")
 	await stop(m)
 
 
@@ -271,7 +273,8 @@ func test_the_ember_stops_at_what_the_hero_leans_on() -> void:
 	var p: VillageHero = m.player
 	check(JourneyAid.past_tanic(), "Tanic has given it")
 	p.mana = p.progress.max_mana()
-	var goblin: SliceFoe = get_tree().get_nodes_in_group("foes").filter(func(f: SliceFoe) -> bool: return f.boss_id == "")[0]
+	var goblin := Foes.by_key("g1")
+	Foes.held = true
 	m.set_down(goblin.global_position + Vector3(0, 0.1, 5), PI)
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -284,6 +287,7 @@ func test_the_ember_stops_at_what_the_hero_leans_on() -> void:
 	var was := goblin.hp
 	check(p.cast_ember(), "thrown")
 	await frames(50)
+	Foes.held = false
 	same(goblin.hp, was, "the wall takes it")
 	await stop(m)
 

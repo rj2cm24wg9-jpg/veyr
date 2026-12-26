@@ -142,6 +142,11 @@ func test_the_bridge_is_walked_not_only_marked() -> void:
 	await stop(m)
 
 
+func beat(m: Main, f: Foe) -> void:
+	Foes.engage(f)
+	f.take(Blow.of(999, m.player.global_position))
+
+
 func test_edda_and_the_camp_on_stilts() -> void:
 	var m := await after_tanic(260)
 	var p: VillageHero = m.player
@@ -150,9 +155,8 @@ func test_edda_and_the_camp_on_stilts() -> void:
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	same(title(m), "Find the goblin stilt camp", "asked")
-	check(m.story.camp.size() == 0 or m.story.camp.size() == 3, "all or nobody in the camp")
 	await put(m, Vector2(-20, 24))
-	same(m.story.camp.size(), 3, "three goblins there, seen from afar")
+	same(m.story.camp.map(func(f: Foe) -> String: return f.kind), ["goblin", "goblin", "goblin", "redcap"], "the web's four there, seen from afar")
 	await frames(120)
 	for f in m.story.camp:
 		check(absf(f.global_position.y - _floor(m, f)) < 0.6, "none fell through land that is not there yet: %.2f over it" % (f.global_position.y - _floor(m, f)))
@@ -160,10 +164,10 @@ func test_edda_and_the_camp_on_stilts() -> void:
 	await put(m, Vector2(-42, 90))
 	await frames(15)
 	same([title(m), m.hud._card._shown.needs[0].have], ["Drive off two goblins", 0], "found; those beaten before do not count")
-	for f: SliceFoe in m.story.camp.duplicate().slice(0, 2):
+	for f: Foe in m.story.camp.slice(0, 2):
 		var floor_ := _floor(m, f)
 		check(absf(f.global_position.y - floor_) < 0.6, "on the ground: %s, %.2f" % [f.global_position, floor_])
-		f.take_hit(999, p.global_position)
+		beat(m, f)
 	await frames(15)
 	same(title(m), "Report back to Edda", "driven off")
 	await before(m, "v2")
@@ -342,15 +346,17 @@ func test_the_camp_can_always_be_finished() -> void:
 	var m := await after_tanic(260)
 	var p: VillageHero = m.player
 	await put(m, Vector2(-20, 24))
-	m.story.camp[0].take_hit(999, p.global_position)
+	beat(m, m.story.camp[0])
 	await frames(15)
 	QuestBook.take_up(p.progress, "q_stilt_camp")
-	await frames(30)
-	same(m.story.camp.size(), 3, "one beaten before Edda asked is back")
+	same(m.story.camp.size(), 3, "one beaten before Edda asked")
+	Foes.by_key("g1")._again = 0.0 # its two and a half minutes are over
+	await frames(60)
+	same(m.story.camp.size(), 4, "is back")
 	# from outside, where the camp does not yet count as found
 	await put(m, Vector2(-42, 78))
 	same(title(m), "Find the goblin stilt camp", "not found yet")
-	m.story.camp[0].take_hit(999, p.global_position)
+	beat(m, m.story.camp[0])
 	await frames(15)
 	same([title(m), m.hud._card._shown.needs[0].have], ["Drive off two goblins", 1], "fighting it is finding it, and counts")
 	p.hp = 1.0e6
@@ -360,8 +366,8 @@ func test_the_camp_can_always_be_finished() -> void:
 	m = await start()
 	m.player.hp = 1.0e6
 	await frames(90)
-	same([m.story.camp.size(), title(m)], [3, "Drive off two goblins"], "and loaded there, with goblins")
-	check(m.story.camp.all(func(f: SliceFoe) -> bool: return absf(f.global_position.y - _floor(m, f)) < 0.6), "who stand on the ground")
+	same([m.story.camp.size(), title(m)], [4, "Drive off two goblins"], "and loaded there, with goblins")
+	check(m.story.camp.all(func(f: Foe) -> bool: return absf(f.global_position.y - _floor(m, f)) < 0.6), "who stand on the ground")
 	await stop(m)
 
 

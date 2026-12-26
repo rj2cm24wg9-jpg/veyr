@@ -56,6 +56,11 @@ var land: HomeLand
 var player: Node3D
 var hud: Hud
 var boss: SliceFoe
+## Metres from where a friend's foe falls within which it pays us too (the web's _fought_beside).
+const BESIDE := 30.0
+## The web game's wolf that stands ten metres from the ring. Cookie waits there only until his castle is built, so it stays away as
+## long as he stands, or a first fight would be against both.
+const BY_THE_RING := "w1"
 var coop: Coop
 var story: Story
 var _clock := 0.0
@@ -113,6 +118,7 @@ func _ready() -> void:
 	Net.knocked.connect(func(_id: int, _who: String) -> void: Pad.rumble(0.0, 0.3, 0.12))
 	Net.heard.connect(hud.told)
 	Game.paid.connect(_show_pay)
+	Foes.slain.connect(_on_slain)
 	Game.wrote.connect(_on_wrote)
 	player.said.connect(hud.say) # and what Game has to say with it
 	player.mined.connect(_on_mined)
@@ -625,25 +631,31 @@ func _call_boss() -> void:
 		boss = _spawn(BUILT[id], world.ring, id)
 
 
-## Everyone who can be fought, in their places.
+## Everyone who can be fought, in their places. In a friend's world the host says who stands there.
 func _call_foes() -> void:
+	for f in Foes.all:
+		coop.forget(f)
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		coop.forget(f)
 		f.remove_from_group("foes")
 		f.queue_free()
-	for at in world.foe_spots:
-		_spawn("goblin", at)
+	Foes.away.assign([BY_THE_RING] if player.progress.next_boss() == "cookie" else [])
+	Foes.fill(HomeLand.ZONE)
 	_call_boss()
 
 
-func _on_fell(f: SliceFoe) -> void:
-	if f.boss_id == "":
-		story.fell(f) # a step it ends is over before the kill counts
-		var r := Game.at_once("felled", {"kind": f.kind})
-		if r.get("xp_gained", 0) > 0:
-			Fx.number("+%d XP" % int(r.xp_gained), f.global_position + Vector3(0, 1.8, 0), "xp")
-		Game.gained(r)
+## A foe of the land fell. It pays whoever fought it, and whoever stood by a friend who did.
+func _on_slain(f: Foe, by_us: bool) -> void:
+	if not by_us and f.global_position.distance_to(player.global_position) > BESIDE:
 		return
+	story.fell(f) # a step it ends is over before the kill counts
+	var r := Game.at_once("felled", {"kind": f.kind})
+	if r.get("xp_gained", 0) > 0:
+		Fx.number("+%d XP" % int(r.xp_gained), f.global_position + Vector3(0, 1.8, 0), "xp")
+	Game.gained(r)
+
+
+func _on_fell(f: SliceFoe) -> void:
 	# bosses are beaten in their order: a friend's further on is not ours yet
 	if player.progress.next_boss() == f.boss_id and Game.at_once("felled", {"boss": f.boss_id}).get("granted", false):
 		story.hand_over(GameData.bosses[f.boss_id].rewards)
@@ -653,6 +665,12 @@ func _on_fell(f: SliceFoe) -> void:
 		keep()
 	if not coop.visiting: # there the host calls the next
 		_call_boss()
+		if Foes.away:
+			Foes.away.clear()
+			for s: Dictionary in GameData.rows("mob_spawns"):
+				if s.key == BY_THE_RING:
+					var at := Zones.here(Vector2(s.x, s.z))
+					Foes.add(s.key, s.kind, Vector2(at.x, at.z))
 	_objective()
 
 

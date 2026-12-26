@@ -94,6 +94,7 @@ func test_the_land_is_the_live_games() -> void:
 func test_the_roads_can_be_walked() -> void:
 	var m := await start()
 	m.boss.queue_free()
+	Foes.clear()
 	for f: Node in get_tree().get_nodes_in_group("foes"):
 		f.queue_free()
 	var p: VillageHero = m.player

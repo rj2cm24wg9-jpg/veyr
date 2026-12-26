@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { typeInto } from "../input/padMenu";
 import { PadButton } from "./PadGlyph";
+import { oskLimitLabel } from "./oskLimitLabel";
 
 const ROWS = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-._"];
 
@@ -9,6 +10,7 @@ export function PadKeyboard({ field, close }: { field: HTMLInputElement; close: 
   const [text, setText] = useState(field.value);
   const [caps, setCaps] = useState(!field.value);
   const label = field.labels?.[0]?.textContent || field.closest(".vm-field")?.querySelector("label")?.textContent || field.placeholder || "Text";
+  const limit = oskLimitLabel(text.length, field.maxLength);
   const put = (next: string) => {
     if (field.maxLength > 0 && next.length > field.maxLength) return;
     typeInto(field, next);
@@ -20,9 +22,17 @@ export function PadKeyboard({ field, close }: { field: HTMLInputElement; close: 
     return () => clearInterval(t);
   }, [field, close]);
   return (
-    <div className="vm-osk" role="dialog" aria-modal="true" aria-label={`Keyboard: ${label}`}>
+    <div className="vm-osk" role="dialog" aria-modal="true" aria-label={limit ? `Keyboard: ${label}, ${limit}` : `Keyboard: ${label}`}>
       <div className="vm-osk-card">
-        <label>{label}</label>
+        <label>
+          {label}
+          {limit && (
+            <span className="vm-gold">
+              <span aria-hidden="true"> · </span>
+              <span role="status">{limit}</span>
+            </span>
+          )}
+        </label>
         <output className="vm-osk-text" aria-live="polite">{text}<i aria-hidden="true" /></output>
         {ROWS.map((row) => (
           <div className="vm-osk-row" key={row}>

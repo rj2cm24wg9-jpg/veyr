@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "ignoreCommand": "git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-$(git rev-list HEAD | tail -1)} HEAD -- web vercel.json || exit 1",
   "installCommand": "npm install --prefix web",
   "buildCommand": "npm run build --prefix web",
   "outputDirectory": "web/dist"

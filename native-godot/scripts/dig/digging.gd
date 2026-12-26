@@ -3,12 +3,15 @@ extends Node
 ## the hero out of rock that is not there yet, and answers for a pick that may not go on. What can be dug, and by whom, is
 ## the rock's own business (scripts/mining).
 
+const SUM_EVERY := 5.0 ## seconds between two looks at whether a guest's ground is the host's
 const FILLED := "The ground has closed since you were last here."
 
 var main: Main
 var site: DigLand
 var land: LandSite
 var _holding := false
+var _wait := 0.0
+var _swung_at := -10000
 
 
 func _ready() -> void:
@@ -25,10 +28,12 @@ func _ready() -> void:
 	hero.lowest = -DeepRock.DEPTH * DeepRock.CELL - 20.0
 	hero.mined.connect(_on_mined)
 	hero.progress.changed.connect(_gates)
+	site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void: _swung_at = Time.get_ticks_msec())
+	Net.got.connect(_on_got)
 	_gates()
 
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
 	var hero := main.player
 	land.follow(hero.global_position)
 	# nobody is let fall through rock that is not drawn yet
@@ -36,6 +41,19 @@ func _physics_process(_dt: float) -> void:
 	if there == _holding:
 		_holding = not there
 		hero.set_physics_process(there)
+	_wait += dt
+	if _wait > SUM_EVERY:
+		_wait = 0.0
+		if Net.is_host() and not main.coop.friends.is_empty():
+			Net.send(&"deep", land.of_land().sum)
+
+
+## Coop looks after the copper hill, this after the ground: a guest whose ground is not the host's asks for all of it again,
+## as Coop does, unless a swing of its own may still be on its way.
+func _on_got(_from: int, what: StringName, data: Variant) -> void:
+	if what == &"deep" and Net.is_guest() and main.coop.arrived and data is int and data != land.of_land().sum and Time.get_ticks_msec() - _swung_at > 2000:
+		Net.note("our ground is not the host's: asking for it again")
+		Net.send(&"ground", null)
 
 
 ## The layers whose boss still stands do not give.

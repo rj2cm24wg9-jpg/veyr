@@ -1,0 +1,32 @@
+class_name CaveKit
+## What the caves are dressed with, each thing drawn in one go however often it stands there.
+
+static var _stone: StandardMaterial3D
+
+
+## A loose boulder, a metre tall on its foot: the one the shrine and the Kingsbridge are built of.
+static func boulder() -> Mesh:
+	return Models.mesh("places/stone")
+
+
+static func stone() -> Material:
+	if _stone == null:
+		_stone = StandardMaterial3D.new()
+		_stone.albedo_texture = load("res://art/places/stone_coat.webp")
+		_stone.roughness = 0.92
+	return _stone
+
+
+## One mesh in many places, one draw, seen from as far as `seen`.
+static func many(mesh: Mesh, paint: Material, where: Array[Transform3D], seen: float) -> MultiMeshInstance3D:
+	var copies := MultiMesh.new()
+	copies.transform_format = MultiMesh.TRANSFORM_3D
+	copies.mesh = mesh
+	copies.instance_count = where.size()
+	for i in where.size():
+		copies.set_instance_transform(i, where[i])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = copies
+	n.material_override = paint
+	n.visibility_range_end = seen
+	return n

@@ -1,0 +1,8 @@
+[
+{"id":"hearthfen","zone":"over","x":-7.4,"z":-11.3,"name":"Hearthfen bedroll"},
+{"id":"forest","zone":"over","x":40,"z":115.6,"name":"Ruined shrine"},
+{"id":"harrenvale","zone":"kingdom","x":6,"z":-6,"name":"Harrenvale market cross"},
+{"id":"lodge","zone":"hunt","x":-28,"z":-74,"name":"Royal hunting lodge"},
+{"id":"drear","zone":"mire","x":-36,"z":54,"name":"Drear bell-post"},
+{"id":"caldus","zone":"waste","x":-26,"z":-96,"name":"Last rites camp"}
+]

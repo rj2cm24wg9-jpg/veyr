@@ -1,0 +1,14 @@
+{
+"edge":{"id":"edge","tree":"might","name":"Keen Edge","max":3,"text":{"$fn":"(r) => `Weapon blows deal ${pct(0.05 * r)} more damage.`"}},
+"eye":{"id":"eye","tree":"might","name":"Killing Eye","max":3,"text":{"$fn":"(r) => `${pct(0.05 * r)} more chance of a critical blow.`"}},
+"exec":{"id":"exec","tree":"might","name":"Executioner","max":3,"text":{"$fn":"(r) => `Blows on reeling foes and backstabs deal ${pct(0.15 * r)} more.`"}},
+"hardy":{"id":"hardy","tree":"guard","name":"Hardy","max":3,"text":{"$fn":"(r) => `${12 * r} more health.`"}},
+"bulwark":{"id":"bulwark","tree":"guard","name":"Bulwark","max":3,"text":{"$fn":"(r) => `Blocking costs ${pct(0.15 * r)} less stamina.`"}},
+"riposte":{"id":"riposte","tree":"guard","name":"Riposte","max":3,"text":{"$fn":"(r) => `After a parry your next blow deals ${pct(0.4 * r)} more.`"}},
+"kindle":{"id":"kindle","tree":"ember","name":"Kindling","max":3,"text":{"$fn":"(r) => `Ember burns ${pct(0.2 * r)} hotter.`"}},
+"breath":{"id":"breath","tree":"ember","name":"Deep Breath","max":3,"text":{"$fn":"(r) => `${8 * r} more breath for Ember.`"}},
+"wild":{"id":"wild","tree":"ember","name":"Wildfire","max":3,"text":{"$fn":"(r) => `Ember bursts, scorching foes within ${(1.2 * r).toFixed(1)} m for half damage.`"}},
+"fleet":{"id":"fleet","tree":"way","name":"Fleet","max":3,"text":{"$fn":"(r) => `${10 * r} more stamina, and it returns ${pct(0.08 * r)} faster.`"}},
+"feet":{"id":"feet","tree":"way","name":"Light Feet","max":3,"text":{"$fn":"(r) => `Rolling costs ${pct(0.15 * r)} less stamina.`"}},
+"wind":{"id":"wind","tree":"way","name":"Second Wind","max":3,"text":{"$fn":"(r) => `Each kill restores ${4 * r} health.`"}}
+}

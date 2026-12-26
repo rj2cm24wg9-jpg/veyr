@@ -1,0 +1,563 @@
+class_name Coop
+extends Node
+## One world on several consoles, over `Net`. The host's console moves the foes and holds the rock; every player's own
+## console moves their hero, and alone says whether a blow was dodged, parried or taken. Guests keep what they earn (items,
+## experience, story). Their own hill and the place they stood are put by while they visit, and never written over.
+
+const HERO_EVERY := 0.05
+const FOES_EVERY := 0.066
+const SUM_EVERY := 5.0
+const FOE_REPORT := 8
+## Slack for what a guest saw a moment late.
+const HIT_SLACK := 3.0
+const DIG_SLACK := 5.0
+const HIT_REST := 0.3
+## Swings may arrive together after a hiccup, but not more than an arm can make.
+const DIGS := 25.0
+const DIGS_A_SECOND := 3.0
+
+var main: Main
+## We stand in a friend's world, or are trying to get back into it.
+var visiting := false
+## Their world has arrived and is drawn. Until then ours is still under our feet.
+var arrived := false
+var friends: Dictionary = {} ## network id -> Friend
+var foes: Dictionary = {} ## number -> SliceFoe
+## Whether our rock is the host's, for the connection page: "", "same" or "mended".
+var ground := ""
+
+var _own: Dictionary = {} ## what we left at home: {pos, yaw, dig}
+var _next := 1
+var _hero_wait := 0.0
+var _foes_wait := 0.0
+var _sum_wait := 0.0
+var _dug_at := -10000
+var _purse: Dictionary = {} ## host: id -> {left, at}
+var _hits: Dictionary = {} ## host: [id, foe number] -> msec
+var _embers := {} ## friend -> when they last threw one
+var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
+var _mended: Dictionary = {} ## host: id -> msec
+var _held := ""
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Net.entered.connect(_on_entered)
+	Net.closed.connect(_on_closed)
+	Net.joined.connect(_on_joined)
+	Net.parted.connect(_on_parted)
+	Net.got.connect(_on_got)
+	main.world.site.swung.connect(_on_swung)
+	main.player.bag.changed.connect(_look)
+	main.child_entered_tree.connect(func(n: Node) -> void:
+		if n is EmberBolt and not n is FriendBolt:
+			_on_thrown.call_deferred(n)) # once it is where it starts from
+
+
+func _exit_tree() -> void:
+	# the world goes away under us: nothing is left to go home to
+	for s: Array in [[Net.entered, _on_entered], [Net.closed, _on_closed], [Net.joined, _on_joined], [Net.parted, _on_parted], [Net.got, _on_got]]:
+		(s[0] as Signal).disconnect(s[1])
+	Net.leave()
+
+
+## What belongs in our save: while we visit, our own hill and the place we left, not our friend's.
+func own(d: Dictionary) -> Dictionary:
+	if visiting:
+		d.player.pos = _own.pos
+		d.player.yaw = _own.yaw
+		d.dig = _own.dig
+	return d
+
+
+func heroes() -> Array[Node3D]:
+	var out: Array[Node3D] = [main.player]
+	out.append_array(friends.values())
+	return out
+
+
+# ------------------------------------------------------------------ coming and going
+
+func _on_entered() -> void:
+	_drop_friends()
+	_held = ""
+	if Net.is_host():
+		main.hold() # back from being put aside, perhaps with nobody left
+		return
+	if not visiting:
+		if Main.saving and main.player.hp > 0.0:
+			main.save()
+		var p := main.player.to_data()
+		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data()}
+		visiting = true
+		arrived = false
+	for id: int in Net.roster:
+		if id != Net.me():
+			_add_friend(id)
+
+
+func _on_joined(id: int) -> void:
+	_add_friend(id)
+	if Net.is_host():
+		main.hold() # a world with a friend in it does not wait for us
+		_meet()
+		_give_world(id)
+		for other: int in friends:
+			if other != id:
+				Net.send(&"look", [other, friends[other].held], id)
+		Net.send(&"look", [1, _weapon()], id)
+
+
+func _on_parted(id: int) -> void:
+	if friends.has(id):
+		(friends[id] as Friend).queue_free()
+		friends.erase(id)
+		_ground_under_friends()
+	_purse.erase(id)
+	_mended.erase(id)
+	if not visiting:
+		_meet()
+	main.hold()
+
+
+func _on_closed(_why: String) -> void:
+	_drop_friends()
+	_purse.clear()
+	_hits.clear()
+	_embers.clear()
+	_lit.clear()
+	_mended.clear()
+	ground = ""
+	if visiting:
+		_go_home()
+	else:
+		_meet()
+	main.hold()
+
+
+func _drop_friends() -> void:
+	for f: Friend in friends.values():
+		f.queue_free()
+	friends.clear()
+	_ground_under_friends()
+
+
+## The host moves the foes, so the hills must be solid where a friend meets one, however far from the host that is.
+func _ground_under_friends() -> void:
+	main.world.wilds.also.assign(friends.values() if Net.is_host() else [])
+
+
+func _add_friend(id: int) -> void:
+	if friends.has(id):
+		return
+	var f := Friend.new()
+	f.id = id
+	f.who = Net.name_of(id)
+	f.seat = int(Net.roster[id].seat)
+	f.struck.connect(_on_struck)
+	friends[id] = f
+	main.add_child(f)
+	_ground_under_friends()
+
+
+func _go_home() -> void:
+	_clear_foes()
+	var pos: Array = _own.pos
+	var yaw: float = _own.yaw
+	main.world.site.load_data(_own.dig)
+	main.break_off()
+	if main.player.hp <= 0.0:
+		main.player.revive()
+	visiting = false
+	arrived = false
+	_own = {}
+	main.player.velocity = Vector3.ZERO
+	main.player.global_position = Vector3(pos[0], pos[1], pos[2])
+	main.player.yaw.rotation.y = yaw
+	main._call_foes()
+	if Main.saving:
+		main.save()
+	Net.note("back in our own world")
+
+
+# ------------------------------------------------------------------ foes
+
+## Main tells us of every foe it makes.
+func know(f: SliceFoe) -> void:
+	if visiting:
+		return
+	f.number = _next
+	_next += 1
+	foes[f.number] = f
+	f.fell.connect(_on_foe_fell)
+	if not friends.is_empty():
+		f.meet(heroes())
+		Net.send(&"foe", _paper(f))
+
+
+## It is taken away, and nobody is the better for it.
+func forget(f: SliceFoe) -> void:
+	if foes.get(f.number) == f:
+		foes.erase(f.number)
+		if not visiting:
+			Net.send(&"gone", f.number)
+
+
+func _on_foe_fell(f: SliceFoe) -> void:
+	foes.erase(f.number)
+	Net.send(&"fell", f.number)
+
+
+## Who the foes have to do with now.
+func _meet() -> void:
+	for f: SliceFoe in foes.values():
+		f.meet(heroes())
+
+
+func _paper(f: SliceFoe) -> Array:
+	return [f.number, f.kind, f.boss_id, f.report()]
+
+
+func _puppet(paper: Array) -> void:
+	if foes.has(paper[0]) or not GameData.foes.has(paper[1]) or paper[2] and not GameData.bosses.has(paper[2]):
+		return
+	var r: PackedFloat32Array = paper[3]
+	var f := SliceFoe.make(paper[1], Vector3(r[0], r[1], r[2]), main.player, paper[2])
+	f.puppet = true
+	f.number = paper[0]
+	f.fell.connect(main._on_fell)
+	# a blow comes from where we stand; anything else was thrown
+	f.asked.connect(func(foe: SliceFoe, n: int, from: Vector3) -> void:
+		var hit := from == main.player.global_position
+		if hit:
+			stand_here()
+		Net.send(&"hit" if hit else &"burn", [foe.number, n]))
+	foes[f.number] = f
+	main.add_child(f)
+	f.hear(r)
+	if f.boss_id:
+		main.boss = f
+
+
+func _clear_foes() -> void:
+	for f: SliceFoe in foes.values():
+		if is_instance_valid(f):
+			f.remove_from_group("foes")
+			f.queue_free()
+	foes.clear()
+	main.boss = null
+
+
+## A foe of ours caught a friend: their own console knows whether they dodged.
+func _on_struck(friend: Friend, foe: SliceFoe, damage: int) -> void:
+	Net.send(&"blow", [foe.number, damage, foe.global_position], friend.id)
+
+
+# ------------------------------------------------------------------ telling
+
+func _process(dt: float) -> void:
+	main.hud.party(friends.values())
+	# while the connection is down the hill we stand in is only a picture of our friend's
+	main.player.may_dig = not visiting or arrived and Net.state == Net.GUEST
+	if friends.is_empty() or visiting and not arrived:
+		return
+	_hero_wait -= dt
+	if _hero_wait <= 0.0:
+		_hero_wait = HERO_EVERY
+		var mine := Friend.report(main.player, main.hud.screen != "")
+		if not Net.is_host():
+			Net.send(&"hero", mine, 0, true)
+		else:
+			for id: int in friends:
+				var all := {1: mine}
+				for other: Friend in friends.values():
+					if other.id != id and other.heard:
+						all[other.id] = other.heard
+				Net.send(&"heroes", all, id, true)
+	if not Net.is_host():
+		return
+	_foes_wait -= dt
+	if _foes_wait <= 0.0:
+		_foes_wait = FOES_EVERY
+		var all := {}
+		for n: int in foes:
+			all[n] = (foes[n] as SliceFoe).report()
+		Net.send(&"foes", all, 0, true)
+	_sum_wait -= dt
+	if _sum_wait <= 0.0:
+		_sum_wait = SUM_EVERY
+		Net.send(&"sum", hash(main.world.site.field.density))
+
+
+func _weapon() -> String:
+	return str(main.player.bag.equipped("main").get("id", ""))
+
+
+## What we hold, whenever that changes.
+func _look() -> void:
+	var now := _weapon()
+	if now != _held:
+		_held = now
+		if Net.is_host():
+			Net.send(&"look", [1, now])
+		else:
+			Net.send(&"look", now)
+
+
+## Where we are, the sure way, just ahead of what the host judges by it: the quick word of it may be late, or lost.
+func stand_here() -> void:
+	if not Net.is_host():
+		Net.send(&"hero", Friend.report(main.player, main.hud.screen != ""))
+
+
+## We threw the ember.
+func _on_thrown(b: EmberBolt) -> void:
+	if is_instance_valid(b) and (arrived or not visiting):
+		stand_here()
+		Net.send(&"ember", [b.global_position, b.way])
+
+
+func _give_world(id: int) -> void:
+	var papers: Array = foes.values().map(_paper)
+	Net.send(&"world", {"dig": main.world.site.field.to_data(), "foes": papers}, id)
+	Net.note("gave %s the world: %d foes, %d places dug" % [Net.name_of(id), papers.size(), main.world.site.field.edits.size()])
+
+
+## Our own swing went into the rock.
+func _on_swung(where: Vector3, radius: float, tier: int) -> void:
+	_dug_at = Time.get_ticks_msec()
+	stand_here()
+	Net.send(&"dig", [where, radius, tier])
+
+
+# ------------------------------------------------------------------ hearing
+
+func _on_got(from: int, what: StringName, data: Variant) -> void:
+	if Net.is_host():
+		if friends.has(from):
+			_from_guest(friends[from], what, data)
+	elif visiting:
+		_from_host(what, data)
+
+
+## A guest's console is somebody else's: every word is looked at before it is used.
+func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
+	match what:
+		&"hero":
+			if _floats(data, Friend.REPORT):
+				f.hear(data)
+				f.heard = data
+		&"look":
+			if data is String and (data == "" or GameData.items.has(data)):
+				f.hold(data)
+				for other: int in friends:
+					if other != f.id:
+						Net.send(&"look", [f.id, data], other)
+		&"hit":
+			if _list(data, [TYPE_INT, TYPE_INT]) and foes.has(data[0]):
+				_hit(f, foes[data[0]], data[1])
+		&"ember":
+			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]):
+				_ember(f, data)
+		&"burn":
+			if _list(data, [TYPE_INT, TYPE_INT]) and foes.has(data[0]):
+				_burn(f, foes[data[0]], data[1])
+		&"parry":
+			if data is int and foes.has(data):
+				(foes[data] as SliceFoe).parried()
+		&"dig":
+			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
+				_dig(f, data)
+		&"ground":
+			_mend(f.id)
+
+
+func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
+	var w := GameData.item(f.held if f.held else "wpn_fists")
+	var far := Vector2(f.trail.last.x - foe.global_position.x, f.trail.last.z - foe.global_position.z).length()
+	var now := Time.get_ticks_msec()
+	var key := [f.id, foe.number]
+	if not f.alive() or not foe.alive() or far > float(w.range) + foe.radius + 0.35 + HIT_SLACK or now - int(_hits.get(key, -10000)) < HIT_REST * 1000.0:
+		return
+	_hits[key] = now
+	# no harder than this weapon in the hands of a hero of their level, which their health tells
+	var level := clampi(roundi((f.max_hp - 100.0) / 9.0), 0, GameData.level_xp.size())
+	var most := CombatRules.strike(w.damage, false, 1.0 + 0.03 * level)
+	foe.take_hit(clampi(n, 1, most), f.trail.last)
+
+
+## A friend threw their ember: once in the time it takes to throw one.
+func _ember(f: Friend, d: Array) -> void:
+	var now := Time.get_ticks_msec()
+	var from: Vector3 = d[0]
+	var rest: float = GameData.table("combat").staff.EMBER_BASE.cd
+	if not f.alive() or not from.is_finite() or not (d[1] as Vector3).is_normalized() or from.distance_to(f.trail.last) > 3.0 + HIT_SLACK \
+			or now - int(_embers.get(f.id, -10000)) < rest * 800.0:
+		return
+	_embers[f.id] = now
+	_lit.get_or_add(f.id, []).append(now)
+	FriendBolt.seen(main, from, d[1])
+	for other: int in friends:
+		if other != f.id:
+			Net.send(&"ember", d, other)
+
+
+## It struck a foe. One burn for each ember still in the air, as hard as embers are and no further off than they fly.
+func _burn(f: Friend, foe: SliceFoe, n: int) -> void:
+	var far := Vector2(f.trail.last.x - foe.global_position.x, f.trail.last.z - foe.global_position.z).length()
+	var lit: Array = _lit.get(f.id, [])
+	while not lit.is_empty() and Time.get_ticks_msec() - int(lit[0]) > (EmberBolt.LIFE + 1.0) * 1000.0:
+		lit.pop_front()
+	if lit.is_empty() or not foe.alive() or far > EmberBolt.SPEED * EmberBolt.LIFE + foe.radius + EmberBolt.REACH + HIT_SLACK:
+		return
+	lit.pop_front()
+	foe.take_hit(clampi(n, 1, roundi(EmberBolt.HURT * float(GameData.table("combat").staff.EMBER_BASE.power))), f.trail.last)
+
+
+func _dig(f: Friend, d: Array) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var p: Dictionary = _purse.get_or_add(f.id, {"left": DIGS, "at": now})
+	p.left = minf(DIGS, p.left + (now - p.at) * DIGS_A_SECOND)
+	p.at = now
+	var where: Vector3 = d[0]
+	if p.left < 1.0 or not where.is_finite() or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
+			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)):
+		# their rock is a swing ahead of ours now, so they are given ours again
+		Net.note("a swing of %s's was refused" % f.who)
+		_mend(f.id)
+		return
+	p.left -= 1.0
+	main.world.site.dig_for_friend(where, Player.DIG_RADIUS, d[2])
+	for other: int in friends:
+		if other != f.id:
+			Net.send(&"dig", d, other)
+
+
+## Gives a guest our rock again, but not more often than it is worth.
+func _mend(id: int) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(_mended.get(id, -10000)) > 3000:
+		_mended[id] = now
+		Net.send(&"ground", main.world.site.field.to_data(), id)
+
+
+func _from_host(what: StringName, data: Variant) -> void:
+	if what == &"world":
+		if data is Dictionary:
+			_arrive(data)
+		return
+	if not arrived:
+		return
+	match what:
+		&"heroes":
+			for id: Variant in _reports(data, Friend.REPORT):
+				if friends.has(id):
+					(friends[id] as Friend).hear(data[id])
+		&"foes":
+			for n: Variant in _reports(data, FOE_REPORT):
+				if foes.has(n):
+					(foes[n] as SliceFoe).hear(data[n])
+		&"look":
+			if _list(data, [TYPE_INT, TYPE_STRING]) and friends.has(data[0]):
+				(friends[data[0]] as Friend).hold(data[1])
+		&"ember":
+			if _list(data, [TYPE_VECTOR3, TYPE_VECTOR3]) and (data[0] as Vector3).is_finite() and (data[1] as Vector3).is_normalized():
+				FriendBolt.seen(main, data[0], data[1])
+		&"foe":
+			if _is_paper(data):
+				_puppet(data)
+		&"fell":
+			if data is int and foes.has(data):
+				var f: SliceFoe = foes[data]
+				foes.erase(data)
+				f.fall()
+		&"gone":
+			if data is int and foes.has(data):
+				var f: SliceFoe = foes[data]
+				foes.erase(data)
+				f.remove_from_group("foes")
+				f.queue_free()
+		&"blow":
+			if _list(data, [TYPE_INT, TYPE_INT, TYPE_VECTOR3]) and main.player.take_hit(maxi(0, data[1]), data[2]) == "parry":
+				Net.send(&"parry", data[0])
+		&"dig":
+			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
+				main.world.site.dig_for_friend(data[0], data[1], data[2])
+		&"sum":
+			# a swing of our own may still be on its way there
+			if Time.get_ticks_msec() - _dug_at > 2000:
+				if data == hash(main.world.site.field.density):
+					ground = "mended" if ground == "mended" else "same"
+				else:
+					Net.note("our rock is not the host's: asking for it again")
+					Net.send(&"ground", null)
+		&"ground":
+			if data is Dictionary:
+				_lay(data)
+				ground = "mended"
+
+
+func _arrive(d: Dictionary) -> void:
+	_clear_foes()
+	if not d.get("dig") is Dictionary or not _lay(d.dig) or not d.get("foes") is Array:
+		Net.leave("Your friend's world could not be read.")
+		return
+	for paper: Variant in d.foes:
+		if _is_paper(paper):
+			_puppet(paper)
+	if not arrived:
+		var p := main.player
+		p.velocity = Vector3.ZERO
+		p.global_position = p.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0)
+		main.break_off()
+	arrived = true
+	ground = ""
+	main.hold()
+	_held = ""
+	_look()
+	if main.hud.together() == "main": # but not under the thumbs of somebody who writes
+		main.show_screen("")
+	Net.note("the world is here: %d foes, %d places dug" % [foes.size(), main.world.site.field.edits.size()])
+
+
+## The host's rock in place of what lies here. What we had broken toward our next ore stays ours.
+func _lay(d: Dictionary) -> bool:
+	var ours := main.world.site.field.spare.duplicate() if arrived else {}
+	var site := main.world.site
+	var ok := site.load_data(d)
+	site.field.spare = ours
+	var p := main.player
+	if arrived and [0.3, 1.0, 1.6].any(func(up: float) -> bool: return site.field.solid(site.to_local(p.global_position + Vector3(0, up, 0)))):
+		p.velocity = Vector3.ZERO
+		p.global_position = p.home
+		main.hud.say("The hill had closed around you. You are back in the village.")
+	return ok
+
+
+# ------------------------------------------------------------------ is this what it should be?
+
+static func _floats(data: Variant, n: int) -> bool:
+	if not data is PackedFloat32Array or data.size() != n:
+		return false
+	for x: float in data:
+		if not is_finite(x) or absf(x) > 100000.0:
+			return false
+	return true
+
+
+static func _list(data: Variant, types: Array) -> bool:
+	if not data is Array or data.size() != types.size():
+		return false
+	for i in types.size():
+		if typeof(data[i]) != types[i]:
+			return false
+	return true
+
+
+static func _is_paper(data: Variant) -> bool:
+	return _list(data, [TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_PACKED_FLOAT32_ARRAY]) and _floats(data[3], FOE_REPORT)
+
+
+## The numbers in a table of reports that can be used.
+static func _reports(data: Variant, n: int) -> Array:
+	return (data as Dictionary).keys().filter(func(k: Variant) -> bool: return _floats(data[k], n)) if data is Dictionary else []

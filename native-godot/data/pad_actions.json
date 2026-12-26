@@ -1,0 +1,23 @@
+{
+"attack":{"group":"Combat","label":"Attack, mine, use tool","code":7,"glyph":"RT"},
+"block":{"group":"Combat","label":"Block, aim","code":6,"glyph":"LT"},
+"dodge":{"group":"Combat","label":"Dodge","code":1,"glyph":"B"},
+"swap":{"group":"Combat","label":"Switch weapon or tool","code":3,"glyph":"Y"},
+"lock":{"group":"Combat","label":"Target lock","code":0,"glyph":"A"},
+"heal":{"group":"Combat","label":"Quick heal","code":101,"glyph":"LB + B"},
+"ember":{"group":"Combat","label":"Ember","code":102,"glyph":"LB + X"},
+"interact":{"group":"World","label":"Interact, gather, use item","code":2,"glyph":"X"},
+"sprint":{"group":"World","label":"Sprint","code":10,"glyph":"L3"},
+"steed":{"group":"World","label":"Steed","code":100,"glyph":"LB + A"},
+"build":{"group":"World","label":"Build mode","code":103,"glyph":"LB + Y"},
+"earth":{"group":"World","label":"Earthworks","code":113,"glyph":"LB + D-pad down"},
+"hotNext":{"group":"Items","label":"Next hotbar slot","code":5,"glyph":"RB"},
+"hotPrevious":{"group":"Items","label":"Previous hotbar slot","code":4,"glyph":"LB"},
+"bag":{"group":"Items","label":"Backpack","code":12,"glyph":"D-pad up"},
+"craft":{"group":"Items","label":"Crafting","code":13,"glyph":"D-pad down"},
+"gear":{"group":"Items","label":"Equipment","code":8,"glyph":"View"},
+"journal":{"group":"Camera and menus","label":"Journal","code":14,"glyph":"D-pad left"},
+"map":{"group":"Camera and menus","label":"Map","code":15,"glyph":"D-pad right"},
+"perspective":{"group":"Camera and menus","label":"Switch perspective","code":11,"glyph":"R3"},
+"pause":{"group":"Camera and menus","label":"Menu","code":9,"glyph":"Menu"}
+}

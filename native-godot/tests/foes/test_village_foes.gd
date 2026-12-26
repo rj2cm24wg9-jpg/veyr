@@ -90,7 +90,7 @@ func test_every_body_moves() -> void:
 			body.follow(f, 0.1)
 			check(body._now != "", "%s goes at %.1f" % [f.kind, speed])
 	Foes.held = false
-	same(done.size(), 5, "five kinds by day")
+	same(done.size(), 7, "five kinds by day, and the caves' spiders and bats")
 	await stop(m)
 
 

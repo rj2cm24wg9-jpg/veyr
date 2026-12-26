@@ -188,7 +188,7 @@ func test_it_is_kept_and_begins_again() -> void:
 		f.take(Blow.of(999, f.global_position))
 	m.world.nodes[0].take()
 	m._begin_again()
-	await frames(3)
+	await frames(20) # who lives in the caves comes back a quarter of a second after their rock
 	same([title(m), p.bag.count_of("mat_flint"), p.bag.count_of("wpn_stone_knife")], ["Read the noticeboard", 0, 0], "a new journey is at the board")
 	same([m.world.nodes[0].left, m.boss.alive(), Foes.all.filter(func(f: Foe) -> bool: return f.alive).size()], [3, true, standing], "with the ground whole and every foe standing")
 	await stop(m)

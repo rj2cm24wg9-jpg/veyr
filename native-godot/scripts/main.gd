@@ -501,8 +501,8 @@ func _on_died() -> void:
 func wake(after := 2.5) -> void:
 	if after > 0.0:
 		await get_tree().create_timer(after).timeout
-	hud.say("You wake in Hearthfen. Nothing lost.", 5.0)
 	if player.hp <= 0.0: # or something else has woken them since
+		hud.say("You wake in Hearthfen. Nothing lost.", 5.0)
 		player.revive()
 		_save_soon = true
 

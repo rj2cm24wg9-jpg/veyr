@@ -152,7 +152,7 @@ static func missing() -> Array[String]:
 func _process(dt: float) -> void:
 	_clock += dt
 	_since_save += dt
-	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and player.hp > 0.0:
+	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and _may_save():
 		save()
 	var here := player.global_position
 	# the bell waits for whoever is speaking
@@ -171,8 +171,13 @@ func _process(dt: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and player.hp > 0.0:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and saving and player and _may_save():
 		save()
+
+
+## Not in the middle of a fall, unless we lie waiting for a friend: then what is kept has woken already (Coop.own).
+func _may_save() -> bool:
+	return player.hp > 0.0 or coop.rescue.down
 
 
 func save() -> Error:
@@ -269,6 +274,9 @@ func _near() -> Dictionary:
 	var here := player.global_position
 	if player.hp <= 0.0:
 		return {}
+	var fallen := coop.rescue.near()
+	if not fallen.is_empty():
+		return fallen
 	if not _lines.is_empty():
 		return {"label": "Go on" if _lines.size() > 1 else _yes, "act": _next_line}
 	var tanic := here.distance_to(world.tanic) < TALK_REACH
@@ -466,9 +474,16 @@ func _on_fell(f: SliceFoe) -> void:
 
 
 func _on_died() -> void:
-	_lines.clear()
+	break_off()
+	if not coop.fell(): # a friend may still pull us up
+		wake()
+
+
+## Up again in the village, after a while on the ground.
+func wake(after := 2.5) -> void:
 	hud.say("You wake in Hearthfen.", 5.0)
-	await get_tree().create_timer(2.5).timeout
+	if after > 0.0:
+		await get_tree().create_timer(after).timeout
 	if player.hp <= 0.0: # or something else has woken them since
 		player.revive()
 		_save_soon = true

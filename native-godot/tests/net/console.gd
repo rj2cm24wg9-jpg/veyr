@@ -9,6 +9,7 @@ var said: Array[String] = []
 var _tcp := StreamPeerTCP.new()
 var _line := PacketPeerStream.new()
 var _parry := 0
+var _until_full := false
 
 
 func begin(args: Dictionary) -> void:
@@ -45,6 +46,9 @@ func _physics_process(_dt: float) -> void:
 
 
 func _process(_dt: float) -> void:
+	if _until_full and main.coop.rescue.done() >= 1.0:
+		_until_full = false
+		hold(false)
 	_tcp.poll()
 	if _tcp.get_status() in [StreamPeerTCP.STATUS_NONE, StreamPeerTCP.STATUS_ERROR]:
 		get_tree().quit() # the test is over, or gone
@@ -61,7 +65,7 @@ func see() -> Dictionary:
 	var p := main.player
 	var friends := {}
 	for f: Friend in main.coop.friends.values():
-		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "worn": f.dress[1] if f.dress else "", "shown": f.visible, "drawn": f.figure.person.code, "fares": f.fares()}
+		friends[f.who] = {"id": f.id, "pos": f.global_position, "last": f.trail.last, "hp": f.hp, "held": f.held, "worn": f.dress[1] if f.dress else "", "shown": f.visible, "drawn": f.figure.person.code, "fares": f.fares(), "tag": f.tag()}
 	var foes := {}
 	for n: int in main.coop.foes:
 		var f: SliceFoe = main.coop.foes[n]
@@ -76,6 +80,8 @@ func see() -> Dictionary:
 		"asking": Net.asking.values().map(func(a: Dictionary) -> String: return a.name), "code": Net.world_code(), "seat": int(Net.roster.get(Net.me(), {}).get("seat", -1)),
 		"waits": Net.waiting_for() if Net.state == Net.JOINING else "", "party": [main.hud._party.visible, main.hud._party_head.get_child(0).text, main.hud._party_head.get_child(1).text],
 		"speech": "" if main.hud.quiet() else main.hud._line.text, "home": main.player.home, "camp": main.story.camp.size(),
+		"down": main.coop.rescue.down, "left": main.coop.rescue.left(), "whole": main.coop.rescue.whole, "by": Net.name_of(main.coop.rescue.by()) if main.coop.rescue.by() else "",
+		"helping": main.coop.rescue.helping, "done": main.coop.rescue.done(), "offer": main.hud._prompt.text, "card": main.coop.rescue.look(),
 	}
 
 
@@ -219,6 +225,10 @@ func opened_by_parry(n: int) -> bool:
 	return f.state == SliceFoe.RECOVER and f._clock < 0.0
 
 
+func blunt(n: int, by: int) -> void:
+	(main.coop.foes[n] as SliceFoe).take_hit(by, Vector3.ZERO)
+
+
 func fell_foe(n: int) -> void:
 	(main.coop.foes[n] as SliceFoe).take_hit(100000, Vector3.ZERO)
 
@@ -229,7 +239,7 @@ func saved() -> Dictionary:
 	var d := SaveGame.read(1)
 	var f := DigField.new()
 	f.from_data(d.dig)
-	return {"rock": hash(f.density), "pos": Vector3(d.player.pos[0], d.player.pos[1], d.player.pos[2]), "xp": d.player.progress.xp}
+	return {"rock": hash(f.density), "pos": Vector3(d.player.pos[0], d.player.pos[1], d.player.pos[2]), "xp": d.player.progress.xp, "hp": d.player.hp}
 
 
 func aside(on: bool) -> void:
@@ -268,8 +278,54 @@ func bury() -> void:
 	spoil()
 
 
+## Whatever would have saved them.
 func die() -> void:
+	_parry = 0
+	main.player.blocking = false
+	main.player.safe = 0.0
 	main.player.take_hit(100000, main.player.global_position + Vector3.FORWARD)
+
+
+## The button that helps, held down or let go, as the controller sends it.
+func hold(on: bool) -> void:
+	main.player.controls = true
+	Pad.send("interact", on)
+	if not on:
+		main.player.controls = false
+
+
+func wake() -> void:
+	main.coop.rescue.wake()
+
+
+func most() -> int:
+	return main.player.progress.max_hp()
+
+
+func hurt(n: int) -> String:
+	return main.player.take_hit(n, main.player.global_position + Vector3.FORWARD)
+
+
+## A on the controller, through the engine's own input.
+## Held no longer than the bar takes to fill.
+func hold_until_full() -> void:
+	_until_full = true
+	hold(true)
+
+
+func press_a() -> void:
+	main.player.controls = true
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = JOY_BUTTON_A
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
+## So much later, on the clock that says who still lies there.
+func later(seconds: float) -> void:
+	main.coop.rescue.rule.now += seconds
+	main.coop.rescue._tell()
 
 
 ## The goblins' camp on stilts, far out in the hills.

@@ -5,6 +5,7 @@ extends MeshInstance3D
 
 const AMBER := Color("ffb257")
 const DOWN := Color("d9533a")
+const UP := Color("ffe6b0") ## somebody has just pulled them up: it swells
 ## Metres from the eye. Between the first two it widens and brightens, then it fades out; whoever is down keeps theirs longer.
 const GROW := Vector2(7, 18)
 const GROW_BY := 1.1
@@ -33,14 +34,14 @@ func _init() -> void:
 	material_override = _paint
 
 
-## `far`: metres from the eye.
-func show_for(far: float, down: bool) -> void:
+## `far`: metres from the eye. `up`: 1 when they have just been helped up, sinking to 0.
+func show_for(far: float, down: bool, up := 0.0) -> void:
 	var grow := smoothstep(GROW.x, GROW.y, far)
 	var fade := FADE_DOWN if down else FADE
 	var solid := lerpf(0.9 if down else 0.7, 0.95, grow) * (1.0 - smoothstep(fade.x, fade.y, far))
 	visible = solid > 0.01
-	_paint.albedo_color = Color(DOWN if down else AMBER, solid)
-	var size := 1.0 + GROW_BY * grow
+	_paint.albedo_color = Color(DOWN if down else UP if up > 0.0 else AMBER, solid)
+	var size := (1.0 + GROW_BY * grow) * (1.0 + 0.45 * up)
 	scale = Vector3(size, 1, size)
 
 

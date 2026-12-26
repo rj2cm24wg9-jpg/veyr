@@ -6,8 +6,6 @@ extends Node
 
 ## Heard from the hero's head, not from the camera behind it, as in the web game.
 const HEAD := Vector3(0, 1.6, 0)
-## The dusk stands still here. The birds sing until eight.
-const HOUR := 19.0
 ## Just past the palisade.
 const VILLAGE := 36.0
 const TICK := 0.25
@@ -106,7 +104,7 @@ func _exit_tree() -> void:
 	Sound.duck(false)
 	Sound.set_fires([])
 	Sound.water(0.0)
-	Sound.ambience("", HOUR)
+	Sound.ambience("", Game.hour)
 	Sound.silence()
 
 
@@ -162,9 +160,9 @@ func _rounds() -> void:
 func _air() -> void:
 	var at := hero.global_position
 	if main.world == null: # the deep, on its own
-		Sound.ambience("mine", HOUR, {"precip": 0.0, "wind": 0.0}, true)
+		Sound.ambience("mine", Game.hour, {"precip": 0.0, "wind": 0.0}, true)
 		return
-	Sound.ambience("over", HOUR, null, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
+	Sound.ambience("over", Game.hour, null, _covered(at), "hearthfen" if Vector2(at.x, at.z).length() < VILLAGE else "forest")
 	if main.world.has_method(&"water_at"):
 		Sound.water(float(main.world.call(&"water_at", at.x, at.z)) * 2.0 + (0.6 if absf(-at.x - RIVER) < RIVER_CARRIES else 0.0))
 

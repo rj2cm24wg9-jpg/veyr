@@ -503,6 +503,8 @@ func test_the_planks_of_the_kingsbridge() -> void:
 
 
 func test_the_air() -> void:
+	var was := Game.hour
+	Game.hour = 19.9
 	var m := await start()
 	alone(m)
 	await put(m.player, Vector3(-1, 0.1, 12), Vector3.FORWARD)
@@ -516,6 +518,13 @@ func test_the_air() -> void:
 	await frames(240)
 	check(a.level[a.FOREST] > birds * 2.0, "more birds in the wood")
 	same(Sound.theme, &"forest", "and the wood's tune")
+	Game.hour = 20.1
+	await frames(30)
+	check(a.target[a.FOREST] == 0.0 and a.target[a.NIGHT] > 0.02, "the birds are silent and the crickets begin when the clock says so")
+	Game.hour = 6.1
+	await frames(30)
+	check(a.target[a.FOREST] > 0.02 and a.target[a.NIGHT] == 0.0, "until the morning")
+	Game.hour = was
 	# the forge, and a tunnel
 	await put(m.player, GameData.from_web(10.5, 5.0) + Vector3(0, 0.1, 0), Vector3.FORWARD)
 	await frames(4)

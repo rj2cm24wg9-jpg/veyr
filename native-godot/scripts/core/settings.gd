@@ -18,7 +18,7 @@ const ALL := {
 	"show_speed": {"page": "Picture", "label": "Show frame times", "default": false},
 	"hud_scale": {"page": "Interface", "label": "HUD and text size", "default": 100, "min": 80, "max": 140, "step": 5, "unit": "%"},
 	"safe_area": {"page": "Interface", "label": "Screen edges", "default": 5, "min": 0, "max": 10, "step": 1, "unit": "%"},
-	"subtitles": {"page": "Interface", "label": "Subtitles", "default": true, "waits": "GB-GODOT-20"},
+	"subtitles": {"page": "Interface", "label": "Subtitles", "default": true},
 	"look_speed": {"page": "Controller", "label": "Look speed", "default": 100, "min": 20, "max": 220, "step": 10, "unit": "%"},
 	"aim_speed": {"page": "Controller", "label": "Aim speed", "default": 60, "min": 20, "max": 150, "step": 10, "unit": "%"},
 	"look_curve": {"page": "Controller", "label": "Look curve", "default": "even", "of": {"even": "Even", "fine": "Finer near the middle", "finest": "Finest near the middle"}},

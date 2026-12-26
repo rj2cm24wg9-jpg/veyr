@@ -89,6 +89,7 @@ START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stop
 [pad]- LB with another button counts as one press. Before, LB with B could dodge instead of heal.
 [pad]
 SOUND
+[mixer]- The game could close by itself right after a long hitch, while a sound was being mixed. The cause is taken out.
 - Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and growl before they strike; Cookie's music box, which runs down as he does; the bell with no rope and the three knocks; music for a calm and for a fight.
 [free]- Where a recording waits for its licence, a free one chosen to sound like it plays: birds, wind, swings, shields, wounds, the anvil, the goblins' growl and the quest horn.
 [not free]- The birds are among the recordings that wait for their licence, so they are silent.

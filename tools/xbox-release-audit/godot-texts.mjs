@@ -55,6 +55,7 @@ export function facts({ at, names, size }) {
     saves: saves.includes("could not be opened, and nothing of it is lost"),
     late: at("native-godot/scripts/net/coop.gd").includes("func stand_here("),
     calm: names.some((n) => n.startsWith("scripts/ui/together_page.")) && at("native-godot/scripts/ui/together_page.gd").includes("const CALM :="),
+    mixer: at("native-godot/scripts/audio/sound.gd").includes("process_frame.connect(_let_the_mixer_finish)"),
     home: names.some((n) => n.startsWith("scripts/build/home.")),
     loop: names.some((n) => n.startsWith("scripts/story/second_bell.")),
     captions: at("native-godot/scripts/core/settings.gd").includes('"captions": {"page"'),

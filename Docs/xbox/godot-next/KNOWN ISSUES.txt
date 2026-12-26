@@ -42,10 +42,9 @@ IF YOU SEE IT
 [not calm][settings]- "Your world is open again." can come while the network is still away. Wait until your friend is back.
 [not calm][settings]- Writing with the letter board: a letter counts when you let A go, so very quick typing can lose one. Press a little slower.
 [not calm][settings]- The pictures of the buttons sit slightly off the middle of their rows.
-- The host's game can close by itself while you play together. It happened once in a trial on Windows, in a later build with the same sound code. What was saved stays; what you did since is lost. When you host, choose Menu, Save now and then. If it happens, send start.log and crash.txt before you start again.
+[not mixer]- The host's game can close by itself while you play together. It happened once in a trial on Windows, in a later build with the same sound code. What was saved stays; what you did since is lost. When you host, choose Menu, Save now and then. If it happens, send start.log and crash.txt before you start again.
 [not home][captions]- With Captions on All sounds, a goblin's blow may not be written if its last one was less than six seconds ago. The orange mark on the ground still shows every blow, and Cookie's are always written.
 [not home][caves]- A journey last saved in 0.2.51.0 or older far out in the forest, exactly where the cave Moss Hollow now opens, can load with the hero stuck in the ground. Nothing is lost: keep the journey and do not choose Start again. Save in Hearthfen before you update, and it cannot happen.
-[home]- Bram's maul hangs in the air above his fist. It only looks wrong: the fight is not affected.
 
 NOT IN THE GAME YET
 [not home]- Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.

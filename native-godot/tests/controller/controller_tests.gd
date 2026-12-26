@@ -665,14 +665,13 @@ func _reads_from_a_sofa() -> void:
 			m.hud.prompt("Search the wheel ruts")
 			m.hud.step(FirstLoop._card("gather", 3, "Gather flint", FirstLoop.data().FROM.mat_flint, FirstLoop.needs_of(FirstLoop.recipe(), Inventory.new())))
 			m.player.progress.changed.emit()
-			m.hud._worth_left = 6.0
 			await frames(4)
 			var what := "text %d%%, edge %d%%" % [size, safe]
 			var view := get_viewport().get_visible_rect()
 			var gap := view.size * safe / 100.0
 			var inside := Rect2(gap, view.size - gap * 2.0).grow(4.0)
-			var parts := {"health": m.hud._health, "level": m.hud._xp, "objective": m.hud._card, "worth": m.hud._worth, "boss": m.hud._boss, "line": m.hud._line_plate, "hotbar": m.hud._slots, "speed": Perf._label}
-			for a: String in ["objective", "worth"]: # put away while somebody speaks, for want of room: the largest text only
+			var parts := {"health": m.hud._health, "level": m.hud._xp, "objective": m.hud._card, "boss": m.hud._boss, "line": m.hud._line_plate, "hotbar": m.hud._slots, "speed": Perf._label}
+			for a: String in ["objective"]: # put away while somebody speaks, for want of room: the largest text only
 				if size % 1000 > 100 and (parts[a] as Control).modulate.a == 0.0:
 					parts.erase(a)
 			for a: String in parts:

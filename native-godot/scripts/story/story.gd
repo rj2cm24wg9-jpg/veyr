@@ -69,7 +69,7 @@ func _process(dt: float) -> void:
 	hand_over()
 	var up := new_level()
 	if up:
-		main.hud.finished(up.get_slice(" · ", 0), up.substr(up.find(" · ") + 3), "", 5.0)
+		main.hud.finished(up.get_slice(" · ", 0), up.substr(up.find(" · ") + 3), "", 5.2)
 		Sound.play(&"reward")
 
 

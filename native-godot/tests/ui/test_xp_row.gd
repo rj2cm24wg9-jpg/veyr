@@ -52,3 +52,79 @@ func test_it_stays_and_follows() -> void:
 	await frames(2)
 	check(not m.hud._xp.is_visible_in_tree() and m.hud._notice.text.begins_with("Level 2   5 / 160 XP"), "a page has the same words: " + m.hud._notice.text)
 	await stop(m)
+
+
+func test_crowns_stay_in_sight() -> void:
+	var m := await start()
+	m.player.progress.crowns = 47
+	m.player.progress.changed.emit()
+	await frames(60 * 8)
+	var c := m.hud._xp._purse
+	check(c.is_visible_in_tree() and c._count.text == "47", "long after they changed: " + c._count.text)
+	m.hud.boss(m.boss)
+	await frames(2)
+	check(c.is_visible_in_tree(), "in a fight too")
+	m.show_screen("bag")
+	await frames(2)
+	check(not c.is_visible_in_tree() and m.hud._notice.text.ends_with("47 crowns"), "a page says it in words: " + m.hud._notice.text)
+	await stop(m)
+
+
+func test_the_row_holds_the_longest_numbers() -> void:
+	var m := await start()
+	var window := get_window().size
+	get_window().size = Vector2i(1280, 720)
+	m.player.progress.crowns = 123456
+	m.player.progress.xp = int(GameData.level_xp[-2]) + 12
+	m.player.progress.changed.emit()
+	for size: Array in [[80, 5], [100, 5], [120, 10], [140, 5], [140, 10]]:
+		Settings.put("hud_scale", size[0])
+		Settings.put("safe_area", size[1])
+		await frames(5)
+		var row := m.hud._xp
+		var what := "text %d%%, edges %d%%" % size
+		check(row.size.x <= m.hud._card.size.x + 0.5, "%s: no wider than the step below: %s" % [what, row.size])
+		var parts: Array[Rect2] = [row._level.get_global_rect(), row._purse.get_global_rect(), row._count.get_global_rect(), row._bar.get_global_rect(), m.hud._card.get_global_rect()]
+		for i in parts.size():
+			for k in i:
+				check(not parts[i].grow(-0.5).intersects(parts[k].grow(-0.5)), "%s: part %d is clear of part %d" % [what, i, k])
+	Settings.put("hud_scale", 100)
+	Settings.put("safe_area", 5)
+	get_window().size = window
+	await stop(m)
+
+
+## The banner, the gold, the healing and the sound are the story's (tests/story); here, that nobody misses them.
+func test_a_level_reached_in_a_boss_fight_is_told_after_it() -> void:
+	var m := await start()
+	var p := m.player
+	p.global_position = m.boss.global_position + Vector3(0, 0.2, 6)
+	for i in 300:
+		if m.hud._boss.visible:
+			break
+		await frames(1)
+	check(m.hud._boss.visible, "Cookie has seen the hero")
+	p.hp = 20.0
+	p.progress.gain(100)
+	for i in 20:
+		if m.story._level == 2:
+			break
+		await frames(1)
+	check(m.story._level == 2 and p.hp > 60.0, "whole again at once: %s" % p.hp)
+	for i in 60 * 6:
+		p.hp = p.progress.max_hp() # the fight itself is not looked at
+		if not m.hud._boss.visible:
+			break
+		await frames(1)
+	check(m.hud._boss.visible and not m.hud._banner.visible, "nothing over the fight")
+	p.global_position = p.home
+	for i in 60 * 12:
+		if not m.hud._boss.visible:
+			break
+		await frames(1)
+	await frames(2)
+	check(m.hud._banner.visible and (m.hud._banner_rows.get_child(0) as Label).text == "Level 2", "told once it is over")
+	same(m.hud._banner_rows.get_child_count(), 2, "and no empty line under it")
+	await frames(60 * 6)
+	check(not m.hud._banner.visible, "and gone again")
+	await stop(m)

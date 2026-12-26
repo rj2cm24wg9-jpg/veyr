@@ -47,9 +47,6 @@ var _boss := ProgressBar.new()
 var _boss_name := Label.new()
 var _mana := ProgressBar.new()
 var _xp := XpRow.new()
-var _worth := Label.new()
-## Seconds left of showing the crowns: when they change, not all the time. The bag, crafting and journal show them too.
-var _worth_left := 0.0
 var _card := StepCard.new()
 var _mark := Waymark.new()
 var _banner := PanelContainer.new()
@@ -147,13 +144,8 @@ func _ready() -> void:
 	page.add_child(_chat)
 	_chat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_worth.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_worth.add_theme_font_size_override("font_size", HudLayout.TEXT)
-	_worth.add_theme_constant_override("line_spacing", -2)
-	_worth.visible = false
 	_card.add_theme_stylebox_override("panel", _box(0.5, 0.0, 0, PLATE_SIDE, 3))
 	left.add_child(_card)
-	left.add_child(_worth)
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
 	for l: Label in [_boss_name, _who]:
 		l.add_theme_font_override("font", Ui.SERIF)
@@ -254,8 +246,6 @@ func _ready() -> void:
 	_edges()
 	player.bag.changed.connect(_draw_slots)
 	_draw_slots()
-	player.progress.changed.connect(_draw_worth)
-	_draw_worth()
 	# the dark edge is for words over the world: on the panel's own soot nobody sees it, and each line of them is drawn twice
 	_panel.theme = Theme.new()
 	_panel.theme.set_constant("outline_size", "Label", 0)
@@ -268,7 +258,7 @@ func _process(dt: float) -> void:
 	_mana.visible = player.progress.max_mana() > 0
 	_mana.max_value = maxi(1, player.progress.max_mana())
 	_mana.value = player.mana
-	if screen == "":
+	if screen == "" and not _boss.visible: # what is hidden by a page or a fight is told after it
 		_banner_left -= dt
 	_banner.visible = _banner_left > 0.0 and screen == "" and not _boss.visible
 	_banner.modulate.a = clampf(_banner_left, 0.0, 1.0)
@@ -280,14 +270,10 @@ func _process(dt: float) -> void:
 	_line_left = maxf(0.0, _line_left - dt)
 	_line_plate.modulate.a = minf(_line_left, 1.0)
 	_line_plate.visible = _line_left > 0.0 and _line.text != ""
-	if screen == "":
-		_worth_left = maxf(0.0, _worth_left - dt)
-	_worth.visible = _worth_left > 0.0
 	# with the largest text there is not always room for both: what is being said goes first
 	_fit_chat()
-	for c: Control in [_card, _worth]:
-		var at := c.get_global_rect()
-		c.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(at) or _chat.top() < at.end.y else 1.0
+	var at := _card.get_global_rect()
+	_card.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(at) or _chat.top() < at.end.y else 1.0
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
@@ -333,7 +319,6 @@ func _edges() -> void:
 	_health.custom_minimum_size.x = minf(260.0, fit.side)
 	_breath.custom_minimum_size.x = minf(220.0, fit.side)
 	# narrow enough to stay clear of the boss bar in the middle
-	_worth.custom_minimum_size.x = fit.side
 	_card.custom_minimum_size.x = fit.side
 	_party.custom_minimum_size.x = fit.side
 	_xp.custom_minimum_size.x = minf(260.0, fit.side)
@@ -532,6 +517,8 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 		c.queue_free()
 	var room := _banner.custom_minimum_size.x - PLATE_SIDE * 2.0
 	for r: Array in [[title, Ui.SERIF, Ui.TITLE, Ui.HEAD, BRIGHT], [pay, Ui.SANS, Ui.HUD, Ui.SMALL, BONE], [next, Ui.SANS, Ui.SMALL, Ui.SMALL, StepCard.DIM]]:
+		if r[0] == "":
+			continue
 		# rather smaller letters than one more line: the box has to stay over the hero's head
 		var letters: int = r[2]
 		while letters > r[3] and (r[1] as Font).get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > room:
@@ -563,16 +550,9 @@ func objective(text: String) -> void:
 	step({"title": text})
 
 
-func _draw_worth() -> void:
-	var was := _worth.text
-	_worth.text = "%d crowns" % player.progress.crowns
-	if was and was != _worth.text:
-		_worth_left = 6.0
-
-
 ## How the hero stands, for the pages.
 func standing() -> String:
-	return "Level %d   %s   %s" % [player.progress.level(), XpRow.counted(player.progress), _worth.text]
+	return "Level %d   %s   %d crowns" % [player.progress.level(), XpRow.counted(player.progress), player.progress.crowns]
 
 
 ## Something of its own at the right of the picture.

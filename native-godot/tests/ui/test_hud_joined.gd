@@ -162,6 +162,12 @@ func counts(m: Main, n: int, beside: String) -> bool:
 	return false
 
 
+## The number that stands in sight beside the coin.
+func purse(m: Main, n: int) -> bool:
+	return m.hud.find_children("*", "Crowns", true, false).any(func(c: Crowns) -> bool:
+		return c.get_children().any(func(l: Node) -> bool: return l is Label and _seen(l) and l.text == str(n)) and _seen(c))
+
+
 ## Whether these very words have a line to themselves in sight, as the prompt gives them. The step card has its own step on
 ## such a line too, so ask for something that is not the step.
 func offered(m: Main, what: String) -> bool:
@@ -301,14 +307,14 @@ func test_what_is_earned_is_counted() -> void:
 	p.progress.crowns += 7
 	p.progress.changed.emit()
 	await frames(2)
-	check(p.progress.level() == 2 and counts(m, 2, "Level") and counts(m, XpRow.span(p.progress).x, "XP") and counts(m, 7, "crowns"), "so are a level and crowns: " + words(m))
+	check(p.progress.level() == 2 and counts(m, 2, "Level") and counts(m, XpRow.span(p.progress).x, "XP") and purse(m, 7), "so are a level and crowns: " + words(m))
 	check(p.progress.max_hp() > 100.0 and await soon(func() -> bool: return reads(m, p.hp, p.progress.max_hp())), "and the health bar is longer: %s" % [bars(m)])
 	var breath: float = p.progress.max_stamina()
 	check(breath > 100.0 and bars(m).any(func(b: Vector2) -> bool: return absf(b.y - breath) < POINT), "and so is breath's: %s" % [bars(m)])
 	m._first_loop_done()
 	await frames(3)
 	check(words(m).contains("First notice done") and words(m).contains(FirstLoop.data().PAY), "a notice answered is told with its pay: " + words(m))
-	check(p.progress.crowns > 7 and counts(m, XpRow.span(p.progress).x, "XP") and counts(m, p.progress.crowns, "crowns"), "which is counted: " + words(m))
+	check(p.progress.crowns > 7 and counts(m, XpRow.span(p.progress).x, "XP") and purse(m, p.progress.crowns), "which is counted: " + words(m))
 	check(await until(func() -> bool: return not words(m).contains("First notice done"), 12.0), "and makes way again")
 	await stop(m)
 
@@ -409,7 +415,7 @@ func test_the_boss_has_a_bar() -> void:
 	check(not about.is_empty(), "its end is told: " + news(m, was))
 	check(await soon(func() -> bool: return bars(m).size() == before), "with no bar left: %s" % [bars(m)])
 	same(p.progress.xp, had + int(GameData.bosses.cookie.xp), "what it pays")
-	check(counts(m, XpRow.span(p.progress).x, "XP") and counts(m, int(GameData.bosses.cookie.crowns), "crowns"), "what it paid is counted: " + words(m))
+	check(counts(m, XpRow.span(p.progress).x, "XP") and purse(m, int(GameData.bosses.cookie.crowns)), "what it paid is counted: " + words(m))
 	check(slot(m, GameData.item("wpn_cookie_blade").name) != null, "and what it carried is in the hotbar")
 	m.hud.say("Dusk.") # or the news, which an open page shows too, would be taken for the journal
 	await use("journal")
@@ -614,7 +620,7 @@ func test_a_kept_journey_comes_back_on_the_screen() -> void:
 	m = await start()
 	var now := m.player.progress
 	check(now.xp == 130 and await soon(func() -> bool: return reads(m, 61.0, now.max_hp())), "health: %s" % [bars(m)])
-	check(counts(m, now.level(), "Level") and counts(m, 30, "XP") and counts(m, 23, "crowns"), "level, experience and crowns: " + words(m))
+	check(counts(m, now.level(), "Level") and counts(m, 30, "XP") and purse(m, 23), "level, experience and crowns: " + words(m))
 	check(said_in(slot(m, "Copper")).contains("4"), "the bag: " + words(m))
 	check(words(m).contains("Speak to Tanic"), "the step: " + words(m))
 	Main.saving = false

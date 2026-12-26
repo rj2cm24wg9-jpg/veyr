@@ -8,6 +8,8 @@ extends Node
 ## Parts of what we know that changed: sheet, bag, world, boss, clock, nodes, dead_mobs, members, homestead, seams, earth, ground, trade.
 signal changed(part: StringName)
 signal entered
+## About to put the journey away: the last moment to ask its realm anything.
+signal leaving
 signal left
 ## A line for the player: refusals, finds, small news.
 signal said(text: String)
@@ -265,24 +267,32 @@ func begin(n: int, name_: String, look: Dictionary) -> String:
 
 
 func open(n: int) -> String:
+	var read := peek(n)
+	if read.has("error"):
+		return read["error"]
 	slot = n
+	realm = read["realm"]
+	player = read["player"]
+	return _enter(read["hero"])
+
+
+## Reads a journey without opening it: {realm, player, hero}, or {error}.
+func peek(n: int) -> Dictionary:
 	var text := FileAccess.get_file_as_string(path(n))
 	if _parse(path(n)).is_empty():
 		text = FileAccess.get_file_as_string(path(n) + ".bak")
 	if text == "":
-		return "That journey could not be read"
-	realm = Realm.from_text(text)
-	for note in realm.load_notes:
-		push_warning("journey %d: %s" % [n, note])
+		return {"error": "That journey could not be read"}
+	var read := Realm.from_text(text)
+	for note_ in read.load_notes:
+		push_warning("journey %d: %s" % [n, note_])
 	var newest: Dictionary = {}
-	for c: Dictionary in realm.characters.values():
-		if not c["deleted"] and c["player"] == realm.world.get("owner", c["player"]) and (newest.is_empty() or c["updated_at"] > newest["updated_at"]):
+	for c: Dictionary in read.characters.values():
+		if not c["deleted"] and c["player"] == read.world.get("owner", c["player"]) and (newest.is_empty() or c["updated_at"] > newest["updated_at"]):
 			newest = c
 	if newest.is_empty():
-		realm = null
-		return "That journey has no character left"
-	player = newest["player"]
-	return _enter(newest["id"])
+		return {"error": "That journey has no character left"}
+	return {"realm": read, "player": newest["player"], "hero": newest["id"]}
 
 
 func _enter(id: String) -> String:
@@ -319,6 +329,7 @@ func admit(r: Dictionary) -> void:
 
 ## Puts the journey away: saved, and out of memory.
 func leave() -> void:
+	leaving.emit()
 	if realm and playing():
 		realm.ask(hero, "leave")
 		save(true)
@@ -346,8 +357,18 @@ func save(now := false) -> void:
 	if realm.revision == _saved_revision and not now:
 		return
 	_saved_revision = realm.revision
-	var data := realm.to_data()
-	var to := path(slot)
+	_keep(realm, path(slot), now)
+
+
+## Writes a realm that is not the open one: our own journey, while its hero is away in a friend's world.
+func store(other: Realm, n: int) -> void:
+	if _saving >= 0:
+		WorkerThreadPool.wait_for_task_completion(_saving)
+	_keep(other, path(n), false)
+
+
+func _keep(what: Realm, to: String, now: bool) -> void:
+	var data := what.to_data()
 	_saving = WorkerThreadPool.add_task(func() -> void: _write(to, data), false, "save the journey")
 	if now:
 		WorkerThreadPool.wait_for_task_completion(_saving)

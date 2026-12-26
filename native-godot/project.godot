@@ -28,6 +28,7 @@ Land="*res://scripts/world/land.gd"
 Near="*res://scripts/play/near.gd"
 Fx="*res://scripts/play/fx.gd"
 Foes="*res://scripts/foes/foes.gd"
+Net="*res://scripts/net/net.gd"
 Perf="*res://scripts/core/perf.gd"
 Sound="*res://scripts/audio/sound.gd"
 

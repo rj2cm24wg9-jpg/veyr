@@ -1,0 +1,40 @@
+name: xbox-hunt
+
+# Starts a finished package again and again (xbox-native/tests/hunt.ps1). By hand, or when this file changes; RUN is the xbox-native run that made it.
+on:
+  push:
+    branches: ["claude/sleepy-gates-05ck02"]
+    paths: [".github/workflows/xbox-hunt.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  RUN: "51981662579"
+
+jobs:
+  hunt:
+    name: "hunt: ${{ matrix.name }}"
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: strict 1, with: "-Strict -Fresh" }
+          - { name: strict 2, with: "-Strict -Fresh" }
+          - { name: strict 3, with: "-Strict -Fresh" }
+          - { name: strict 4, with: "-Strict -Fresh" }
+          - { name: plain, with: "" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, sparse-checkout: xbox-native }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: Veyrmarch_xbox, path: ship, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - shell: powershell
+        run: xbox-native\tests\hunt.ps1 -Folder ship -Minutes 14 ${{ matrix.with }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: "hunt-${{ matrix.name }}", path: proof }

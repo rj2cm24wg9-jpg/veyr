@@ -16,6 +16,15 @@ if ($Strict) {
   Set-ItemProperty $key PageHeapFlags 3 -Type DWord
 }
 if ($Busy) { 1..[Environment]::ProcessorCount | ForEach-Object { Start-Process powershell -ArgumentList '-Command', 'while (1) {}' -WindowStyle Hidden } }
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Photograph($to) {
+  try {
+    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $p = New-Object Drawing.Bitmap $b.Width, $b.Height
+    [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
+    $p.Save($to)
+  } catch { "no screen to photograph: $_" }
+}
 New-Item -ItemType Directory -Force proof, $state | Out-Null
 $until = (Get-Date).AddMinutes($Minutes)
 $starts = 0; $crashes = 0; $never = 0
@@ -31,6 +40,13 @@ while ((Get-Date) -lt $until) {
     Start-Sleep 1
     $ran = [bool]((Get-Content "$state\logs\start.log" -ErrorAction SilentlyContinue) -match '  Running\.$')
     if ($ran) { Start-Sleep 4; break }
+    # Windows puts an app aside that is not seen. A player would open it again, and it must then go on from there.
+    $last = @(Get-Content "$state\logs\start.log" -ErrorAction SilentlyContinue | Select-String 'Put aside\.$|In use again\.$')[-1]
+    if ($last -match 'Put aside' -and $i % 10 -eq 9) {
+      "     put aside after $i s, opened again"
+      Photograph "$pwd\proof\aside-$starts-$i.png"
+      Start-Process "shell:AppsFolder\$family!App"
+    }
     if ((Test-Path "$state\logs\crash.txt") -or (-not (Get-Process Veyrmarch -ErrorAction SilentlyContinue) -and $i -gt 5) -or (Get-Date) -gt $until.AddMinutes(4)) { Start-Sleep 2; break }
   }
   $crashed = Test-Path "$state\logs\crash.txt"

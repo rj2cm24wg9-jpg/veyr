@@ -12,7 +12,7 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
 - **In main at 11:40 UTC:** steps 1 to 4, the saves, digging for two and the caves (`a6a594aad`).
 - **Newest order, 11:19 UTC, as the merging session reports it.** Package 1 is 0.2.51.0, main at `1a765b4f7`, steps 1 to 4. Package 2: 4b, 4c,
   the caves, the captions, then step 6 with the clothes. Package 3: 5b, 7, 5e, 8, then what else is finished.
-- **Where each lane stands, in the order of the notes (26 December, 12:15 UTC).** Main is `bf0d05fc9`; package 2 is `6a901f0ed`, green on GitHub.
+- **Where each lane stands, in the order of the notes (26 December, 12:15 UTC).** Main is `9a80edb79`; package 2 is `6a901f0ed`, green on GitHub.
 
   | Lane | Newest | Where |
   | --- | --- | --- |
@@ -20,7 +20,7 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
   | Mining and caves | `59f9b769c` | In main. Darkness and ore, `9a77a6eba`: package 3 |
   | Building and crafting | `3c060db71` | Package 3, queued |
   | Combat that reads | `be230214b` | Package 3, not tried here |
-  | Cookie, Bram | `edfa873b6`, `cd5db0c86` | They clash; Cookie's session joins them. Package 3 |
+  | Cookie, Bram | `23091b07a`, both in one | Package 3, after the fix above |
   | Saves | `3b0796c4c` | First fix in main, the second in package 2 |
   | Captions | `19941f9d7` | In main: `bf0d05fc9` |
   | Playing together, the heroes | `bb63735ae`, `6bb409aed` | Package 2. `6fd0c354e` and the weapon models `da9b2f07e`: package 3 |
@@ -34,10 +34,8 @@ Measured 26 December 2026, 11:31 UTC, with main at `1a765b4f7`. Branches move: c
   0 failed.
 - **Any change to `CREDITS.md`, `tools/`, `Docs/art/` or `Docs/programme/` on main starts the web game's check too.** The caves did, at 11:39 UTC.
   Such a merge goes in when nothing else waits for a machine.
-- **Package 3, tried on package 2 in this order:** `66ff4644a` (HUD, quest panels and 5b in one, no conflict), `da9b2f07e` (weapon models),
-  `468a680ff` (building and crafting), `edfa873b6` (Cookie's whole fight), `087aa967d` (dark caves).
-  17,750 checks, 12 failed, all in `test_hud_joined` (building and the crafting page behave differently now; the boss bar) and `test_cookie`
-  (the peck). Each piece's lane has to look before it goes in.
+- **Package 3, tried on package 2:** `fb91dd9b1` (HUD, Hearthfen and building in one), `ddbdfda66` (weapon models), `c61366e0c` (dark caves):
+  15,456 checks, 0 failed. With Cookie and Bram `23091b07a`: 15,670 checks, 1 failed, the goblins Bram calls have no name. Their session has it.
 - On GitHub `godot` takes 2 to 3 minutes after each piece, and `xbox-native` with the signed package 5 to 9.
 - **0.2.33.0 and 0.2.40.0, both from main, are not to be installed:** the same game, silent at a normal start, and without step 3.
 

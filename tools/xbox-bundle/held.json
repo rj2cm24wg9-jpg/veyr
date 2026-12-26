@@ -1,0 +1,75 @@
+[
+	{
+		"id": "hero-clothes",
+		"what": "The heroes' tunic, trousers and boots, and Aldric's beard and moustache, by Rehman Polanski",
+		"why": "Their files say both CC0 and AGPL3: Docs/art/RIGHTS_PEOPLE.md on the characters branch",
+		"decision": "Owner, 26 December 2026: \"Hold those clothes\"",
+		"state": "held",
+		"evidence": "",
+		"files": {
+			"art/heroes/aldric.res": [
+				"ecabfd481745e48bb88fc51d221ad1eb"
+			],
+			"art/heroes/aldric_base.webp": [
+				"9832983c85ebe2617d8d333be27528e6"
+			],
+			"art/heroes/aldric_normal.webp": [
+				"27d2df441247264fa00e2cf649f7d949"
+			],
+			"art/heroes/aldric_orm.webp": [
+				"6bedf9a740e4a1ed3ef4c93075ee20b0"
+			],
+			"art/heroes/corin.res": [
+				"15eb6a0ecbaa5934c7366dc6dfed3f28"
+			],
+			"art/heroes/corin_base.webp": [
+				"701faeacefeb675cb36e96a7212ae401"
+			],
+			"art/heroes/corin_normal.webp": [
+				"e33cedd68fc7be08480e35cd3cff4088"
+			],
+			"art/heroes/corin_orm.webp": [
+				"2694cfb0d8ff28f0f497cd30f83fe9e9"
+			],
+			"art/heroes/edric.res": [
+				"01a006addbe6e8271ef59a58607cf513"
+			],
+			"art/heroes/edric_base.webp": [
+				"1862e98eaa6feefa7d93a04a327207e2"
+			],
+			"art/heroes/edric_normal.webp": [
+				"a9ec88abfe75561e39ee6a881f9d3688"
+			],
+			"art/heroes/edric_orm.webp": [
+				"542a8c0894d1616b629bd9f7f5a7561d"
+			],
+			"art/heroes/hallam.res": [
+				"4d7d14cd6f1c577aa222e293ce99f5ea"
+			],
+			"art/heroes/hallam_base.webp": [
+				"7af8736b085352f844dbbc25853f461c"
+			],
+			"art/heroes/hallam_normal.webp": [
+				"cfffb612722b2bf54ab0ffad57b5488f"
+			],
+			"art/heroes/hallam_orm.webp": [
+				"8453c6593048b150f7a00ca573407f54"
+			],
+			"art/heroes/isolde.res": [
+				"5d553e224ffe82a08222a8d89905e6f3"
+			],
+			"art/heroes/isolde_base.webp": [
+				"4cc4a037463a431abb632e49104c5bdd"
+			],
+			"art/heroes/isolde_normal.webp": [
+				"fa26bc7ef1b7d64bab17085435adc5c8"
+			],
+			"art/heroes/isolde_orm.webp": [
+				"94ba51d089a45a53723acc06d3772964"
+			],
+			"art/heroes/aldric_hair.webp": [
+				"409ad93aedf1928cee468f8351eff595"
+			]
+		}
+	}
+]

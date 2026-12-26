@@ -70,3 +70,32 @@ Godot 4.8.0. 1421 files, 179.7 MB; 176.5 MB of it is art and sound. Damaged file
 - Against the older pack: 127.2 MB more, 198 new files, 30 gone.
 
 "Written in" means the page or record names that file, its model or its folder. It does not say the licence was checked.
+
+## The guard, and which package is which (26 December 2026)
+
+`tools/xbox-bundle/held.json` lists the held parts: 21 files, the five bodies, their pictures and Aldric's hair picture.
+`guard.mjs` fails any pack that holds one, by its path or by its bytes. It is not in CI: that is the build lane's to add.
+
+```sh
+unzip -p Veyrmarch_<version>_x64.msix Veyrmarch.pck > game.pck
+node tools/xbox-bundle/guard.mjs game.pck          # 0 nothing held, 1 held or damaged, 2 could not be read
+node --test tools/xbox-bundle/*.test.mjs
+```
+
+A body dressed anew under its old name still fails, until its hold in `held.json` is set to `cleared` with the evidence.
+A pass covers this hold only. The 61 held recordings are `xbox/validate`'s check; the third column is a count, not the guard.
+
+Read from the packages GitHub built, not from Drive. Nothing in Drive was looked at or changed.
+
+| Package | Built from | Held clothes | Held recordings | What it is |
+| --- | --- | --- | --- | --- |
+| **0.2.18.0** | `76bb0eea0`, lane 6 | None, passes | 0 of 61 | **The install candidate**: the newest finished package here with lane 6's game and nothing held. Its CI run failed one job (`loses-the-card`) and it lacks the later crash fixes |
+| 0.2.20.0 | `3e27787fd`, crash lane | None, passes | **61 of 61** | Not a replacement: held recordings, and 30 scripts of 0.2.18.0 are missing |
+| 0.2.24.0 | `6dc9199c7`, lane 6 | **All 21, fails** | 0 of 61 | Held by the owner's decision. All its CI jobs passed, which says nothing about the licence |
+| 0.2.25.0 | `fa6d2aee6`, `main` | None, passes (game file; package not finished) | 0 of 61 | **The one to watch**: nothing held, all of 0.2.18.0's files, and the crash fixes. Not a candidate until its run passes and it is validated |
+| 0.2.26.0 | `9a8f4e193`, crash lane | None, passes | **61 of 61** | As 0.2.20.0 |
+| 0.2.28.0 | `1cb7a3f79`, lane 6 | **Fails**, game file read (package not finished) | Not read | Its changelog names the five people as the hero, so the hold covers it as it stands |
+
+0.2.18.0's `.msix`: 62,404,758 bytes, SHA-256 `f349e71a5b818e22bc0db06951844d0f57a7c6288cc8f7feb598f7bc951aeb29`.
+No Godot package is confirmed on a console. A console is expected to refuse a lower number over a higher one, so installing a
+held or older-game build with a higher number would also block the way back to 0.2.18.0.

@@ -119,7 +119,8 @@ func meet(m: Main, id: String) -> bool:
 	var who: Villager = m.story.people[id]
 	_others_walk(m, id, true)
 	for i in 12:
-		if prompt(m) == "Talk · " + GameData.npc(id).name:
+		# well within reach, or somebody walking on is out of it before the button is down
+		if prompt(m) == "Talk · " + GameData.npc(id).name and m.player.global_position.distance_to(who.global_position) < Main.TALK_REACH - 0.3:
 			_others_walk(m, id, false)
 			return true
 		if i == 0:

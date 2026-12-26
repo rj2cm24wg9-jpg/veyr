@@ -1,16 +1,17 @@
 # A console has an older Godot package and gets a newer one over it; then the ways back. PowerShell 5.1, on a throw-away machine.
-#   two_consoles_update.ps1 -Old <folder> -New <folder> -Make <package\make.ps1>
-# Both folders hold a package as it is shipped, each signed with a certificate of its own. Asked is what becomes of the journey.
+#   two_consoles_update.ps1 -Old <folder> -New <folder> -Make <package\make.ps1> -Seeds <folder>
+# Both folders hold a package as it is shipped, each signed with a certificate of its own. Asked is what becomes of a journey:
+# the one in the seeds folder that the older game wrote, with items, quests, story, kills, a dug hill, settings and a name.
 # An older package does not go over a newer one, and uninstalling deletes the journey. So this also makes, in .\back, the older
-# one's own three files under a number just above the newer one's: that is the way back that keeps everything.
+# one's own three files under a number just above the newer one's: that is the way back that keeps everything. The words for
+# whoever goes back are put beside it.
 # It is Windows that answers here, not an Xbox: the console has the same deployment behind pages of its own.
-param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Make)
+param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Make, [Parameter(Mandatory)][string]$Seeds)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\two_consoles_system.ps1"
 New-Item -ItemType Directory -Force proof, kept | Out-Null
 $script:bad = 0
 $script:state = ''
-$mine = 'xp 640, crowns 57'
 $files = 'Veyrmarch.exe', 'veyrmarch_engine.dll', 'Veyrmarch.pck'
 
 function Check([bool]$Good, [string]$What, [string]$Seen) {
@@ -47,10 +48,32 @@ function Play([string]$Name) {
   Copy-Item "$state\logs\start.log" "proof\update-$Name.log"
   "      played as $($app.Version): up after $took, then quit from the home screen"
 }
-function Journey([string]$File = "$state\saves\slot_1.json") {
-  if (-not (Test-Path $File)) { return 'no journey' }
-  $p = (Get-Content $File -Raw | ConvertFrom-Json).player.progress
-  "xp $([int]$p.xp), crowns $([int]$p.crowns)"
+function Read-Journey([string]$Folder) { try { Get-Content "$Folder\saves\slot_1.json" -Raw | ConvertFrom-Json } catch { } }
+# What the seed has and the journey in this folder has not, in one line; "" is as it should be. It may have more: the game
+# goes on by itself, pays out what is owed and lets the bell toll.
+function Lost([string]$Folder, [switch]$JourneyOnly) {
+  $a, $b = (Read-Journey $Seed), (Read-Journey $Folder)
+  if (-not $b) { return 'all of it' }
+  $p, $q = $a.player.progress, $b.player.progress
+  $was, $is = $a, $b | ForEach-Object {
+    $n = @{}
+    foreach ($i in $_.player.bag) { $n[$i.def] += $i.count }
+    foreach ($o in $_.player.progress.owed.PSObject.Properties) { $n[$o.Name] += $o.Value }
+    $n
+  }
+  $gone = @($was.Keys | Where-Object { $is[$_] -lt $was[$_] }) + @('xp', 'crowns' | Where-Object { $q.$_ -lt $p.$_ })
+  foreach ($list in 'flags', 'marks', 'sb') { $gone += @($p.$list | Where-Object { $q.$list -notcontains $_ }) }
+  $gone += @($p.kills.PSObject.Properties | Where-Object { $q.kills.($_.Name) -lt $_.Value } | ForEach-Object { "kills of $($_.Name)" })
+  foreach ($part in 'quests', 'dig') {
+    $x, $y = if ($part -eq 'dig') { $a.dig, $b.dig } else { $p.quests, $q.quests }
+    if (($x | ConvertTo-Json -Depth 9 -Compress) -ne ($y | ConvertTo-Json -Depth 9 -Compress)) { $gone += $part }
+  }
+  if (-not $JourneyOnly) {
+    $x, $y = $Seed, $Folder | ForEach-Object { try { (Get-Content "$_\settings.json" -Raw | ConvertFrom-Json).values } catch { } }
+    $gone += @($x.PSObject.Properties | Where-Object { $y.($_.Name) -ne $_.Value } | ForEach-Object { "setting $($_.Name)" })
+    if ((Get-Content "$Folder\net.cfg" -ErrorAction SilentlyContinue) -notcontains 'name="Ash"') { $gone += 'the name' }
+  }
+  $gone -join ', '
 }
 function Hash([string]$File) { if (Test-Path -LiteralPath $File) { (Get-FileHash -LiteralPath $File).Hash.ToLower() } else { 'none' } }
 
@@ -60,14 +83,18 @@ $from, $to = $Old, $New | ForEach-Object {
   $m.Name.Split('_')[1]
 }
 
+# the folders there are named for the game that wrote them: the newest one that $from can read
+$Seed = Get-ChildItem $Seeds -Directory | Where-Object { [version]$_.Name -le [version]$from } | Sort-Object { [version]$_.Name } | Select-Object -Last 1 -ExpandProperty FullName
+if (-not $Seed) { throw "No journey in $Seeds that $from could have written." }
+
 "---- $from is installed and played"
 Install $Old
 Play 'first'
 $save = "$state\saves\slot_1.json"
-$text = [IO.File]::ReadAllText($save) -replace '"xp":[0-9.]+', '"xp":640' -replace '"crowns":[0-9.]+', '"crowns":57'
-[IO.File]::WriteAllText($save, $text)
+Check ((Lost $state) -ne '') 'a new journey is not taken for the one from the seeds' ''
+Copy-Item "$Seed\*" $state -Recurse -Force
 Play 'second'
-Check ((Journey) -eq $mine) 'it has a journey with something in it' (Journey)
+Check ((Lost $state) -eq '') 'it opens the journey and keeps it: items, quests, story, kills, dug hill, settings, name' (Lost $state)
 $before = Hash $save
 Copy-Item "$state\saves" kept\before -Recurse
 
@@ -75,17 +102,17 @@ Copy-Item "$state\saves" kept\before -Recurse
 Install $New
 Check ((Version) -eq $to) "the version is $to" (Version)
 Check (@(Get-AppxPackage Veyrmarch.Game).Count -eq 1) 'one app, not two' ''
-Check ((Hash $save) -eq $before) 'the update did not touch the journey' (Journey)
+Check ((Hash $save) -eq $before) 'the update did not touch the journey' (Lost $state)
 Play 'updated'
-Check ((Journey) -eq $mine) 'the newer version goes on with it' (Journey)
-Check ((Hash "$save.bak") -eq $before) 'and keeps the older file beside its own' (Journey "$save.bak")
+Check ((Lost $state) -eq '') 'the newer version goes on with all of it' (Lost $state)
+Check ((Hash "$save.bak") -eq $before) 'and keeps the older file beside its own' ''
 Copy-Item "$state\saves" kept\after -Recurse
 
 "---- $from over $to, as it is"
 $why = ''
 try { Add-AppxPackage -Path (Package $Old) } catch { $why = ($_.Exception.Message.Trim() -split "`r?`n")[0] }
 Check ($why -match '0x80073D06' -and (Version) -eq $to) 'an older version does not go over a newer one' "$(Version): $why"
-Check ((Journey) -eq $mine) 'and trying it does no harm' (Journey)
+Check ((Lost $state) -eq '') 'and trying it does no harm' (Lost $state)
 
 $v = [version]$to
 $again = "$($v.Major).$($v.Minor).$($v.Build).$($v.Revision + 1)"
@@ -103,19 +130,40 @@ Check ((Version) -eq $again) "the version is $again" (Version)
 $there = (Get-AppxPackage Veyrmarch.Game).InstallLocation
 foreach ($f in $files) { Check ((Hash "$there\$f") -eq (Hash "kept\parts\$f")) "$f is $from's, to the byte" '' }
 Play 'back'
-Check ((Journey) -eq $mine) 'the journey goes on, nothing was uninstalled' (Journey)
+Check ((Lost $state) -eq '') 'all of the journey goes on, nothing was uninstalled' (Lost $state)
 
 "---- the way back by hand: the saves copied out, the app uninstalled, $from installed, the saves put back"
 Get-AppxPackage Veyrmarch.Game | Remove-AppxPackage
 Check (-not (Test-Path "$state\saves")) 'uninstalling deletes the journey: only the copy is left' ''
 Install $Old
 Play 'by-hand'
-Check ((Version) -eq $from -and (Journey) -ne $mine) "$from again, with a new journey" "$(Version): $(Journey)"
+Check ((Version) -eq $from -and (Lost $state) -ne '') "$from again, with a new journey" (Version)
 foreach ($copy in 'after', 'before') {
   Copy-Item "kept\$copy\*" "$state\saves" -Force
   Play "by-hand-$copy"
-  Check ((Journey) -eq $mine) "the copy made $copy the update is taken up" (Journey)
+  Check ((Lost $state -JourneyOnly) -eq '') "the copy made $copy the update is taken up" (Lost $state -JourneyOnly)
 }
+[IO.File]::WriteAllText("$pwd\back\ROLLBACK.txt", (@"
+GOING BACK TO THE GAME OF $from, WITH YOUR JOURNEY KEPT
+
+Beside this text is the game of $from, to the byte, under the number $again. That is higher than $to, so it goes over it. The file of $from itself would be refused, and uninstalling deletes your journey.
+
+Do this on both consoles: whoever plays together has the same version.
+
+1. Open the console's Device Portal in the browser, as when you installed the game.
+2. Copy the saves first: File explorer, Veyrmarch Godot, LocalState, saves. Download slot_1.json and slot_1.json.bak.
+3. My games & apps, Add. Choose $($m.Name), then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. DO NOT UNINSTALL the game first.
+4. In Dev Home choose Veyrmarch Godot, press View, View details. The version is $again and App type is GAME.
+5. Start it. Your journey goes on where it was.
+
+The next package goes over this one in the same way, if its number is higher than $again.
+
+TRIED ON WINDOWS, NOT ON A CONSOLE: $from, then $to over it, then this one over that. Items, quests, story, kills, the dug hill, settings and the name were all still there.
+
+SHA-256 of $($m.Name): $(Hash $m.FullName)
+"@ -replace "`r?`n", "`r`n"))
+$sums = Get-ChildItem back -File | ForEach-Object { "$(Hash $_.FullName)  $($_.Name)`n" }
+[IO.File]::WriteAllText("$pwd\back\SHA256SUMS.txt", -join $sums)
 ''
 if ($bad) { throw "$bad of the checks failed." }
 'RESULT PASS: the update and the ways back'

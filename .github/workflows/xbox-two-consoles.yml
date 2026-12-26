@@ -3,6 +3,7 @@ name: xbox-two-consoles
 # What two consoles do with a finished Xbox package (Godot, the primary game), tried on Windows; scripts in xbox-native/tests.
 #   play:   copies of the package, each in an app container of its own, play the game's own two-console tests together
 #   update: the package goes over the one a console has now, then the ways back; artifact "rollback" is the one that keeps the saves
+#   ship:   the tools of the bundling and validation sessions say whether it may go to a console. They decide, not this file
 # two_consoles.json names the runs of xbox-native: "run" made the package, "from" the one it replaces. Once this file is on main,
 # every package that xbox-native finishes is tried as well. Nothing is numbered or published here. Free: standard runners.
 on:
@@ -17,6 +18,10 @@ on:
 permissions:
   contents: read
   actions: read
+
+env: # both change what they ask as the owner decides, so they are taken as they stand on their sessions' branches
+  VALIDATION: claude/affectionate-dirac-55qgkx
+  BUNDLING: claude/focused-hamilton-yx8hu0
 
 concurrency:
   group: xbox-two-consoles-${{ github.event.workflow_run.id || github.ref }}
@@ -99,25 +104,54 @@ jobs:
     runs-on: windows-2022 # where packages are made: one is made here too
     timeout-minutes: 45
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           sparse-checkout: xbox-native/tests
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          ref: ${{ needs.which.outputs.run_commit }}
-          path: game
-          sparse-checkout: xbox-native/package
+        with: { persist-credentials: false, ref: "${{ needs.which.outputs.run_commit }}", path: game, sparse-checkout: xbox-native/package }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, ref: "${{ env.VALIDATION }}", path: validation, sparse-checkout: xbox/validate }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: Veyrmarch_xbox, path: old, run-id: "${{ needs.which.outputs.from }}", github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: Veyrmarch_xbox, path: new, run-id: "${{ needs.which.outputs.run }}", github-token: "${{ github.token }}" }
       - name: update and way back
         shell: powershell
-        run: xbox-native\tests\two_consoles_update.ps1 -Old old -New new -Make game\xbox-native\package\make.ps1
+        run: xbox-native\tests\two_consoles_update.ps1 -Old old -New new -Make game\xbox-native\package\make.ps1 -Seeds validation\xbox\validate\native-saves
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: update, path: proof }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: rollback, path: back }
+
+  ship:
+    name: may it ship
+    needs: which
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, ref: "${{ env.VALIDATION }}", path: validation, sparse-checkout: xbox/validate }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, ref: "${{ env.BUNDLING }}", path: bundling, sparse-checkout: tools/xbox-bundle }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false, ref: main, path: main, sparse-checkout: native-godot/tools }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: the validation session's gate, then the bundling session's guard
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.which.outputs.run }}
+        run: |
+          mkdir proof; no=0
+          node validation/xbox/validate/accept-native.mjs ship --run "$RUN" --godot "$(main/native-godot/tools/engine.sh)" --record proof/gate.json 2>&1 | tee proof/gate.txt || no=1
+          unzip -p ship/Veyrmarch_*.msix Veyrmarch.pck > game.pck
+          node bundling/tools/xbox-bundle/guard.mjs game.pck 2>&1 | tee proof/held.txt || no=1
+          (cd ship && sha256sum -- *) | tee proof/SHA256SUMS.txt
+          exit $no
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: ship, path: proof }

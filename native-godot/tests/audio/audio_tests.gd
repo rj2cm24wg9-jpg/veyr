@@ -221,12 +221,15 @@ func test_the_package_goes_without_held_recordings() -> void:
 	same(preset.load("res://export_presets.cfg"), OK, "the export preset")
 	var out: PackedStringArray = str(preset.get_value("preset.0", "exclude_filter")).split(",")
 	var held := PackedStringArray()
-	for dir in ["sfx", "music", "amb", "synth", "themes"]:
+	var credits := FileAccess.get_file_as_string("res://audio/CREDITS.md")
+	for dir in ["sfx", "music", "amb", "synth", "themes", "free"]:
 		for f in DirAccess.get_files_at("res://audio/" + dir):
 			if f.get_extension() != "ogg":
 				continue
 			var file: String = dir.path_join(f)
-			var ours: bool = dir in ["synth", "themes"] or (dir == "amb" and not f.begins_with("amb_"))
+			var ours: bool = dir in ["synth", "themes", "free"] or (dir == "amb" and not f.begins_with("amb_"))
+			if dir == "free":
+				check(not _found("(?m)^\\| `(%s)` \\| .*https://.* \\| CC0 1\\.0 \\|$" % file, credits).is_empty(), file + " has its maker and page in audio/CREDITS.md")
 			var waits := not ours and not free.has(file.get_basename())
 			var left_out := Array(out).any(func(pattern: String) -> bool: return ("audio/" + file).matchn(pattern.strip_edges()))
 			same(left_out, waits, "held back from the package: " + file)
@@ -250,21 +253,42 @@ func test_the_package_goes_without_held_recordings() -> void:
 	same(music.track, "cc0_sinister_boss_appears", "the Grave King's music")
 	music.stop_all()
 	music.free()
+	# free recordings stand in for the loops, as loud, by day and by night
+	var level := _beds(bank, 1.0)
+	for id: StringName in [&"amb_wind", &"amb_rain", &"amb_forest", &"amb_night", &"amb_water"]:
+		check(bank.beds.has(id) and bank.beds[id].resource_path.begins_with("res://audio/free/"), "a free recording for %s" % id)
+		check(id == &"amb_night" or level[id] > 0.03, "%s is heard: %s" % [id, level[id]])
+	check(level[&"rain_noise"] == 0.0 and level[&"water_noise"] == 0.0, "and no noise over them")
+	check(_beds(bank, 0.0)[&"amb_night"] > 0.03, "crickets at night")
+	# and the game's own noise where there is not even that
+	var none := held.duplicate()
+	for id: String in bank.data.own_beds:
+		none.append(bank.data.own_beds[id][0])
+	level = _beds(Sound.Bank.new(none), 1.0)
+	check(level[&"rain_noise"] > 0.05 and level[&"water_noise"] > 0.1, "rain and water are heard without either")
+
+
+## How loud each loop is in a wood by the water, in the rain, after three seconds.
+func _beds(bank: Sound.Bank, day: float) -> Dictionary:
 	var beds := Sound.Ambience.new()
 	add_child(beds)
 	beds.ear = Sound.ear
 	beds.setup(bank)
 	beds.live = true
-	beds.sky_rain = 1.0
+	beds.day = day
+	beds.region = "forest"
+	beds.sky_rain = 0.5
 	beds.water = 1.0
 	beds.play = Sound.play
 	for i in 90:
 		beds.update(1.0 / 30.0)
+	var level := {}
 	for i in beds.BEDS.size():
+		level[beds.BEDS[i]] = beds.level[i]
 		check(beds.level[i] == 0.0 or bank.beds.has(beds.BEDS[i]), "bed %s sounds without its recording" % beds.BEDS[i])
-	check(beds.level[beds.RAIN_NOISE] > 0.05 and beds.level[beds.WATER_NOISE] > 0.1, "rain and water are heard without theirs")
 	beds.stop_all()
 	beds.free()
+	return level
 
 
 # ---------------------------------------------------------------- the pool

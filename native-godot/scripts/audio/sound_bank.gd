@@ -1,7 +1,7 @@
 extends RefCounted
 ## audio/data/audio.json as typed things, with every short stream loaded at start: nothing is read from disk in play.
 ## A package can go without recordings whose licence waits for the owner (exclude_filter in export_presets.cfg): a cue then
-## plays the takes that are there, or its `own` layers, which the game's synthesiser made.
+## plays the takes that are there, or its `own` layers, a loop its line in `own_beds`: free recordings, or our synthesiser.
 
 const DATA := "res://audio/data/audio.json"
 const ROOT := "res://audio/"
@@ -73,6 +73,8 @@ func _init(absent := PackedStringArray()) -> void:
 	var loops: Dictionary = data.beds
 	for id: String in loops:
 		var f: Array = loops[id]
+		if not there(f[0]):
+			f = data.own_beds.get(id, f)
 		if not there(f[0]):
 			continue
 		beds[id] = _stream(f[0], true)

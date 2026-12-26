@@ -4,18 +4,19 @@
  *
  *   node native-godot/tools/audio/build.mjs [convert|render|themes|manifest|own ...]   (no stage: all of them)
  *
- * Needs ffmpeg with libvorbis, and the web game's node_modules (esbuild, playwright). Set
+ * Needs ffmpeg with libvorbis, curl, unzip and the web game's node_modules (esbuild, playwright). Set
  * VEYR_NODE_MODULES when they are not in web/node_modules, VEYR_CHROMIUM for another Chromium binary,
  * VEYR_AUDIO_WORK for the scratch folder, and
  * VEYR_BUDGET=seconds to stop early: what is done is skipped next time (--force redoes it).
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BELLS, CUES, LULLABY, METHOD_CUES, NOISE_LOOPS, RIVER, SILENT_METHODS } from "./cues.mjs";
+import * as free from "./free.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "../../..");
@@ -75,6 +76,15 @@ async function webData() {
 
 // ---------------------------------------------------------------- recordings
 
+/** The web matches takes by the loudest 50 ms of each, measured as decoded. */
+function levelOf(web, from) {
+	const raw = ffmpeg(["-i", from, "-f", "f32le", "-ac", "2", "-ar", "48000", "pipe:1"]);
+	const all = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
+	const ch = [0, 1].map((c) => Float32Array.from({ length: all.length / 2 }, (_, i) => all[i * 2 + c]));
+	return web.level({ numberOfChannels: 2, sampleRate: 48000, length: ch[0].length, getChannelData: (c) => ch[c] });
+}
+const middle = (levels) => Math.exp(levels.reduce((a, v) => a + Math.log(Math.max(v, 1e-6)), 0) / levels.length);
+
 async function convert(web) {
 	const src = join(WEB, "public/audio");
 	for (const [id, takes] of Object.entries(web.SFX)) {
@@ -82,17 +92,13 @@ async function convert(web) {
 		const levels = [], files = [];
 		for (let n = 1; n <= takes; n++) {
 			const from = join(src, `sfx/${id}_${n}.opus`);
-			// the web matches takes by the loudest 50 ms of each, measured as decoded
-			const raw = ffmpeg(["-i", from, "-f", "f32le", "-ac", "2", "-ar", "48000", "pipe:1"]);
-			const all = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
-			const ch = [0, 1].map((c) => Float32Array.from({ length: all.length / 2 }, (_, i) => all[i * 2 + c]));
-			levels.push(web.level({ numberOfChannels: 2, sampleRate: 48000, length: ch[0].length, getChannelData: (c) => ch[c] }));
+			levels.push(levelOf(web, from));
 			const file = `sfx/${id}_${n}.ogg`;
 			// thunder is a sky, not a place: it keeps its width
 			ffmpeg(["-i", from, ...(id === "thunder" ? [] : ["-ac", "1"]), ...vorbis(id === "thunder" ? 3 : 4), out(file)]);
 			files.push(file);
 		}
-		const mean = Math.exp(levels.reduce((a, v) => a + Math.log(Math.max(v, 1e-6)), 0) / levels.length);
+		const mean = middle(levels);
 		record(`sfx/${id}`, { files, gains: levels.map((v) => (levels.length < 2 || !(v > 0) ? 1 : +Math.max(0.5, Math.min(2, mean / v)).toFixed(4))) });
 	}
 	for (const id of web.LOOPS) {
@@ -305,25 +311,52 @@ async function manifest(web) {
 	console.log(`\nmanifest: ${Object.keys(cues).length} cues, ${Object.keys(themes).length} themes, ${Object.keys(tracks).length} tracks, ${(bytes / 1048576).toFixed(1)} MB of ogg`);
 }
 
+/** How loud a long sound is to the ear, in LUFS. */
+function loudness(path) {
+	const r = spawnSync("ffmpeg", ["-hide_banner", "-nostats", "-i", path, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8" });
+	return Number([...r.stderr.matchAll(/I:\s+(-?[\d.]+) LUFS/g)].pop()[1]);
+}
+
 /**
- * What a package plays where a recording is held back (its licence waits for the owner): the web's synthesised answer to a
- * take that is not there. A set with no take in AUDIO_ASSET_CREDITS.md can go missing whole; each cue that asks for one gets
- * `own` layers beside its usual ones. The noise that stands in for a bed is made here too. Works on the manifest as it is.
+ * What a package plays where a recording is held back (its licence waits for the owner). A set with no take in
+ * AUDIO_ASSET_CREDITS.md can go missing whole; each cue that asks for one gets `own` layers beside its usual ones: the same
+ * cue with a free recording at the same loudness (free.mjs), or, where none comes nearer, the web's synthesised answer to a
+ * take that is not there. `own_beds` does the same for the loops. Works on the manifest as it is.
  */
-async function own() {
+async function own(web) {
 	const data = JSON.parse(readFileSync(out("data/audio.json"), "utf8"));
-	const free = new Set([...readFileSync(join(REPO, "AUDIO_ASSET_CREDITS.md"), "utf8").matchAll(/^\| `audio\/(sfx\/\w+)` \(\.opus/gm)].map((m) => `${m[1]}.ogg`));
+	const kept = new Set([...readFileSync(join(REPO, "AUDIO_ASSET_CREDITS.md"), "utf8").matchAll(/^\| `audio\/(sfx\/\w+)` \(\.opus/gm)].map((m) => `${m[1]}.ogg`));
 	const recorded = (l) => l.files.length && l.files[0][0].startsWith("sfx/");
 	const setOf = (l) => l.files[0][0].slice(4).replace(/_\d+\.ogg$/, "");
-	const lost = (l) => recorded(l) && !l.files.some(([f]) => free.has(f));
+	const lost = (l) => recorded(l) && !l.files.some(([f]) => kept.has(f));
 	const absent = [...new Set(Object.values(data.cues).flatMap((c) => c.layers.filter(lost).map(setOf)))];
-	const b = await browser();
-	const run = (fn, ...args) => b.page.evaluate(([f, a]) => window.R[f](...a), [fn, args]);
+	const stand = {};
+	for (const [set, takes] of Object.entries(free.TAKES)) {
+		const held = middle(Array.from({ length: web.SFX[set] }, (_, i) => join(WEB, `public/audio/sfx/${set}_${i + 1}.opus`)).filter(existsSync).map((f) => levelOf(web, f)));
+		stand[set] = takes.map((parts, i) => {
+			const x = free.take(WORK, parts, web, held), file = `free/${set}_${i + 1}.ogg`;
+			encodePcm(file, free.pcm(x).toString("base64"), 1, 4);
+			return [file, +(held / free.loudest(x, web)).toFixed(5)];
+		});
+	}
+	data.own_beds = {};
+	for (const [id, of] of Object.entries(free.BEDS)) {
+		const [held, gain] = data.beds[id], file = `free/${id}.ogg`;
+		encodePcm(file, free.pcm(free.bed(WORK, of)).toString("base64"), 2, 3);
+		data.own_beds[id] = [file, +(gain * 10 ** ((loudness(join(OUT, held)) - loudness(join(OUT, file))) / 20)).toFixed(5)];
+	}
+	let b;
+	const run = async (fn, ...args) => (b ??= await browser()).page.evaluate(([f, a]) => window.R[f](...a), [fn, args]);
 	for (const [id, c] of Object.entries(data.cues)) {
+		const before = c.own?.at(-1).files ?? [];
 		delete c.own;
 		if (!c.layers.some(lost)) continue;
-		const files = [];
-		for (let k = 0; k < 3; k++) {
+		if (c.layers.filter(lost).every((l) => stand[setOf(l)])) {
+			c.own = c.layers.map((l) => (lost(l) ? { ...l, files: stand[setOf(l)] } : l));
+			continue;
+		}
+		const files = !FORCE && before.length && before.every(([f]) => f.startsWith(`synth/${id}_own_`) && existsSync(join(OUT, f))) ? before : [];
+		for (let k = files.length; k < 3; k++) {
 			const r = await run("cue", id, k, seedOf(id), absent);
 			const saved = save(`synth/${id}_own_${k + 1}.ogg`, r.audio);
 			if (!saved) throw new Error(`${id}: silent without ${absent}`);
@@ -337,8 +370,12 @@ async function own() {
 		const r = save(`amb/${name}.ogg`, (await run("noise", name)).audio, 3);
 		data.beds[name] = [r.file, r.gain];
 	}
-	await b.close();
+	await b?.close();
 	writeFileSync(out("data/audio.json"), JSON.stringify(data, null, 1) + "\n");
+	const named = new Set(Object.values(data.cues).flatMap((c) => (c.own ?? []).flatMap((l) => l.files.map(([f]) => f))));
+	for (const f of readdirSync(join(OUT, "synth"))) if (/_own_\d\.ogg$/.test(f) && !named.has(`synth/${f}`)) for (const e of ["", ".import"]) rmSync(join(OUT, "synth", f + e), { force: true });
+	const page = readFileSync(join(OUT, "CREDITS.md"), "utf8"), head = "| File | Made of | Licence |\n| --- | --- | --- |\n";
+	writeFileSync(join(OUT, "CREDITS.md"), page.slice(0, page.indexOf(head) + head.length) + free.credits().join("\n") + "\n");
 }
 
 const web = await webData();
@@ -348,5 +385,5 @@ if (STAGES.includes("themes")) await themes();
 if (cut) console.log("\nstopped at VEYR_BUDGET: run again to finish");
 else {
 	if (STAGES.includes("manifest")) await manifest(web);
-	if (STAGES.includes("own")) await own();
+	if (STAGES.includes("own")) await own(web);
 }

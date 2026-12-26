@@ -141,3 +141,15 @@ Before a package with them ships:
 - [ ] Lane 6 joins `c6a478336` (no pack has been built from it yet)
 - [ ] The game's credits page shows `PersonLook.CREDITS`: CC BY 4.0 asks for the Meshy credit. Today it still names the old clothes
 - [ ] Validation adds the same `remade` words to its list, or its gate refuses the new bodies
+
+## The skins of Corin and Isolde are held (26 December 2026, 11:20 UTC)
+
+Charlie: "do NOT ship Corin/Isolde skins while skin files state no licence". They are in `corin_base.webp` and `isolde_base.webp`, so the
+guard refuses every package with those two, `c6a478336` too.
+
+What is written about them: the makers' pack pages ([skins01](https://static.makehumancommunity.org/assets/assetpacks/skins01.html),
+[skins02](https://static.makehumancommunity.org/assets/assetpacks/skins02.html)) name each skin, MargaretToigo and "CC0", read today. The
+files say nothing; the asset's own pages (nodes 1134 and 1136) answer 404. The same kind of page said CC0 of the held clothes, whose
+files said AGPL3, so it is not enough. **The way out: paint both with a MakeHuman system skin, whose files say CC0** (characters lane).
+
+Package 1: main `1a765b4f7`, package 0.2.51.0: 1,223 files, all whole, nothing held, no `art/heroes`, 53,258,412 bytes (0.2.44.0: 52,437,264).

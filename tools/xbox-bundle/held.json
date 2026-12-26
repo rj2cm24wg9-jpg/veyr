@@ -94,5 +94,24 @@
 				"409ad93aedf1928cee468f8351eff595"
 			]
 		}
+	},
+	{
+		"id": "hero-skins",
+		"state": "held",
+		"what": "The skins of Corin and Isolde (toigo_light_skin_male_bronze, toigo_light_skin_female_freckles, by MargaretToigo), painted into their picture sheets",
+		"decision": "Owner, 26 December 2026: \"do NOT ship Corin/Isolde skins while skin files state no licence\"",
+		"files": {
+			"art/heroes/corin_base.webp": [
+				"701faeacefeb675cb36e96a7212ae401",
+				"a9d5e387cbeb087c1009cefa1a1e6116",
+				"20c57d9a84d8fa76d53115800a1101f2"
+			],
+			"art/heroes/isolde_base.webp": [
+				"4cc4a037463a431abb632e49104c5bdd",
+				"7f74589f6e809e5d855583c028c3f5b6",
+				"fa229f4bc6bf249881efc55798551736"
+			]
+		},
+		"remade": {}
 	}
 ]

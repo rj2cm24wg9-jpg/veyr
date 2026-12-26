@@ -10,7 +10,9 @@ func _ready() -> void:
 
 func _dress() -> void:
 	position = (get_parent() as Main).world.ring
-	var marker := _display(preload("res://art/watch/bram.res"), preload("res://art/watch/enamel.tres"))
+	var oath := ShaderMaterial.new()
+	oath.shader = preload("res://shaders/watch/oath.gdshader")
+	var marker := _display(preload("res://art/watch/bram.res"), oath)
 	marker.position = Vector3(0, 0.06, -10.8)
 	marker.rotation.y = PI
 	Settings.changed.connect(_picture)

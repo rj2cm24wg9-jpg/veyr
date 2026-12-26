@@ -361,14 +361,22 @@ func _on_connected(id: int) -> void:
 	if state != HOST:
 		return
 	var p := _enet.get_peer(id)
-	p.set_timeout(32, 4000, 9000)
+	_steady(p)
 	_waiting[id] = 0.0
 	note("somebody knocks from %s (%d)" % [p.get_remote_address(), id])
 
 
+## How long a silent console is waited for, and that no word is held back when the way gets slower: left to itself the
+## engine then drops the quick ones on purpose, up to all of them, and a friend stands still for seconds on a network
+## that loses nothing.
+func _steady(p: ENetPacketPeer) -> void:
+	p.set_timeout(32, 4000, 9000)
+	p.throttle_configure(5000, ENetPacketPeer.PACKET_THROTTLE_SCALE, 0)
+
+
 func _on_reached() -> void:
 	note("reached the host, saying hello")
-	_enet.get_peer(1).set_timeout(32, 4000, 9000)
+	_steady(_enet.get_peer(1))
 	_hello.rpc_id(1, {"proto": proto, "name": my_name, "key": _key})
 
 

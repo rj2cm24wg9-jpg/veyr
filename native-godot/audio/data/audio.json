@@ -5267,7 +5267,8 @@
    "musicMuted",
    "enabled",
    "footsteps",
-   "tick"
+   "tick",
+   "tells"
   ],
   "inline": [
    [

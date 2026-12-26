@@ -20,6 +20,7 @@ const HUSH := 0.0008
 ## Sound's own play(), so that the music box and far voices go through the same limits.
 var play: Callable
 var ear: Callable
+var toward: Callable
 
 # what the world says
 var theme := &""
@@ -33,6 +34,7 @@ var sky_storm := 0.0
 var water := 0.0
 var box_level := 0.0
 var box_rate := 1.0
+var box_at: Variant = null
 var fires := PackedVector3Array()
 ## Off when the sky makes its own lightning and calls Sound.thunder() itself.
 var auto_lightning := true
@@ -213,7 +215,7 @@ func _music_box(delta: float, t: float) -> void:
 	_box += (box_level - _box) * (1.0 - exp(-delta / 0.4))
 	if box_level > 0.01 and t > _box_next:
 		_box_next = t + BOX_STEP / maxf(0.2, box_rate)
-		_play(_box_cues[_lullaby[_box_step % _lullaby.size()]], null, _box, box_rate)
+		_play(_box_cues[_lullaby[_box_step % _lullaby.size()]], toward.call(box_at) if box_at is Vector3 else null, _box, box_rate)
 		_box_step += 1
 
 

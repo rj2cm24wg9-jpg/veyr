@@ -18,12 +18,14 @@ const EDGES: Array[Vector2i] = [
 ]
 
 
-## {vertices, normals, colors, indices} for the points from `origin` for `span`, in field space.
+## {vertices, normals, colors, indices, skins} for the points from `origin` for `span`, in field space. `skins` are the
+## faces the field wants drawn apart.
 static func build(f: DigField, origin: Vector3i, span: int) -> Dictionary:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var skins := PackedInt32Array()
 	var w := span + 1
 	var ids := PackedInt32Array()
 	ids.resize(w * w * w)
@@ -81,8 +83,13 @@ static func build(f: DigField, origin: Vector3i, span: int) -> Dictionary:
 				continue
 			var u := step[(a + 1) % 3]
 			var v := step[(a + 2) % 3]
+			var face: Array[int]
 			if here:
-				indices.append_array([ids[i - v], ids[i - u - v], ids[i - u], ids[i - v], ids[i - u], ids[i]])
+				face = [ids[i - v], ids[i - u - v], ids[i - u], ids[i - v], ids[i - u], ids[i]]
 			else:
-				indices.append_array([ids[i], ids[i - u], ids[i - u - v], ids[i], ids[i - u - v], ids[i - v]])
-	return {"vertices": verts, "normals": normals, "colors": colors, "indices": indices}
+				face = [ids[i], ids[i - u], ids[i - u - v], ids[i], ids[i - u - v], ids[i - v]]
+			if f.skinned and (f.skin(p, p + axes[a]) if here else f.skin(p + axes[a], p)):
+				skins.append_array(face)
+			else:
+				indices.append_array(face)
+	return {"vertices": verts, "normals": normals, "colors": colors, "indices": indices, "skins": skins}

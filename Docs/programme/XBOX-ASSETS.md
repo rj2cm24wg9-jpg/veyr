@@ -187,13 +187,13 @@ An unanswered request is not timed out by the game.
 For each row, in Playwright with `serviceWorkers: "block"`, route the pattern to a 503, then in a second run never answer
 it. Load `/?platform=xbox`, then make a character in Single Player.
 
-- [ ] Menu answers within 5 s of the unbroken run on the same machine.
-- [ ] Character is in the world within 15 s of the unbroken run.
-- [ ] No page error other than the refused request itself.
-- [ ] Screenshot matches "Player should see": **not yet checked for any row**.
+- [x] Menu answers within 5 s of the unbroken run on the same machine.
+- [x] Character is in the world within 15 s of the unbroken run (asset rows; code rows never get there).
+- [x] No page error other than the refused request itself.
+- [ ] Screenshot matches "Player should see": checked, see "What the player really sees" below.
 - [ ] Boot code row: within 30 s the screen says it could not load and offers a retry. **Fails today.**
 
-Not tested: the `Game` and `three` code files, a slow but steady connection, a connection lost during play, and the
+Not tested: a slow but steady connection, a connection lost during play, and the
 page itself failing (the shell then shows its own "could not be reached" screen, per `xbox/INSTALL.md`).
 
 **The fatal gap, for its owner:** a missing boot file stops the page's script, and the shell has already taken its cover
@@ -206,3 +206,43 @@ into `web/index.html` (this branch has one, not merged) gives words to look at, 
 - [ ] Start the app on the home network: menu appears and answers the controller; note the seconds.
 - [ ] Single Player, new character: in the world; note the seconds, or photograph where it stops.
 - [ ] Switch the Xbox's network off, then start the app: photograph what it shows.
+
+## What the player really sees (screenshots viewed)
+
+Godot is now the primary game, Xbox first, and `web/` is the reference and fallback. These are results for the web build
+only; nothing here tests the Godot build. Run on `main` `d74ba132`, headless Chromium, 1280x720, Low, Xbox preset,
+service worker blocked. Each group was refused (503), then left unanswered. All images were looked at by the author, not
+by a second reviewer. This is not a console result.
+
+### Code files: all fail
+
+| File | Refused | Unanswered (45 s) | Result |
+| --- | --- | --- | --- |
+| `hearthfen-*` | Blank dark screen, no words | The same | **FAIL** |
+| `three-*` | Blank dark screen, no words | The same | **FAIL** |
+| `Game-*` | One small line: "This device could not start WebGL: TypeError: Failed to fetch dynamically imported module…" | Hearthfen loading picture, bar moving, "Loading…" with no end | **FAIL** |
+| `three-ktx2-*` | The same line, naming `Game-*` | The same endless loading picture | **FAIL** |
+
+**The missing timeout and retry are confirmed by eye.** No case offers a button or a way back. The WebGL line is also
+wrong: the device is fine, a file did not arrive (`web/src/App.tsx:104,135`). The one automatic reload
+(`web/src/main.tsx:17-28`) did run for `Game-*` and did not help while the file stayed refused.
+
+### Assets: all playable
+
+| Group | Seen | Expected | Result |
+| --- | --- | --- | --- |
+| Texture decoder | Hero, Tanic, goblins and warlord as stand-ins; wolves counted, not seen | Missing or plain models | **PASS**, milder than expected |
+| `adv_knight` | Village and Tanic normal; two soldiers without their model, by count only | Stand-in bodies | **PASS**, soldiers not seen |
+| Title art | Dark background with embers, menu readable | The same | **PASS** |
+| Player model | Brown-coated stand-in hero; unanswered, Tanic is a stand-in too | Stand-in hero | **PASS** |
+| Villagers | Tanic as a red-haired stand-in with his name shown; his conversation opens | The same | **PASS** |
+| Creatures | Goblins, redcap and wolves as visible stand-ins | A visible stand-in for any foe | **PASS** for those; deer by count only |
+| Warlord | White-haired figure in a dark coat, visible but not recognisable as the warlord | Stand-in or absent | **PASS** |
+| Props | Mossy guardian missing from its place, nothing else out of order | Scenery missing | **PASS** for the guardian; the other 13 not framed |
+| Sky and yard | Darker, warmer light; hens gone | The same | **PASS**; the cat was not looked for |
+
+Close views of foes, warlord, props and hens, and Tanic's conversation, were taken for refused files only. The unanswered
+runs were seen at the menu, bedroll, Tanic and campfire, with the same counts of modelled creatures.
+
+**For the Godot lane to answer, not tested here:** what a player sees when a scene or resource fails to load or never
+finishes. The rule to carry over is plain words, a time limit and a retry button that works with the controller.

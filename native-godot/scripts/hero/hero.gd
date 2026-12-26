@@ -351,7 +351,10 @@ func _let_go() -> void:
 	if not _holding:
 		return
 	_holding = false
-	if action == "charge":
+	if Pad.dropping:
+		if action == "charge":
+			action = ""
+	elif action == "charge":
 		action = ""
 		attack(true)
 	elif action == "":

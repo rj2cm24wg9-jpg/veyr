@@ -92,7 +92,7 @@ func test_nothing_happens_behind_the_picture_at_the_start() -> void:
 	Pad.shut = true
 	await frames(10)
 	var from := _m.player.global_position
-	var yaw := _m.player.yaw.rotation.y
+	var yaw: float = _m.player.yaw
 	pull(0, JOY_AXIS_LEFT_Y, -1.0)
 	pull(0, JOY_AXIS_RIGHT_X, 1.0)
 	for b: JoyButton in [JOY_BUTTON_START, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_A, JOY_BUTTON_Y]:
@@ -100,7 +100,7 @@ func test_nothing_happens_behind_the_picture_at_the_start() -> void:
 	await frames(20)
 	check(not picture._lifting, "the picture is still up")
 	same([_m.hud.screen, get_tree().paused, said()], ["", false, [] as Array[String]], "no page has opened, and the land is not held up")
-	check(_m.player.global_position.distance_to(from) < 0.05 and is_equal_approx(_m.player.yaw.rotation.y, yaw), "the hero stands where he was, looking the same way")
+	check(_m.player.global_position.distance_to(from) < 0.05 and is_equal_approx(_m.player.yaw, yaw), "the hero stands where he was, looking the same way")
 	stands[0] = true
 	Pad.shut = false
 	pull(0, JOY_AXIS_RIGHT_X, 0.0)

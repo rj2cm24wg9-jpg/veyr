@@ -7,7 +7,7 @@ extends "res://tests/controller/pad_suite.gd"
 func test_digging() -> void:
 	await begin()
 	var p := _m.player
-	p.bag.add("wpn_stone_knife")
+	JourneyAid.give("wpn_stone_knife")
 	p.global_position = GameData.from_web(Hearthfen.DIG_AT.x, Hearthfen.DIG_AT.y) + Vector3(13.5, 0.3, 0)
 	p.face(Vector3.LEFT)
 	await frames(30)
@@ -20,7 +20,10 @@ func test_digging() -> void:
 	pull(0, JOY_AXIS_LEFT_Y, -0.7)
 	pull(0, RT, 1.0)
 	await frames(240)
-	check(bites[0] >= 3 and p.bag.count_of("mat_stone") > 0, "RT and the stick held dig on into the hill: %d bites" % bites[0])
+	for i in 8: # through the turf first
+		if p.bag.count_of("mat_stone") == 0:
+			await frames(60)
+	check(bites[0] >= 3 and p.bag.count_of("mat_stone") > 0, "RT and the stick held dig on into the hill: %d bites, %s" % [bites[0], Game.bag.map(func(i: Dictionary) -> String: return i.def)])
 	went(0)
 	await frames(5)
 	same([_m.hud.screen, _m.hud._notice.text.contains("controller"), get_tree().paused], ["pause", true, true], "the controller drops out: the game waits and says why")
@@ -52,7 +55,7 @@ func test_digging() -> void:
 func test_fighting() -> void:
 	await begin()
 	var p := _m.player
-	p.bag.add("wpn_stone_knife")
+	JourneyAid.give("wpn_stone_knife")
 	await tap(JOY_BUTTON_Y)
 	if p.holding_pick():
 		await tap(JOY_BUTTON_Y)
@@ -109,9 +112,9 @@ func test_fighting() -> void:
 
 func test_the_bag_and_crafting() -> void:
 	await begin()
-	var bag := _m.player.bag
-	bag.add("mat_flint", 2)
-	bag.add("mat_wood", 1)
+	var bag: Inventory = _m.player.bag
+	JourneyAid.give("mat_flint", 2)
+	JourneyAid.give("mat_wood", 1)
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	same([_m.hud.screen, lit().text.begins_with("Stone Knife")], ["craft", true], "D-pad down opens crafting on the knife")
 	await drops([JOY_BUTTON_A])
@@ -149,18 +152,21 @@ func test_the_bag_and_crafting() -> void:
 func test_saving_and_coming_back() -> void:
 	Main.saving = true
 	await begin()
-	_m.player.bag.add("mat_flint", 5)
+	JourneyAid.give("mat_flint", 5)
 	_m.player.global_position += Vector3(1.5, 0.0, 0.0)
 	await frames(20)
 	await tap(JOY_BUTTON_START)
 	same([_m.hud.screen, lit().text.begins_with("Return")], ["pause", true], "Menu stops the game")
 	await reach("Save")
+	var kept := Game.realm.revision
+	Game._saved_revision = -1 # only a save from here on makes the two the same
 	await drops([JOY_BUTTON_A])
-	check(_m.hud.screen == "pause" and not FileAccess.file_exists(SaveGame.path(1)), "dropped out on Save and back with A held: nothing yet")
+	check(_m.hud.screen == "pause" and Game._saved_revision != Game.realm.revision, "dropped out on Save and back with A held: nothing yet")
 	await lets_go([JOY_BUTTON_A])
-	check(_m.hud.screen == "pause" and not FileAccess.file_exists(SaveGame.path(1)), "nor when it is let go")
+	check(_m.hud.screen == "pause" and Game._saved_revision != Game.realm.revision, "nor when it is let go")
 	await tap(JOY_BUTTON_A)
 	same([_m.hud.screen, _m.hud._line.text], ["", "Saved."], "A saves")
+	check(Game._saved_revision >= kept and FileAccess.file_exists(Game.path(0)), "into the journey's file")
 	var was := _m.player.global_position
 	# put aside with the Home button in the middle of a swing, and never fetched back
 	pull(0, RT, 1.0)

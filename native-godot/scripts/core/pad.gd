@@ -9,6 +9,9 @@ signal device_changed
 ## The controller in use went away. `missing` stays true until one is back, and inside a menu until it is touched.
 signal lost
 
+## What is told as let go right now was not: a menu opened or the controller went. Nobody meant to loose a held blow.
+var dropping := false
+
 const SHIFT := PadLayout.SHIFT
 const LB := PadLayout.LB
 const MENU := PadLayout.MENU
@@ -306,6 +309,7 @@ func held(a: String) -> bool:
 ## A menu opening, a lost controller or a lost window must not leave a trigger stuck down, and the press that did it is
 ## used up: it is not one more in what comes next.
 func release_all() -> void:
+	dropping = true
 	_hold.news.clear()
 	_shift = false
 	_running = false
@@ -314,6 +318,7 @@ func release_all() -> void:
 	for a: String in _held.keys():
 		if _held[a]:
 			send(a, false)
+	dropping = false
 	# LB that is held all the while is still LB, as in the web game. It has been used: letting go of it steps nothing
 	if not menu and _hold.counts(LB):
 		_shift = true

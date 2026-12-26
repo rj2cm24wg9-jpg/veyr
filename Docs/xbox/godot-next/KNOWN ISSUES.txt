@@ -48,7 +48,7 @@ IF YOU SEE IT
 [not home][caves]- A journey last saved in 0.2.51.0 or older far out in the forest, exactly where the cave Moss Hollow now opens, can load with the hero stuck in the ground. Nothing is lost: keep the journey and do not choose Start again. Save in Hearthfen before you update, and it cannot happen.
 [home]- The stone of the ore rocks shows smeared streaks, like a fan. It only looks wrong: they can be mined as they should.
 [home]- The map marks Tanic and the miner's wife twice.
-[home]- When a boss gives several prizes, their names are drawn on top of each other. You get all of them: look in the bag.
+[home]- When a boss gives several prizes, their names are drawn on top of each other. None is lost: look in the bag. What does not fit comes when there is room.
 
 NOT IN THE GAME YET
 [not home]- Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.

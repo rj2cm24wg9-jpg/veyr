@@ -15,12 +15,17 @@ func after_tanic(xp := 80) -> Main:
 	return m
 
 
-## Puts the hero in front of somebody, wherever they have walked to.
+## Puts the hero in front of somebody, wherever they have walked to, and on another side when a neighbour stands nearer.
 func before(m: Main, id: String) -> void:
 	var v: Villager = m.story.people[id]
-	m.player.global_position = v.global_position + Vector3(0, 0.1, 1.6)
-	m.player.velocity = Vector3.ZERO
-	await frames(15)
+	for i in 6:
+		m.player.global_position = v.global_position + Vector3(0, 0.1, 1.6 if i == 0 else 1.2).rotated(Vector3.UP, i * 2.1)
+		m.player.velocity = Vector3.ZERO
+		if i > 0:
+			m.player.face((v.global_position - m.player.global_position) * Vector3(1, 0, 1))
+		await frames(15)
+		if prompt(m) == "Talk · " + GameData.npc(id).name:
+			return
 
 
 func put(m: Main, web: Vector2) -> void:

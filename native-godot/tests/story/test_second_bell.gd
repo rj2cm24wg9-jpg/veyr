@@ -138,6 +138,14 @@ func put(m: Main, at: Vector2) -> void:
 	await frames(20)
 
 
+## Nobody but the miner's wife is about, to walk up and be talked to instead.
+func quiet(m: Main) -> void:
+	for v: Villager in m.story.people.values():
+		if v.id != SecondBell.WIFE:
+			v.process_mode = Node.PROCESS_MODE_DISABLED
+			v.global_position.x += 200.0
+
+
 func prompt(m: Main) -> String:
 	return m._near().get("label", "")
 
@@ -153,6 +161,7 @@ func hear(m: Main) -> int:
 
 func test_the_quest_played_through() -> void:
 	var m := await start()
+	quiet(m)
 	var p := m.player.progress
 	m.player.bag.add("wpn_stone_knife")
 	p.finish_first_loop()
@@ -217,6 +226,7 @@ func test_the_quest_played_through() -> void:
 
 func test_the_bell_and_the_well() -> void:
 	var m := await start()
+	quiet(m)
 	await put(m, Vector2(-4.5, 1.2))
 	same(prompt(m), "Look at the cut rope", "the rope first")
 	await tap(JOY_BUTTON_X)
@@ -225,9 +235,6 @@ func test_the_bell_and_the_well() -> void:
 	await tap(JOY_BUTTON_X)
 	check(m.second_bell._swing > 2.0, "and the bell swings")
 	m.player.hp = m.player.progress.max_hp() - 40.0
-	for v: Villager in m.story.people.values(): # nobody walks up to talk meanwhile
-		v.process_mode = Node.PROCESS_MODE_DISABLED
-		v.global_position.x += 200.0
 	await put(m, Vector2(-2.0, -6.0))
 	same(prompt(m), "Drink from the well", "the well")
 	await tap(JOY_BUTTON_X)

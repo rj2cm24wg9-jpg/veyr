@@ -222,6 +222,7 @@ func _find_and_join(ash: Console, bea: Console) -> void:
 
 
 func _presence(ash: Console, bea: Console) -> void:
+	same([ash.ask(["holds_back"]), bea.ask(["holds_back"])], [[0.0], [0.0]], "no word is held back on a way that gets slower")
 	bea.ask(["stand", Vector3(-1.5, 0.1, 20), Vector3.FORWARD])
 	until(ash, "a guest is where they stand", func(d: Dictionary) -> bool: return who(d, "Bea").pos.distance_to(Vector3(-1.5, 0.1, 20)) < 0.3)
 	bea.ask(["walk", true])

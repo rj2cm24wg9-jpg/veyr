@@ -9,14 +9,16 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 Both consoles need this version: it does not play together with 0.2.18.0 or older.
 
 - **Start and play:** what stopped two other Godot games on a real Xbox is kept away from ours: one part of the game at a time gives
-  work to the graphics card, no memory shared with it, no lighting that the console's shader compiler crashes on, a picture of at
-  most 1920 x 1080. A shader the console refuses costs one effect, not the game. Not proven on a console yet.
+  work to the graphics card, no memory shared with it, no lighting that the console's shader compiler crashes on. A shader the
+  console refuses costs one effect, not the game. Not proven on a console yet.
+- **Picture:** up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, as in the browser game and the design.
 - **Start and play:** if the graphics card does not answer for 5 seconds, `start.log` says so. If it is lost, also in the middle of
   play, the report page comes up.
 - **The hero** is one of the browser game's five people, a real figure, in the armour that is equipped.
 - **Playing together:** two to four consoles on the same home network share a world: type its six-letter code or find it in the
   list, see each other, fight the same foes and bosses, dig the same hill, go home with what you earned. The host is asked before
   anybody comes in. Whoever loses the connection has forty seconds to come back to their place. `TOGETHER.md` has the two-console test.
+- **Playing together:** a friend no longer stands still for seconds when the home network gets slower for a moment.
 - **Friends** look as they do on their own console: the same person, armour and weapon, with the web game's ring at their feet and
   its party list, with the world's name and code, at the top left.
 - **Sound:** Hearthfen is heard. Steps change with the ground; swings, shields, wounds and the pick in the rock sound from where

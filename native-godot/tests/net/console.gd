@@ -79,6 +79,12 @@ func see() -> Dictionary:
 	}
 
 
+## Whether the engine may hold quick words back when the way gets slower: how fast it would, for everybody we are joined to.
+func holds_back() -> Array:
+	var ids: Array = Net.multiplayer.get_peers() if Net.is_host() else [1]
+	return ids.map(func(id: int) -> float: return Net._enet.get_peer(id).get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE_DECELERATION))
+
+
 func look() -> int:
 	return Net.finder.look()
 

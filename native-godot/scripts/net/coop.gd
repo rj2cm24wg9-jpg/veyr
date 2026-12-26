@@ -261,7 +261,7 @@ func _process(dt: float) -> void:
 		return
 	_hero_wait -= dt
 	if _hero_wait <= 0.0:
-		_hero_wait = HERO_EVERY
+		_hero_wait = maxf(_hero_wait + HERO_EVERY, 0.0) # what the frame was late is not lost
 		var mine := Friend.report(main.player)
 		if not Net.is_host():
 			Net.send(&"hero", mine, 0, true)
@@ -276,7 +276,7 @@ func _process(dt: float) -> void:
 		return
 	_foes_wait -= dt
 	if _foes_wait <= 0.0:
-		_foes_wait = FOES_EVERY
+		_foes_wait = maxf(_foes_wait + FOES_EVERY, 0.0)
 		var all := {}
 		for n: int in foes:
 			all[n] = (foes[n] as SliceFoe).report()

@@ -1,33 +1,53 @@
 # Two Xboxes: what is ready, what is not, and how we know
 
-Readiness session, 26 December 2026, 10:45 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
+Readiness session, 26 December 2026, 11:45 UTC. Godot is the primary game, Xbox first. This page only lists gaps and evidence. The order of joining is in
 `Docs/programme/XBOX-INTEGRATION.md`, what is held in `Docs/programme/XBOX-BUNDLE.md`, the acceptance in `xbox/docs/ACCEPT_GODOT.md`, the texts for
 Charlie in `Docs/xbox/godot-next/` (each on its own session's branch until joined).
 
-**Tested**: `main` before and after the sound went in (`21fb6a4a8`, `e2c7d6537`; the two-console files are those of 0.2.18.0) and the multiplayer branch (`630f564bd`; `bb63735ae`
-changes only a test and a text). Whole games in processes of their own on one Linux machine, with a simulated network. **Not tested by anybody: a real Xbox.**
+## Install candidate
+
+| | |
+| --- | --- |
+| Package | **`Veyrmarch_0.2.51.0_x64.msix`**, 63,385,082 bytes, `main` at `1a765b4f7`, `xbox-native` run 51939016906 |
+| SHA-256 | `0eaf9d694b32faf66212367a9d112275c193cc5fdce51f1efbace0da1c255545` (computed here again from the CI file: the same) |
+| Accepted | By the validation session. `xbox-two-consoles` run 51939858527 passed whole: may it ship, two packages playing together on Windows, update over 0.2.18.0, way back |
+| In it | Sound, crash fixes, controller fix. Not in it: the save fix, the co-op digging fix, caves, chat, "down, not dead" |
+| Next | 0.2.54.0 from `main` at `aee494a9d`, run 51941547443, all its jobs green: also the save fix and the co-op digging fix. 63,390,297 bytes, SHA-256 `356f6ef7f7a3aa8c5cff0c7069b4c12b554013afcb9a4da9be212c29372df4b0`. **Not accepted yet:** it replaces 0.2.51.0 only when the validation session says so |
+
+**No build is confirmed to have started on a real Xbox.** Both consoles take the same package.
 
 ## What stands between Charlie and the evening
 
 | Gap | Owner | Closed by |
 | --- | --- | --- |
-| No start on a real console is confirmed for any build with the crash fixed | Charlie | 0.2.18.0 reaches Hearthfen, or `start.log`, `start-1.log`, `crash.txt` |
-| 0.2.18.0 is silent and lacks the newer crash protection | Crash session (merges), validation, Drive release | The package from `main` with sound and crash fixes, accepted and uploaded. Sound is in `main` since 10:39; the crash fixes were not yet |
-| Both consoles must be on the same home network | Multiplayer | Nothing for tonight: there is no play over the internet |
+| The game file is not in the Drive folder of 0.2.51.0: the connector refuses files this large | Drive release, Charlie | Charlie adds the `.msix` by hand; the hash above must match |
+| No start on a real console is confirmed | Charlie | It reaches Hearthfen, or `start.log`, `start-1.log`, `crash.txt` |
+| Made for one home network | Diagnostics, multiplayer | From two homes only by address, with UDP port 28765 opened by hand on the host's router. Not proven on an Xbox, and not tested here (branch `claude/sharp-fermat-gjchrd`, `76ae2bbb7`) |
 | No voice or text chat in the package | Diagnostics, multiplayer | A phone call meanwhile |
-| The newest multiplayer game (down, not dead; world codes) cannot ship | Characters | Other clothes for the five heroes ("Hold those clothes") |
+| Older packages lie loose in "Ready to Install"; 0.2.7.0 and 0.2.8.0 crash at the start | Charlie | Do not install them. Nobody else can move them |
 
-## What works between two games
+## Tested
 
-`main` and 0.2.18.0, on a good, busy and poor network: join, fight, dig, walk, say goodbye; either side leaves, is cut off, put aside or switched off;
-router off for 15 s. Ten minutes of play: 43 checks, 0 failed, no growing memory. 0.2.18.0 and `main` play together both ways. After a break they are
-together again by themselves, mostly 1 to 6 s after the network is back; the guest keeps trying for 60 s. A switched-off host is noticed after about 10 to 16 s.
+Whole games in processes of their own on one Linux machine, with a simulated network (`tools/two-console-rough`):
 
-Multiplayer branch: the same, and falling and being helped up, interrupted in every way we could think of.
+| Game | Two consoles | Whole suite |
+| --- | --- | --- |
+| `1a765b4f7`, package 0.2.51.0 | 21 network cases: 18 pass, 3 fail one check only for "down, not dead", which `main` does not have. 8 Cookie and camp cases: 5 pass, 3 fail for V3 below | GitHub `godot` #77 green |
+| `7f5fd35f9`, with the save fix | The same 21: the same, and one goodbye of eight lost on the poor network (D1) | GitHub `godot` #83 green |
+| `aee494a9d`, with the co-op digging fix too | The same 21 and 8: as `1a765b4f7` | 10,176 checks, 0 failed here; GitHub `godot` #96 green |
+
+The merges since 0.2.18.0 brought no new two-console fault that we could find.
+
+The save fix, on that last game: 2 visits and 3 crashes while playing (17 checks each), a 0.2.18.0 journey opened (5), and damaged files: whatever is cut
+off, empty or overwritten falls back to the older copy and says so.
+
+Earlier the same day, on `21fb6a4a8`: ten minutes of play, 43 checks, 0 failed, no growing memory. After a break they are together again by themselves, mostly
+1 to 6 s after the network is back; the guest keeps trying for 60 s. A switched-off host is noticed after about 10 to 16 s. The multiplayer branch
+(`630f564bd`): the same, and falling and being helped up, interrupted in every way we could think of.
 
 ## Faults found
 
-None is a reason to hold back a package. "Both" means `main` with 0.2.18.0, and the multiplayer branch. `known` failed for each fault marked * on the
+None is a reason to hold back a package. "Both" means `main` up to `aee494a9d` with 0.2.18.0, and the multiplayer branch. `multiplayer.patch` and `menus.patch` fit the multiplayer branch, not `main`; `camp.patch` fits both. `known` failed for each fault marked * on the
 unchanged multiplayer branch and passed with the suggested change; the whole test suite, 12 Cookie and camp cases and 14 falling cases pass with all changes in.
 
 | | What the player notices | Where | Owner | Suggestion |

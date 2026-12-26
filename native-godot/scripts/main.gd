@@ -8,7 +8,6 @@ const SYSTEMS: Array[String] = [
 	"res://scripts/story/second_bell.gd",
 	"res://scripts/dig/digging.gd",
 	"res://scripts/dig/caves.gd",
-	"res://scripts/story/second_bell.gd",
 ]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and

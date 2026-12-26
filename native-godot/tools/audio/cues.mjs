@@ -159,7 +159,7 @@ export const NOISE_LOOPS = {
 /** Methods of the web engine that make no sound of their own, so that the coverage check knows they were looked at. */
 export const SILENT_METHODS = [
 	"unlock", "setMuted", "setVolume", "setMusicMuted", "soundtrackState", "volume", "setListener", "stepFor", "forgetSteps",
-	"spatialState", "samplesState", "theme", "muted", "musicMuted", "enabled", "footsteps", "tick",
+	"spatialState", "samplesState", "theme", "muted", "musicMuted", "enabled", "footsteps", "tick", "tells",
 ];
 /** Methods covered by something other than one `call` cue. */
 export const METHOD_CUES = {

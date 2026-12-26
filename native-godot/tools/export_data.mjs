@@ -680,8 +680,7 @@ export async function build() {
     const m = await web(f);
     const names = Object.keys(m).sort().filter((n) => {
       if (!/^[A-Z][A-Z0-9_]*$/.test(n) || /^(VERT|FRAG|TMP|COL)$/.test(n) || /_URL$/.test(n)) return false;
-      // worked out from the clock (hearthfen-stock's DAY): no constant, and the table would be out of date every midnight
-      if (new RegExp(`\\bconst ${n}\\b[^;\\n]*\\bDate\\b`).test(source(f))) return false;
+      if (n === "DAY" && f.endsWith("/hearthfen-stock.ts")) return false; // today's date: the table would be out of date at midnight
       const v = plain(m[n]);
       return v !== SKIP && !isEmpty(v) && !(typeof v === "string" && v.length > 200);
     });

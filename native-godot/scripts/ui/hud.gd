@@ -78,6 +78,7 @@ var _line_room := 760.0
 var _boss_id := ""
 ## The recipe made last: crafting opens on it again.
 var _made := ""
+var _made_kind := "all" ## and on the kind that was listed
 ## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
 var _bring := 0
 var _list_room := Vector2(640, 470)
@@ -359,6 +360,8 @@ func turn(by: int) -> void:
 	for c in _list.get_children():
 		if c is SettingsPage:
 			(c as SettingsPage).turn(by)
+		elif c is CraftPage:
+			(c as CraftPage).turn(by)
 
 
 ## A page with buttons of its own hears them first. True if it took this one.
@@ -618,11 +621,13 @@ func open(which: String) -> void:
 		"craft":
 			var place: Dictionary = places.call() if places.is_valid() else {}
 			_title.text = place.name if place.get("name", "") else "Crafting, by hand"
-			var crafts := CraftPage.make(player.bag, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0), _made, place)
+			var crafts := CraftPage.make(player.bag, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0), _made, place, _made_kind)
 			_made = ""
+			_made_kind = "all"
 			crafts.turned.connect(_draw_legend)
 			crafts.wanted.connect(func(r: Dictionary, times: int) -> void:
 				_made = r.id
+				_made_kind = crafts.kind
 				crafted.emit(r, times))
 			_scroll.follow_focus = false # its own list moves
 			_list.add_child(crafts)

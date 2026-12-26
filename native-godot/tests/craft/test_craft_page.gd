@@ -194,3 +194,76 @@ func test_it_fits_a_television_at_every_text_size() -> void:
 				check(l.get_theme_font_size("font_size") >= HudLayout.TEXT, what + "large enough: " + l.text)
 	Settings.reset("Screen")
 	await stop(m)
+
+
+## The kinds over the list, as "All 2" and so on, and the one that is lit.
+func _kinds(m: Main) -> Array:
+	var page: CraftPage = m.hud._list.get_child(0)
+	var says: Array[String] = []
+	var lit := ""
+	for l: Label in page.find_children("*", "Label", true, false):
+		if l.has_meta("kind"):
+			says.append(l.text)
+			if l.get_theme_color("font_color") == Hud.BRIGHT:
+				lit = l.get_meta("kind")
+	return [says, lit]
+
+
+func _listed(m: Main) -> Array[String]:
+	var out: Array[String] = []
+	for b: Button in m.hud._list.find_children("*", "Button", true, false):
+		out.append(b.text.get_slice("\n", 0).get_slice("   ", 0))
+	return out
+
+
+func test_kinds_of_recipe() -> void:
+	var m := await _open({"mat_flint": 4, "mat_wood": 2, "mat_fibre": 6})
+	same(_kinds(m), [["All 2", "Weapons 1", "Consumables 1"], "all"], "what there is to make, by kind, as the web sorts it; a kind with nothing in it is left out")
+	same(_listed(m), ["Stone Knife", "Bandage"], "all of it at first")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	same([_kinds(m)[1], _listed(m), _row()], ["weapons", ["Stone Knife"], "Stone Knife"], "RB turns to the next kind, and its first is lit")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	same([_kinds(m)[1], _listed(m), _row()], ["consumables", ["Bandage"], "Bandage"], "and on")
+	await tap(JOY_BUTTON_A)
+	same([_kinds(m)[1], _row(), m.player.bag.count_of("cons_bandage")], ["consumables", "Bandage", 1], "what is made leaves the page on its kind")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	same(_kinds(m)[1], "all", "after the last comes the first")
+	await tap(JOY_BUTTON_LEFT_SHOULDER)
+	same(_kinds(m)[1], "consumables", "and LB goes back")
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	same(_kinds(m)[1], "all", "opened anew it shows everything")
+	await stop(m)
+
+
+## Turning to a shorter list must not move the page under the player's eyes.
+func test_the_page_stays_as_large_from_kind_to_kind() -> void:
+	var m := await _open({"mat_flint": 9, "mat_wood": 9, "mat_fibre": 9, "mat_stone": 9})
+	await tap(JOY_BUTTON_B)
+	m.player.global_position = GameData.from_web(6.6, 11.6) + Vector3.UP * 0.1
+	await frames(10)
+	for text: int in [80, 100, 140]:
+		Settings.put("hud_scale", text)
+		m.show_screen("craft")
+		await frames(4)
+		check(_kinds(m)[0].size() > 3, "the village's bench has several kinds: %s" % [_kinds(m)[0]])
+		var was := m.hud._panel.get_global_rect()
+		for i in _kinds(m)[0].size():
+			await tap(JOY_BUTTON_RIGHT_SHOULDER)
+			await frames(3)
+			# the largest text may need one more line on the card, and that is not cut off
+			var off := absf(m.hud._panel.get_global_rect().size.y - was.size.y)
+			check(off <= (HudLayout.TEXT if text > 100 else 0), "text %d%%, %s: as large as it was, within %d" % [text, _kinds(m)[1], off])
+			check(m.hud._scroll.get_global_rect().grow(1.0).encloses(get_viewport().gui_get_focus_owner().get_global_rect()), "text %d%%, %s: the lit row is in sight" % [text, _kinds(m)[1]])
+		m.show_screen("")
+	Settings.reset("Screen")
+	await stop(m)
+
+
+## Everything the web game can make has one of its own kinds.
+func test_every_recipe_has_a_kind() -> void:
+	var known: Array = GameData.table("ui_rules").craftCategory.CRAFT_CATS.map(func(c: Array) -> String: return c[0])
+	for list: String in ["recipes", "base_recipes"]:
+		for r: Dictionary in GameData.rows(list):
+			check(CraftPage.kind_of(r) in known and CraftPage.kind_of(r) != "all", "%s: %s" % [r.id, CraftPage.kind_of(r)])
+	same([CraftPage.kind_of({"out": "wpn_iron_pick"}), CraftPage.kind_of({"out": "wpn_graveiron_sword"}), CraftPage.kind_of({"out": "", "improves": {}})], ["tools", "weapons", "structures"], "a pick is a tool, and a better station a structure")

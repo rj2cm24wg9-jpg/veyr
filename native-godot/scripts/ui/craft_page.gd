@@ -1,6 +1,7 @@
 class_name CraftPage
-extends HBoxContainer
-## Crafting, for a stick and two buttons: up and down choose, left and right say how many, A makes them. What it says is the
+extends VBoxContainer
+## Crafting, for a stick and four buttons: up and down choose, left and right say how many, A makes them, LB and RB turn to
+## another kind of thing. What it says is the
 ## web game's (ui/Crafting.tsx). It decides nothing: Main makes the things, by the rules of the bag.
 
 ## So many of this, please.
@@ -13,7 +14,13 @@ const SHORT := Color("d08a60")
 
 var _bag: Inventory
 var _room := Vector2(600, 400)
+## What can be made here, and of it what is listed: one kind, or all.
+var _all: Array[Dictionary] = []
 var _recipes: Array[Dictionary] = []
+var kind := "all"
+var _tabs := HFlowContainer.new()
+var _left := VBoxContainer.new()
+var _plate := PanelContainer.new()
 ## Where this is, as Builder.workplace tells it. Empty: by hand, anywhere.
 var _place: Dictionary = {}
 var _rows: Array[Button] = []
@@ -29,44 +36,100 @@ var _bring := 3
 
 
 ## `lit`: the recipe to stand on, or "" for the first that can be made.
-static func make(bag: Inventory, room: Vector2, lit := "", place := {}) -> CraftPage:
+static func make(bag: Inventory, room: Vector2, lit := "", place := {}, of := "all") -> CraftPage:
 	var p := CraftPage.new()
 	p._bag = bag
 	p._room = room
 	p._place = place
 	for r: Dictionary in place.get("recipes", GameData.rows("recipes")):
 		if r.station == "hand" or place.has("recipes"):
-			p._recipes.append(r)
-	p._at = p._recipes.find_custom(func(r: Dictionary) -> bool: return r.id == lit if lit else p._most(r) > 0)
-	p._at = maxi(p._at, 0)
+			p._all.append(r)
+	p._list(of, lit)
 	return p
+
+
+## What a recipe is sorted under, by the web game's own rule (ui/craftCategory.ts, written out by tools/export_data.mjs).
+static func kind_of(r: Dictionary) -> String:
+	return "structures" if r.has("improves") else GameData.table("craft_kinds").get(r.out, "misc")
+
+
+## The kinds there is something of, in the web's order: [id, name, how many]. An empty one would leave nothing to light.
+func kinds() -> Array:
+	var out := []
+	for c: Array in GameData.table("ui_rules").craftCategory.CRAFT_CATS:
+		var n := _all.size() if c[0] == "all" else _all.filter(func(r: Dictionary) -> bool: return kind_of(r) == c[0]).size()
+		if n:
+			out.append([c[0], c[1], n])
+	return out
+
+
+func turn(by: int) -> void:
+	var all := kinds()
+	if all.size() < 3: # one kind alone is the same as all of it
+		return
+	_list(all[posmod(all.find_custom(func(k: Array) -> bool: return k[0] == kind) + by, all.size())][0])
+	_times = 1
+	_fill()
+
+
+func _list(of: String, lit := "") -> void:
+	kind = of if _all.any(func(r: Dictionary) -> bool: return kind_of(r) == of) else "all"
+	_recipes = _all.filter(func(r: Dictionary) -> bool: return kind == "all" or kind_of(r) == kind)
+	_at = maxi(_recipes.find_custom(func(r: Dictionary) -> bool: return r.id == lit if lit else _most(r) > 0), 0)
 
 
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 14)
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = _room.x * 0.44
+	add_theme_constant_override("separation", 8)
+	_tabs.alignment = FlowContainer.ALIGNMENT_CENTER
+	_tabs.add_theme_constant_override("h_separation", 18)
+	_tabs.add_theme_constant_override("v_separation", 0)
+	add_child(_tabs)
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 14)
+	add_child(both)
+	_left.custom_minimum_size.x = _room.x * 0.44
 	# a bench has more to make than fits: the list moves, and the card beside it stays
 	_scroll.follow_focus = true
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	_scroll.add_child(left)
-	add_child(_scroll)
-	var plate := PanelContainer.new()
-	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# always as tall, so that nothing moves when another row is lit
-	plate.custom_minimum_size.y = minf(_room.y, 290.0)
+	_scroll.add_child(_left)
+	both.add_child(_scroll)
+	_plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(Hud.INK, 0.6)
 	style.border_color = Color(Hud.GOLD, 0.4)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(4)
 	style.set_content_margin_all(10)
-	plate.add_theme_stylebox_override("panel", Plate.of(style))
-	add_child(plate)
+	_plate.add_theme_stylebox_override("panel", Plate.of(style))
+	both.add_child(_plate)
 	_card.add_theme_constant_override("separation", 0)
-	plate.add_child(_card)
+	_plate.add_child(_card)
+	_bag.changed.connect(func() -> void: _stale = true)
+	_fill()
+
+
+## The kinds above and the rows of the one that is lit.
+func _fill() -> void:
+	for old in _tabs.get_children() + _left.get_children():
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	_rows.clear()
+	var room := _room.y
+	var all := kinds()
+	if all.size() > 2:
+		_tabs.add_child(PadGlyph.fixed(Pad.LB, "["))
+		for k: Array in all:
+			var l := Label.new()
+			l.text = "%s %d" % [k[1], k[2]]
+			l.set_meta("kind", k[0])
+			l.add_theme_color_override("font_color", Hud.BRIGHT if k[0] == kind else StepCard.DIM)
+			_tabs.add_child(l)
+		_tabs.add_child(PadGlyph.fixed(5, "]"))
+		room -= _tabs_tall() + 8.0
+	# always as tall, so that nothing moves when another row is lit
+	_plate.custom_minimum_size.y = minf(room, 290.0)
 	for i in _recipes.size():
 		var b := Button.new()
 		b.custom_minimum_size.y = 46
@@ -75,14 +138,34 @@ func _ready() -> void:
 		b.pressed.connect(_press)
 		b.gui_input.connect(_count.bind(b))
 		b.focus_entered.connect(_stand.bind(i))
-		left.add_child(b)
+		_left.add_child(b)
 		_rows.append(b)
 	MenuFocus.chain(_rows)
-	_bag.changed.connect(func() -> void: _stale = true)
 	_draw_page()
-	_scroll.custom_minimum_size.y = minf(_room.y, left.get_combined_minimum_size().y)
+	_scroll.custom_minimum_size.y = minf(room, _left.get_combined_minimum_size().y)
+	# and as tall for a short kind as for all of it
+	if _rows:
+		var gap := _left.get_theme_constant("separation")
+		_plate.custom_minimum_size.y = maxf(_plate.custom_minimum_size.y, minf(room, _all.size() * (_rows[0].get_combined_minimum_size().y + gap) - gap))
+	_bring = 3
 	if _rows:
 		_rows[_at].grab_focus()
+
+
+## How high the kinds stand, on as many lines as they need. They are laid out only later.
+func _tabs_tall() -> float:
+	var x := 0.0
+	var line := 0.0
+	var tall := 0.0
+	for c: Control in _tabs.get_children():
+		var s := c.get_combined_minimum_size()
+		if x > 0.0 and x + s.x > _room.x:
+			tall += line
+			x = 0.0
+			line = 0.0
+		x += s.x + 18.0
+		line = maxf(line, s.y)
+	return tall + line
 
 
 func _process(_dt: float) -> void:

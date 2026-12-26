@@ -304,7 +304,8 @@ func test_he_can_be_beaten() -> void:
 			p.toggle_lock()
 		var winding := b.state in [SliceFoe.TELL, SliceFoe.STRIKE]
 		axis(JOY_AXIS_TRIGGER_LEFT, 1.0 if winding else 0.0)
-		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if far < 2.4 and not winding else 0.0)
+		# pressed anew all the time, as a person does: a press while one is reeling counts for nothing, here as in the web game
+		axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if far < 2.4 and not winding and i % 45 < 36 else 0.0)
 		axis(JOY_AXIS_LEFT_Y, 0.0 if far < 2.2 else -1.0)
 		await get_tree().physics_frame
 	for a: JoyAxis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_LEFT_Y]:

@@ -4,21 +4,24 @@ extends Node
 ##
 ##   godot --headless --path native-godot --fixed-fps 60 res://tests/perf/measure/one_console.tscn -- [what=...] [...]
 ##                     not drawn: how long each frame holds the main thread. Half a minute
+##   what=start        not drawn: only the first of these steps, a few seconds, to be done several times
 ##   what=functions    not drawn: the functions that the longest frame of each step was spent in
 ##   xvfb-run -a -s "-screen 0 2560x1440x24" godot --path native-godot --fixed-fps 60 res://tests/perf/measure/one_console.tscn -- [...]
-##                     drawn, small: programs made for the graphics card and by what, resources, memory
-##   what=places       drawn as large as a console draws: the heaviest view of each place
-##   what=who          drawn, small: whose draw calls and triangles they are at Cookie's ring, the heaviest place
+##                     drawn: programs made for the graphics card and by what, resources, memory
+##   what=places       drawn: draw calls and triangles of each place, looked at the way that asks for the most draw calls
+##   what=who          drawn: whose they are, at Cookie's ring
 ##   more:  preset=performance|balanced|quality   size=2560x1440 (what a Series X draws)   at="Cookie's ring"   out=/a/file.json
 ##
 ## The counts are the same on any card of that kind. The times are this processor's, for scripts, physics and scene: they
 ## compare a run with a run, never with a console. Nothing here says a frame rate.
+## The engine's counters hold one of the two times that it draws whatever is opaque (first for the depth, then in colour).
 ## Not drawn, a frame would be over in a moment, and work given to other threads would come back a dozen frames late, or be
 ## done over again by a main thread that gave up on them. So each frame gets the sixtieth of a second it has on a console.
 ## The game makes its picture smaller and its land coarser when frames are late, which a software card always is. Both are
 ## held still here, so that what is counted is the preset and not the slowness of this machine.
 
 const SMALL := Vector2i(320, 180)
+const LARGE := "1920x1080" ## what a Series S draws
 const FRAME := 1000000 / 60 ## microseconds
 const HILLS := Vector2(12, 150) ## out in the land, on the web game's map
 const MADE: Array[Performance.Monitor] = [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH,
@@ -33,18 +36,18 @@ var _was := 0
 var _from := 0
 var _had := PackedInt32Array([0, 0, 0, 0, 0])
 var _failed := false
+var _coarser := {} ## shape -> whether it has coarser ones for far away
 var main: Main
 
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		_args[a.get_slice("=", 0)] = a.get_slice("=", 1)
-	process_priority = -100000 # first of all, so that what lies between two counts is one frame, whole
-	process_mode = Node.PROCESS_MODE_ALWAYS
 	if _args.get("what", "") == "functions":
 		await _functions()
 		get_tree().quit()
 		return
+	get_tree().process_frame.connect(_lap) # before anything waits for a frame, so it is told of each one first
 	while EngineDebugger.is_active() and not EngineDebugger.is_profiling("servers"):
 		await get_tree().process_frame
 	# never the player's own save and options
@@ -64,13 +67,15 @@ func _ready() -> void:
 	main.world.wilds.governed = false
 	await get_tree().process_frame
 	match _args.get("what", ""):
+		"start":
+			pass
 		"places":
 			await _places()
 		"who":
 			await _who()
 		_:
 			await _route()
-	_end()
+	_begin(OVER)
 	if not EngineDebugger.is_active():
 		_tell()
 	if DirAccess.dir_exists_absolute(_folder):
@@ -93,7 +98,9 @@ func _clock() -> int:
 	return int(f.get_line().get_slice(" ", 0)) / 1000 if f else Time.get_ticks_usec()
 
 
-func _process(_dt: float) -> void:
+## From one frame's beginning to the next one's: its scripts, its picture, and the step of physics after it. A step begins
+## after this, in the same moment, so it has all of its own first frame and nothing of the one before.
+func _lap() -> void:
 	if not _now.is_empty() and not EngineDebugger.is_active(): # watched, the engine's profiler counts
 		_now.cost.append((_clock() - _was) / 1000.0)
 		for i in MADE.size():
@@ -111,6 +118,9 @@ func _rest() -> void:
 	_from = Time.get_ticks_usec()
 
 
+const OVER := "over" ## what is no step any more
+
+
 func _begin(what: String) -> void:
 	_end()
 	print("STEP ", what) # --verbose tells every file that is read: which step it was in is told by this line
@@ -124,6 +134,9 @@ func _end() -> void:
 		return
 	if not _now.cost.is_empty(): # else it was over before a frame was
 		_now.merge(seen())
+		for of in 2:
+			var count: Array = _now[["seen", "shadow"][of]]
+			count[1] = count[1] + _now.missed[of] if _now.has("missed") else null # without that it is too small a number
 		_steps.append(_now)
 	_now = {}
 
@@ -143,6 +156,39 @@ func seen() -> Dictionary:
 	return out
 
 
+## Of a crowd of copies whose shape has coarser ones for far away the engine counts the triangles of one copy only (4.8,
+## render_forward_clustered.cpp, _fill_render_list). This is what it leaves out, seen and in the shadows: each such crowd is
+## taken out of the picture once.
+func _missed(under: Array) -> PackedInt32Array:
+	var out := PackedInt32Array([0, 0])
+	var crowds: Array[MultiMeshInstance3D] = []
+	for n: Node in under:
+		if n is MultiMeshInstance3D:
+			crowds.append(n)
+		crowds.append_array(n.find_children("*", "MultiMeshInstance3D", true, false))
+	crowds = crowds.filter(func(n: MultiMeshInstance3D) -> bool: return n.is_visible_in_tree() and n.multimesh and _has_coarser(n.multimesh.mesh))
+	var last := seen()
+	for n in crowds:
+		n.visible = false
+		await _frames(1)
+		var s := seen()
+		var others := (n.multimesh.instance_count if n.multimesh.visible_instance_count < 0 else n.multimesh.visible_instance_count) - 1
+		out[0] += (last.seen[1] - s.seen[1]) * others
+		out[1] += (last.shadow[1] - s.shadow[1]) * others
+		last = s
+	for n in crowds:
+		n.visible = true
+	await _frames(1)
+	return out
+
+
+func _has_coarser(m: Mesh) -> bool:
+	if not _coarser.has(m):
+		_coarser[m] = range(m.get_surface_count()).any(func(i: int) -> bool:
+			return not RenderingServer.mesh_get_surface(m.get_rid(), i).get("lods", []).is_empty())
+	return _coarser[m]
+
+
 func _tell() -> void:
 	print("%-34s %6s %6s %6s %6s %6s | %4s %4s %4s %4s %4s | %5s %5s %5s %8s %8s | %6s %6s %6s %6s" % [Settings.preset_name(), "frames", "middle", "1 in100", "worst", "all",
 		"2D", "mesh", "surf", "draw", "spec", "seen", "shade", "HUD", "tri seen", "tri shade", "tex MB", "buf MB", "own MB", "nodes"])
@@ -152,12 +198,16 @@ func _tell() -> void:
 		var all := 0.0
 		for v in c:
 			all += v
-		print("%-34s %6d %6.2f %6.2f %6.1f %6.0f | %4d %4d %4d %4d %4d | %5d %5d %5d %8d %8d | %6.0f %6.0f %6.0f %6d" % ([s.name, c.size(), c[c.size() / 2], c[int(c.size() * 0.99)], c[-1], all]
-			+ s.made + [s.seen[0], s.shadow[0], s.hud[0], s.seen[1], s.shadow[1], s.textures_mb, s.buffers_mb, s.static_mb, s.nodes]))
+		print("%-34s %6d %6.2f %6.2f %6.1f %6.0f | %4d %4d %4d %4d %4d | %5d %5d %5d %8s %8s | %6.0f %6.0f %6.0f %6d" % ([s.name, c.size(), c[c.size() / 2], c[int(c.size() * 0.99)], c[-1], all]
+			+ s.made + [s.seen[0], s.shadow[0], s.hud[0], _or_none(s.seen[1]), _or_none(s.shadow[1]), s.textures_mb, s.buffers_mb, s.static_mb, s.nodes]))
 	print("times are milliseconds of this processor; ", "drawn by " + RenderingServer.get_video_adapter_name() if _drawn else "nothing was drawn")
 	if _args.has("out"):
 		var f := FileAccess.open(_args.out, FileAccess.WRITE)
 		f.store_string(JSON.stringify({"preset": Settings.preset_name(), "card": RenderingServer.get_video_adapter_name(), "size": str(get_window().size), "steps": _steps}))
+
+
+func _or_none(n: Variant) -> String:
+	return "-" if n == null else str(int(n))
 
 
 # ------------------------------------------------------------------ playing
@@ -165,6 +215,15 @@ func _tell() -> void:
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+## So many frames, and then a picture. Without a real card a picture of the world can take a second, and only what is counted
+## needs one.
+func _picture(after: int) -> void:
+	get_viewport().disable_3d = true
+	await _frames(after)
+	get_viewport().disable_3d = false
+	await _frames(1)
 
 
 func _axis(a: JoyAxis, value: float) -> void:
@@ -288,6 +347,7 @@ func _route() -> void:
 	for i in 12:
 		_must(p.mine(hill + Vector3(11.5 - i * 0.25, 1.3 + 0.5 * (i % 3), 0.6 * (i % 2)), Vector3.RIGHT).get("changed", false))
 		await _frames(2 if _drawn else 26)
+	await _frames(8) # what the last blows opened is still being made
 	await _step("inside, in first person", 10, func() -> void: p.set_first_person(true))
 	p.set_first_person(false)
 	if p.holding_pick():
@@ -301,6 +361,8 @@ func _route() -> void:
 	_must(p.global_position.distance_to(from) > 3.0)
 	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	Pad.send("sprint", false)
+	if w.site.get("land"):
+		await _below(w.site.get("land"))
 	await _step("Cookie wakes", 24, func() -> void:
 		_put(w.ring + Vector3(0.6, 0.1, 5.5), Vector3.FORWARD)
 		p.hp = p.progress.max_hp())
@@ -320,6 +382,41 @@ func _route() -> void:
 	await _step("a save is written", 4, func() -> bool: return main.save() == OK)
 
 
+## In a game whose land can be dug: the pick in the grass, and the way into the first cave. If a wall of ore shuts it the
+## wall is taken away first. Nothing here is typed, so that a game without them reads this file too.
+func _below(land: Variant) -> void:
+	var p := main.player
+	if not p.holding_pick():
+		p.swap()
+	_begin("digging the grass, twelve blows")
+	var at := p.global_position + p.forward() * 1.4
+	for i in 12:
+		_must(p.mine(at + Vector3.DOWN * (0.1 + i * 0.2), Vector3.UP).get("changed", false))
+		await _frames(2 if _drawn else 26)
+	await _frames(8)
+	p.swap()
+	var cave: Variant = land.of_land().rock().net.live[0]
+	if land.of_land().walls.has(cave.id):
+		land.of_land().break_wall(cave.id)
+	await _step("before a cave", 12, func() -> void:
+		var front: Vector2 = cave.mouth.place(0, -7)
+		_put(Vector3(front.x, 0, front.y), Vector3(cave.mouth.into.x, 0, cave.mouth.into.y)))
+	_begin("walking into the cave")
+	if not _drawn:
+		_axis(JOY_AXIS_LEFT_Y, -1.0)
+	for to: Vector3 in cave.ways[0] + cave.ways[1]:
+		for i in 300:
+			var way := (to - p.global_position) * Vector3(1, 0, 1)
+			if way.length() < 1.1:
+				break
+			p.face(way)
+			if _drawn: # a look at every bend shows what has to be made for the pictures
+				p.global_position = to + Vector3.UP * 0.2
+			await _frames(1)
+	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	_must(main.world.site.call("is_below", p.global_position))
+
+
 # ------------------------------------------------------------------ places
 
 const ROUND := 8 ## ways to look from each place
@@ -332,20 +429,39 @@ func _stood() -> Dictionary[String, Vector3]:
 		"out in the hills": GameData.from_web(HILLS.x, HILLS.y)}
 
 
+## Until the land there is complete, and whatever grows on it.
 func _land(at: Vector3) -> void:
+	get_viewport().disable_3d = true
 	_put(at, Vector3.FORWARD)
 	await _frames(2)
-	await _until(func() -> bool: return main.world.wilds.is_settled, 600)
+	var growing := main.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.has_method("is_settled") or "is_settled" in n)
+	await _until(func() -> bool:
+		return growing.all(func(n: Node) -> bool: return n.call("is_settled") if n.has_method("is_settled") else n.get("is_settled")), 600)
+	if growing.size() > 1:
+		await _frames(20) # trees choose their shape a few at a time
 
 
-## The way to look that asks for the most draw calls. They are the same in a picture of any size, so it is found in a small one.
+## The world is there and the player stands still. The picture stays small, which is quicker, and asks for what a large one
+## does: how coarse a shape may be goes by the size of the picture, everything else is the same.
+func _set_up() -> Vector2i:
+	_begin("the curtain, till it has gone")
+	await _until(func() -> bool:
+		get_viewport().disable_3d = true # which the curtain ends after three frames
+		return main.get_node_or_null("Curtain") == null, 900)
+	main.player.controls = false
+	var size: PackedStringArray = _args.get("size", LARGE).split("x")
+	get_viewport().mesh_lod_threshold = Settings.preset().lod * SMALL.x / float(size[0])
+	return Vector2i(int(size[0]), int(size[1]))
+
+
+## The way to look that asks for the most draw calls.
 func _heaviest(at: Vector3) -> Vector3:
 	var most := 0
 	var way := Vector3.FORWARD
 	for i in ROUND:
 		var to := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / ROUND)
 		_put(at, to)
-		await _frames(3)
+		await _picture(1) # the camera's arm comes round in the step after
 		var s := seen()
 		if s.seen[0] + s.shadow[0] > most:
 			most = s.seen[0] + s.shadow[0]
@@ -353,62 +469,73 @@ func _heaviest(at: Vector3) -> Vector3:
 	return way
 
 
-## What each place asks of the graphics card, once all of its land is there. Triangles follow the size of the picture.
+## What each place asks of the graphics card, once all of its land is there.
 func _places() -> void:
-	await _lifted()
-	main.player.controls = false
-	var size: PackedStringArray = _args.get("size", "1920x1080").split("x")
+	var size := await _set_up()
 	var at := _stood()
 	for place in at:
-		get_window().size = SMALL
 		_begin("finding: " + place)
 		await _land(at[place])
-		var way := await _heaviest(at[place])
-		get_window().size = Vector2i(int(size[0]), int(size[1]))
+		_put(at[place], await _heaviest(at[place]))
+		await _picture(3)
+		get_tree().paused = true # nobody moves while they are counted
 		_begin(place)
-		_put(at[place], way)
-		await _frames(3)
+		await _frames(1)
+		_now.missed = await _missed([main])
+		get_tree().paused = false
+	_begin("a picture as large as that") # for what it is drawn on
+	get_window().size = size
+	await _frames(3)
 
 
-## Whose they are: each part is taken out of the picture in turn, and counted against the picture just before.
+## Whose they are: each part is taken out of the picture in turn, while nobody moves.
 func _who() -> void:
-	await _lifted()
-	main.player.controls = false
+	await _set_up()
+	var place: String = _args.get("at", "Cookie's ring")
+	_begin("who, " + place)
+	await _land(_stood()[place])
+	_put(_stood()[place], await _heaviest(_stood()[place]))
+	await _picture(3)
+	get_tree().paused = true
+	await _frames(1)
 	var parts: Dictionary[String, Array] = {}
 	for from: Node in [main, main.world, main.story]:
 		for n in from.get_children():
 			if (n is Node3D or n is CanvasLayer) and n.visible and not n in [main.world, main.story]:
 				var id: String = (n.get_script() as Script).get_global_name() if n.get_script() else StringName(n.get_class())
 				parts.get_or_add("%s of %s" % [id, from.name], []).append(n)
-	for place: String in [_args.get("at", "Cookie's ring")]:
-		_begin("who, " + place)
-		await _land(_stood()[place])
-		_put(_stood()[place], await _heaviest(_stood()[place]))
-		await _frames(4)
-		var rows: Array[Array] = []
-		for id in parts:
-			var all := seen()
-			for n: Node in parts[id]:
-				n.visible = false
-			await _frames(3)
-			var s := seen()
-			rows.append([all.seen[0] - s.seen[0], all.shadow[0] - s.shadow[0], all.hud[0] - s.hud[0], all.seen[1] - s.seen[1], all.shadow[1] - s.shadow[1], id, parts[id].size()])
-			for n: Node in parts[id]:
-				n.visible = true
-			await _frames(3)
-		rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] + a[1] + a[2] > b[0] + b[1] + b[2])
-		var e := seen()
-		print("WHO %s: seen, shade, HUD, triangles seen, triangles shade" % place)
-		for r in [[e.seen[0], e.shadow[0], e.hud[0], e.seen[1], e.shadow[1], "all of it", 1]] + rows:
-			if r[0] or r[1] or r[2]:
-				print("WHO   %-40s %5d %5d %5d %8d %8d" % (["%s, %d" % [r[5], r[6]]] + r.slice(0, 5)))
+	var all := seen()
+	var missed := await _missed([main])
+	var rows: Array[Array] = []
+	for id in parts:
+		var more := await _missed(parts[id])
+		for n: Node in parts[id]:
+			n.visible = false
+		await _frames(1)
+		var s := seen()
+		rows.append([all.seen[0] - s.seen[0], all.shadow[0] - s.shadow[0], all.hud[0] - s.hud[0], all.seen[1] - s.seen[1] + more[0], all.shadow[1] - s.shadow[1] + more[1], id, parts[id].size()])
+		for n: Node in parts[id]:
+			n.visible = true
+		await _frames(1)
+	var after := seen()
+	var same: bool = after.seen == all.seen and after.shadow == all.shadow # else a difference is somebody's step
+	if not same:
+		print("WHO %s: seen %s and shade %s at first, %s and %s in the end" % [place, all.seen, all.shadow, after.seen, after.shadow])
+	_must(same)
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] + a[1] + a[2] > b[0] + b[1] + b[2])
+	print("WHO %s: seen, shade, HUD, triangles seen, triangles shade" % place)
+	for r in [[all.seen[0], all.shadow[0], all.hud[0], all.seen[1] + missed[0], all.shadow[1] + missed[1], "all of it", 1]] + rows:
+		if r[0] or r[1] or r[2]:
+			print("WHO   %-40s %5d %5d %5d %8d %8d" % (["%s, %d" % [r[5], r[6]]] + r.slice(0, 5)))
+	get_tree().paused = false
 
 
 # --------------------------------------------------------------- functions
 
 ## The route again in a second game, which tells this one by the engine's own profiler what each frame's scripts did. Being
 ## watched makes every call dearer: this says where the time goes, not how much of it there is. "main" is the main thread;
-## the functions are those of all threads together, and the land is made on others.
+## the functions are those of all threads together, and the land is made on others. A function's time has in it whatever script
+## the engine ran for it, a new node's _ready or a signal, so the times of a row overlap.
 func _functions() -> void:
 	var door := TCPServer.new()
 	door.listen(0, "127.0.0.1")
@@ -438,7 +565,8 @@ func _functions() -> void:
 				steps.append({"name": m[2][0], "main": 0.0, "each": {}, "all": {}, "frames": 0})
 			"servers:profile_frame" when not steps.is_empty():
 				_note(steps[-1], m[2], names)
-	print("%-34s %6s   %s" % ["the longest frame of each step", "main", "the functions it was in, ms"])
+	steps = steps.filter(func(s: Dictionary) -> bool: return s.frames > 0 and s.name != OVER)
+	print("%-34s %6s   %s" % ["the longest frame of each step", "main", "the functions it was in, ms: they overlap"])
 	for s in steps:
 		print("%-34s %6.1f   %s" % [s.name, s.main, ",  ".join(_most(s.each, 1.0, 5))])
 	for s in steps:

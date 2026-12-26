@@ -6,7 +6,9 @@ extends Node3D
 var _checks := 0
 var _failed := 0
 var _shots := ""
-var land := CaveLand.new()
+const OpenLand := preload("res://tests/caves/open_land.gd")
+
+var land := CaveLand.new(OpenLand.new(), OpenLand.BOUNDS)
 var stream: LandStream
 var site: LandSite
 var focus := Node3D.new()
@@ -31,6 +33,7 @@ func _ready() -> void:
 		if a.is_absolute_path():
 			_shots = a
 			DirAccess.make_dir_recursive_absolute(a)
+	RenderingServer.render_loop_enabled = false # nothing is drawn but the pictures: without a graphics card that takes minutes
 	add_child(PaintedDusk.new())
 	add_child(focus)
 	add_child(camera)
@@ -41,7 +44,7 @@ func _ready() -> void:
 	add_child(stream)
 	site = LandSite.new(LandField.new(land, 4711), stream)
 	add_child(site)
-	await crag()
+	await mouth()
 	await pit()
 	await away()
 	for f in DirAccess.get_files_at(SaveGame.folder):
@@ -63,10 +66,12 @@ func shot(what: String, from: Vector3, to: Vector3) -> void:
 	if _shots == "":
 		return
 	camera.look_at_from_position(from, to)
+	RenderingServer.render_loop_enabled = true
 	for i in 6:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_shots.path_join(what + ".png"))
+	RenderingServer.render_loop_enabled = false
 
 
 ## How high the ground is where a body would come to rest, or -INF.
@@ -120,17 +125,17 @@ func _pierce(n: MeshInstance3D, x: float, z: float) -> float:
 
 
 ## From far off to right before a mouth: the ground is there all the time.
-func crag() -> void:
+func mouth() -> void:
 	var m := land.mouths[0]
 	var at := Vector3(m.at.x, m.ground, m.at.y) - Vector3(m.into.x, 0, m.into.y) * 8.0
 	focus.global_position = at
 	stream.focus = focus
 	var spots: Array[Vector2] = []
-	for k: Vector2i in land.crags:
+	for k: Vector2i in land.opens:
 		if (Vector2(k) * 8.0 + Vector2.ONE * 4.0).distance_to(m.at) < 40.0:
 			for o: Vector2 in [Vector2(0.1, 0.2), Vector2(3.9, 4.1), Vector2(7.85, 7.9), Vector2(7.2, 0.6)]:
 				var p := Vector2(k) * 8.0 + o
-				if maxf(absf(p.x), absf(p.y)) > WildsShape.INNER: # the village's own floor is not in this scene
+				if not _in_mouth(m, p): # there one looks in under the ground, and there is none
 					spots.append(p)
 	var worst := 0.0
 	var where := Vector2.ZERO
@@ -149,7 +154,7 @@ func crag() -> void:
 				where = p
 			if s == -INF and gap == "":
 				gap = "%s in frame %d" % [p, frames]
-	ok("the crag is handed over", spots.all(func(p: Vector2) -> bool: return site.is_seen(CaveLand.column(p.x, p.y))), "%d frames, %d columns asked for" % [frames, site._left_out.size()])
+	ok("the mound is handed over", spots.all(func(p: Vector2) -> bool: return site.is_seen(CaveLand.column(p.x, p.y))), "%d frames, %d columns asked for" % [frames, site._left_out.size()])
 	ok("and there is always ground to see", gap == "", gap)
 	print("handed over after %d frames; seen ground at most %.2f m from the land's own, at %s" % [frames, worst, where])
 	# the two surfaces are one: along a line over the border of what the rock draws, no step in what is seen or stood on
@@ -158,27 +163,35 @@ func crag() -> void:
 	var step := 0.0
 	var apart := 0.0
 	for i in 400:
-		var p := m.at + m.aside * (-30.0 + i * 0.15) - m.into * 3.5
+		# never right on the line where two chunks meet: a ray has no width and slips between them there
+		var p := m.place(-29.987 + i * 0.15, -2.513)
 		var s := _seen(p.x, p.y)
 		var c := _stood(p.x, p.y)
 		step = maxf(step, absf(s - _land_at(p.x, p.y)))
-		apart = maxf(apart, absf(s - c))
+		if absf(s - c) > apart:
+			apart = absf(s - c)
+			where = p
 	ok("what is seen across the seam is the land's own ground", step < 0.3, step)
-	ok("and what is stood on is what is seen", apart < 0.3, apart)
+	ok("and what is stood on is what is seen", apart < 0.3, "%s at %s" % [apart, where])
 	# the way in is open
-	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.4, 0), at + Vector3(m.into.x * 22.0, 0.4, m.into.y * 22.0), 3)
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.6, 0), at + Vector3(m.into.x * 14.0, -0.6, m.into.y * 14.0), 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	ok("one walks in at the mouth", hit.is_empty() or hit.position.distance_to(q.from) > 13.0, hit)
+	ok("one walks in at the mouth", hit.is_empty() or hit.position.distance_to(q.from) > 11.0, hit)
 	var into := Vector3(m.into.x, 0, m.into.y)
 	var side := Vector3(m.aside.x, 0, m.aside.y)
-	await shot("mouth", at - into * 7.0 + side * 3.0 + Vector3(0, 3.4, 0), at + into * 9.0 + Vector3(0, 2.0, 0))
-	await shot("mouth-far", at - into * 30.0 - side * 14.0 + Vector3(0, 9.0, 0), at + into * 9.0 + Vector3(0, 2.0, 0))
-	await shot("mouth-above", at - into * 6.0 + side * 22.0 + Vector3(0, 24.0, 0), at + into * 6.0)
+	await shot("mouth", at - into * 1.0 + side * 1.0 + Vector3(0, 2.4, 0), at + into * 9.0 + Vector3(0, 1.4, 0))
+	await shot("mouth-far", at - into * 12.0 - side * 9.0 + Vector3(0, 5.0, 0), at + into * 10.0 + Vector3(0, 1.6, 0))
+	await shot("mouth-above", at - into * 2.0 + side * 15.0 + Vector3(0, 15.0, 0), at + into * 12.0)
+
+
+## Where the way in breaks the front of the mound.
+func _in_mouth(m: CaveLand.Mouth, p: Vector2) -> bool:
+	return absf((p - m.at).dot(m.aside)) < 4.0 and absf((p - m.at).dot(m.into)) < 3.5
 
 
 ## Digging down from the grass, far from any cave.
 func pit() -> void:
-	var at := Vector3(152.3, 0, 60.4)
+	var at := Vector3(-152.3, 0, 20.4)
 	at.y = land.height(at.x, at.z)
 	focus.global_position = at + Vector3(0, 0.5, 0)
 	for i in 900:
@@ -228,13 +241,13 @@ func pit() -> void:
 
 ## Walking off and back: the ground is given back to the land and taken again, and never missing.
 func away() -> void:
-	var at := Vector3(152.3, 0, 60.4)
+	var at := Vector3(-152.3, 0, 20.4)
 	at.y = land.height(at.x, at.z)
 	var k := CaveLand.column(at.x, at.z)
 	var gap := ""
 	var lost := false
 	var frames := 0
-	for leg: Array in [[Vector3(150, 0, 0), 160], [Vector3(-150, 0, 0), 160]]:
+	for leg: Array in [[Vector3(150, 0, -40), 160], [Vector3(-150, 0, 40), 160]]:
 		for i in int(leg[1]):
 			focus.global_position += (leg[0] as Vector3) / float(leg[1])
 			focus.global_position.y = land.height(focus.global_position.x, focus.global_position.z) + 0.5

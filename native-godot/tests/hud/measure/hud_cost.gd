@@ -215,7 +215,7 @@ func _name(n: Node) -> String:
 ## frames after it are. `made` is how many programs the graphics card had to be given for it: each can take long on a console.
 func _stalls() -> void:
 	RenderingServer.render_loop_enabled = true
-	var bag := main.player.bag
+	var bag: Inventory = main.player.bag
 	var acts := {}
 	for s in SCREENS:
 		acts[s] = main.show_screen.bind(s)

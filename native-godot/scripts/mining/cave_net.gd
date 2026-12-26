@@ -3,23 +3,28 @@ extends RefCounted
 ## Where the caves of a land run: rooms on their floors and the ways between them, worked out from the seed a cell at a
 ## time and the same every time. It is only a plan: LandRock cuts it out of the rock. Any thread may ask it.
 ##
-## The live game's caves (data/cave_layouts.json) lie behind their mouths. From the last room of each a way goes down to a
-## net under the whole land: on each of five levels a chamber in every 44 m cell, each joined to its neighbour toward the
-## middle, so from any of them there is a way to every other. Some have a second way, so it is no tree to walk back down.
-## A way leads to the next level in the middle cell and in about one of nine others. Where a way crosses a wider hollow
-## under it, its floor stays as a bridge.
+## The live game's caves (data/cave_layouts.json) lie behind their mouths, room for room as they are there. One walks in
+## here instead of being set down inside, so a burrow leads from each mouth to the cave's own door, as long and as far round
+## as the land over it asks. From the last room of each a way goes down to a net under the whole land: on each of five
+## levels a chamber in every 44 m cell, each joined to its neighbour toward the middle, so from any of them there is a way
+## to every other. Some have a second way, so it is no tree to walk back down. A way leads to the next level in the middle
+## cell and in about one of nine others. Where a way crosses a wider hollow under it, its floor stays as a bridge.
 
 const CELL := 44.0
-const CELLS := 10 ## chambers from the middle to each side
 const LEVELS := 5
 const LEVEL := 22.5 ## from one level's floors to the next one's
-const TOP := -20.0 ## the highest floor of the first level: its roofs stay under Hearthfen's own ground
+const TOP := -21.5 ## the highest floor of the first level: its roofs stay under the floors of the live caves
 const STEEP := 0.5 ## metres down for each metre along
 const SILL := 1.0 ## how far past a room's wall a way stays level, so two that leave it side by side have parted by then
 const CLEAR := 4.8 ## how far apart two ways stay where one runs over the other
-const EDGE := 462.0
-const SCALE := 1.25 ## the live caves' rooms stand this much farther apart here, to leave room for the slopes between
-const COVER := 3.5 ## rock wanted over a live cave's room
+const SIDE := 27.0 ## how far a chamber's cell keeps from the land's end
+const COVER := 2.5 ## rock wanted over a live cave's room
+const THIN := 1.2 ## and over the burrow that leads to it
+const APART := 12.0 ## rock wanted between two live caves
+const FALL := 0.055 ## how much the floor of a live cave sinks with each metre, where nothing asks for more
+const HEADROOM := 4.6 ## in its ways
+const BURROW := 3.8 ## and in the burrow
+const HULL := 3.0 ## how much rock round a cave belongs to it
 
 enum { OPEN, PILLAR, WAY, PLUG, SEAM }
 
@@ -29,9 +34,15 @@ class Room:
 	var at := Vector3.ZERO ## the middle of its floor
 	var r := 5.0
 	var cap := 5.0 ## how high its roof stands
-	var lobes := Vector2.ZERO ## so that none is quite round
+	var lobes := Vector3.ZERO ## so that none is quite round
+	var turned := 0.0 ## which way its own x runs
+	var pool := 0.0 ## how deep the basin in its floor is
 	var role := "chamber"
 	var level := -1 ## which level of the net it is on; the live caves lie above them
+
+	## How far its wall is from its middle on one side.
+	func wide(side: float) -> float:
+		return CaveNet.wall(r, lobes, side - turned)
 
 
 class Shape:
@@ -43,7 +54,9 @@ class Shape:
 	var turn_b := Vector2.ZERO
 	var w := 1.0 ## a room's radius, or half a way's width
 	var cap := 3.0
-	var lobes := Vector2.ZERO
+	var lobes := Vector3.ZERO
+	var turned := 0.0
+	var pool := 0.0
 	var ore := 0
 	var lo := Vector3.ZERO
 	var hi := Vector3.ZERO
@@ -63,26 +76,59 @@ class Live:
 	extends RefCounted
 	var id := ""
 	var mouth: CaveLand.Mouth
+	var at := Vector2.ZERO ## its door, where its own plan begins
+	var into := Vector2.ZERO
+	var aside := Vector2.ZERO
 	var rooms: Array[Room] = []
-	var ways: Array[PackedVector3Array] = []
+	var ways: Array[PackedVector3Array] = [] ## first the burrow, then its own, then the way down to the net
+	var own := 0 ## how many of them are the cave's own
 	var last: Room ## where the way down begins
-	var stopped := -1 ## the way that earth stops up
 	var finds: Array[Dictionary] = [] ## {id, kind, at, loot, text}
 	var spawns: Array[Dictionary] = [] ## {key, kind, at}
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+
+	## A place of its plan (x aside, z inward) in the world.
+	func place(x: float, z: float) -> Vector2:
+		return at + aside * x + into * z
+
+	## Is a place in the cave or in the rock that is its wall?
+	func holds(p: Vector3) -> bool:
+		if p.x < lo.x or p.y < lo.y or p.z < lo.z or p.x > hi.x or p.y > hi.y or p.z > hi.z:
+			return false
+		var flat := Vector2(p.x, p.z)
+		for r in rooms:
+			var up := p.y - r.at.y
+			if up > -HULL and up < r.cap + HULL and flat.distance_to(Vector2(r.at.x, r.at.z)) < r.r * 1.2 + HULL:
+				return true
+		for w in ways.slice(0, own):
+			for i in range(1, w.size()):
+				var q := Geometry3D.get_closest_point_to_segment(p, w[i - 1], w[i])
+				if p.y - q.y > -HULL and p.y - q.y < HEADROOM + HULL and flat.distance_to(Vector2(q.x, q.z)) < 2.0 + HULL:
+					return true
+		return false
 
 
 var world_seed: int
 var live: Array[Live] = []
+var cells := Rect2i() ## which chambers there are: the first, and how many each way
+var _edge := Rect2() ## no way leaves this
 var _fixed: Array[Shape] = []
 var _cells: Dictionary[Vector3i, Cell] = {}
 var _downs: Dictionary[Vector3i, PackedVector3Array] = {}
 var _lock := Mutex.new()
 
 
-func _init(p_seed: int, land: CaveLand) -> void:
+func _init(p_seed: int, land: CaveLand, holds: LandHolds = null) -> void:
 	world_seed = p_seed
+	_edge = land.bounds.grow(-18.0)
+	var first := Vector2i(((land.bounds.position + Vector2.ONE * SIDE) / CELL).ceil())
+	cells = Rect2i(first, Vector2i(((land.bounds.end - Vector2.ONE * SIDE) / CELL).floor()) - first + Vector2i.ONE)
 	for m in land.mouths:
-		live.append(_live(m, land))
+		live.append(_live(m, land, holds))
+	# only when all of them have their places: a way down keeps clear of the others too
+	for l in live:
+		_join(l)
 
 
 ## 0 to 1, always the same for the same place and question.
@@ -101,12 +147,13 @@ func cell(at: Vector3i) -> Cell:
 	return found
 
 
-static func in_net(at: Vector3i) -> bool:
-	return absi(at.x) <= CELLS and absi(at.z) <= CELLS and at.y >= 0 and at.y < LEVELS
+func in_net(at: Vector3i) -> bool:
+	return cells.has_point(Vector2i(at.x, at.z)) and at.y >= 0 and at.y < LEVELS
 
 
-static func cell_of(where: Vector3) -> Vector3i:
-	return Vector3i(clampi(roundi(where.x / CELL), -CELLS, CELLS), clampi(floori((TOP + 10.0 - where.y) / LEVEL), 0, LEVELS - 1), clampi(roundi(where.z / CELL), -CELLS, CELLS))
+func cell_of(where: Vector3) -> Vector3i:
+	return Vector3i(clampi(roundi(where.x / CELL), cells.position.x, cells.end.x - 1), clampi(floori((TOP + 10.0 - where.y) / LEVEL), 0, LEVELS - 1),
+			clampi(roundi(where.z / CELL), cells.position.y, cells.end.y - 1))
 
 
 ## Everything that is cut inside a box.
@@ -120,8 +167,8 @@ func near(lo: Vector3, hi: Vector3) -> Array[Shape]:
 		var floor_ := TOP - LEVEL * level
 		if lo.y > floor_ + 14.0 or hi.y < floor_ - LEVEL - 6.0:
 			continue
-		for z in range(maxi(mid.y - 2, -CELLS), mini(mid.y + 2, CELLS) + 1):
-			for x in range(maxi(mid.x - 2, -CELLS), mini(mid.x + 2, CELLS) + 1):
+		for z in range(maxi(mid.y - 2, cells.position.y), mini(mid.y + 3, cells.end.y)):
+			for x in range(maxi(mid.x - 2, cells.position.x), mini(mid.x + 3, cells.end.x)):
 				var c := cell(Vector3i(x, level, z))
 				if _meet(c.lo, c.hi, lo, hi):
 					for s in c.shapes:
@@ -147,7 +194,10 @@ func room(at: Vector3i) -> Room:
 		r.role = "great"
 		r.r = 12.5 + 3.5 * _dice(at, 6)
 		r.cap = 9.0 + 3.0 * _dice(at, 7)
-	r.lobes = Vector2(_dice(at, 8), _dice(at, 9)) * TAU
+	r.lobes = Vector3(_dice(at, 8), _dice(at, 9), _dice(at, 13)) * TAU
+	var side := Vector2.ONE * (r.r * 1.21 + 4.0 - 18.0)
+	r.at.x = clampf(r.at.x, _edge.position.x + side.x, _edge.end.x - side.x)
+	r.at.z = clampf(r.at.z, _edge.position.y + side.y, _edge.end.y - side.y)
 	return r
 
 
@@ -197,7 +247,7 @@ func _make(at: Vector3i) -> Cell:
 	if has_way_down(at):
 		c.ways.append(_down(at))
 	for i in c.ways.size():
-		_cut_way(c.ways[i], 1.5 + 1.0 * _dice(at, 34 + i), 2.9 + 1.2 * _dice(at, 37 + i), c.shapes)
+		_cut_way(c.ways[i], 1.5 + 1.0 * _dice(at, 34 + i), 3.4 + 1.4 * _dice(at, 37 + i), c.shapes)
 	for s in c.shapes:
 		c.lo = c.lo.min(s.lo)
 		c.hi = c.hi.max(s.hi)
@@ -257,10 +307,10 @@ static func _leaves(way: PackedVector3Array) -> float:
 
 
 ## A way between two rooms that need not lie far enough apart for it: a loop or a bend, which swings out as far as it must
-## to come down gently. It keeps apart from itself, from the ways both rooms have, given from the room outward, and from
-## `others`.
+## to come down gently. It keeps apart from itself, from the ways both rooms have, given from the room outward, from
+## `others` and from `rooms`.
 func _round(a: Room, b: Room, from_a: Array[PackedVector3Array], from_b: Array[PackedVector3Array], at: Vector3i, n: int,
-		others := PackedVector3Array()) -> PackedVector3Array:
+		others := PackedVector3Array(), rooms: Array[Room] = []) -> PackedVector3Array:
 	var p := _flat(a.at)
 	var q := _flat(b.at)
 	var to := (q - p).angle()
@@ -283,23 +333,24 @@ func _round(a: Room, b: Room, from_a: Array[PackedVector3Array], from_b: Array[P
 	var need := absf(a.at.y - b.at.y) / STEEP + a.r + b.r + 2.0 * SILL + 2.0
 	var best := PackedVector3Array()
 	var most := -INF
-	for t: Array in tries:
-		var low := 6.0
-		var high := 90.0
-		for i in 9:
-			var arm := (low + high) / 2.0
-			if _length(_swing(p, q, t[1], t[2], arm, 12)) < need:
-				low = arm
-			else:
-				high = arm
-		var pieces := maxi(4, roundi(_length(_swing(p, q, t[1], t[2], high, 24)) / 5.0))
-		var way := graded(_swing(p, q, t[1], t[2], high, pieces), a, b)
-		var free := _free(way, others, most)
-		if free > most:
-			most = free
-			best = way
-		if free >= CLEAR:
-			break
+	for wider: float in [1.0, 1.3, 1.7]:
+		for t: Array in tries:
+			var low := 6.0
+			var high := 90.0
+			for i in 9:
+				var arm := (low + high) / 2.0
+				if _length(_swing(p, q, t[1], t[2], arm, 12)) < need * wider:
+					low = arm
+				else:
+					high = arm
+			var pieces := maxi(4, roundi(_length(_swing(p, q, t[1], t[2], high, 24)) / 5.0))
+			var way := graded(_swing(p, q, t[1], t[2], high, pieces), a, b)
+			var free := _free(way, others, most, rooms, a, b)
+			if free > most:
+				most = free
+				best = way
+			if free >= CLEAR:
+				return best
 	return best
 
 
@@ -319,11 +370,11 @@ static func _beads(way: PackedVector3Array) -> PackedVector3Array:
 	return out
 
 
-## How far a way keeps from itself and from others where one would cut into the other's floor or roof; less than nothing
-## outside the land. It stops as soon as it is no better than `enough`.
-static func _free(way: PackedVector3Array, others: PackedVector3Array, enough: float) -> float:
+## How far a way keeps from itself, from others and from rooms where one would cut into the other's floor or roof; less than
+## nothing outside the land. It stops as soon as it is no better than `enough`. `a` and `b` are the rooms it joins.
+func _free(way: PackedVector3Array, others: PackedVector3Array, enough: float, rooms: Array[Room] = [], a: Room = null, b: Room = null) -> float:
 	for p in way:
-		if maxf(absf(p.x), absf(p.z)) > EDGE:
+		if not _edge.has_point(Vector2(p.x, p.z)):
 			return -1.0
 	var line := _beads(way)
 	var least := CLEAR + 1.0
@@ -339,6 +390,12 @@ static func _free(way: PackedVector3Array, others: PackedVector3Array, enough: f
 			var down := absf(p.y - o.y)
 			if down < 5.5 and down > 0.9:
 				least = minf(least, Vector2(p.x - o.x, p.z - o.z).length())
+		for r in rooms:
+			var up := p.y - r.at.y
+			# on its way out of its own rooms it does pass them
+			if up < -5.5 or up > r.cap + 1.0 or r == a and i * 2.5 < r.r + 8.0 or r == b and (line.size() - i) * 2.5 < r.r + 8.0:
+				continue
+			least = minf(least, Vector2(p.x - r.at.x, p.z - r.at.z).length() - r.r * 1.2 - 1.1 + 1.3)
 		if least <= enough:
 			break
 	return least
@@ -389,6 +446,17 @@ static func graded(line: Array[Vector2], a: Room, b: Room) -> PackedVector3Array
 
 # ------------------------------------------------------------------ the shapes that are cut
 
+## The live game's walls (web/src/game/data/caves.ts, wobble): how far a room's wall is from its middle at an angle of its own.
+static func wall(r: float, lobes: Vector3, side: float) -> float:
+	return r * (1.0 + 0.1 * sin(3.0 * side + lobes.x) + 0.07 * sin(5.0 * side + lobes.y) + 0.04 * sin(8.0 * side + lobes.z))
+
+
+## And its roofs (web/src/game/world/caveField.ts, vault): how high one stands `in_` metres in from the wall. The walls rise
+## fast, then the vault flattens under its cap; less than nothing where the wall has met the floor.
+static func roof(in_: float, cap: float) -> float:
+	return 1.7 + 1.55 * in_ if in_ <= 0.0 else 1.7 + (cap - 1.7) * (1.0 - exp(-in_ / maxf(0.6, cap * 0.32)))
+
+
 static func _shape(kind: int, a: Vector3, b: Vector3, w: float, cap: float) -> Shape:
 	var s := Shape.new()
 	s.kind = kind
@@ -396,7 +464,7 @@ static func _shape(kind: int, a: Vector3, b: Vector3, w: float, cap: float) -> S
 	s.b = b
 	s.w = w
 	s.cap = cap
-	var wide := w * 1.2 + 1.2
+	var wide := w * 1.21 + 1.7
 	s.lo = a.min(b) - Vector3(wide, 1.2, wide)
 	s.hi = a.max(b) + Vector3(wide, cap + 1.2, wide)
 	return s
@@ -405,6 +473,9 @@ static func _shape(kind: int, a: Vector3, b: Vector3, w: float, cap: float) -> S
 static func _cut_room(r: Room, into: Array[Shape]) -> void:
 	var s := _shape(OPEN, r.at, r.at, r.r, r.cap)
 	s.lobes = r.lobes
+	s.turned = r.turned
+	s.pool = r.pool
+	s.lo.y -= r.pool
 	into.append(s)
 
 
@@ -424,58 +495,189 @@ static func _cut_way(pts: PackedVector3Array, w: float, cap: float, into: Array[
 
 # ------------------------------------------------------------------ the live game's caves
 
-func _live(m: CaveLand.Mouth, land: CaveLand) -> Live:
+func _live(m: CaveLand.Mouth, land: CaveLand, holds: LandHolds) -> Live:
 	var plan: Dictionary = GameData.table("cave_layouts")[m.id]
+	var out: Live
+	var least := INF
+	# the least turn that brings all of it under this land, and under nothing that must stay whole
+	for i in 25:
+		var turn := deg_to_rad(15.0 * ((i + 1) >> 1) * (1.0 if i & 1 else -1.0))
+		var l := _lay_out(m, plan, turn, land)
+		var wrong := _misfit(l, plan, land, holds)
+		if wrong + 0.001 * i < least:
+			least = wrong + 0.001 * i
+			out = l
+		if wrong == 0.0:
+			break
+	_cut_way(out.ways[0], 2.0, BURROW, _fixed)
+	for i in range(1, out.ways.size()):
+		var t: Dictionary = plan.tunnels[i]
+		_cut_way(out.ways[i], maxf(1.2, t.w), 3.4 if t.crawl else HEADROOM, _fixed)
+	for r in out.rooms:
+		_cut_room(r, _fixed)
+		out.lo = out.lo.min(r.at - Vector3(r.r * 1.2, 0, r.r * 1.2) - Vector3.ONE * HULL)
+		out.hi = out.hi.max(r.at + Vector3(r.r * 1.2, r.cap, r.r * 1.2) + Vector3.ONE * HULL)
+	out.own = out.ways.size()
+	for w in out.ways:
+		for p in w:
+			out.lo = out.lo.min(p - Vector3.ONE * (HULL + 2.0))
+			out.hi = out.hi.max(p + Vector3(2.0, HEADROOM, 2.0) + Vector3.ONE * HULL)
+	for s: Dictionary in plan.seams:
+		if s.ore == "stone":
+			continue # as all of the rock is
+		var r := _room_of(out, plan, s.x, s.z)
+		# into the wall, at the height of a swing
+		var side := out.place(s.x, s.z) - _flat(r.at)
+		var p := _flat(r.at) + side.normalized() * (r.wide(side.angle()) + 0.3)
+		_ball(SEAM, Vector3(p.x, r.at.y + 1.3, p.y), 1.5, DeepRock.ORE.find_key(s.ore))
+	for f: Dictionary in plan.finds:
+		out.finds.append({"id": f.id, "kind": f.kind, "at": _spot(out, plan, f.x, f.z), "loot": f.get("loot", []), "text": f.text})
+	for s: Dictionary in plan.spawns:
+		out.spawns.append({"key": s.key, "kind": s.kind, "at": _spot(out, plan, s.x, s.z)})
+	return out
+
+
+## The cave with its burrow turned so far round, no longer than it must be for every room to lie under enough rock.
+func _lay_out(m: CaveLand.Mouth, plan: Dictionary, turn: float, land: CaveLand) -> Live:
 	var out := Live.new()
 	out.id = m.id
 	out.mouth = m
+	out.into = m.into.rotated(turn)
+	out.aside = m.aside.rotated(turn)
+	var first: Dictionary = plan.rooms[0]
+	var below := _below(plan)
+	var line: Array[Vector2] = []
+	var deep := 0.0
+	var run := 0.0
+	for long in range(8, 31):
+		line = [m.at]
+		var p := m.at
+		var to := m.into
+		for i in long * 2:
+			var d := (i + 0.5) * 0.5
+			if d > 3.0 and d < long - 1.0:
+				to = to.rotated(turn / (long - 4.0) * 0.5)
+			p += to * 0.5
+			if i % 3 == 2 or i == long * 2 - 1:
+				line.append(p)
+		out.at = p
+		run = long + first.z - first.r - 2.0 * SILL
+		# the ground over a room says how low its floor must lie, and the ways to it how much of that the first may leave to them
+		deep = 1.0
+		for i in plan.rooms.size():
+			var row: Dictionary = plan.rooms[i]
+			deep = maxf(deep, m.ground - (_lowest(land, out.place(row.x, row.z), row.r) - COVER - maxf(row.cap, HEADROOM)) - below[i])
+		if deep <= STEEP * run:
+			# and nowhere thin over the way there
+			var gone := 0.0
+			for i in range(1, line.size()):
+				gone += line[i].distance_to(line[i - 1])
+				if gone > 3.0:
+					deep = maxf(deep, (m.ground - land.height(line[i].x, line[i].y) + BURROW + THIN) * run / (gone - SILL))
+			break
+	deep = minf(deep, STEEP * run)
 	for row: Dictionary in plan.rooms:
 		var r := Room.new()
-		var p := m.place(row.x * SCALE, row.z * SCALE)
+		var p := out.place(row.x, row.z)
 		r.at = Vector3(p.x, 0, p.y)
 		r.r = row.r
-		r.cap = row.cap
-		r.lobes = Vector2(row.wall_phase[0], row.wall_phase[1])
+		r.cap = maxf(row.cap, HEADROOM)
+		r.lobes = Vector3(row.wall_phase[0], row.wall_phase[1], row.wall_phase[2])
+		r.turned = out.aside.angle()
+		r.pool = 0.55 if row.role == "lake" or row.role == "falls" else 0.0
 		r.role = row.role
 		out.rooms.append(r)
-	var first := out.rooms[0]
-	first.at.y = m.ground - 1.0
-	first.cap = minf(first.cap, 4.3)
-	# in from the grass
-	var out_there := m.at - m.into * 6.0
-	var sill := m.at
-	out.ways.append(PackedVector3Array([Vector3(out_there.x, m.ground, out_there.y), Vector3(sill.x, m.ground, sill.y), first.at]))
-	_cut_way(out.ways[0], 2.1, 3.4, _fixed)
+	var sill := Room.new()
+	sill.at = Vector3(m.at.x, m.ground, m.at.y)
+	sill.r = 0.0
+	_settle(out.rooms[0], m.ground - deep, land)
+	line.append(_flat(out.rooms[0].at))
+	var burrow := graded(line, sill, out.rooms[0])
+	var before := m.place(0, -2)
+	burrow.insert(0, Vector3(before.x, m.ground, before.y))
+	out.ways.append(burrow)
+	out.last = out.rooms[0]
 	for t: Dictionary in plan.tunnels.slice(1):
-		var line: Array[Vector2] = []
-		for p: Array in t.pts:
-			line.append(m.place(p[0] * SCALE, p[1] * SCALE))
-		var a := _room_at(plan, out, t.pts[0])
-		var b := _room_at(plan, out, t.pts[-1])
-		if t.crawl:
-			line[0] = Vector2(a.at.x, a.at.z)
-			line[-1] = Vector2(b.at.x, b.at.z)
-		_sink(a, b, line, land)
-		var way := graded(line, a, b)
-		out.ways.append(way)
-		if t.crawl:
-			# nobody was meant to find it: loose earth stops it up
-			out.stopped = out.ways.size() - 1
-			_cut_way(way, 1.25, 2.5, _fixed)
-			var from := Vector2(a.at.x, a.at.z)
-			var plug := from.move_toward(line[-1], a.r + 2.6)
-			var s := _shape(PLUG, Vector3(plug.x, a.at.y + 1.0, plug.y), Vector3.ZERO, 2.2, 0.0)
-			s.b = s.a
-			s.lo = s.a - Vector3.ONE * 2.4
-			s.hi = s.a + Vector3.ONE * 2.4
-			_fixed.append(s)
-		else:
-			_cut_way(way, maxf(1.6, t.w), 3.1, _fixed)
-			if out.last == null or not plan.rooms[out.rooms.find(b)].branch:
-				out.last = b
-	for r in out.rooms:
-		_cut_room(r, _fixed)
-	# down to the net
+		var a := out.rooms[_index_of(plan, t.pts[0][0], t.pts[0][1])]
+		var b := out.rooms[_index_of(plan, t.pts[-1][0], t.pts[-1][1])]
+		var way: Array[Vector2] = []
+		for p in _middle(plan, t):
+			way.append(out.place(p.x, p.y))
+		# as deep as the live game's, or deeper where the ground over it asks for it, but never too steep
+		var low := _lowest(land, _flat(b.at), b.r) - COVER - b.cap
+		_settle(b, maxf(minf(a.at.y - FALL * _length(way), low), a.at.y - _drop(plan, t)), land)
+		out.ways.append(graded(way, a, b))
+		if not plan.rooms[out.rooms.find(b)].branch:
+			out.last = b
+	return out
+
+
+## Lays a room's floor, and its roof as high as the ground over it lets it be.
+static func _settle(r: Room, floor_: float, land: CaveLand) -> void:
+	r.at.y = floor_
+	r.cap = clampf(_lowest(land, _flat(r.at), r.r) - COVER - floor_, 3.2, r.cap)
+
+
+## The line of a cave's way in its own plan, from the middle of one room to the middle of the next: a crawl goes only from
+## wall to wall there, and here its floor must be level in both.
+static func _middle(plan: Dictionary, t: Dictionary) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for p: Array in t.pts:
+		out.append(Vector2(p[0], p[1]))
+	if t.crawl:
+		var a: Dictionary = plan.rooms[_index_of(plan, t.pts[0][0], t.pts[0][1])]
+		var b: Dictionary = plan.rooms[_index_of(plan, t.pts[-1][0], t.pts[-1][1])]
+		out = [Vector2(a.x, a.z), out[0], out[-1], Vector2(b.x, b.z)]
+	return out
+
+
+## How much deeper the far end of a way may lie than its near one.
+static func _drop(plan: Dictionary, t: Dictionary) -> float:
+	var a: Dictionary = plan.rooms[_index_of(plan, t.pts[0][0], t.pts[0][1])]
+	var b: Dictionary = plan.rooms[_index_of(plan, t.pts[-1][0], t.pts[-1][1])]
+	return STEEP * maxf(2.0, _length(_middle(plan, t)) - a.r - b.r - 2.0 * SILL)
+
+
+## How much deeper than the first room each may lie.
+static func _below(plan: Dictionary) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(plan.rooms.size())
+	for t: Dictionary in plan.tunnels.slice(1):
+		out[_index_of(plan, t.pts[-1][0], t.pts[-1][1])] = out[_index_of(plan, t.pts[0][0], t.pts[0][1])] + _drop(plan, t)
+	return out
+
+
+## How badly a cave lies: metres past the land's end, places under ground that is kept whole all the way down, what its
+## roofs lost, how far it comes down among the net's chambers, and how much too near another cave it is.
+func _misfit(l: Live, plan: Dictionary, land: CaveLand, holds: LandHolds) -> float:
+	var wrong := 0.0
+	var inner := land.bounds.grow(-8.0)
+	for i in l.rooms.size():
+		var r := l.rooms[i]
+		var p := _flat(r.at)
+		var past := (p - p.clamp(inner.position + Vector2.ONE * r.r, inner.end - Vector2.ONE * r.r)).length()
+		wrong += past + maxf(0.0, float(plan.rooms[i].cap) - 1.0 - r.cap) + maxf(0.0, TOP + 7.0 - r.at.y)
+		for k in 9:
+			var q := p + (Vector2.from_angle(TAU * k / 8.0) * (r.r + 1.0) if k < 8 else Vector2.ZERO)
+			if holds and holds.deep(q) >= LandHolds.ALL:
+				wrong += 1.0
+		for other in live:
+			for o in other.rooms:
+				wrong += maxf(0.0, APART - p.distance_to(_flat(o.at)) + 1.2 * (r.r + o.r))
+	return wrong
+
+
+## The lowest ground over a round place.
+static func _lowest(land: CaveLand, p: Vector2, r: float) -> float:
+	var low := land.height(p.x, p.y)
+	for i in 12:
+		var q := p + Vector2.from_angle(TAU * i / 12.0) * r
+		low = minf(low, land.height(q.x, q.y))
+	return low
+
+
+## The way from a cave's last room down to the nearest chamber of the net.
+func _join(out: Live) -> void:
 	var home := cell_of(out.last.at)
 	home.y = 0
 	var best := home
@@ -499,43 +701,36 @@ func _live(m: CaveLand.Mouth, land: CaveLand) -> Live:
 					around.append_array(_beads(w))
 				if has_way_down(other):
 					around.append_array(_beads(_down(other)))
-	out.ways.append(_round(out.last, room(best), taken, _level_ways(best), home, 60, around))
-	_cut_way(out.ways[-1], 1.8, 3.2, _fixed)
-	for s: Dictionary in plan.seams:
-		if s.ore != "stone":
-			var at := _spot(plan, out, s.x, s.z)
-			var r: Room = at[1]
-			# into the wall, at the height of a swing
-			var way_out: Vector3 = (at[0] - r.at)
-			var seam := _shape(SEAM, r.at + way_out.normalized() * (r.r + 0.3) + Vector3(0, 1.4, 0), Vector3.ZERO, 1.5, 0.0)
-			seam.b = seam.a
-			seam.lo = seam.a - Vector3.ONE * 2.2
-			seam.hi = seam.a + Vector3.ONE * 2.2
-			seam.ore = DeepRock.ORE.find_key(s.ore)
-			_fixed.append(seam)
-	for f: Dictionary in plan.finds:
-		out.finds.append({"id": f.id, "kind": f.kind, "at": _spot(plan, out, f.x, f.z)[0], "loot": f.get("loot", []), "text": f.text})
-	for s: Dictionary in plan.spawns:
-		out.spawns.append({"key": s.key, "kind": s.kind, "at": _spot(plan, out, s.x, s.z)[0]})
-	return out
+	var rooms: Array[Room] = []
+	for l in live:
+		rooms.append_array(l.rooms)
+		for w in l.ways:
+			if l != out or not w in taken and _back(w) not in taken:
+				around.append_array(_beads(w))
+	var down := _round(out.last, room(best), taken, _level_ways(best), home, 60, around, rooms)
+	out.ways.append(down)
+	_cut_way(down, 1.8, 3.6, _fixed)
+	if GameData.table("caves")[out.id].has("vein"):
+		# an ore wall shuts its mouth: from below it is shut as well, by rock that wants the same pick
+		var gone := 0.0
+		for i in range(1, down.size()):
+			var step := down[i].distance_to(down[i - 1])
+			if gone + step > out.last.r + 4.0:
+				_ball(PLUG, down[i - 1].lerp(down[i], (out.last.r + 4.0 - gone) / step) + Vector3.UP * 1.2, 3.2, DeepRock.DUSKQUARTZ)
+				break
+			gone += step
 
 
-## How deep the next room lies: under enough rock, but no deeper than the slope to it allows.
-static func _sink(a: Room, b: Room, line: Array[Vector2], land: CaveLand) -> void:
-	var run := _length(line) - a.r - b.r - 2.0 * SILL
-	var ground := land.height(b.at.x, b.at.z)
-	for i in 12:
-		var p := Vector2(b.at.x, b.at.z) + Vector2.from_angle(TAU * i / 12.0) * b.r
-		ground = minf(ground, land.height(p.x, p.y))
-	b.at.y = clampf(minf(a.at.y - 1.0, ground - COVER - b.cap), a.at.y - STEEP * maxf(run, 2.0), a.at.y)
-	b.cap = clampf(ground - COVER - b.at.y, 3.2, b.cap)
+func _ball(kind: int, at: Vector3, r: float, ore: int) -> void:
+	var s := _shape(kind, at, at, r, 0.0)
+	s.lo = at - Vector3.ONE * (r + 0.7)
+	s.hi = at + Vector3.ONE * (r + 0.7)
+	s.ore = ore
+	_fixed.append(s)
 
 
-static func _room_at(plan: Dictionary, of: Live, p: Array) -> Room:
-	return of.rooms[_nearest(plan, p[0], p[1])]
-
-
-static func _nearest(plan: Dictionary, x: float, z: float) -> int:
+## The room a place of a plan belongs to.
+static func _index_of(plan: Dictionary, x: float, z: float) -> int:
 	var best := 0
 	var near_ := INF
 	for i in plan.rooms.size():
@@ -547,12 +742,11 @@ static func _nearest(plan: Dictionary, x: float, z: float) -> int:
 	return best
 
 
-## A place in the plan, as [where it is here, its room]: as far from the room's middle as it was.
-static func _spot(plan: Dictionary, of: Live, x: float, z: float) -> Array:
-	var i := _nearest(plan, x, z)
-	var row: Dictionary = plan.rooms[i]
-	var r := of.rooms[i]
-	var off := of.mouth.place(x - row.x, z - row.z) - of.mouth.at
-	var far := minf(off.length(), r.r - 0.9)
-	off = off.normalized() * far
-	return [r.at + Vector3(off.x, 0, off.y), r]
+static func _room_of(of: Live, plan: Dictionary, x: float, z: float) -> Room:
+	return of.rooms[_index_of(plan, x, z)]
+
+
+## Where a place of a plan is here, on its room's floor.
+static func _spot(of: Live, plan: Dictionary, x: float, z: float) -> Vector3:
+	var p := of.place(x, z)
+	return Vector3(p.x, _room_of(of, plan, x, z).at.y, p.y)

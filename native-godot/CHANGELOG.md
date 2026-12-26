@@ -4,6 +4,11 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Fighting:** four amber slivers close on a goblin or Cookie about to strike and meet in a star: raise the shield (LT) as they meet
+  and the blow is parried. A plaque then says "Strike now" with the time that is left, and your next blow hits 1.6 times as hard,
+  twice as hard with a sword. If it goes wrong it says why: "Too early" or "Struck". After the fight it says what it paid.
+- **Fighting:** blows are felt: the number over the foe, a short stop, a shake, sparks at the shield, a red edge when you are struck,
+  and the controller's rumble. A struck goblin rocks back. Rumble and shake follow the Options.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.

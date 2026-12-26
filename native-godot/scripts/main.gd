@@ -4,7 +4,7 @@ extends Node3D
 
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
-const SYSTEMS: Array[String] = []
+const SYSTEMS: Array[String] = ["res://scripts/combat/fight_reads.gd"]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.

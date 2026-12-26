@@ -34,6 +34,7 @@ var _sum_wait := 0.0
 var _dug_at := -10000
 var _purse: Dictionary = {} ## host: id -> {left, at}
 var _hits: Dictionary = {} ## host: [id, foe number] -> msec
+var _parries: Dictionary = {} ## host: id -> msec of a friend's last parry, which their next blow may answer
 var _embers := {} ## friend -> when they last threw one
 var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
 var _mended: Dictionary = {} ## host: id -> msec
@@ -124,6 +125,7 @@ func _on_closed(_why: String) -> void:
 	_drop_friends()
 	_purse.clear()
 	_hits.clear()
+	_parries.clear()
 	_embers.clear()
 	_lit.clear()
 	_mended.clear()
@@ -352,7 +354,10 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 				_burn(f, foes[data[0]], data[1])
 		&"parry":
 			if data is int and foes.has(data):
-				(foes[data] as SliceFoe).parried()
+				var foe: SliceFoe = foes[data]
+				if foe.state in [SliceFoe.STRIKE, SliceFoe.RECOVER]:
+					_parries[f.id] = Time.get_ticks_msec()
+				foe.parried()
 		&"dig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				_dig(f, data)
@@ -370,7 +375,12 @@ func _hit(f: Friend, foe: SliceFoe, n: int) -> void:
 	_hits[key] = now
 	# no harder than this weapon in the hands of a hero of their level, which their health tells
 	var level := clampi(roundi((f.max_hp - 100.0) / 9.0), 0, GameData.level_xp.size())
-	var most := CombatRules.strike(w.damage, false, 1.0 + 0.03 * level)
+	# and the one blow that answers a parry is a riposte: its window, and the time both words take on the way
+	var times := 1.0
+	if now - int(_parries.get(f.id, -10000)) < (float(GameData.table("combat").riposte.RIPOSTE_WINDOW) + HIT_REST) * 1000.0:
+		times = CombatRules.riposte(w.get("family", ""))
+		_parries.erase(f.id)
+	var most := CombatRules.strike(w.damage, false, (1.0 + 0.03 * level) * times)
 	foe.take_hit(clampi(n, 1, most), f.trail.last)
 
 

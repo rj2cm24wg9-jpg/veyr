@@ -391,6 +391,15 @@ func step(card: Dictionary) -> void:
 	_card.tell(card)
 
 
+## The signs of a fight lie under everything else on the HUD.
+func add_sign(s: FightSigns) -> void:
+	s.camera = player.camera
+	s.over = _slots.get_parent()
+	var root := _safe.get_parent()
+	root.add_child(s)
+	root.move_child(s, 0)
+
+
 ## The place the step is about, or null.
 func mark(at: Variant) -> void:
 	_mark.at = at
@@ -760,7 +769,7 @@ func _stack(parent: Control, where: Control.LayoutPreset) -> VBoxContainer:
 	return v
 
 
-func _bar(b: ProgressBar, color: Color, size: Vector2) -> void:
+static func _bar(b: ProgressBar, color: Color, size: Vector2) -> void:
 	b.show_percentage = false
 	b.custom_minimum_size = size
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

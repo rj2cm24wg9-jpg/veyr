@@ -640,6 +640,9 @@ func test_a_recording_that_breaks_off_dies_away() -> void:
 		if not d.loading:
 			break
 		await frames(1)
+	for i in 3 * 30: # it fades in from when it has arrived, however long the disk took
+		Sound.fight(true, "", 1.0)
+		Sound.advance(1.0 / 30.0)
 	var t: Variant = s.tracks[s.track]
 	check(absf(d.level - t.gain) < 0.001, "it plays")
 	var was: float = t.outro

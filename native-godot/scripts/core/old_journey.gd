@@ -46,7 +46,7 @@ static func as_realm(old: Dictionary) -> Dictionary:
 		if lived.flags.has(GameData.bosses[boss].flag):
 			_fallen(out, id, boss)
 	me["items"] = _bag(SaveGame.part(was, "bag", []), lived.crowns)
-	out["codexes"] = {id: {"read": lived.marks.has("read"), "sb": lived.beats, "follow": lived.follow,
+	out["codexes"] = {id: {"read": lived.marks.has("read"), "sb": lived.beats, "follow": lived.follow, "survey": lived.survey,
 		"fd": lived.marks.filter(func(m: String) -> bool: return m.left(2) in ["c_", "s_"]), "mg": lived.marks.filter(func(m: String) -> bool: return m.begins_with("v_"))}}
 	var built: Dictionary = SaveGame.part(old, "home", {}) # package 3's first homesteads
 	if not built.is_empty():

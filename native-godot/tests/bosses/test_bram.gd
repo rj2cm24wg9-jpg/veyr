@@ -6,6 +6,7 @@ func _to_bram() -> Main:
 	var m := await start()
 	Game.at_once("felled", {"boss": "cookie"})
 	m._call_foes()
+	Foes.clear() # the wolves by his grove would bite into what the checks count
 	await frames(60) # a new level may make whole again, a moment later
 	return m
 

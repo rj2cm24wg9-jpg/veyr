@@ -42,6 +42,10 @@ that package left it: what was earned since is kept, but only this version and l
 - **Your journey:** if a save fails while you play, you can read it on the screen, and the game tries again after 15 seconds. A
   damaged save says that it was mended from its last good copy, and the damaged file is kept.
 - **Playing together:** a guest's third blow, riposte and stab in the back count for what they are.
+- **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,
+  marked Better, Worse or Same with the reason, and press A to put it on.
+- **Map** (D-pad right): the painted map of Hearthfen and the Giant Forest. Fog lifts where you have walked and is kept in your save.
+  It marks you, your objective, the people you have come near and your friends. There are no shrines to travel between yet.
 - **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning
   look across the ring, and tin toys that he rings for. At the end he climbs his music box, toys fall where you stand, and he throws
   himself down at you. Every blow is drawn on the ground first; when he is dizzy, strike. Leave the ring and he starts over. Friends in

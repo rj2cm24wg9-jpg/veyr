@@ -61,14 +61,13 @@ func _ready() -> void:
 
 ## The Second Bell, from the bell with no rope to the lid on his stool.
 func _bell(m: Main) -> void:
-	var beats: Array = m.player.progress.beats
 	var q := m.second_bell
 	m.story.follow("")
 	JourneyAid.give("wpn_stone_pick")
 	await _take("bell", m, GameData.from_web(-4.2, 7.2), Vector3(0.05, 0, 1), func() -> void: q._swing = 3.0)
 	await _take("rope", m, GameData.from_web(-4.0, 5.4), Vector3(0.2, 0, 1))
 	await _take("supper", m, GameData.from_web(-12.6, 1.8), Vector3(1, 0, 0.75))
-	beats.append("edge")
+	Game.note("sb", m.player.progress.beats + (["edge"] as Array[String]))
 	await _take("copper", m, GameData.from_web(1.6, 43.6), Vector3(0.45, 0, -1))
 	await _take("light", m, GameData.from_web(6, 36), Vector3(0.5, 0, -1))
 	await _take("knock", m, GameData.from_web(2.4, 44.6), Vector3(0.55, 0, -1), func() -> void:
@@ -76,11 +75,11 @@ func _bell(m: Main) -> void:
 		q._knocking = 1.6)
 	q._knocking = -1.0
 	await _take("digging", m, GameData.from_web(-9.8, 34.2), Vector3(1, 0, -0.25))
-	beats.append("lunch")
+	Game.note("sb", m.player.progress.beats + (["lunch"] as Array[String]))
 	await _take("ruts", m, GameData.from_web(-5.5, 41.4), Vector3(0.0, 0, 1), func() -> void: q._sought = 0.9)
 	await _take("lid", m, GameData.from_web(-5.5, 38.9), Vector3(0.0, 0, 1), Callable(), 75)
-	beats.assign(["bell", "bowl", "edge", "knocks", "lunch", "lid", "home"])
-	m.player.progress.flags.append("cookie")
+	Game.note("sb", ["bell", "bowl", "edge", "knocks", "lunch", "lid", "home"])
+	Game.at_once("felled", {"boss": "cookie"})
 	q._held = 0.0
 	await _take("stool", m, GameData.from_web(-12.0, 0.9), Vector3(1, 0, 0.7))
 	await _take("hand", m, GameData.from_web(-13.2, -1.2), Vector3(1, 0, 0.05))

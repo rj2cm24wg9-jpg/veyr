@@ -104,6 +104,19 @@ func live(beat: String) -> bool:
 	return true
 
 
+## The map walked so far is a page of the diary, as in the web game (Game.ts, codex.survey).
+func walked_on(zone: String, x: float, z: float) -> void:
+	if not Game.playing():
+		return
+	var was := survey.duplicate()
+	super(zone, x, z)
+	if survey != was:
+		_hold()
+		Game.note("survey", survey.duplicate())
+		_held -= 1
+		_shown = _all() # the map asks for it itself, and nobody else needs to hear
+
+
 ## Takes a quest up. The answers of QuestBook.take_up.
 func take_up(id: String) -> bool:
 	if not Game.playing() or not QuestBook.may(self, id):
@@ -221,6 +234,7 @@ func _take_in() -> void:
 	crowns = Game.count("coin_crown")
 	kills = Progress._read(s.get("kill_counts"), Progress._whole)
 	owed = Progress._read(s.get("owed"), Progress._whole)
+	survey = Progress._read(Game.codex.get("survey"), func(h: Variant) -> Variant: return h if h is String else null)
 	follow = _followed()
 	beats.assign(_words(Game.codex.get("sb")))
 	marks.clear()

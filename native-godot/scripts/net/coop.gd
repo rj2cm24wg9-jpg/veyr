@@ -295,7 +295,7 @@ func _puppet(paper: Array) -> void:
 	if foes.has(paper[0]):
 		return
 	var r: PackedFloat32Array = paper[3]
-	if not GameData.bosses.has(paper[2]):
+	if paper[2] and not GameData.bosses.has(paper[2]): # what a boss called up has no name of its own
 		_puppet_of_the_land(paper)
 		return
 	if not GameData.foes.has(paper[1]):

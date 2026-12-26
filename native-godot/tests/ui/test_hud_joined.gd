@@ -518,7 +518,7 @@ func test_the_card_is_the_step() -> void:
 	await use("interact")
 	var unanswered := words(m)
 	await use("pause")
-	m.set_down(p.home, m.player.yaw)
+	m.set_down(m.world.spawn + (m.world.spawn - m.world.board).normalized() * 8.0, m.player.yaw)
 	p.progress.mark("talked")
 	for id: String in ["", "mat_flint", "mat_flint", "mat_wood", "wpn_stone_knife"]:
 		if id:

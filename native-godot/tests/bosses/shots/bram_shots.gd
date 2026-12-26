@@ -11,7 +11,7 @@ func _ready() -> void:
 	var p: VillageHero = m.player
 	p.progress.live("knocks")
 	JourneyAid.past_tanic()
-	p.progress.defeat("cookie")
+	Game.at_once("felled", {"boss": "cookie"})
 	m._call_foes()
 	p.controls = false
 	var eye := Camera3D.new()

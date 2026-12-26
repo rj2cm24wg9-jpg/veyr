@@ -22,6 +22,9 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Speed, digging:** rock is worked out about four times as fast. The rock looks the same.
 - **Speed, over land:** walking into new land while the console is still loading no longer stops the game until it is done.
 - **Speed, in the log:** once a minute the log says what the longest late frames were late with.
+- **Your journey:** closing the game while your hero lies dead keeps everything you earned; you wake in Hearthfen. A game cut off in
+  the very moment of saving goes on from the newest save. After Start again the old journey cannot come back by itself, and the new one
+  is saved at once. One spoiled part in a save no longer stops the game from starting.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.
@@ -35,8 +38,9 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
 - **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
   Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
-- **Three caves** to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper
-  Pick. A hoard and a rune stone in each, names and warnings as you go in, and more caves under them.
+- **A cave** to walk into: Moss Hollow, behind a wall of ore that wants a Copper Pick, with a hoard and a rune stone in it and names
+  and warnings as you go in. Fernhollow Burrow and the Bramble Grotto are made as well but cannot be reached yet: they open with
+  Hearthfen's real land.
 - **Things to gather** are real models: a mossy fallen log, split flint, nettles.
 - **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,

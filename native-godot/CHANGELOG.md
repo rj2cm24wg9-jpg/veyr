@@ -15,6 +15,10 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Start:** on a console the engine now draws and fills the card's memory through one queue, as programs known to run there do.
 - **Start:** a title picture while Hearthfen is made ready. The first hit, ember and menu no longer stutter.
 - **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
+- **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
+  Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
+- **Three caves** to walk into: Fernhollow Burrow, the Bramble Grotto, and Moss Hollow behind a wall of ore that wants a Copper
+  Pick. A hoard and a rune stone in each, names and warnings as you go in, and more caves under them.
 - **Things to gather** are real models: a mossy fallen log, split flint, nettles.
 - **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,
@@ -32,8 +36,11 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   the picks and the three knocks from under the hill, and music for a calm and for a fight.
 - **Sound:** in a game started the normal way most of the village stayed silent (0.2.29.0). It is heard now.
 - **Sound with friends:** you hear a friend's steps, blows, digging, ember and fall from where they are.
-- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. It follows the
-  Subtitles setting.
+- **Sounds in words:** a shriek, a snarl or a bell also shows at the right edge, with the side it came from. Options, Screen,
+  Captions has three steps: Off, Speech, All sounds. New: Cookie's key ticking before he pecks, the knocks from below, the second
+  bell, a parry, a block. A warning is never pushed off the screen by a bell or a bird.
+- **Coming back from the Xbox home screen:** music, wind and birds wait while the game is put aside and go on from the same place,
+  without a button press. A cry or a line half said is not finished on return.
 - **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. Free recordings play in their
   place, chosen to sound like them: birds and wind are heard again, and swings, wounds, parries, the anvil and the quest horn are

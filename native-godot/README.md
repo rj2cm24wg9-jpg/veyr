@@ -115,7 +115,7 @@ Played by controller events in `tests/story/story_tests.tscn`. The people and pl
 | Inventory | Hotbar 7, backpack 20, with the live item ids and carry limits. Crafting by hand only (Stone Knife, Bandage); no benches, trading or moving stacks. |
 | Saves | One local slot, with a backup copy. It will not overwrite a save from a newer version. It is **not** the web save and does not read or write one. |
 | Look | Painted Dusk light and palette over simple shapes. No shipped models. Deep tunnels read as murky; they need textured rock. |
-| Sound | A few cues in this scene: gathering, crafting, the ember, the reward. The rest of `scripts/audio/` is not wired in here yet. |
+| Sound | The village, its hero, friends, goblins and Cookie are heard: `scripts/audio/hearing.gd` listens to the scene and nothing in it has to call it. Nobody speaks aloud yet: no line is recorded. The recordings made with ElevenLabs are held (`ASSETS.md`). |
 | Multiplayer | Two to four consoles on one home network share a world: heroes, foes, bosses, the ember, the hill and written messages. How it works, the two-console test and its limits: `TOGETHER.md`. Not yet tried on real consoles. |
 | Touch controls | None in this scene. |
 
@@ -141,7 +141,7 @@ of rock, took at most 17 ms on a 2.3 GHz server core with no GPU. If that hitche
    off the ground, or a picture over 2048 pixels or not compressed for the graphics card. An import with no window leaves
    pictures uncompressed: set `compress/mode=2` in each picture's `.import` file (and `compress/normal_map=1` for a normal
    map), and import again. A file with many shapes has the kind `set`; shapes from several makers go in `parts`. `Models.credits()`
-   gives the lines for a credits page; no page shows them yet, and one has to before a build is given to anyone. `tools/models/gather.py` is a worked example of step 2.
+   gives the lines for the Credits page in the menu. `tools/models/gather.py`, `tools/people` and `tools/places` are worked examples of step 2.
 6. The files the web game ships are meshopt or KTX2 compressed for browsers. Start from the Blender source or the original
    `.glb`, not from those.
 

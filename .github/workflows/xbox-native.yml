@@ -161,3 +161,41 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: { name: "Veyrmarch_xbox", path: ship }
+
+  console:
+    name: "like a console: ${{ matrix.name }}"
+    needs: package
+    # Its Direct3D is newer than that of 2022 and has errors to tell that the older one lets pass.
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: plays, with: "-Listen" }
+          # as on a Series X, whose window is smaller than its picture; here twice the window. And a second without memory for uploads
+          - { name: larger-picture-less-memory, with: "-Arguments '--picture=1600x1200' -Order 'memory 64'" }
+          - { name: loses-the-card, with: "-Order 'second 30'" }
+          - { name: loses-it-at-the-start, with: "-Order 'stage starting the renderer'" }
+          # where 0.2.7.0 closed on a Series X
+          - { name: loses-it-at-the-title, with: "-Order 'stage loading the title screen'" }
+          - { name: refuses-shaders, with: "-Order 'shader 10'" }
+          - { name: refuses-to-compute, with: "-Order 'compute'" }
+          - { name: crashes-in-play, with: "-Order 'crash playing'" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # the whole repository takes twelve minutes to write on Windows
+          sparse-checkout: xbox-native
+      - name: stand-in for the console's driver
+        shell: cmd
+        run: xbox-native\tests\build.cmd tools
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: Veyrmarch_xbox, path: ship }
+      - name: start
+        shell: powershell
+        run: xbox-native\tests\like_a_console.ps1 -Folder ship -Tools tools -Name ${{ matrix.name }} ${{ matrix.with }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: "proof-${{ matrix.name }}", path: proof }

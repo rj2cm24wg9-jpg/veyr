@@ -4,13 +4,16 @@ extends Node3D
 
 ## Each part of the game that looks after itself is a script here: made in this order, a child of Main, and found in `systems`
 ## by its file's name. A path that does not load is an error on every start and a failed test, never silence.
-const SYSTEMS: Array[String] = []
+const SYSTEMS: Array[String] = [
+	"res://scripts/dig/digging.gd",
+	"res://scripts/dig/caves.gd",
+]
 ## What the design has and the game does not, yet: its script, the ticket that brings it and that ticket's lane. `says` is told
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
 const NOT_YET := {
 	"build": {"says": "Building", "path": "res://scripts/build/builder.gd", "ticket": "GB-GODOT-43", "lane": 3},
-	"earth": {"says": "Earthworks", "path": "res://scripts/dig/digging.gd", "ticket": "GB-GODOT-40", "lane": 3},
+	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
 	"gear": {"says": "The equipment page", "path": "res://scripts/ui/screens/gear_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
 	"map": {"says": "The map", "path": "res://scripts/ui/screens/map_screen.gd", "ticket": "GB-GODOT-01", "lane": 6},
@@ -23,6 +26,7 @@ const NOT_YET := {
 ## The bosses that have a fight here. The rest keep their place in the order.
 const BUILT := {"cookie": "cookie"}
 const AUTOSAVE := 60.0
+const SAVE_AGAIN := 15.0 ## seconds until the next try after a save that failed
 ## Tanic's quest is to make this, so a new journey does not begin with it in hand.
 const TO_BE_MADE: Array[String] = ["wpn_stone_knife"]
 const TALK_REACH := 3.2
@@ -97,7 +101,16 @@ func _ready() -> void:
 	_objective()
 	# only for somebody who plays: tests and pictures look at the world from its first moment
 	if saving and DisplayServer.get_name() != "headless":
-		add_child(Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled and player.figure.ready_to_show()))
+		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled and player.figure.ready_to_show())
+		curtain.lifted.connect(_tell_of_the_save)
+		add_child(curtain)
+	else:
+		_tell_of_the_save()
+
+
+func _tell_of_the_save() -> void:
+	if SaveGame.told:
+		hud.say(SaveGame.told, 10.0)
 
 
 func _make_systems() -> void:
@@ -160,7 +173,17 @@ func _notification(what: int) -> void:
 
 func save() -> Error:
 	_since_save = 0.0
-	return SaveGame.write(slot, snapshot())
+	return _saved(SaveGame.write(slot, snapshot()))
+
+
+## Whoever asked for the save, the player reads it when it failed.
+func _saved(err: Error) -> Error:
+	if err != OK:
+		_since_save = AUTOSAVE - SAVE_AGAIN
+	var word := SaveGame.word(err)
+	if word:
+		hud.say(word, 8.0)
+	return err
 
 
 func snapshot() -> Dictionary:
@@ -268,6 +291,11 @@ func _near() -> Dictionary:
 		return {"label": "Search the wheel ruts", "act": func() -> void: _live("lid", "found")}
 	if here.distance_to(world.bell) < 2.6:
 		return {"label": "The bell", "act": func() -> void: hud.say("\n".join(GameData.story.words.rope), 7.0)}
+	for s: Node in systems.values():
+		if s.has_method(&"near"):
+			var there: Dictionary = s.call(&"near", here)
+			if not there.is_empty():
+				return there
 	var best: GatherNode = null
 	for n in world.nodes:
 		if n.left > 0 and here.distance_to(n.global_position) < (2.4 if best == null else here.distance_to(best.global_position)):
@@ -442,7 +470,7 @@ func _on_died() -> void:
 func _begin_again() -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
-	if saving and (save() != OK or SaveGame.set_aside(slot) != OK):
+	if saving and (not SaveGame.is_shut(slot) and save() != OK or SaveGame.set_aside(slot) != OK):
 		hud.say("The last journey could not be set aside, so nothing was changed.")
 		return
 	player.bag.from_data([])

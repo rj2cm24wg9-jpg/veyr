@@ -11,22 +11,14 @@ static std::mutex mutex;
 static std::deque<std::string> lines;
 static HANDLE log_file = INVALID_HANDLE_VALUE;
 static std::string version, current_stage = "opening the app", fatal_why;
-static bool is_ok = false;
+static bool is_ok = false, is_left = false; // As in LastStart.
+static std::atomic_flag crashed = ATOMIC_FLAG_INIT;
 static const size_t KEPT = 400;
 
 static std::wstring logs() { return paths::local + L"\\logs"; }
 
 static void save() { // Mutex held.
-	write_text(paths::local + L"\\last-start.txt", "version=" + version + "\nok=" + (is_ok ? "1" : "0") + "\nstage=" + current_stage + "\nwhy=" + fatal_why + "\n");
-}
-
-static std::string value(const std::string &p_text, const std::string &p_name) {
-	size_t from = p_text.rfind(p_name + "=", 0) == 0 ? 0 : p_text.find("\n" + p_name + "=");
-	if (from == std::string::npos) {
-		return {};
-	}
-	from = p_text.find('=', from) + 1;
-	return p_text.substr(from, p_text.find('\n', from) - from);
+	write_text(paths::local + L"\\last-start.txt", "version=" + version + "\nok=" + (is_ok ? "1" : "0") + "\nstage=" + current_stage + "\nwhy=" + fatal_why + "\nleft=" + (is_left ? "1" : "0") + "\n");
 }
 
 static std::vector<std::string> split(const std::string &p_text) {
@@ -53,14 +45,7 @@ void open(const std::string &p_version) {
 	std::lock_guard lock(mutex);
 	version = p_version;
 	CreateDirectoryW(logs().c_str(), nullptr);
-	const std::string record = read_text(paths::local + L"\\last-start.txt");
-	if (!record.empty()) {
-		last.known = true;
-		last.ok = value(record, "ok") == "1";
-		last.version = value(record, "version");
-		last.stage = value(record, "stage");
-		last.why = value(record, "why");
-	}
+	last = read_record(read_text(paths::local + L"\\last-start.txt"));
 	last.crash = read_text(logs() + L"\\crash.txt");
 	last.log = split(read_text(logs() + L"\\start.log"));
 	MoveFileExW((logs() + L"\\crash.txt").c_str(), (logs() + L"\\crash-1.txt").c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -105,17 +90,37 @@ void stage(const std::string &p_what) {
 	save();
 }
 
+void playing() {
+	line("Running.", false);
+	std::lock_guard lock(mutex);
+	current_stage = STAGE_PLAYING;
+	is_ok = fatal_why.empty() && !crashed.test();
+	save();
+}
+
 void ok() {
 	std::lock_guard lock(mutex);
-	if (!is_ok && fatal_why.empty()) {
-		is_ok = true;
+	if (fatal_why.empty() && !crashed.test()) { // An app that has crashed is still told that it is put aside.
+		is_ok = is_left = true;
 		save();
 	}
 }
 
+void back() {
+	std::lock_guard lock(mutex);
+	if (current_stage == STAGE_REPORT) {
+		return; // Leaving from that page is no failure, also after a pause.
+	}
+	is_left = false;
+	if (current_stage != STAGE_PLAYING) {
+		is_ok = false; // It still has to come to its first pictures.
+	}
+	save();
+}
+
 void again() {
 	std::lock_guard lock(mutex);
-	is_ok = false;
+	is_ok = is_left = false;
 	save();
 }
 
@@ -149,12 +154,27 @@ static struct {
 static std::atomic<int> module_count = 0;
 static wchar_t crash_path[1024];
 static char crash_text[16384];
-static std::atomic_flag crashed = ATOMIC_FLAG_INIT;
 
 void name_module(HMODULE p_module, const char *p_name) {
 	const int i = module_count++;
 	if (i < 8) {
 		modules[i] = { p_module, p_name };
+	}
+}
+
+// What a library of the system or of the graphics card calls itself. Read from its memory: whoever could be asked may be locked in a crash.
+static const char *own_name(DWORD64 p_base) {
+	__try {
+		const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(p_base);
+		if (!p_base || dos->e_magic != IMAGE_DOS_SIGNATURE) {
+			return "?";
+		}
+		const auto *headers = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(p_base + dos->e_lfanew);
+		const DWORD exports = headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
+		const char *name = exports ? reinterpret_cast<const char *>(p_base + reinterpret_cast<const IMAGE_EXPORT_DIRECTORY *>(p_base + exports)->Name) : "?";
+		return *name ? name : "?";
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return "?";
 	}
 }
 
@@ -178,13 +198,13 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *p_info) {
 	for (int i = 0; i < 48 && context.Rip; i++) {
 		DWORD64 base = 0;
 		RUNTIME_FUNCTION *function = RtlLookupFunctionEntry(context.Rip, &base, nullptr);
-		const char *name = "?";
+		const char *name = own_name(base);
 		for (int m = 0; m < module_count && m < 8; m++) {
 			if (DWORD64(modules[m].module) == base) {
 				name = modules[m].name;
 			}
 		}
-		put("%s+%llX\n", name, (unsigned long long)(context.Rip - base));
+		put("%.60s+%llX\n", name, (unsigned long long)(context.Rip - base));
 		if (function) {
 			void *data = nullptr;
 			DWORD64 frame = 0;

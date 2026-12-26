@@ -1,18 +1,19 @@
 class_name GatherNode
 extends Node3D
-## Something lying about to be picked up: flint in the grass, a fallen limb, nettles for cord.
+## Something lying about to be picked up: flint in the grass, a fallen limb, nettles for cord, and copper for whoever has a pick.
 ## The place, the id and how much it holds are the live game's (data/gather_nodes.json), and it grows back as fast as it
 ## does there. One piece a press.
 
 const REGROW := 75.0 ## seconds after the last piece was taken, as in Realm
 ## What has no look of its own yet lies there as a limb.
-const LOOKS := {"mat_flint": "gather/over_rock_flint_a", "mat_wood": "gather/over_prop_limb_a", "mat_fibre": "gather/over_plant_nettle_a"}
-const GLOW := {"mat_flint": 0.4, "mat_wood": 0.3, "mat_fibre": 0.9}
+const LOOKS := {"mat_flint": "gather/over_rock_flint_a", "mat_wood": "gather/over_prop_limb_a", "mat_fibre": "gather/over_plant_nettle_a", "mat_copper": "gather/over_rock_copper_a"}
+const GLOW := {"mat_flint": 0.4, "mat_wood": 0.3, "mat_fibre": 0.9, "mat_copper": 0.25}
 
 static var _paints := {}
 
 var id := ""
 var item := ""
+var tier := 0 ## the pick or axe it takes
 var most := 3
 var left := 3
 
@@ -25,6 +26,7 @@ static func make(row: Dictionary) -> GatherNode:
 	var n := GatherNode.new()
 	n.id = row.id
 	n.item = row.item
+	n.tier = int(row.get("tier", 0))
 	n.most = int(row.max)
 	n.left = n.most
 	n.name = n.id
@@ -72,7 +74,7 @@ func _process(dt: float) -> void:
 
 
 func words() -> String:
-	return "Gather " + str(GameData.item(item).name).to_lower()
+	return "Gather " + GameData.item(item).name
 
 
 func take() -> bool:

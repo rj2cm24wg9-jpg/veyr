@@ -9,6 +9,7 @@ const FLOOR_DEEP := 14.0 ## and this deep under a floor that is laid over the la
 
 var land: LandSite
 var seams: Array[OreSeam] = [] ## the ore that stands on the land. Each hero works their own, as in the web game
+var keep := Callable() ## (place) -> why its ground must stay, or "": what the hero has built stands on it (Builder)
 
 
 func _init() -> void:
@@ -50,6 +51,8 @@ func _holds(world: Hearthfen) -> LandHolds:
 	holds.add_round(Vector2(world.ring.x, world.ring.z), 14.0, LandHolds.ALL, LandHolds.PLACE)
 	for at in OreSeam.places():
 		holds.add_round(Vector2(at.x, at.z), 1.8, 4.0, "The seam stands here. Work the ore first.")
+	for at: Vector3 in world.places.values(): # where the other bosses wait
+		holds.add_round(Vector2(at.x, at.z), 12.0, LandHolds.ALL, LandHolds.PLACE)
 	for c: Vector3 in QuestPlaces.CLEAR:
 		var at := GameData.from_web(c.x, c.y)
 		holds.add_round(Vector2(at.x, at.z), c.z, LandHolds.ALL, LandHolds.PLACE)
@@ -65,6 +68,9 @@ func in_hill(where: Vector3) -> bool:
 
 ## `r.wall` is the cave whose ore wall fell to it.
 func dig_at(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
+	var kept: String = keep.call(where) if keep.is_valid() else ""
+	if kept:
+		return {"changed": false, "removed": 0, "drops": {}, "broke": [], "cells": {}, "why": kept}
 	if in_hill(where):
 		return super(where, radius, pick_tier)
 	for s in seams:

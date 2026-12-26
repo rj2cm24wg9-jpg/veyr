@@ -9,7 +9,7 @@ extends CanvasLayer
 signal resumed
 signal saved
 signal restarted
-signal crafted(recipe: Dictionary)
+signal crafted(recipe: Dictionary, times: int)
 
 const INK := Ui.SOOT
 const BONE := Ui.BONE
@@ -26,12 +26,18 @@ const UNDER_PAUSE := {"options": 2, "controls": 3, "together": 4, "credits": 5, 
 ## Written lines end at least this far above the foot of the page: over the hotbar and what X would do.
 const LEGEND := 36.0 ## one line of buttons at the foot of a screen
 const CHAT_ABOVE := 120.0
+const AT_ONCE := 1000 ## letters of a long page made in one frame: the first of them more than fill it
 
 var player: Player
 var story: Story ## null where there is nobody to talk to
 var screen := ""
 ## The screen this one was opened from.
 var came_from := ""
+## Asked when crafting opens: where the hero stands and what can be made there (Builder.workplace). Unset: by hand.
+var places := Callable()
+var home: Home
+## The chest that is open, by its place on the grid.
+var chest := ""
 
 var _health := ProgressBar.new()
 var _breath := ProgressBar.new()
@@ -70,12 +76,17 @@ var _safe := MarginContainer.new()
 var _frame_safe := MarginContainer.new()
 var _line_room := 760.0
 var _boss_id := ""
+## The recipe made last: crafting opens on it again.
+var _made := ""
 ## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
 var _bring := 0
 var _list_room := Vector2(640, 470)
-var _slot_style := _box(0.62, 0.3, 1, 4, 2)
-var _held_style := _box(0.72, 1.0, 2, 4, 2)
-var _empty_style := _box(0.4, 0.25, 1, 0, 0)
+## Rows of ["head" or "line", words] that _write_on() has still to make, and the frame in which the screen was opened.
+var _to_come: Array = []
+var _opened := 0
+var _slot_style := Plate.of(_box(0.62, 0.3, 1, 4, 2))
+var _held_style := Plate.of(_box(0.72, 1.0, 2, 4, 2))
+var _empty_style := Plate.of(_box(0.4, 0.25, 1, 0, 0))
 var _left: VBoxContainer
 var _party := VBoxContainer.new()
 var _party_head := HBoxContainer.new()
@@ -102,6 +113,9 @@ func _ready() -> void:
 	Settings.changed.connect(func(id: String) -> void:
 		if id in ["safe_area", "hud_scale"]:
 			_edges())
+	var edge := HurtEdge.new()
+	edge.hero = player
+	root.add_child(edge) # under everything that is read
 	root.add_child(safe)
 	var page := _page
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,6 +159,7 @@ func _ready() -> void:
 	_boss.visible = false
 	_banner.visible = false
 	_banner_rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	_banner.add_theme_stylebox_override("panel", _box(0.74, 0.0, 0, PLATE_SIDE, 6)) # the ground the web game gives it
 	_banner.add_child(_banner_rows)
 	top.add_child(_banner)
 	var door := HBoxContainer.new()
@@ -233,6 +248,12 @@ func _ready() -> void:
 	_draw_slots()
 	player.progress.changed.connect(_draw_worth)
 	_draw_worth()
+	# the dark edge is for words over the world: on the panel's own soot nobody sees it, and each line of them is drawn twice
+	_panel.theme = Theme.new()
+	_panel.theme.set_constant("outline_size", "Label", 0)
+	Plate.dress(root)
+	finished("Done", "Pay", "Next", 0.0) # not shown: FirstLetters looks for the kinds of letters there are
+	root.add_child(FirstLetters.new())
 
 
 func _process(dt: float) -> void:
@@ -265,6 +286,8 @@ func _process(dt: float) -> void:
 		var news := _line_left > 0.0 and _who.text == ""
 		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and together() != "main" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
 		_fit_list()
+		if _opened != Engine.get_process_frames():
+			_write_on()
 		MenuFocus.keep(_list)
 		if _asking():
 			_repeat.rest()
@@ -482,15 +505,19 @@ func finished(title: String, pay: String, next: String, seconds := 9.0) -> void:
 	for c in _banner_rows.get_children():
 		_banner_rows.remove_child(c)
 		c.queue_free()
-	for r: Array in [[title, Ui.TITLE, BRIGHT], [pay, Ui.HUD, BONE], [next, Ui.SMALL, StepCard.DIM]]:
+	var room := _banner.custom_minimum_size.x - PLATE_SIDE * 2.0
+	for r: Array in [[title, Ui.SERIF, Ui.TITLE, Ui.HEAD, BRIGHT], [pay, Ui.SANS, Ui.HUD, Ui.SMALL, BONE], [next, Ui.SANS, Ui.SMALL, Ui.SMALL, StepCard.DIM]]:
+		# rather smaller letters than one more line: the box has to stay over the hero's head
+		var letters: int = r[2]
+		while letters > r[3] and (r[1] as Font).get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > room:
+			letters -= 1
 		var l := Label.new()
 		l.text = r[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_font_size_override("font_size", r[1])
-		l.add_theme_color_override("font_color", r[2])
-		if r[0] == title:
-			l.add_theme_font_override("font", Ui.SERIF)
+		l.add_theme_font_override("font", r[1])
+		l.add_theme_font_size_override("font_size", letters)
+		l.add_theme_color_override("font_color", r[4])
 		_banner_rows.add_child(l)
 	_banner_left = seconds
 
@@ -518,6 +545,14 @@ func _draw_worth() -> void:
 	_worth.text = "Level %d   %s   %d crowns" % [p.level(), "%d / %d XP" % [p.xp, next] if next else "%d XP" % p.xp, p.crowns]
 	if was and was != _worth.text:
 		_worth_left = 6.0
+
+
+## Something of its own at the right of the picture.
+func pin(part: Control) -> void:
+	_page.add_child(part)
+	part.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	part.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	part.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
 func prompt(text: String) -> void:
@@ -561,6 +596,9 @@ func open(which: String) -> void:
 	_repeat.rest()
 	_frame.visible = false
 	_scroll.scroll_vertical = 0
+	_to_come = []
+	_opened = Engine.get_process_frames()
+	_scroll.follow_focus = true
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
@@ -578,15 +616,23 @@ func open(which: String) -> void:
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
 		"craft":
-			_title.text = "Crafting, by hand"
-			for r: Dictionary in GameData.rows("recipes"):
-				if r.station != "hand":
-					continue
-				var needs := FirstLoop.needs_of(r, player.bag)
-				var ready := needs.all(func(n: Dictionary) -> bool: return n.have >= n.n)
-				_button("%s%s\n%s" % [r.name, "   ready" if ready else "", ",  ".join(needs.map(func(n: Dictionary) -> String: return "%s %d / %d" % [n.name, n.have, n.n]))], crafted.emit.bind(r))
-				if not ready:
-					(_list.get_child(-1) as Button).add_theme_color_override("font_color", StepCard.DIM)
+			var place: Dictionary = places.call() if places.is_valid() else {}
+			_title.text = place.name if place.get("name", "") else "Crafting, by hand"
+			var crafts := CraftPage.make(player.bag, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0), _made, place)
+			_made = ""
+			crafts.turned.connect(_draw_legend)
+			crafts.wanted.connect(func(r: Dictionary, times: int) -> void:
+				_made = r.id
+				crafted.emit(r, times))
+			_scroll.follow_focus = false # its own list moves
+			_list.add_child(crafts)
+		"chest":
+			var store := ChestPage.make(home, chest, player.bag, _list_room)
+			store.turned.connect(func() -> void:
+				_title.text = store.title()
+				_draw_legend())
+			store.refused.connect(say)
+			_list.add_child(store)
 		"board":
 			_title.text = "Hearthfen noticeboard"
 			var bell: Dictionary = FirstLoop.data().BELL
@@ -642,10 +688,8 @@ func open(which: String) -> void:
 			_controls()
 		"credits":
 			_title.text = "Credits"
-			for part: Array in Credits.rows():
-				_text(part[1])
-				if part[0] == "head":
-					(_list.get_child(-1) as Label).add_theme_color_override("font_color", BRIGHT)
+			_to_come = Credits.rows()
+			_write_on()
 		"again":
 			_title.text = "Start again?"
 			_text("A new journey starts from nothing. This one is saved first and set aside.")
@@ -673,7 +717,7 @@ func open(which: String) -> void:
 				_scroll.follow_focus = not anew
 				_bring = 3)
 			_list.add_child(page)
-	if not which in ["options", "together", "talk"]:
+	if not which in ["options", "together", "talk", "craft", "chest"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():
@@ -718,6 +762,10 @@ func _draw_legend() -> void:
 	for c in _list.get_children():
 		if c is TogetherPage:
 			says = (c as TogetherPage).hints()
+		elif c is CraftPage:
+			says = (c as CraftPage).hints()
+		elif c is ChestPage:
+			says = (c as ChestPage).hints()
 	# a button and its word stay together when there are too many for one line
 	for s: Array in says:
 		var pair := HBoxContainer.new()
@@ -763,7 +811,19 @@ func _text(text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size.x = _list.size.x # without a width it would be wrapped twice: at none, and then at its own
 	_list.add_child(l)
+
+
+## The next rows of a page too long to be made at once: opening it would hold the game still.
+func _write_on() -> void:
+	var letters := 0
+	while letters < AT_ONCE and not _to_come.is_empty():
+		var part: Array = _to_come.pop_front()
+		_text(part[1])
+		if part[0] == "head":
+			(_list.get_child(-1) as Label).add_theme_color_override("font_color", BRIGHT)
+		letters += part[1].length()
 
 
 ## The seven plates are made once. Only what is written on them changes, so picking up ore builds nothing.
@@ -780,6 +840,7 @@ func _make_slots() -> void:
 		l.max_lines_visible = 2
 		l.custom_minimum_size.y = 50
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.z_index = 1 # after all the plates, which then go to the card as one
 		p.add_child(l)
 		_slots.add_child(p)
 

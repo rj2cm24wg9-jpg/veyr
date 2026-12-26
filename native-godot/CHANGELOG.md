@@ -6,6 +6,14 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 Both consoles need this version: it does not play together with 0.2.29.0 or older.
 
+- **Cookie** fights as in the browser game: a peck you can turn back on him, a slide on his belly, a spin with too many arms, a burning
+  look across the ring, and tin toys that he rings for. At the end he climbs his music box, toys fall where you stand, and he throws
+  himself down at you. Every blow is drawn on the ground first; when he is dizzy, strike. Leave the ring and he starts over. Friends in
+  a shared world see the same moves.
+- **Bram, Warden of the Giant Forest,** can be fought: the second boss, at the ruined shrine in the forest, once Cookie has fallen.
+  The card and the mark lead there. He swings his maul in runs of two, then three, then four, charges, and from half his health leaps;
+  roots come up under whoever stands close, and goblins answer him. Every blow lies red on the ground before it lands. Leave his
+  grove and he begins again. He gives his Thorn Maul and his Heartwood, once. With friends he has more health and all of you are paid.
 - **Playing together:** with a friend about, a hero at 0 health is down, not dead. A friend within three steps holds X for 3 seconds and
   they stand again with a third of their health; in a boss's ring they have less time and it takes 4 seconds. A card says how long is
   left, who is near and who is pulling. A wakes them in Hearthfen instead. Alone, nothing changes.
@@ -21,6 +29,16 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   the village. Whoever loses the connection just before he falls is given him when they are back. In the world of a friend who has
   beaten him the game no longer leads to an empty ring.
 - **Another version:** the host is told too when a console with another version wants to come in.
+- **Building:** LB + Y. Thirty pieces from a floor to a well, each once you have had its materials in hand. A or RT places, Y turns, LB and
+  RB choose, the D-pad reaches further, X takes down for half the price, B leaves. The piece shows green where it may stand, and the
+  panel says why where it may not. What you build is solid, saved with your journey, and nobody can dig the ground from under it.
+- **Home:** a bed to wake in, chests, a fire that gives health back, and nine stations that make their own things and can be improved.
+  A bed and a fire make a camp; the panel says what a village wants.
+- **Crafting at a bench:** Hearthfen's bench and forge and the hunters' fire are open. Stand there and press X at yours, or D-pad down.
+  While friends are in your world your home is out of sight and out of reach, as in the first version of the game.
+- **Crafting:** the page stays open for the next thing, still on what you made. Left and right choose how many, A makes them all. Beside
+  the list it says what is ready or missing, what is short first and where to gather it, and when the pack has no room. What you
+  carry already can be equipped there.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.
@@ -29,6 +47,24 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Ore in the open:** thirteen seams of stone, copper and tin stand by the quarry road and beyond, where the web game has them. Work one
   with a pick (RT, or X beside it) until it breaks and pays; it grows back in two and a half minutes.
 - **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
+- **Hearthfen's people** are real figures. They walk the rounds they walk in the web game, at the same pace: Tanic up and down his
+  lane, Harl at a run when he has far to go, Wren and Bryn chasing about. They go round houses and never through them, stop for you,
+  turn, and talk for as long as you listen. The camp's fire and shelters, the shrine and Penn's hives are models too.
+- **Hearthfen:** twelve people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the first made knife.
+  Words, order and pay are the web game's: "Talk · Old Penn", "New quest: ...", "Quest complete · 60 XP · 15 crowns". Two quests
+  send you to other places than there, because the creek and the forest paths are not here yet.
+- **The first hearth** has its rune stone in the forest. X reads what they carved on it.
+- **X goes to what you look at:** between two people it is the one you face. In first person you look at a thing to use it.
+- **Tanic** gives the ember with all of his words, and the game says what to do next: "Show Tanic your knife."
+- **A new level** fills your health and stamina.
+- **The Second Bell** plays as in the web game. The bell with the cut rope rings by itself, once for whoever stands by it, and
+  the miner's wife takes the second bowl off the table when the mine goes quiet. The first copper you break is answered by three knocks,
+  the creek bank slips, and one light leads on: the old digging, the ring in the wheel ruts, the lid of his tin, his stool.
+- **Copper rocks** stand north of the village, where the creek will run, for whoever carries a pick. The water and the footbridge that
+  the words name are not here yet, and the day stands still, so the bell's three daily tolls do not come yet either.
+- **At the bell and the well:** look at the cut rope, then toss a pebble at the bell; a drink gives 15 health.
+- **The Journal** says where to look next.
+- **The noticeboard** is read when you stand up to it and look at it.
 - **Sound:** Hearthfen is heard. Your steps and the villagers' change with the ground; swings, shields, wounds and the pick in the
   rock sound from where they happen. Goblins shriek when they see you and snarl before they strike. Cookie rings and squeaks, his
   key ticks before he pecks, and his music box runs down as he does. Wind, birds, the forge and the fires, the bell with no rope,
@@ -73,6 +109,12 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
 - **Playing together, the host's network:** "Your world is open again." now waits until the network really is back.
 - **Play together, the menu:** a friend who knocks is announced on every page of it. A quick second press of A no longer gives up your own
   knocking or answers the next friend: a row that slides under the thumb by itself waits a third of a second.
+- **What to do now**, at the top left, is clear for twelve seconds, long enough to read, and then grows faint so that more of the
+  world can be seen. A new step, one more of what is wanted, or closing a menu brings it back.
+- **Fighting:** the edges of the picture redden when a blow lands, and beat slowly while your health is low. The healing button takes
+  a bandage first, then the weakest thing that heals, and says how many are left. When you fall, you are told what felled you.
+- **A finished quest** is told in a smaller box at the top, and the world shows through it. With the largest letters it no
+  longer hides your hero.
 
 ## 0.2.29.0 (26 December 2026)
 
@@ -122,6 +164,9 @@ Both consoles need this version: it does not play together with 0.2.18.0 or olde
   Penn's hives are models too.
 - **Hearthfen:** ten people, five quests, the goblins' camp on stilts, the first loop from the noticeboard to the
   first made knife.
+- **Speed on the television:** the first words somebody says, the reward after a notice, the bag and Credits come up without a
+  hitch. HUD and menus look as before and give the graphics card a quarter to three quarters less to do. Counted on a desktop
+  processor, not on a console yet (`tests/hud/measure`).
 - **Television:** menus, HUD and letters keep inside the safe area at every text size; health, stamina and the step card at the
   left, the hotbar below, controller buttons drawn on every page.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. The game's own synthesiser and the

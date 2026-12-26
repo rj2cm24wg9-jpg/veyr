@@ -224,6 +224,8 @@ func know(f: SliceFoe) -> void:
 	_next += 1
 	foes[f.number] = f
 	f.fell.connect(_on_foe_fell)
+	if f is BossFoe:
+		f.warned.connect(func(at: Vector3, r: float, t: float) -> void: Net.send(&"warn", [f.number, at, r, t]))
 	if not friends.is_empty():
 		f.meet(heroes())
 		Net.send(&"foe", _paper(f))
@@ -258,7 +260,7 @@ func _on_foe_fell(f: SliceFoe) -> void:
 
 ## A boss belongs to whoever struck him or stands in his arena, as in the web game; not to a friend at home in the village.
 func _beside(f: Friend, boss: String) -> bool:
-	return f.trail.last.distance_to(main.world.ring) <= float(GameData.bosses[boss].reach)
+	return f.trail.last.distance_to(main.lair(boss)) <= float(GameData.bosses[boss].reach)
 
 
 func _strikes(f: Friend, foe: SliceFoe) -> void:
@@ -312,6 +314,8 @@ func _puppet(paper: Array) -> void:
 	foes[f.number] = f
 	main.add_child(f)
 	f.hear(r)
+	if f is BossFoe:
+		main._listen(f)
 	if f.boss_id:
 		main.boss = f
 
@@ -589,9 +593,15 @@ func _from_host(what: StringName, data: Variant) -> void:
 				foes.erase(data)
 				f.remove_from_group("foes")
 				f.queue_free()
+		&"warn": # something is about to come down
+			if _list(data, [TYPE_INT, TYPE_VECTOR3, TYPE_FLOAT, TYPE_FLOAT]) and foes.get(data[0]) is BossFoe and (data[1] as Vector3).is_finite():
+				(foes[data[0]] as BossFoe).warn(data[1], clampf(data[2], 0.5, 6.0), clampf(data[3], 0.1, 6.0))
 		&"blow":
 			if _list(data, [TYPE_INT, TYPE_INT, TYPE_VECTOR3]) and main.player.take_hit(maxi(0, data[1]), data[2]) == "parry":
 				Net.send(&"parry", data[0])
+		&"roots":
+			if _list(data, [TYPE_INT, TYPE_VECTOR3]) and foes.get(data[0]) is Bram and (data[1] as Vector3).is_finite():
+				(foes[data[0]] as Bram).roots(data[1])
 		&"dig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				main.world.site.dig_for_friend(data[0], data[1], data[2])

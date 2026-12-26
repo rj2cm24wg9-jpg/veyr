@@ -43,6 +43,8 @@ var mana := 0.0
 var max_mana := 0.0
 var max_hp := 100.0
 var hunger := 80.0
+var _was_hungry := 75.0
+var _hunger_kept := 0.0
 ## Below this there is no ground left to land on. Digging opens the land under it.
 var lowest := LOST
 ## Where a hero who falls out of the world is set down.
@@ -547,6 +549,30 @@ func refusal(def: String) -> String:
 	return "You are too full to eat." if hunger >= 99.5 else ""
 
 
+## Raw meat and grain go down as they are. Meals are `use`d, like anything that heals.
+func eat_raw(uid: String, def: String) -> void:
+	if hunger >= 99.5:
+		Game.say("You are too full to eat.")
+		return
+	var r := await Game.try_ask("eat_raw", {"id": def, "uid": uid})
+	if r.has("error"):
+		return
+	if not r.has("eaten"): # a realm that is not our own takes meals only
+		Game.say("%s needs cooking first. Take it to a cooking fire." % GameData.item(def)["name"])
+		return
+	Sound.play(&"pickup", global_position)
+	_fed(def, GameData.item(def)["name"] + " raw", 0)
+
+
+func _fed(def: String, called: String, mended: int) -> void:
+	var before := hunger
+	hunger = minf(100.0, hunger + float(GameData.table("hunger")["hunger"]["FOODS"][def]["nourish"]))
+	if roundi(hunger - before) > 0:
+		Fx.number("+%d food" % roundi(hunger - before), global_position + Vector3(0, 2.4, 0), "info")
+	Game.say("Ate %s.%s %s." % [called, " +%d health." % mended if mended > 0 else "", hunger_state()["name"]])
+	keep_hunger()
+
+
 ## Uses a thing from the bag: food and bandages mend, gear is put on.
 func use(uid: String) -> void:
 	var before := Game.hp
@@ -568,21 +594,46 @@ func use(uid: String) -> void:
 		if before < max_hp:
 			Fx.number("+%d" % heal, global_position + Vector3(0, 2.2, 0), "heal")
 		Sound.play(&"pickup", global_position)
-	var food: Dictionary = GameData.table("hunger")["hunger"]["FOODS"].get(def, {})
-	if food:
-		var mended := ceili(minf(heal, max_hp - before))
-		hunger = minf(100.0, hunger + float(food["nourish"]))
-		Fx.number("+%d food" % roundi(food["nourish"]), global_position + Vector3(0, 2.4, 0), "info")
-		Game.say("Ate %s.%s %s." % [GameData.item(def)["name"], " +%d health." % mended if mended > 0 else "", _hungry_word()])
+	if GameData.table("hunger")["hunger"]["FOODS"].has(def):
+		_fed(def, GameData.item(def)["name"], ceili(minf(heal, max_hp - before)))
 	elif heal > 0:
 		Game.say("Bandaged. +%d" % int(GameData.item(def)["heal"]))
 
 
-func _hungry_word() -> String:
-	for state: Dictionary in GameData.table("hunger")["hunger"]["HUNGER_STATES"]:
+## {id, name, from}: well fed, satisfied, hungry or starving.
+func hunger_state() -> Dictionary:
+	var states: Array = GameData.table("hunger")["hunger"]["HUNGER_STATES"]
+	for state: Dictionary in states:
 		if hunger >= float(state["from"]):
-			return state["name"]
-	return ""
+			return state
+	return states[-1]
+
+
+## As the diary has it, or as a new journey begins.
+func read_hunger() -> void:
+	var kept: Variant = Game.codex.get("hu")
+	var known: bool = (kept is float or kept is int) and is_finite(kept)
+	hunger = clampf(kept if known else GameData.table("hunger")["hunger"]["HUNGER_START"], 0.0, 100.0)
+	_was_hungry = float(hunger_state()["from"])
+
+
+func keep_hunger() -> void:
+	_hunger_kept = 0.0
+	Game.note("hu", snappedf(hunger, 0.1))
+
+
+## Says when it gets worse, and writes it down every half minute.
+func _feel_hunger(dt: float) -> void:
+	var state := hunger_state()
+	if float(state["from"]) < _was_hungry:
+		if state["id"] == "hungry":
+			Game.say("You are getting hungry. Eat something, or cook at a fire.")
+		elif state["id"] == "starving":
+			Game.say("You are starving. You will not heal until you eat.")
+	_was_hungry = float(state["from"])
+	_hunger_kept += dt
+	if _hunger_kept >= 30.0:
+		keep_hunger()
 
 
 ## Y: the other of the two weapons last held, or the next one in the bag.
@@ -1067,7 +1118,8 @@ func stand_up(part := 1.0, safe := 1.0) -> void:
 	if part >= 1.0:
 		stamina = max_stamina
 		mana = max_mana
-		hunger = maxf(hunger, 50.0)
+		hunger = maxf(hunger, float(GameData.table("hunger")["hunger"]["HUNGER_RESPAWN"]))
+		keep_hunger()
 	_knock = Vector2.ZERO
 	_safe = safe
 	if body.has_method("renew"):
@@ -1242,8 +1294,7 @@ func _turn(dt: float) -> void:
 
 func _mend(dt: float) -> void:
 	var rules: Dictionary = GameData.table("hunger")["hunger"]
-	var state := "well_fed" if hunger >= 75.0 else "satisfied" if hunger >= 40.0 else "hungry" if hunger >= 15.0 else "starving"
-	var fed: Dictionary = rules["EFFECTS"][state]
+	var fed: Dictionary = rules["EFFECTS"][hunger_state()["id"]]
 	if _tired <= 0.0 and not (sprinting and combat > 0.0):
 		stamina = minf(max_stamina, stamina + (10.0 if blocking else 32.0) * dt * (1.25 if outfit.whole_set("hound") else 1.0) * outfit.regen * growth.regen * float(fed["stamRegen"]))
 	if max_mana > 0.0:
@@ -1254,8 +1305,10 @@ func _mend(dt: float) -> void:
 		Game.hp = minf(max_hp, Game.hp + 2.0 * float(fed["hpRegen"]) * dt)
 	if controls:
 		hunger = maxf(0.0, hunger - float(rules["HUNGER_DRAIN"]) / 60.0 * (float(rules["HUNGER_COMBAT"]) if combat > 0.0 else 1.0) * dt)
-	if float(fed["bleed"]) > 0.0 and Game.hp > ceilf(max_hp * 0.25):
-		Game.hp -= float(fed["bleed"]) * dt
+		_feel_hunger(dt)
+	var least := ceilf(max_hp * float(rules["STARVE_FLOOR"]))
+	if float(fed["bleed"]) > 0.0 and Game.hp > least:
+		Game.hp = maxf(least, Game.hp - float(fed["bleed"]) * dt)
 
 
 func _step_sounds(dt: float) -> void:

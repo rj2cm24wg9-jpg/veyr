@@ -33,7 +33,7 @@ func test_a_wolf_hunts_bites_falls_and_pays() -> void:
 	var wolf := Foes.by_key("w2")
 	var told := []
 	p.hurt_shown.connect(func(n: int, how: String) -> void: told.append([n, how]))
-	m.set_down(wolf.global_position + Vector3(0, 0.1, 6), PI)
+	m.set_down(wolf.global_position + Vector3(0, 0.1, -6), 0.0) # away from Fernhollow's mouth, which is on the other side
 	var seen := {}
 	for i in 900:
 		await frames(1)

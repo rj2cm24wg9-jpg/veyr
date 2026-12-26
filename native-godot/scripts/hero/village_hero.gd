@@ -18,7 +18,6 @@ const DIG_LANDS := 0.45
 const REACH_DOWN := 0.62 ## and the hand closes at the same part of it
 const DUSK := 19.0 ## the hour the village is lit for
 const HORSE := "res://scripts/hero/steed.gd" ## its body, not here yet (GB-GODOT-46); Main says so to whoever whistles
-const FED := 40.0 ## below this a hero is "Hungry"
 
 var bag: Inventory = Inventory.new(): set = _set_bag
 var progress: Progress = Progress.new()
@@ -223,6 +222,18 @@ func heal() -> bool:
 	return _spend_on_us(s)
 
 
+## A thing of the bag that is eaten or bound on, whichever it is. False for what is neither.
+func consume(i: int) -> bool:
+	var s := bag.stacks[i]
+	if GameData.item(s.def).get("kind", "") == "consumable":
+		_spend_on_us(s)
+		return true
+	if s.has("uid") and GameData.table("hunger").hunger.FOODS.has(s.def):
+		eat_raw(s.uid, s.def)
+		return true
+	return false
+
+
 func _spend_on_us(s: Dictionary) -> bool:
 	var why := refusal(s.def)
 	if why != "":
@@ -395,13 +406,6 @@ func _time(dt: float) -> void:
 	for t in Target.all:
 		if t is OldFoe and (t as OldFoe).is_after(self):
 			combat = maxf(combat, 1.0)
-
-
-## The village has no food yet and nothing on the screen shows hunger (GB-GODOT-01, slice 6). Until then it falls as in the web game,
-## but not so far that a hero mends worse for it or bleeds.
-func _mend(dt: float) -> void:
-	super(dt)
-	hunger = maxf(hunger, FED)
 
 
 func boss_here() -> Target:

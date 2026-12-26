@@ -328,19 +328,51 @@ func test_mends_from_the_journey() -> void:
 	await _close()
 
 
-## Half an hour of play without a bite, which nobody in the village can offer yet.
-func test_nobody_starves_unseen() -> void:
+## The browser game's hunger: how it falls, what it does, what raw meat gives, and that the diary keeps it.
+func test_hunger() -> void:
 	await _open()
+	JourneyAid.give("mat_meat", 2)
+	var bag := JourneyBag.new()
+	hero.bag = bag
+	bag.follow_game()
+	await frames(1)
 	var rules: Dictionary = GameData.table("hunger").hunger
-	near(VillageHero.FED, rules.HUNGER_STATES.filter(func(s: Dictionary) -> bool: return s.id == "satisfied")[0].from, 0.0, "where the web game's hunger begins to bite")
+	var told: Array[String] = []
+	var hear := func(words: String) -> void: told.append(words)
+	Game.said.connect(hear)
 	hero.hunger = 60.0
+	hero.combat = 0.0
 	await frames(120)
 	near(hero.hunger, 60.0 - float(rules.HUNGER_DRAIN) / 30.0, 0.02, "it falls as it does there")
+	hero.hunger = 40.01
+	await frames(60)
+	check(told.has("You are getting hungry. Eat something, or cook at a fire."), "it says so: %s" % [told])
 	hero.hunger = 0.0
 	hero.hp = 50.0
 	hero.combat = 0.0
+	hero._rest = 0.0
+	await frames(120)
+	near(hero.hp, 50.0 - 2.0 * float(rules.STARVE_BLEED), 0.05, "starving, health runs out instead of coming back")
+	hero.hp = hero.max_hp * float(rules.STARVE_FLOOR) + 0.1
 	await frames(60)
-	check(hero.hp > 51.5, "a hero mends all the same: %.1f" % hero.hp)
+	near(hero.hp, ceilf(hero.max_hp * float(rules.STARVE_FLOOR)), 0.01, "but nobody dies of it")
+	var i := hero.bag.stacks.find_custom(func(s: Dictionary) -> bool: return s.def == "mat_meat")
+	check(hero.consume(i), "raw meat can be eaten")
+	near(hero.hunger, float(rules.FOODS.mat_meat.nourish), 0.05, "and fills a little")
+	same(Game.count("mat_meat"), 1, "one piece is gone")
+	near(Game.codex.hu, hero.hunger, 0.1, "the diary has it")
+	hero.hunger = 90.0
+	hero.read_hunger()
+	near(hero.hunger, float(rules.FOODS.mat_meat.nourish), 0.1, "and gives it back")
+	Game.codex.erase("hu")
+	hero.read_hunger()
+	near(hero.hunger, float(rules.HUNGER_START), 0.0, "a journey that never wrote it starts as a new one")
+	hero.hunger = 10.0
+	hero.stand_up()
+	near(hero.hunger, float(rules.HUNGER_RESPAWN), 0.0, "whoever wakes is not starving")
+	Game.said.disconnect(hear)
+	hero.bag = Inventory.new()
+	bag.let_go()
 	await _close()
 
 

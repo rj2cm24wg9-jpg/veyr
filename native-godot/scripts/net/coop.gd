@@ -653,7 +653,7 @@ func _arrive(d: Dictionary) -> void:
 		if _is_paper(paper):
 			_puppet(paper)
 	if not arrived:
-		main.set_down(main.player.home + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0), main.player.yaw)
+		main.set_down(main.world.spawn + Vector3(1.4 * int(Net.roster.get(Net.me(), {}).get("seat", 1)), 0, 0), Main.opening_yaw())
 		main.break_off()
 	arrived = true
 	main._objective() # whom the road leads to may not be here
@@ -670,7 +670,7 @@ func _arrive(d: Dictionary) -> void:
 func _lay(d: Dictionary) -> bool:
 	var ours := main.world.site.field.spare.duplicate() if arrived else {}
 	var site := main.world.site
-	var ok := site.load_data(d, main.player.global_position if arrived else main.player.home)
+	var ok := site.load_data(d, main.player.global_position if arrived else main.world.spawn)
 	site.field.spare = ours
 	var p := main.player
 	if arrived and [0.3, 1.0, 1.6].any(func(up: float) -> bool: return site.field.solid(site.to_local(p.global_position + Vector3(0, up, 0)))):

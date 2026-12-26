@@ -305,3 +305,14 @@ func test_a_spoiled_part_costs_only_itself() -> void:
 	same(m.player.progress.xp, 56, "nor does half a place")
 	await stop(m)
 	_clear()
+
+
+## Where the browser game sets down whoever is new: on the south road, the village before them.
+func test_a_new_journey_opens_on_the_south_road() -> void:
+	var m := await start()
+	var opens: Dictionary = GameData.table("layout").layout.SPAWN
+	near(Zones.web(m.player.global_position).distance_to(Vector2(opens.x, opens.z)), 0.0, 0.3, "at the web's own place")
+	near(absf(angle_difference(m.player.yaw, float(opens.yaw) + Zones.turn())), 0.0, 0.01, "looking up the road")
+	m.player.revive()
+	near(m.player.global_position.distance_to(m.player.home), 0.0, 0.3, "whoever fell wakes at the bedroll")
+	await stop(m)

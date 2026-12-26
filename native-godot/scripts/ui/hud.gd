@@ -11,6 +11,7 @@ signal saved
 signal restarted
 signal crafted(recipe: Dictionary)
 
+const FOOD := {"well_fed": Color("7b9847"), "satisfied": Color("6f8a40"), "hungry": Color("b8792c"), "starving": Color("a93a2f")}
 const INK := Ui.SOOT
 const BONE := Ui.BONE
 const GOLD := Ui.GOLD
@@ -36,6 +37,9 @@ var came_from := ""
 
 var _health := ProgressBar.new()
 var _breath := ProgressBar.new()
+var _food: ProgressBar ## the village's: nobody eats in the deep
+var _food_word: Label
+var _food_fill := {}
 var _boss := ProgressBar.new()
 var _boss_name := Label.new()
 var _mana := ProgressBar.new()
@@ -120,9 +124,32 @@ func _ready() -> void:
 	_bar(_boss, Ui.BLOOD, Vector2(440, 16))
 	var left := _stack(page, Control.PRESET_TOP_LEFT)
 	left.add_theme_constant_override("separation", 10)
-	left.add_child(_health)
-	left.add_child(_breath)
-	left.add_child(_mana)
+	# close together: with the largest text every line of this column counts
+	var bars := VBoxContainer.new()
+	bars.add_theme_constant_override("separation", 7)
+	left.add_child(bars)
+	bars.add_child(_health)
+	bars.add_child(_breath)
+	if player is VillageHero:
+		_food = ProgressBar.new()
+		_food_word = Label.new()
+		_bar(_food, FOOD.satisfied, Vector2(180, 12))
+		_food.max_value = 100.0
+		_food.step = 1.0
+		for id: String in FOOD:
+			var fill := StyleBoxFlat.new()
+			fill.bg_color = FOOD[id]
+			fill.set_corner_radius_all(3)
+			_food_fill[id] = Plate.of(fill)
+		bars.add_child(_food)
+		# beside the bar and as if it took no room, or the column would be a line of text longer
+		_food_word.add_theme_font_size_override("font_size", HudLayout.TEXT)
+		_food_word.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		_food_word.offset_left = 10.0
+		_food_word.grow_horizontal = Control.GROW_DIRECTION_END
+		_food_word.grow_vertical = Control.GROW_DIRECTION_BOTH
+		_food.add_child(_food_word)
+	bars.add_child(_mana)
 	_party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN # as wide as the step below it: a name and a code have to fit
 	left.add_child(_party)
 	_make_party()
@@ -256,6 +283,8 @@ func _process(dt: float) -> void:
 	_health.value = player.hp
 	_breath.max_value = player.progress.max_stamina()
 	_breath.value = player.stamina
+	if player is VillageHero:
+		_draw_food()
 	_line_left = maxf(0.0, _line_left - dt)
 	_line_plate.modulate.a = minf(_line_left, 1.0)
 	_line_plate.visible = _line_left > 0.0 and _line.text != ""
@@ -529,6 +558,18 @@ func objective(text: String) -> void:
 	step({"title": text})
 
 
+## Hunger: green when fed, amber when hungry, a slow red pulse when starving.
+func _draw_food() -> void:
+	_food.value = player.hunger
+	var state: Dictionary = player.hunger_state()
+	var word: String = state.name if state.id in ["hungry", "starving"] else "Food"
+	if _food_word.text != word or _food.get_meta(&"state", "") != state.id:
+		_food.set_meta(&"state", state.id)
+		_food_word.text = word
+		_food.add_theme_stylebox_override("fill", _food_fill[state.id])
+	_food.modulate.a = 0.725 + 0.275 * cos(Time.get_ticks_msec() * 0.001 * TAU / 1.6) if state.id == "starving" else 1.0
+
+
 func _draw_worth() -> void:
 	var p: Progress = player.progress
 	var next: int = GameData.level_xp[p.level()] if p.level() < GameData.level_xp.size() else 0
@@ -589,11 +630,13 @@ func open(which: String) -> void:
 	match which:
 		"bag":
 			_title.text = "Backpack   %d / %d" % [player.bag.load_used(), GameData.load_limit]
+			if player is VillageHero:
+				_text("Hunger: %s, %d / 100" % [player.hunger_state().name, roundi(player.hunger)])
 			for i in player.bag.stacks.size():
 				var s: Dictionary = player.bag.stacks[i]
 				var name_: String = GameData.item(s.def).get("name", s.def)
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
-					if player.bag.equip(i):
+					if player is VillageHero and player.consume(i) or player.bag.equip(i):
 						open("bag")
 						# still on the thing just used, not back at the top
 						_light(i))

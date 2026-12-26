@@ -330,6 +330,7 @@ func _on_wrote(err: Error) -> void:
 func _make_ready() -> void:
 	_since_save = 0.0
 	_save_soon = false
+	player.keep_hunger()
 	Game.beat()
 	Game.stir()
 
@@ -358,10 +359,12 @@ func snapshot() -> Dictionary:
 	})
 
 
-## Lays the hill as it was and sets us down where we were: at the bedroll if the journey does not say. Who lay there gets up.
+## Lays the hill as it was and sets us down where we were: on the south road if it is new, at the bedroll if it does not say. Who lay there gets up.
 func restore(d: Dictionary) -> void:
-	var at: Vector3 = player.home
-	var facing: float = player.home_yaw
+	player.read_hunger() # before anybody is stood up, which writes it down
+	# a new journey comes up the south road, as in the web game; the bedroll is for whoever fell
+	var at: Vector3 = world.spawn if d.is_empty() else player.home
+	var facing: float = opening_yaw() if d.is_empty() else player.home_yaw
 	var pos: Variant = d.get("pos")
 	if pos is Array and pos.size() == 3 and pos.all(func(x: Variant) -> bool: return (x is float or x is int) and is_finite(x)):
 		at = Zones.here(Vector2(pos[0], pos[2])) + Vector3(0, pos[1], 0)
@@ -378,6 +381,11 @@ func restore(d: Dictionary) -> void:
 	set_down(at, facing)
 	if d.get("first") is bool:
 		player.set_first_person(d.first)
+
+
+## Which way whoever is new looks: up the road into the village.
+static func opening_yaw() -> float:
+	return float(GameData.table("layout").layout.SPAWN.yaw) + Zones.turn()
 
 
 ## The game itself puts us somewhere.
@@ -727,10 +735,10 @@ func _begin_again() -> void:
 	_new_journey()
 	_lines.clear()
 	hud.hush(true)
+	player.read_hunger()
 	player.stand_up()
 	if player is VillageHero:
 		player.dismount()
-		player.hunger = 80.0
 	restore({})
 	_ungrow()
 	Game.keepers[KEEPER] = snapshot

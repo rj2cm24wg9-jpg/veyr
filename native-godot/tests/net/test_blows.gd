@@ -43,7 +43,7 @@ func test_our_own_are_within_it() -> void:
 	var most := VillageHero.heaviest(p.outfit.weapon, Game.sheet.level)
 	var hardest := 0.0
 	for heavy: bool in [false, true]:
-		for i in 60:
+		for i in 400: # chance decides which of them is critical
 			foe.hp = foe.max_hp
 			p.stamina = p.max_stamina
 			p._riposte_until = p._clock + 1.0

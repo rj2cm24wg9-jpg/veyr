@@ -322,9 +322,14 @@ func _foes(ash: Console, bea: Console) -> void:
 	bea.ask(["heal"])
 	# the boss falls for everybody, and the host's save and the guest's both know it
 	ash.ask(["fell_foe", boss])
-	s = until(ash, "Cookie falls", func(d: Dictionary) -> bool: return d.flags.has("cookie"))
-	var b := until(bea, "for the guest as well", func(d: Dictionary) -> bool: return d.flags.has("cookie"))
-	same(b.xp - xp - 12, s.xp, "with the same reward")
+	# he pays at once, and the quests he ends a step later: each console is asked for all of it
+	var due := int(GameData.bosses.cookie.xp) + int(GameData.quest("q_bell").rewards.xp) + int(GameData.quest("q_cookie").rewards.xp)
+	s = until(ash, "Cookie falls", func(d: Dictionary) -> bool: return d.flags.has("cookie") and d.xp >= due)
+	var b := until(bea, "for the guest as well", func(d: Dictionary) -> bool: return d.flags.has("cookie") and d.xp >= xp + 12 + due)
+	OS.delay_msec(500) # nor any of it twice
+	s = ash.see()
+	b = bea.see()
+	same([s.xp, b.xp - xp - 12], [due, due], "with the same reward")
 
 
 func _embers_fly(ash: Console, bea: Console, g: int) -> void:

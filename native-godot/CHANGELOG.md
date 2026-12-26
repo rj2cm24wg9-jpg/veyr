@@ -16,6 +16,10 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   again two and a half minutes later when nobody is near. The three goblins on the road north were ours alone and are gone. Edda's
   camp is these foes now. The wolf beside the ring stays away until Cookie has fallen.
 - **Corrin trades.** Speak to him: A buys one, RB turns to selling, X sells all of a kind. He pays three tenths of what a thing is worth.
+- **Food:** a third bar shows how fed you are. It runs down as in the browser game: well fed you mend faster, hungry slower, starving
+  not at all, though nobody dies of it. Choose raw meat, a meal or a bandage in the bag with A to use it. It is kept with your journey.
+- **A new journey**, and a friend who joins you, opens on the south road with the village and the noticeboard before you, as in the browser game, and no longer
+  at the bed beside a house.
 - **Playing together:** a guest sees and fights the same foes.
 - **A full bag:** what waited for room is handed over at once when there is some.
 - **A new level** fills health and breath.

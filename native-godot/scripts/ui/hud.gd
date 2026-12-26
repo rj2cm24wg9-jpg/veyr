@@ -9,7 +9,7 @@ extends CanvasLayer
 signal resumed
 signal saved
 signal restarted
-signal crafted(recipe: Dictionary)
+signal crafted(recipe: Dictionary, times: int)
 
 const INK := Color("1c1720")
 const BONE := Color("e8e0d0")
@@ -66,6 +66,8 @@ var _safe := MarginContainer.new()
 var _frame_safe := MarginContainer.new()
 var _line_room := 760.0
 var _boss_id := ""
+## The recipe made last: crafting opens on it again.
+var _made := ""
 ## Frames left in which the lit row is brought into sight: new rows have no place until they have been laid out.
 var _bring := 0
 var _list_room := Vector2(640, 470)
@@ -496,14 +498,14 @@ func open(which: String) -> void:
 				_text("Nothing yet.")
 		"craft":
 			_title.text = "Crafting, by hand"
-			for r: Dictionary in GameData.rows("recipes"):
-				if r.station != "hand":
-					continue
-				var needs := FirstLoop.needs_of(r, player.bag)
-				var ready := needs.all(func(n: Dictionary) -> bool: return n.have >= n.n)
-				_button("%s%s\n%s" % [r.name, "   ready" if ready else "", ",  ".join(needs.map(func(n: Dictionary) -> String: return "%s %d / %d" % [n.name, n.have, n.n]))], crafted.emit.bind(r))
-				if not ready:
-					(_list.get_child(-1) as Button).add_theme_color_override("font_color", StepCard.DIM)
+			var crafts := CraftPage.make(player.bag, Vector2(_list_room.x, _list_room.y - LEGEND - 6.0), _made)
+			_made = ""
+			crafts.turned.connect(_draw_legend)
+			crafts.wanted.connect(func(r: Dictionary, times: int) -> void:
+				_made = r.id
+				crafted.emit(r, times))
+			_list.add_child(crafts)
+			_bring = 3
 		"board":
 			_title.text = "Hearthfen noticeboard"
 			var bell: Dictionary = FirstLoop.data().BELL
@@ -588,7 +590,7 @@ func open(which: String) -> void:
 				_scroll.follow_focus = not anew
 				_bring = 3)
 			_list.add_child(page)
-	if not which in ["options", "together", "talk"]:
+	if not which in ["options", "together", "talk", "craft"]:
 		var rows := MenuFocus.buttons(_list)
 		MenuFocus.chain(rows, which == "pause")
 		if not rows.is_empty():
@@ -633,6 +635,8 @@ func _draw_legend() -> void:
 	for c in _list.get_children():
 		if c is TogetherPage:
 			says = (c as TogetherPage).hints()
+		elif c is CraftPage:
+			says = (c as CraftPage).hints()
 	# a button and its word stay together when there are too many for one line
 	for s: Array in says:
 		var pair := HBoxContainer.new()

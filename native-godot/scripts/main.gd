@@ -88,7 +88,7 @@ func _ready() -> void:
 	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
-	hud.crafted.connect(_on_crafted)
+	hud.crafted.connect(_craft)
 	hud.story = story
 	player.progress.changed.connect(_objective)
 	player.bag.changed.connect(_objective)
@@ -322,6 +322,13 @@ func _gather(n: GatherNode) -> void:
 	Fx.burst(8, n.global_position + Vector3(0, 0.4, 0), 2.0, Color(Hud.GOLD, 0.7), 0.5, 0.14)
 	Sound.mine(n.item)
 	Pad.rumble(0.1, 0.25, 0.08)
+
+
+## So many of one thing. The page stays for the next.
+func _craft(r: Dictionary, times: int) -> void:
+	for i in times:
+		_on_crafted(r)
+	show_screen("craft")
 
 
 func _on_crafted(r: Dictionary) -> void:

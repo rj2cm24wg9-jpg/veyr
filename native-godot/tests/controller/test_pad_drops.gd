@@ -120,6 +120,8 @@ func test_the_bag_and_crafting() -> void:
 	same(bag.count_of("wpn_stone_knife"), 0, "nor by letting go of it")
 	await tap(JOY_BUTTON_A)
 	same([bag.count_of("wpn_stone_knife"), bag.count_of("mat_flint")], [1, 0], "A makes it, once")
+	await tap(JOY_BUTTON_B)
+	same(_m.hud.screen, "", "B leaves the page, which stays for the next thing")
 	await tap(JOY_BUTTON_DPAD_UP)
 	same(_m.hud.screen, "bag", "D-pad up opens the bag")
 	var pick := ""

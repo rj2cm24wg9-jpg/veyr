@@ -4,6 +4,9 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Crafting:** the page stays open for the next thing, still on what you made. Left and right choose how many, A makes them all. Beside
+  the list it says what is ready or missing, what is short first and where to gather it, and when the pack has no room. What you
+  carry already can be equipped there.
 - **Your journey:** if the console does not let the game open the save for a moment, the game waits and tries again. If it stays shut,
   the save is left exactly as it is and you are told, instead of a new or older journey being written over it. Start again (in the
   menu) sets it aside if you want a new one.

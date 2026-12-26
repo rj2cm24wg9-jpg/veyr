@@ -19,6 +19,9 @@ const ROAD := "This road must be kept whole."
 const BRIDGE := "The bridge stands on this ground."
 const WALLS := "Walls stand on this ground."
 const PLACE := "This place is not to be broken."
+const NO_DEEPER := "The rock here goes no deeper."
+const HOARD := "Somebody hid a box here."
+const RUNES := "An old stone stands on this ground."
 ## How far from their middle the creek and the river are wet: where terrain.ts makes its waterAt() more than 0.1.
 const CREEK_WIDE := 3.8
 const RIVER_WIDE := 10.6
@@ -155,6 +158,15 @@ func add_box(box: Rect2, deep_: float, why_: String) -> void:
 	h.kind = BOX
 	h.a = box.get_center()
 	h.half = box.size / 2.0
+	h.deep = deep_
+	h.why = why_
+	_add(h)
+
+
+func add_round(at: Vector2, r: float, deep_: float, why_: String) -> void:
+	var h := Hold.new()
+	h.a = at
+	h.r = r
 	h.deep = deep_
 	h.why = why_
 	_add(h)

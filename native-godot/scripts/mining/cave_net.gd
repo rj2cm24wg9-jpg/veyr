@@ -92,6 +92,17 @@ class Live:
 	func place(x: float, z: float) -> Vector2:
 		return at + aside * x + into * z
 
+	## The room a place is in, or the nearest.
+	func room_at(p: Vector3) -> Room:
+		var best := rooms[0]
+		for r in rooms:
+			if _off(p, r) < _off(p, best):
+				best = r
+		return best
+
+	static func _off(p: Vector3, r: Room) -> float:
+		return Vector2(p.x - r.at.x, p.z - r.at.z).length() / r.r
+
 	## Is a place in the cave or in the rock that is its wall?
 	func holds(p: Vector3) -> bool:
 		if p.x < lo.x or p.y < lo.y or p.z < lo.z or p.x > hi.x or p.y > hi.y or p.z > hi.z:
@@ -711,14 +722,19 @@ func _join(out: Live) -> void:
 	out.ways.append(down)
 	_cut_way(down, 1.8, 3.6, _fixed)
 	if GameData.table("caves")[out.id].has("vein"):
-		# an ore wall shuts its mouth: from below it is shut as well, by rock that wants the same pick
-		var gone := 0.0
-		for i in range(1, down.size()):
-			var step := down[i].distance_to(down[i - 1])
-			if gone + step > out.last.r + 4.0:
-				_ball(PLUG, down[i - 1].lerp(down[i], (out.last.r + 4.0 - gone) / step) + Vector3.UP * 1.2, 3.2, DeepRock.DUSKQUARTZ)
-				break
-			gone += step
+		# an ore wall shuts its mouth, so from below it is shut as well: by a fall of stones, with a seam that shows where
+		_ball(PLUG, _along(down, out.last.r + 4.0) + Vector3.UP * 1.2, 3.2, 0)
+		_ball(SEAM, _along(down, out.last.r + 1.6) + Vector3.UP * 1.3, 1.5, DeepRock.DUSKQUARTZ)
+
+
+## The place so many metres along a way.
+static func _along(way: PackedVector3Array, far: float) -> Vector3:
+	for i in range(1, way.size()):
+		var step := way[i].distance_to(way[i - 1])
+		if step >= far:
+			return way[i - 1].lerp(way[i], far / step)
+		far -= step
+	return way[-1]
 
 
 func _ball(kind: int, at: Vector3, r: float, ore: int) -> void:

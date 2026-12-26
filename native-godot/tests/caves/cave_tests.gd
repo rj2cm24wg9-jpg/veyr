@@ -28,7 +28,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("seeds="):
 			_seeds.assign(Array(a.trim_prefix("seeds=").split(",")).map(func(n: String) -> int: return int(n)))
-	var land := CaveLand.new(OpenLand.new(), OpenLand.BOUNDS)
+	var land := CaveLand.new(OpenLand.new(), OpenLand.WIDE)
 	places(land)
 	for s in _seeds:
 		plan(s, land)
@@ -167,7 +167,7 @@ func _steep(w: PackedVector3Array) -> float:
 func rock(land: CaveLand) -> void:
 	var holds := LandHolds.new(CaveLand.MOUND)
 	var a := LandRock.new(77, land, holds)
-	var b := LandRock.new(77, CaveLand.new(OpenLand.new(), OpenLand.BOUNDS), LandHolds.new(CaveLand.MOUND))
+	var b := LandRock.new(77, CaveLand.new(OpenLand.new(), OpenLand.WIDE), LandHolds.new(CaveLand.MOUND))
 	var c := LandRock.new(78, land, holds)
 	var differs := false
 	var t := 0
@@ -232,11 +232,11 @@ func kept(land: CaveLand) -> void:
 	# a cave behind an ore wall takes no pick that the wall would not take
 	var hollow: CaveNet.Live = f.rock().net.live.filter(func(l: CaveNet.Live) -> bool: return l.id == "cave_mosshollow")[0]
 	var wall: Dictionary = GameData.rows("veins").filter(func(v: Dictionary) -> bool: return v.id == "v_over_mosshollow")[0]
-	f.walls["cave_mosshollow"] = wall
+	ok("its wall stands from the start", f.walls.get("cave_mosshollow") == wall, f.walls)
 	var side := hollow.rooms[1].at + Vector3(hollow.rooms[1].r * 1.2 + 1.5, 1.0, 0)
 	ok("no Stone Pick gets round Moss Hollow's wall", f.dig(side, 1.0, 2).why == "Your pick skates off it. This wall wants a Copper Pick or better.", f.dig(side, 1.0, 2).why)
 	ok("a Copper Pick does", f.dig(side, 1.0, 3).changed)
-	f.walls.clear()
+	f.break_wall("cave_mosshollow")
 	ok("and any pick, once it is broken", f.dig(side + Vector3(0, 0, 1.5), 1.0, 2).changed)
 	f.shut[1] = "Not yet."
 	ok("a layer that is shut says so", f.dig(Vector3(0, -33, 40), 1.0, 9).why == "Not yet.")

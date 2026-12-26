@@ -1,0 +1,67 @@
+name: xbox-two-consoles
+
+# Copies of a finished Xbox package (Godot, the primary game) play the game's own two-console tests against each other on
+# Windows, each in an app container of its own: xbox-native/tests/two_consoles.ps1. The package comes from the run of
+# xbox-native that two_consoles.json names. Nothing is built, numbered or published here. Free: a standard runner.
+on:
+  push:
+    branches: ["claude/eager-ritchie-ur8szf"]
+    paths: [".github/workflows/xbox-two-consoles.yml", "xbox-native/tests/two_consoles*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: xbox-two-consoles-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  together:
+    name: copies of the package play together
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          # the whole repository takes twelve minutes to write on Windows
+          sparse-checkout: xbox-native/tests
+      - name: which package
+        id: package
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = [long](Get-Content xbox-native\tests\two_consoles.json -Raw | ConvertFrom-Json).run
+          $it = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$run" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $it.name -ne 'xbox-native') { throw "Run $run is not one of xbox-native." }
+          "run $run, number $($it.run_number), $($it.head_branch), commit $($it.head_sha), $($it.status) $($it.conclusion)"
+          "run=$run", "commit=$($it.head_sha)" | Out-File $env:GITHUB_OUTPUT -Append -Encoding ascii
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ steps.package.outputs.commit }}
+          path: game
+          sparse-checkout: native-godot/tests/net
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Veyrmarch_xbox
+          path: ship
+          run-id: ${{ steps.package.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Godot for the driver
+        shell: powershell
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip -OutFile godot.zip
+          $sum = '77434f7784af1cdec189904028a8ba1fe491c101d95eed480f9fe09d960eb33c06bd1115b03f5ad70a644315973b869296eb1cc9b8be45940b0acce4a0dd9b7a'
+          if ((Get-FileHash godot.zip -Algorithm SHA512).Hash -ne $sum) { throw 'This is not the Godot we know.' }
+          Expand-Archive godot.zip godot
+      - name: play
+        shell: powershell
+        run: xbox-native\tests\two_consoles.ps1 -Folder ship -Tests game\native-godot\tests\net -Godot godot\Godot_v4.8-stable_win64_console.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: { name: two-consoles, path: proof }

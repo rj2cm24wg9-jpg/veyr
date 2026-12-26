@@ -74,6 +74,8 @@ func _grove() -> void:
 	veil.top_radius = float(bram.r) + 2.5
 	veil.bottom_radius = veil.top_radius
 	veil.height = 8.0
+	veil.radial_segments = 48
+	veil.rings = 0
 	veil.cap_top = false
 	veil.cap_bottom = false
 	var grove := _effect(veil, preload("res://shaders/watch/grove.gdshader"))
@@ -82,7 +84,7 @@ func _grove() -> void:
 	# Rake the bark and antlers from behind, clear of the player's approach.
 	var rim := SpotLight3D.new()
 	rim.light_color = Color("ffb15e")
-	rim.light_energy = 5.0
+	rim.light_energy = 7.5
 	rim.spot_range = 15.0
 	rim.spot_angle = 39.0
 	rim.shadow_enabled = false
@@ -90,5 +92,5 @@ func _grove() -> void:
 	rim.distance_fade_begin = 24.0
 	rim.distance_fade_length = 10.0
 	grove.add_child(rim)
-	rim.position = Vector3(-4.6, 3.9, -5.2)
+	rim.position = Vector3(-5.6, 3.6, -5.8)
 	rim.look_at(centre + Vector3.UP * 1.5)

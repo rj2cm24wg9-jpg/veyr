@@ -20,6 +20,8 @@ void fragment() {
 	vec3 shadow = mix(vec3(0.21, 0.15, 0.34), vec3(0.55, 0.43, 0.66), smoothstep(-0.4, 1.92, h));
 	vec3 pigment = mix(shadow, vec3(1.0, 0.65, 0.31), lit * smoothstep(0.2, 2.5, h));
 	float density = bank * 0.8 + ribbon * 0.17 + lit * 0.32 * (1.0 - smoothstep(1.4, 3.0, h));
+	// Feather both edges, including where the forest floor dips below the glade.
+	density *= smoothstep(-1.65, 0.48, grove.y) * (1.0 - smoothstep(2.8, 3.96, grove.y));
 	// Show the far bank only. The near arc must never cover a wind-up or floor mark.
 	float far_bank = smoothstep(0.04, 0.38, abs(dot(NORMAL, VIEW)));
 	float distance_fade = 1.0 - smoothstep(32.0, 46.0, length(NODE_POSITION_WORLD - CAMERA_POSITION_WORLD));

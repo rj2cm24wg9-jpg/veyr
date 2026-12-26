@@ -1,9 +1,12 @@
 ---
 name: threejs
-description: Use when adding or changing anything rendered in Veyrmarch's three.js scene - models, materials, lights, instancing, post-processing, loaders, disposal - or when a visual bug (black frame, missing model, wrong colour, z-fighting, leak) needs finding.
+description: Use when the three.js web game of Veyrmarch (web/, the reference for the Godot port) has to be read or understood - where its models, materials, lights, instancing and post-processing are made, and how - or when one of its visual bugs must be told apart from its intended look. New work goes into Godot, see the skill godot.
 ---
 
-# three.js in Veyrmarch
+# three.js in Veyrmarch: the reference
+
+The game is made in Godot now (`native-godot/`, skill `godot`). This is how to find things in the web game and read them right.
+Change `web/` only when Charlie asks for it.
 
 Stack (verify in `web/package.json`): Vite 6, React 19 for menus and HUD only, three 0.186, TypeScript.
 React never renders the world: `web/src/game/Game.ts` owns the renderer, scene and frame loop; React

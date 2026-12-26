@@ -201,7 +201,7 @@ jobs:
           - { name: refuses-shaders, with: "-Order 'shader 10'" }
           - { name: refuses-to-compute, with: "-Order 'compute'" }
           # an Xbox One, with "Simpler graphics" on as it was when 0.2.61.0 did not start there
-          - { name: older-console, with: "-Order 'model 5.1' -Arguments '--rendering-method mobile' -Seconds 600" }
+          - { name: shader-model-5-1, with: "-Order 'model 5.1' -Arguments '--rendering-method mobile' -Seconds 600" }
           - { name: crashes-in-play, with: "-Order 'crash playing'" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

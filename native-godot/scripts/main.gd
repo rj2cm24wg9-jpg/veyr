@@ -63,7 +63,6 @@ var _speaker := ""
 var _spoken_at := Vector3.ZERO
 var _then := Callable()
 var _yes := ""
-var _since_mark := 0.0
 var _save_soon := false
 var _steps := 0 ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
 

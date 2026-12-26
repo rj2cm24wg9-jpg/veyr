@@ -250,5 +250,17 @@
 		"triangles": 1150,
 		"used": "what grows in the caves",
 		"lane": 3
+	},
+	{
+		"file": "res://art/dusk/approach.glb",
+		"name": "Hearthfen training lane",
+		"maker": "Veyrmarch",
+		"licence": "project",
+		"source": "Original quarry_rim.glb and ring_post.glb, godot/dusk at 4015117d2",
+		"changes": "Blender 4.3.2. Shortened the rails, joined the lanterns and target into one vertex-painted mesh and fitted it to the south road.",
+		"kind": "prop",
+		"triangles": 2264,
+		"used": "Hearthfen beside the road from the south gate",
+		"lane": 5
 	}
 ]

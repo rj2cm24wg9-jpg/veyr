@@ -91,6 +91,39 @@ func block_view(size: Vector3, at: Vector3, color: Color) -> void:
 	Kit.put(self, Kit.box(size), at, color)
 
 
+# Keep the painted meshes together outside Still.join, which flattens plain
+# materials to a single colour. The rails and practice target are scenery.
+func _approach() -> void:
+	var approach := MeshInstance3D.new()
+	approach.mesh = Models.mesh("dusk/approach")
+	approach.position = GameData.from_web(1, -17.7)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.vertex_color_use_as_albedo = true
+	approach.material_override = paint
+	add_child(approach)
+	# Keep both roads at the original height and width. Tile along the road,
+	# so the moss stays on the verges and the sun still casts across the stones.
+	_lane(approach, GameData.from_web(1, 14), 3.2, 100.0, 0.0)
+	_lane(approach, GameData.from_web(17, 0.5), 3.0, 28.0, PI / 2)
+
+
+func _lane(parent: Node3D, at: Vector3, width: float, length: float, turn: float) -> void:
+	var paving := StandardMaterial3D.new()
+	paving.albedo_texture = preload("res://art/dusk/moss_lane.webp")
+	paving.uv1_scale = Vector3(1, length / (width * 2.0), 1)
+	paving.roughness = 0.96
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(width, length)
+	var lane := MeshInstance3D.new()
+	lane.mesh = plane
+	lane.position = at - parent.position + Vector3.UP * 0.04
+	lane.rotation.y = turn
+	lane.material_override = paving
+	lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(lane)
+
+
 func _village() -> void:
 	# x, z, width, depth, turn, thatch
 	for h: Array in [
@@ -99,10 +132,7 @@ func _village() -> void:
 		[12, 19.5, 5.6, 4.4, PI + 0.2, true], [-8.5, 23, 4.2, 3.8, PI - 0.4, false],
 	]:
 		Kit.house(self, GameData.from_web(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
-	# the road: north to the forest, east to the quarry
-	for p: Array in [[1.0, 14.0, 3.2, 100.0], [17.0, 0.5, 28.0, 3.0]]:
-		var at := GameData.from_web(p[0], p[1])
-		Kit.put(self, Kit.box(Vector3(p[2], 0.04, p[3])), at + Vector3(0, 0.02, 0), Color("7a6450"))
+	_approach()
 	# the bell with no rope
 	for s: float in [-1.1, 1.1]:
 		Kit.put(self, Kit.box(Vector3(0.28, 3.6, 0.28)), bell + Vector3(s, 1.8, 0), Kit.TIMBER)

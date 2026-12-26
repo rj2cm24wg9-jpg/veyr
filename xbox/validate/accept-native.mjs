@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import zlib from "node:zlib";
 import { checkNative, heldIn, openNative } from "./validate-native.mjs";
 import { blockMapProblem, nodeProblem, plain, versionAtLeast, zipEntries } from "./validate-package.mjs";
 
@@ -29,6 +30,43 @@ const aside = (name, note) => ({ name, ok: true, info: true, note });
 const ART = /\.(ogg|wav|mp3|opus|glb|gltf|obj|fbx|res|scn|mesh|png|jpe?g|webp|svg|exr|hdr|dds|ktx2?|woff2?|ttf|otf|ogv|webm)(\.import|\.remap)?$/i;
 
 /** What can be told from the files alone. `newer`: it is built from Lane 6's newest game, so all of that game must be in it. */
+/** What no package may carry. The first six are long enough that no picture, sound or program hits them by accident; the others are asked only of what people write. */
+const PRIVATE = [
+  ["a service's key", /(?<![A-Za-z0-9])(?:sb_secret_[\w-]{16,}|sbp_[0-9a-f]{40}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_\w{22,}|glpat-[\w-]{20}|(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Za-z])|AIza[\w-]{35}|GOCSPX-[\w-]{20,}|sk-(?:ant-|proj-)?[\w-]{32,}|[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|sk_[0-9a-f]{40,}|msy_[A-Za-z0-9]{20,}|xox[abeoprs]-[A-Za-z0-9-]{20,}|(?:ntn|secret)_[A-Za-z0-9]{40,}|vc[apikr]_[A-Za-z0-9]{24,}|npm_[A-Za-z0-9]{36})/],
+  ["a signed token", /eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{16,}/],
+  ["a private key", /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:\\[nr]|\s)*(?:[A-Za-z0-9+/=]|\\[nr]|\s){64,}/],
+  ["a private key", /\x30(?:\x82[^]{2}|\x81[^])\x02\x01(?:\x00\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01\x05\x00\x04|\x00\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01|\x00\x02\x82\x01[\x00\x01]\x00|\x03\x30\x82[^]{2}\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07)/], // as bytes, and as a .pfx
+  ["an address with a password", /(?<![A-Za-z0-9])(?:https?|wss?|ftp|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?):\/\/[^\s:@/"'<>%\\\0]{1,64}:[^\s:@/"'<>%\\\0]{6,}@[A-Za-z0-9]/],
+  ["somebody's home folder", /(?:\/home\/|\/Users\/|[A-Za-z]:\\{1,2}Users\\{1,2})(?!runner|Public|Default|user\/|%)[A-Za-z][\w.-]{1,30}[/\\]/],
+  ["an e-mail address", /[\w.+-]@(?:[A-Za-z0-9-]+\.)+(?:com|net|org|io|dev|me|gg|co|uk|eu|app|games?|info|biz|[a-z]{2})(?![A-Za-z0-9])/, "written"],
+  ["a password", /(?:api_?key|secret|passw(?:or)?d|access_?token|auth_?token|service_role|private_?key|credential)s?["']?\s*[:=]\s*["'][^"'\s]{8,}["']/i, "written"],
+];
+/** A file as text: compiled scripts and compressed scenes are opened, and a program is read with two bytes a letter as well. */
+function textsOf(name, d) {
+  const kind = d.toString("latin1", 0, 4), flat = d.toString("latin1");
+  if (kind === "GDEC") throw new Error("encrypted");
+  if (kind === "GDSC") { // the names in a script lie before its texts, four bytes a letter, crossed with 0xb6
+    const b = d.readUInt32LE(8) ? zlib.zstdDecompressSync(d.subarray(12)) : d.subarray(12); let at = 16, names = "";
+    for (let i = b.readUInt32LE(0); i > 0; i--) { const end = at + 4 + 4 * b.readUInt32LE(at); for (at += 4; at < end; at += 4) names += String.fromCharCode(b[at] ^ 0xb6); names += "\n"; }
+    return [names, b.toString("latin1", at)];
+  }
+  if (kind === "RSCC") {
+    const n = Math.floor(d.readUInt32LE(12) / d.readUInt32LE(8)) + 1, parts = []; let at = 16 + 4 * n;
+    for (let i = 0; i < n; i++) parts.push(zlib.zstdDecompressSync(d.subarray(at, at += d.readUInt32LE(16 + 4 * i))));
+    return [Buffer.concat(parts).toString("latin1")];
+  }
+  return /\.(exe|dll|cat|p7x)$/.test(name) ? [flat, flat.replace(/([\t\n\r\x20-\x7e])\0/g, "$1")] : [flat];
+}
+/** Where a key or something private lies; what it says is not repeated. */
+function privateIn(p) {
+  const files = [...p.entries.filter((e) => e.name !== "Veyrmarch.pck").map((e) => [e.name, () => e.data()]), ...[...p.pck.files.keys()].map((f) => [f, () => p.pck.read(f)])];
+  return files.flatMap(([name, read]) => {
+    let texts; try { texts = textsOf(name, read()); } catch { return [`${name} cannot be opened`]; }
+    const written = !/\.(ctex|oggvorbisstr|fontdata|exe|dll|png|cat|p7x)$/.test(name);
+    return [...new Set(PRIVATE.filter(([, re, only]) => (written || !only) && texts.some((t) => re.test(t))).map(([what]) => `${what} in ${name}`))];
+  });
+}
+
 /** The recordings that the game's own list of sounds names, and what can be heard with those that are in the package: by the
  *  rules of its scripts/audio/sound_bank.gd, a sound plays its layers, or its own ones when a layer has no recording. */
 function soundsOf(pck, full) {
@@ -89,6 +127,9 @@ export function checkFiles(p, { base = BASELINE, now = new Date(), newer = false
   const targets = (f) => [...p.pck.read(f).toString("utf8").matchAll(/^path(?:\.\w+)?="res:\/\/([^"]+)"/gm)].map((m) => m[1]);
   const notes = [...there.keys()].filter((f) => /\.(import|remap)$/.test(f)), bare = notes.filter((f) => { const to = targets(f); return !to.length || to.some((t) => !p.pck.read(t).length); });
   out.push(say("every model, picture and sound has its data", bare.length && `${bare.length} of ${notes.length} have none: ${few(bare)}`, `${notes.length} of them`));
+
+  const open = privateIn(p);
+  out.push(say("no key, password or personal address", few(open)));
 
   const content = new Map([...there].map(([f, v]) => [v.split(" ")[1], f]));
   const own = new Set(heldIn(there, presets).found), again = held.filter((f) => content.has(base.held[f]) && !own.has(f));
@@ -288,7 +329,8 @@ async function main(args) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    if (nodeProblem()) throw new Error(nodeProblem());
+    const old = nodeProblem(process.versions.node, zlib.zstdDecompressSync, "22.15");
+    if (old) throw new Error(old);
     process.exitCode = await main(process.argv.slice(2));
   } catch (e) {
     console.log(`FAIL ${plain(e.stderr?.toString().trim() || e.message)}\n\nREFUSED: the checks could not be finished. Do not upload or install it.`);

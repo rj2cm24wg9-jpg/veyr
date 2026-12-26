@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { BASELINE, checkFiles, checkRun, checkSave, checkStart, checkTogether, lostFrom, record } from "./accept-native.mjs";
 import { md5, pck, root, ship } from "./native-fixtures.mjs";
 import { openNative } from "./validate-native.mjs";
@@ -119,6 +120,30 @@ test("each of the 61 held recordings is caught, also under another name, until i
   const [one] = held, renamed = ["audio/new_name.oggvorbisstr", "a recording"], base = { ...BASELINE, held: { ...BASELINE.held, [one]: md5("a recording").toString("hex") } };
   assert.match(files({ game: [...FILES, renamed] }, base).join(), /under another name: 1: .* as audio\/new_name/);
   assert.deepEqual(files({ game: [...FILES, imported(one), renamed] }, { ...base, released: { [one]: "Charlie" } }), []);
+});
+
+test("a key, a password or a personal address is found wherever it lies, and never printed", () => {
+  const abc = "aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zA", j = (...parts) => parts.join(""); // put together only here, so that nobody's search for keys rings on this file
+  const u32 = (...n) => Buffer.concat(n.map((x) => { const b = Buffer.alloc(4); b.writeUInt32LE(x); return b; }));
+  const script = (text, name = "a_name") => { const d = Buffer.concat([u32(1, 1, 0, 0, name.length, ...[...name].map((c) => (c.charCodeAt(0) ^ 0xb6b6b6b6) >>> 0)), Buffer.from(text)]); return Buffer.concat([Buffer.from("GDSC"), u32(101, d.length), zlib.zstdCompressSync(d)]); };
+  const scene = (text) => { const d = Buffer.from(`${"x".repeat(5000)} ${text}`), parts = [d.subarray(0, 4096), d.subarray(4096)].map((b) => zlib.zstdCompressSync(b)); return Buffer.concat([Buffer.from("RSCC"), u32(2, 4096, d.length, ...parts.map((b) => b.length)), ...parts]); };
+  const found = (name, content) => files({ game: [...FILES, [name, content]] }).join(), engine = (text) => files({ parts: { "veyrmarch_engine.dll": exe(FIXED + text) } }).join();
+  const everywhere = { "a service's key": [j("sb_", "secret_", abc), j("sk-", "ant-", abc, abc), j("sk", "_", "0123456789abcdef".repeat(3)), j("ms", "y_", abc), j("gh", "p_", abc, "wXyZ"), j("AK", "IA", "ABCDEFGH12345678")],
+    "a signed token": [j("ey", "J", abc, ".ey", "J", abc, ".", abc)], "a private key": [j("-----BEGIN ", "PRIVATE KEY-----\n", abc, abc, abc), j("-----BEGIN RSA ", "PRIVATE KEY-----\\n", abc, abc)],
+    "an address with a password": [j("postgres", "://someone:", abc, "@db.example.org/x")], "somebody's home folder": [j("C:\\Us", "ers\\Somebody\\x"), j("/ho", "me/somebody/x")] };
+  const written = { "an e-mail address": [j("some.body", "@", "example.com")], "a password": [j('"api', '_key": "', "12345678901", '"')] };
+  for (const [what, all] of Object.entries({ ...everywhere, ...written })) for (const text of all) {
+    for (const [name, content] of [["data/new.json", `{ ${text} }`], ["scripts/new.gdc", script(`"${text}"`)], ["scenes/new.scn", scene(text)]]) {
+      const said = found(name, content);
+      assert.match(said, new RegExp(`no key, password or personal address: ${what} in ${name}`), `${what} in ${name}`);
+      assert.ok(!said.includes(text.slice(8, 30)), "the value itself is not printed");
+    }
+    if (what in everywhere) for (const said of [engine(` ${text} `), engine(Buffer.from(` ${text} `, "utf16le").toString("latin1"))]) assert.match(said, new RegExp(`${what} in veyrmarch_engine.dll`));
+  }
+  assert.match(found("scripts/new.gdc", script("", j("gh", "p_", abc, "wXyZ"))), /a service's key in scripts\/new.gdc/); // as a name
+  assert.match(found("scripts/new.gdc", Buffer.concat([Buffer.from("GDSC"), u32(101, 9), Buffer.from("broken")])), /scripts\/new.gdc cannot be opened/);
+  assert.match(found("scripts/new.gdc", "GDEC"), /scripts\/new.gdc cannot be opened/);
+  for (const fine of ["/home/runner/work/x", "C:\\Users\\Public\\x", "https://example.com:443/a@b", "sb_secret_", "task_0123456789abcdef", "M19 6h10v13h13v10"]) assert.equal(found("data/new.json", fine), "", fine);
 });
 
 test("sizes and hashes are those of the files", () => {

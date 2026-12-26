@@ -5,14 +5,15 @@ the console: packages come from `main`, where the lanes meet, or from the branch
 
 **On 26 Dec 2026 no package passes yet.** Do not upload or install any of these:
 
-- **0.2.33.0**, from `main`, is nearest. It makes no sound when it is really started, and `main` does not yet run the check that takes the
-  graphics card away at the start, where Charlie's console lost it. Both repairs are pushed: `claude/great-heisenberg-2wyst2` and
-  `claude/sleepy-gates-05ck02`. With the first one's scripts put into its game file, the game is heard and nothing else changes.
+- **0.2.38.0**, the crash fixes with `main`'s game, is nearest: only one check fails. It makes no sound when it is really started. The repair is
+  pushed (`claude/great-heisenberg-2wyst2`, `30702cf20`) and joins without a conflict. With it, a trial copy of the same game passes.
+- **0.2.33.0**, from `main`, is silent too, and `main` does not yet run the check that takes the graphics card away at the start, where
+  Charlie's console lost it. That one is on `claude/sleepy-gates-05ck02`, and in 0.2.38.0.
 - **0.2.24.0**, Lane 6's newest finished one, has more of the game, but its five heroes wear the clothes that Charlie has held. It is silent too.
 
 ## Run it
 
-It needs Node 22 or later, `gh` signed in, and Godot 4.8. From the top of the repository, get Godot (Linux; free):
+It needs Node 22.15 or later, `gh` signed in, and Godot 4.8. From the top of the repository, get Godot (Linux; free):
 
 ```bash
 curl -sSfLO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip && unzip -q Godot_v4.8-stable_linux.x86_64.zip
@@ -45,6 +46,7 @@ A `note` is something to read; it does not refuse the package.
 | The whole game | Every listed file of 0.2.18.0 is there and not empty: multiplayer, quests and people, and the rest. A build that holds Lane 6's newest game (`6dc9199c7`, 0.2.24.0) must have all of that one's files. A build without it gets a `note` that says what is missing. `art/heroes/` may be missing while its clothes are held |
 | Sounds | Each of 0.2.18.0's 140 sounds, its loops and its 18 themes has a recording, and nothing that the game's own list names is missing, except the held ones. Another recording may take a sound's place; a `note` says so |
 | Whole inside | Every file of the game has the content its list says, and every model, picture and sound has its data. New ones are named in a `note`: look up whose they are |
+| Nothing private | No service key, token, private key, password, e-mail address or home folder in any file; compiled scripts and compressed scenes are opened for it. What it finds is named, never printed |
 | Held recordings | None of the 61 ElevenLabs recordings, by path or by content |
 | Held clothes | None of the 21 files with the heroes' tunic, trousers and boots or Aldric's beard, by path or by content. Charlie, 26 Dec 2026: "Hold those clothes" |
 | Its build | The `xbox-native` workflow, with both `76bb0eea` and `3e27787f` in it, and every CI job passed, also those added since. A branch other than `main` or Lane 6's gets a `note` |

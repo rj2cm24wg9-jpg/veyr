@@ -16,8 +16,8 @@ import { followImports, MICROPHONE, pageParts, scanScripts } from "./scan-web.mj
 import { startupChecks } from "./safe-startup.mjs";
 
 /** zlib.crc32 is what decides it: Node 22.2 and later have it. */
-export const nodeProblem = (version = process.versions.node, crc32 = zlib.crc32) =>
-  typeof crc32 === "function" ? "" : `this check needs Node 22.2 or newer, and this is Node ${version}. Install a current Node from nodejs.org and run the same command again.\n     Send, only if it still fails: this whole output and what \`node -v\` prints.`;
+export const nodeProblem = (version = process.versions.node, has = zlib.crc32, since = "22.2") =>
+  typeof has === "function" ? "" : `this check needs Node ${since} or newer, and this is Node ${version}. Install a current Node from nodejs.org and run the same command again.\n     Send, only if it still fails: this whole output and what \`node -v\` prints.`;
 
 /** One line of plain text, whatever a damaged file put in a name or message. */
 export const plain = (text) => {
@@ -70,14 +70,16 @@ export function zipEntries(buf) {
     }
     const where = offset, sum = buf.readUInt32LE(at + 16);
     const size = usize;
+    let kept;
     out.push({
       name: decodeURIComponent(name),
       data() {
+        if (kept) return kept;
         const start = where + 30 + buf.readUInt16LE(where + 26) + buf.readUInt16LE(where + 28);
         const raw = buf.subarray(start, start + csize);
         const data = method === 0 ? raw : zlib.inflateRawSync(raw);
         if (zlib.crc32(data) !== sum || (size !== 0xffffffff && data.length !== size)) throw new Error(`${name} is damaged (checksum does not match)`);
-        return data;
+        return kept = data;
       },
     });
     at += 46 + nameLen + extraLen + buf.readUInt16LE(at + 32);

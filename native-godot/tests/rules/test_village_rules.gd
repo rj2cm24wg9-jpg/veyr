@@ -542,6 +542,79 @@ func test_cookie_at_the_ring() -> void:
 	_shut()
 
 
+## The village's own Cookie falls by his own health and not by boss_hit.
+func test_a_great_foe_that_fell() -> void:
+	_open_up()
+	for no: Dictionary in [{"boss": "nobody"}, {"kind": "nobody"}, {}]:
+		check(Game.at_once("felled", no).has("error"), "nothing is paid for %s" % no)
+	check(Game.at_once("felled", {"boss": "cookie"}).get("granted", false) and Game.flag("cookie"), "he pays, and the world knows")
+	var paid := [Game.sheet["xp"], Game.count("coin_crown"), Game.count("key_cookie_core"), _owed().size()]
+	same(paid, [400, 80, 1, 0], "what boss_hit pays")
+	check(not Game.at_once("felled", {"boss": "cookie"}).get("granted", true), "a second time he does not")
+	same([Game.sheet["xp"], Game.count("coin_crown"), Game.count("key_cookie_core"), _owed().size()], paid, "nothing more came")
+	_shut()
+
+
+## Only a quest that waits for more than the load has it: what is short of its number, and not one more.
+func test_a_quest_goes_past_the_load() -> void:
+	_open_up()
+	var r := Game.realm
+	_put("mat_stone", 40)
+	same([r._terrain_room(Game.hero, "mat_fibre", false), r._terrain_room(Game.hero, "mat_copper", false)], [0, 0], "forty is a full load")
+	(r.characters[Game.hero]["quests"] as Dictionary)["q_penn"] = {"s": 0, "b": 0, "done": false}
+	same([r._terrain_room(Game.hero, "mat_fibre", false), r._terrain_room(Game.hero, "mat_copper", false)], [4, 0], "Penn waits for four of fibre")
+	_put("mat_fibre", 3)
+	same(r._terrain_room(Game.hero, "mat_fibre", false), 1, "then for one")
+	_put("mat_fibre", 1)
+	same(r._terrain_room(Game.hero, "mat_fibre", false), 0, "then for none")
+	_shut()
+
+
+# ------------------------------------------------------------------ where they stand
+
+## Waking, coming home from a friend's world, being freed from rock: a place nobody walked to.
+func test_set_down() -> void:
+	_open_up()
+	var far := Vector2(5, 55)
+	var there := func() -> Vector2:
+		var m: Dictionary = Game.realm.members[Game.hero]
+		return Vector2(m["x"], m["z"])
+	_wait(0.5)
+	Game.place = Zones.here(far)
+	Game.beat()
+	check(there.call().distance_to(far) > 1.0, "nobody walks 77 metres in half a second: %s" % there.call())
+	for no: Array in [["over", NAN, 0.0], ["over", 5000.0, 0.0], ["nowhere", 0.0, 0.0], ["over", null, 0.0]]:
+		check(Game.at_once("set_down", {"zone": no[0], "x": no[1], "z": no[2]}).has("error"), "nor are they set down at %s" % [no])
+	check(not Game.at_once("set_down", {"zone": "over", "x": far.x, "z": far.y}).has("error"), "the game sets them down")
+	same(there.call(), far, "and there they stand")
+	_wait(1.0)
+	Game.place = Zones.here(far + Vector2(3, 0))
+	Game.beat()
+	check(there.call().distance_to(far + Vector2(3, 0)) < 0.01, "and walk on from")
+	_shut()
+
+
+## Whoever is only a guest in a realm cannot say any of it.
+func test_not_by_a_guest() -> void:
+	var r := Realm.new()
+	r.set_now(1000000000000000)
+	var ids: Array[String] = []
+	for name_: String in ["Ann", "Ben"]:
+		var p: String = r.ask("", "register")["id"]
+		ids.append(r.ask(p, "create_character", {"name": name_, "look": {}})["id"])
+		if name_ == "Ann":
+			r.ask(p, "create_world", {"name": "Moor"})
+			r.host = ids[0]
+			r.ask(ids[0], "enter")
+		else:
+			r.ask(ids[1], "join", {"code": r.world.code})
+		r.ask(ids[-1], "heartbeat", {"zone": "over", "x": 1.5, "z": -22.0, "yaw": 0.0, "hp": 100.0})
+	for call_: Array in [["felled", {"boss": "cookie"}], ["felled", {"kind": "goblin"}], ["set_down", {"zone": "over", "x": 5.0, "z": 55.0}], ["pulled_up", {"part": 0.3}]]:
+		same(r.ask(ids[1], call_[0], call_[1]).get("error", ""), "Only the world's own console can say that", "%s is not for a guest" % call_[0])
+	check(not r.world.flags.has("cookie") and r.characters[ids[1]]["xp"] == 0, "nothing came of it")
+	check(r.ask(ids[0], "felled", {"kind": "goblin"}).get("xp_gained", 0) > 0, "it is for the one whose world it is")
+
+
 # ------------------------------------------------------------------ the save
 
 ## By a friend whose console our own realm does not know of (GB-GODOT-83).

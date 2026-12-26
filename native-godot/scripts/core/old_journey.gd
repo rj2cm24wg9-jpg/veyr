@@ -53,8 +53,8 @@ static func as_realm(old: Dictionary) -> Dictionary:
 
 static func _fallen(out: Dictionary, id: String, boss: String) -> void:
 	out["world"]["flags"][GameData.bosses[boss].flag] = true
-	out["world"]["boss"][boss]["hp"] = 0
-	out["world"]["boss"][boss]["dead"] = true
+	if out["world"]["boss"].has(boss): # the deep's own two are not in the realm yet
+		out["world"]["boss"][boss].merge({"hp": 0, "dead": true}, true)
 	out["characters"][id]["flags"][boss] = true
 	if not out["grants"].has(id):
 		out["grants"][id] = {}

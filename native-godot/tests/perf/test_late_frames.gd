@@ -78,11 +78,15 @@ func test_loading_has_its_own_line() -> void:
 	l.scene = m
 	l.least = 25.0
 	await get_tree().process_frame
+	var longest := 0.0
 	for i in 3:
-		OS.delay_msec(40)
+		var t := Time.get_ticks_usec()
+		OS.delay_msec(40) # or more, on a busy machine
 		await get_tree().process_frame
+		longest = maxf(longest, (Time.get_ticks_usec() - t) / 1000.0)
 	var said := l.take()
-	check(said.size() == 1 and said[0].begins_with("Behind the title picture: ") and "the longest 4" in said[0], "nobody sees those frames, so they are told apart: " + "\n".join(said))
+	check(said.size() == 1 and said[0].begins_with("Behind the title picture: "), "nobody sees those frames, so they are told apart: " + "\n".join(said))
+	near(said[0].get_slice("the longest ", 1).to_float(), longest, 5.0, "and the longest of them is as long as it was")
 	c._lifting = true
 	OS.delay_msec(40)
 	await get_tree().process_frame

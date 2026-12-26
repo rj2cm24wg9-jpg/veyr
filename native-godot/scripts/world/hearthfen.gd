@@ -194,7 +194,7 @@ func _cottage_lights(houses: Array[Node3D]) -> void:
 			windows.set_instance_custom_data(count, heat)
 			if count % 2 == 0:
 				# Door face is 11.5 cm ahead of the pane centre.
-				var offset := Vector3(0, 0.018, part.position.z + 0.115 + ground.size.y * 0.5)
+				var offset := Vector3(0, 0.043, part.position.z + 0.115 + ground.size.y * 0.5)
 				spills.set_instance_transform(count / 2, house.transform.translated_local(offset))
 				spills.set_instance_custom_data(count / 2, heat)
 			count += 1
@@ -214,6 +214,7 @@ func _light_batch(batch: MultiMesh, shader: Shader) -> void:
 
 
 func _village() -> void:
+	var paths := preload("res://art/dusk/cottage_paths.gd").new()
 	var houses: Array[Node3D] = []
 	var flues: Array[Vector3] = []
 	# x, z, width, depth, turn, thatch
@@ -224,9 +225,19 @@ func _village() -> void:
 	]:
 		var house := Kit.house(self, GameData.from_web(h[0], h[1]), Vector2(h[2], h[3]), h[4] + PI, h[5])
 		houses.append(house)
+		# Most doors lead to the north road. The eastern cottage faces the
+		# quarry road and needs a short return to its far verge.
+		var door := house.transform.translated_local(Vector3(0, 0, h[3] * 0.5))
+		var side := signf(house.position.x + 1.0)
+		var verge := Vector3(-1.0 + side * 1.54, 0, house.position.z)
+		if house.position.x < -18.0:
+			paths.add_path(door, Vector3(-18.0, 0, -1.94), Vector3.FORWARD)
+		else:
+			paths.add_path(door, verge, Vector3.RIGHT * side)
 		# Kit.house places its chimney cap 5.4 metres above the foundation.
 		if h[5]:
 			flues.append(house.transform * Vector3(h[2] * 0.32, 5.38, -0.5))
+	add_child(paths.finish())
 	_cottage_lights(houses)
 	_chimneys(flues)
 	_approach()

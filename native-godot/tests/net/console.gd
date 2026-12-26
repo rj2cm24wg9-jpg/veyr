@@ -154,6 +154,12 @@ func dig(times: int, along: float) -> void:
 		main.player.mine(hill + Vector3(11.5 - i * 0.3, 1.3, along), Vector3.RIGHT)
 
 
+## All in one frame, before any word of where we stand now has gone out.
+func stand_and_dig(at: Vector3, way: Vector3, times: int, along: float) -> void:
+	stand(at, way)
+	dig(times, along)
+
+
 func forge(what: StringName, data: Variant) -> void:
 	Net.send(what, data)
 

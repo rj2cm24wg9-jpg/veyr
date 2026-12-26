@@ -78,7 +78,7 @@ top left says the step, what is still wanted and where; the gold mark stands ove
 2. **Speak to Tanic**, in Workshop lane. X hears each line; walking off agrees to nothing.
 3. **Gather** two flint and a piece of wood, north of the palisade. Three to a place, back after 75 s.
 4. **Make a Stone Knife** on the crafting screen. It goes straight into an empty hand.
-5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper by the creek and Cookie.
+5. **Show Tanic.** 80 XP, 10 crowns and the ember, once. Then the road leads on to the copper rocks north of the village and Cookie.
 
 Falling wakes the hero in Hearthfen with everything still carried. **Menu, Begin again** sets the journey aside and starts from
 the first step, with the ground whole and every foe standing. A journey saved before the loop existed keeps its place: one that
@@ -96,7 +96,7 @@ person to what is looked at (`scripts/play/reach.gd`). Words, steps, levels and 
 | Quest | From | Opens | What it asks | Pays |
 | --- | --- | --- | --- | --- |
 | Smoke and Bees | Old Penn | from the start | 4 fibre | 60 XP, 15 crowns |
-| Copper for Mara | Mara | after Tanic, level 2 | 4 copper from the hill | 110 XP, 30 crowns, 2 bandages |
+| Copper for Mara | Mara | after Tanic, level 2 | 4 copper, from the rocks north of the village or the hill | 110 XP, 30 crowns, 2 bandages |
 | Timber over Stone | Captain Bramble | after Tanic, level 2 | walk to the bridge's timber patch and back | 55 XP, 14 crowns |
 | Where the Hearth Was Lit | Old Mabry | after Tanic, level 2 | find the hearth stone and the shrine | 65 XP, 12 crowns, a bandage |
 | Smoke on Stilts | Edda | after Tanic, level 3 | find the camp, beat 2 goblins | 90 XP, 20 crowns, 2 bandages |
@@ -106,7 +106,7 @@ the pack is kept, saved, and handed over when there is some. Sera's wolves wait 
 rules are `scripts/story/quest_book.gd`, the people and talk `story.gd`, the places `quest_places.gd`; Main and Hud only ask.
 Played by controller events in `tests/story/story_tests.tscn`. The noticeboard has the live one's notices, in its order and with its
 words. What still differs from the live game: Sera's wolves and the road to Cookie are not on the board, and work that waits for Tanic
-is only counted there; the place words of three quests, because the creek, the old veins and the forest paths are not here yet; no redcap at
+is only counted there; the place words of two quests, because the creek, the old veins and the forest paths are not here yet; no redcap at
 the stilt camp; whoever fights the camp from afar has found it; and the world does not stand still while somebody talks.
 
 ## What is here

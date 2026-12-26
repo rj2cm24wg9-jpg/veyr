@@ -30,8 +30,8 @@ class Told extends SecondBell:
 		tell(["toll", loud])
 	func _dust(n: int, at: Vector2, up: float, speed: float, size: float) -> void:
 		tell(["dust", n, at.x, up, at.y, speed, size])
-	func _ripple(at: Vector2, wide: float) -> void:
-		tell(["ripple", at.x, 0.0, at.y, wide])
+	func _ripple(at: Vector2, wide: float, up := 0.0) -> void:
+		tell(["ripple", at.x, up, at.y, wide])
 	func _shake(how: float) -> void:
 		tell(["shake", how])
 	func _lift(on: bool) -> void:
@@ -250,4 +250,44 @@ func test_it_rings_once_for_whoever_stands_by() -> void:
 	check(m.second_bell._swing > 0.0 and m.second_bell._parts.bowl.visible, "swinging, over a table laid for two")
 	await frames(60 * 10)
 	check(not m.second_bell._parts.bowl.visible, "and she takes the second bowl away")
+	await stop(m)
+
+
+func test_beginning_again_leaves_nothing_hanging() -> void:
+	var m := await start()
+	var q := m.second_bell
+	m.player.progress.finish_first_loop()
+	q.struck(q.copper)
+	await frames(110)
+	m._begin_again()
+	await frames(400)
+	check(m.player.progress.beats.filter(func(b: String) -> bool: return b != "bell").is_empty(), "the last journey's knocks bring no bank")
+	check(not q._parts.digging.visible and not q._parts.light.visible and not q._parts.ring.visible, "and nothing of it is seen")
+	m.player.progress.beats.assign(["knocks", "lunch"])
+	await put(m, Vector2(-5.5, 38.5))
+	await frames(110)
+	check(q._parts.lid.visible, "the lid held up")
+	m._begin_again()
+	await frames(5)
+	check(not q._parts.lid.visible and is_zero_approx(m.player.camera.h_offset), "is put away too")
+	await stop(m)
+
+
+func test_the_bank_buries_nobody() -> void:
+	var m := await start()
+	for off: Vector2 in [Vector2.ZERO, Vector2(0.8, -1.0), Vector2(-0.5, 0.4), Vector2(1.17, -1.56)]:
+		m.player.progress.beats.clear()
+		await put(m, Vector2(-14, 35.8) + off)
+		m.player.progress.beats.assign(["knocks"])
+		await frames(90)
+		var from := m.player.global_position
+		axis(JOY_AXIS_LEFT_Y, -1.0)
+		await frames(90)
+		axis(JOY_AXIS_LEFT_Y, 0.0)
+		var ahead := from.distance_to(m.player.global_position)
+		axis(JOY_AXIS_LEFT_Y, 1.0)
+		await frames(90)
+		axis(JOY_AXIS_LEFT_Y, 0.0)
+		check(maxf(ahead, from.distance_to(m.player.global_position)) > 1.5, "whoever stood at %s walks away" % off)
+		check(absf(m.player.global_position.y) < 2.3, "over the ground")
 	await stop(m)

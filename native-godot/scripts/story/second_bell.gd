@@ -37,6 +37,7 @@ var _since := INF
 var _pulse := -1.0
 var _knocking := -1.0
 var _from := Vector2.ZERO
+var _over := 0.0 ## how high above the ground the ore gave: the hill is no part of it
 var _sought := 0.0
 var _searching := false
 var _held := 0.0
@@ -81,10 +82,11 @@ static func wife_says(beats: Array[String], cookie_down: bool) -> String:
 
 
 ## The first time ore gives, something answers.
-func struck(at: Vector2) -> void:
+func struck(at: Vector2, over := 0.0) -> void:
 	if _knocking < 0.0 and not _lived("knocks"):
 		_knocking = 0.0
 		_from = at
+		_over = over
 		_live("knocks")
 
 
@@ -165,8 +167,8 @@ func _knock(dt: float) -> void:
 	_knocking += dt
 	for i: int in _play.KNOCKS.size():
 		if before < _play.KNOCKS[i] and _knocking >= _play.KNOCKS[i]:
-			_dust(16, _from, 0.1, 2.4, 0.24)
-			_ripple(_from, 2.6 + i * 0.5)
+			_dust(16, _from, _over + 0.1, 2.4, 0.24)
+			_ripple(_from, 2.6 + i * 0.5, _over)
 			_shake(0.16)
 			if i == 0:
 				_say(_tale.words.knocks)
@@ -272,8 +274,8 @@ func _dust(n: int, at: Vector2, up: float, speed: float, size: float) -> void:
 	Fx.burst(n, _spot(at, up), speed, DUST, 1.3, size, 0.7, 1.6)
 
 
-func _ripple(at: Vector2, wide: float) -> void:
-	Fx.ring(_spot(at), wide, RIPPLE, 0.9)
+func _ripple(at: Vector2, wide: float, up := 0.0) -> void:
+	Fx.ring(_spot(at, up), wide, RIPPLE, 0.9)
 
 
 func _shake(how: float) -> void:
@@ -318,7 +320,14 @@ func _ready() -> void:
 	var ringing := _part(shapes, "bell", bell, 0.0)
 	ringing.reparent(_bell, false)
 	ringing.transform = Transform3D()
-	var print_ := Vector2(_tale.set.print[0], _tale.set.print[2])
+	var bronze := StandardMaterial3D.new()
+	bronze.vertex_color_use_as_albedo = true
+	bronze.vertex_color_is_srgb = true
+	bronze.metallic = 0.9
+	bronze.roughness = 0.36
+	ringing.material_override = bronze
+	# this house is a hand's breadth slimmer than the live one: the chalk lies on its post, and not in the air before it
+	var print_ := Vector2(_tale.set.print[0], _tale.set.print[2]) - 0.12 * Vector2(sin(_tale.set.face), cos(_tale.set.face))
 	_part(shapes, "hand", print_, _tale.set.face, _tale.set.print[1])
 	_part(shapes, "digging", Vector2(_tale.digging.x, _tale.digging.z), turn)
 	var beam := _part(shapes, "light", Vector2.ZERO, 0.0)
@@ -401,7 +410,8 @@ func _show(dt: float) -> void:
 ## Ore that gives in the hill, under our own pick or a friend's beside us.
 func _on_dug(r: Dictionary, where: Vector3) -> void:
 	if r.broke.has(DigField.COPPER) or r.broke.has(DigField.IRON):
-		struck(Vector2(-where.x, -where.z))
+		var at := Vector2(-where.x, -where.z)
+		struck(at, where.y - _high(at))
 
 
 ## What X would do here, for Main._in_reach: {at, label, act} and its size, or {}.

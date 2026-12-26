@@ -28,8 +28,8 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   Lamps burn after dark.
 - **Evening in Hearthfen:** its lamps are lit one after another, then the windows, home by home; chimneys smoke; the forge glows all day.
 - **Trees, bushes, ferns, boulders and grass** round the village are the browser game's own, each in its place. The grass bends as you wade through it.
-- **Weather:** rain, storms, mist and snow come and go over the land by the browser game's own rules. Playing together, each
-  console still goes by its own clock, so the two skies can differ. Roofs, wood and mud turn dark and wet, water stands in the wheel ruts and gives back the sky, drops run off the eaves and
+- **Weather:** rain, storms, mist and snow come and go over the land by the browser game's own rules. Playing together, both
+  consoles have the host's clock, and so one sky. Roofs, wood and mud turn dark and wet, water stands in the wheel ruts and gives back the sky, drops run off the eaves and
   none fall under a roof. Snow settles on roofs, trees and grass, and melts. Far off you see the rain coming.
 - **Storms** gather under a dark sky; forked lightning lights the whole village before the thunder comes.
 - **Trees** lean and toss in the browser game's gusts, and a band of light runs over the leaves.

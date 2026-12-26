@@ -67,6 +67,12 @@ func clock(to: Array = []) -> Array:
 	return [Game.day, Game.hour]
 
 
+## The sky over this console: what the rules want, what is there, whether it freezes, wet ground and lying snow.
+func sky() -> Dictionary:
+	var w: Weather = main.systems.weather
+	return {"at": Game.day * 24.0 + Game.hour, "target": w.target(), "now": w.now, "cold": w.cold, "wet": w.wet, "lying": w.lying}
+
+
 func see() -> Dictionary:
 	var p := main.player
 	var friends := {}

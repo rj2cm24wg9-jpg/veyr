@@ -9,6 +9,7 @@ func _plain() -> void:
 func _play() -> void:
 	var c := start(["Bea", "Cole"])
 	_one_clock(c[0], c[1])
+	_one_sky(c[0], c[1])
 	_bad_moments(c[0], c[1])
 
 
@@ -31,6 +32,65 @@ func _one_clock(bea: Console, cole: Console) -> void:
 	_same_hour(cole, [2, 9.25], "to their own hour")
 	_same_hour(bea, [5, 6.0], "and the host keeps theirs")
 	bea.ask(["leave"])
+
+
+## Rain, storm, fog and snow are over both at once. The hours are looked for in the rules, so it is weather the game really has.
+func _one_sky(bea: Console, cole: Console) -> void:
+	bea.ask(["clock", [1, 12.0]])
+	cole.ask(["clock", [2, 9.25]])
+	bea.ask(["open"])
+	cole.ask(["join", "127.0.0.1"])
+	let_in(bea, "Cole")
+	until(cole, "a guest under the host's sky", func(d: Dictionary) -> bool: return d.arrived)
+	var hours := _weathers()
+	for kind: String in ["rain", "storm", "fog", "snow"]:
+		if not hours.has(kind):
+			ok(false, kind + " comes within a year", hours)
+			continue
+		var when: float = hours[kind]
+		bea.ask(["clock", [int(when / 24.0), fmod(when, 24.0)]])
+		var end := Time.get_ticks_msec() + 7000
+		while absf(cole.ask(["sky"]).at - when) > 1.0 and Time.get_ticks_msec() < end:
+			OS.delay_msec(50)
+		OS.delay_msec(1500) # and it goes on over both
+		var a: Dictionary = bea.ask(["sky"])
+		var b: Dictionary = cole.ask(["sky"])
+		print("sky, %s: host %s" % [kind, a])
+		print("sky, %s: guest %s" % [kind, b])
+		ok(absf(a.at - b.at) < 0.02 and a.at > when, kind + ": one clock, and it runs", [when, a.at, b.at])
+		ok(_is(kind, a) and _is(kind, b), kind + ": over both", [a.now, b.now])
+		var off := 0.0
+		for part: String in a.now:
+			off = maxf(off, maxf(absf(a.now[part] - b.now[part]), absf(a.target[part] - b.target[part])))
+		ok(off < 0.05 and a.cold == b.cold, kind + ": the same sky", [off, a.now, b.now])
+		ok(absf(a.wet - b.wet) < 0.05 and absf(a.lying - b.lying) < 0.05, kind + ": the same ground under it", [a.wet, b.wet, a.lying, b.lying])
+	cole.ask(["leave"])
+	until(cole, "home from it", func(d: Dictionary) -> bool: return not d.visiting)
+	bea.ask(["leave"])
+
+
+## The first hour in the year in which it is well and truly each of them.
+func _weathers() -> Dictionary:
+	var land: Dictionary = GameData.table("world").climate.get("over", {})
+	var seed_of := WeatherRules.seed_of("solo")
+	var out := {}
+	for i in range(48, 365 * 48):
+		var t := i / 2.0
+		var s := {"now": WeatherRules.at(seed_of, t, land), "cold": WeatherRules.freezing(seed_of, t, land)}
+		for kind: String in ["rain", "storm", "fog", "snow"]:
+			if not out.has(kind) and _is(kind, s, 0.4):
+				out[kind] = t
+		if out.size() == 4:
+			break
+	return out
+
+
+static func _is(kind: String, s: Dictionary, least := 0.3) -> bool:
+	match kind:
+		"rain": return not s.cold and s.now.precip > least and s.now.storm < 0.1
+		"storm": return s.now.storm > least
+		"fog": return s.now.fog > least
+	return s.cold and s.now.precip > least
 
 
 ## Within the half minute that the test itself may take, should the clock run.

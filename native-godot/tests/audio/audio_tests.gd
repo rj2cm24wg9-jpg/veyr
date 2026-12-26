@@ -253,7 +253,20 @@ func test_the_package_goes_without_held_recordings() -> void:
 	check(not music.update(0.1, "play", true, "cookie", 1.0, true) and music.track == "cc0_sinister_boss_appears", "which the others keep")
 	music.stop_all()
 	music.free()
-	# free recordings stand in for the loops, as loud, by day and by night
+	# what stands in is as loud as what it stands in for
+	var compared := 0
+	for id: StringName in bank.cues:
+		for i in bank.cues[id].layers.size():
+			var l: Sound.Bank.Layer = bank.cues[id].layers[i]
+			if l.streams[0].resource_path.begins_with("res://audio/free/"):
+				var off := _heard_db(l) - _heard_db(Sound.bank.cues[id].layers[i])
+				check(absf(off) < 1.0, "cue %s: %.1f dB louder than the recording" % [id, off])
+				compared += 1
+	check(compared >= 20, "takes that stand in (%d)" % compared)
+	for id: StringName in bank.data.own_beds:
+		var off := linear_to_db(_loudness(bank.beds[id], 1.0) * bank.bed_gain[id]) - linear_to_db(_loudness(Sound.bank.beds[id], 1.0) * Sound.bank.bed_gain[id])
+		check(absf(off) < 10.0, "loop %s: %.1f dB louder than the recording" % [id, off]) # matched by ear (LUFS), not by this
+	# free recordings stand in for the loops, by day and by night
 	var level := _beds(bank, 1.0)
 	for id: StringName in [&"amb_wind", &"amb_rain", &"amb_forest", &"amb_night", &"amb_water"]:
 		check(bank.beds.has(id) and bank.beds[id].resource_path.begins_with("res://audio/free/"), "a free recording for %s" % id)
@@ -266,6 +279,30 @@ func test_the_package_goes_without_held_recordings() -> void:
 		none.append(bank.data.own_beds[id][0])
 	level = _beds(Sound.Bank.new(none), 1.0)
 	check(level[&"rain_noise"] > 0.05 and level[&"water_noise"] > 0.1, "rain and water are heard without either")
+
+
+## The loudest stretch of a sound, so many seconds long, as the web game measures its takes (audio/samples.ts level).
+func _loudness(s: AudioStreamOggVorbis, seconds := 0.05) -> float:
+	var play := s.instantiate_playback()
+	play.start()
+	var x := play.mix_audio(1.0, int(minf(s.get_length(), 10.0) * AudioServer.get_mix_rate()))
+	var stretch := mini(int(seconds * AudioServer.get_mix_rate()), x.size())
+	var sum := 0.0
+	var most := 0.0
+	for i in x.size():
+		sum += x[i].length_squared() / 2.0
+		if i >= stretch:
+			sum -= x[i - stretch].length_squared() / 2.0
+		most = maxf(most, sum)
+	return sqrt(most / stretch)
+
+
+## How loud a layer plays, in the middle of its takes.
+func _heard_db(l: Sound.Bank.Layer) -> float:
+	var sum := 0.0
+	for i in l.streams.size():
+		sum += linear_to_db(_loudness(l.streams[i]) * l.gains[i] * l.gain)
+	return sum / l.streams.size()
 
 
 ## How loud each loop is in a wood by the water, in the rain, after three seconds.
@@ -321,6 +358,23 @@ func test_distance_and_replays() -> void:
 	check(not Sound.play(&"thud", null, 1.0, 1.0, "node:7"), "but only once")
 	check(Sound.play(&"river_heron"), "the heron")
 	check(not Sound.play(&"river_heron"), "rests before it calls again")
+
+
+## A sound with a place loses 3 dB to each side in the middle; the web game's two-channel recordings do not, and are as loud
+## there as with no place at all.
+func test_a_sound_without_a_place_is_as_loud_as_one_in_front() -> void:
+	for id: StringName in [&"hurt", &"ember", &"parry", &"thud", &"burn"]:
+		Sound.silence()
+		var n: int = Sound.bank.cues[id].layers.size()
+		var l: Sound.Bank.Layer = Sound.bank.cues[id].layers[0]
+		check(Sound.play(id) and Sound.play(id, Sound.ear() + Vector3(0, 0, -1)), "%s twice" % id)
+		var flat: Array = Sound.pool._flat.filter(func(p: AudioStreamPlayer) -> bool: return p.playing)
+		var placed: Array = Sound.pool._placed.filter(func(p: AudioStreamPlayer3D) -> bool: return p.playing)
+		same([flat.size(), placed.size()], [n, n], "%s: one of each" % id)
+		var a: float = flat[0].volume_db - linear_to_db(l.gains[l.streams.find(flat[0].stream)])
+		var b: float = placed[0].volume_db - linear_to_db(l.gains[l.streams.find(placed[0].stream)])
+		var lost := 3.01 if id != &"burn" else 0.0 # made in one channel, there too
+		check(absf(b - lost - a) < 0.05, "%s: %.2f dB with no place, %.2f in front" % [id, a, b])
 
 
 func test_helpers_reach_real_cues() -> void:

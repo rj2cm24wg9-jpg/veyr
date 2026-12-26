@@ -84,22 +84,38 @@ function levelOf(web, from) {
 	return web.level({ numberOfChannels: 2, sampleRate: 48000, length: ch[0].length, getChannelData: (c) => ch[c] });
 }
 const middle = (levels) => Math.exp(levels.reduce((a, v) => a + Math.log(Math.max(v, 1e-6)), 0) / levels.length);
+const channels = (path) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=channels", "-of", "csv=p=0", path], { encoding: "utf8" }));
+
+/**
+ * The gain of each take of a set, and of all of them when they are played with no place (`flat`). The web game plays its
+ * two channels as they are; ours is one, which a panner makes 3 dB quieter on each side in the middle, and is as loud there
+ * as the web's. With no place nothing takes those 3 dB, so `flat` does.
+ */
+function played(web, set) {
+	const from = Array.from({ length: web.SFX[set] }, (_, i) => join(WEB, `public/audio/sfx/${set}_${i + 1}.opus`));
+	const ours = from.map((_, i) => out(`sfx/${set}_${i + 1}.ogg`));
+	const levels = from.map((f) => levelOf(web, f)), mean = middle(levels);
+	const trim = (v) => (levels.length < 2 || !(v > 0) ? 1 : Math.max(0.5, Math.min(2, mean / v)));
+	return {
+		held: mean,
+		gains: levels.map((v, i) => +((trim(v) * v) / levelOf(web, ours[i])).toFixed(4)),
+		flat: channels(from[0]) > channels(ours[0]) ? Math.SQRT1_2 : 1,
+	};
+}
 
 async function convert(web) {
 	const src = join(WEB, "public/audio");
 	for (const [id, takes] of Object.entries(web.SFX)) {
 		if (!takes || done(`sfx/${id}`) || late()) continue;
-		const levels = [], files = [];
+		const files = [];
 		for (let n = 1; n <= takes; n++) {
 			const from = join(src, `sfx/${id}_${n}.opus`);
-			levels.push(levelOf(web, from));
 			const file = `sfx/${id}_${n}.ogg`;
 			// thunder is a sky, not a place: it keeps its width
 			ffmpeg(["-i", from, ...(id === "thunder" ? [] : ["-ac", "1"]), ...vorbis(id === "thunder" ? 3 : 4), out(file)]);
 			files.push(file);
 		}
-		const mean = middle(levels);
-		record(`sfx/${id}`, { files, gains: levels.map((v) => (levels.length < 2 || !(v > 0) ? 1 : +Math.max(0.5, Math.min(2, mean / v)).toFixed(4))) });
+		record(`sfx/${id}`, { files, gains: played(web, id).gains });
 	}
 	for (const id of web.LOOPS) {
 		// the forest bed goes through the web's birdsong chain first (render stage)
@@ -321,7 +337,8 @@ function loudness(path) {
  * What a package plays where a recording is held back (its licence waits for the owner). A set with no take in
  * AUDIO_ASSET_CREDITS.md can go missing whole; each cue that asks for one gets `own` layers beside its usual ones: the same
  * cue with a free recording at the same loudness (free.mjs), or, where none comes nearer, the web's synthesised answer to a
- * take that is not there. `own_beds` does the same for the loops. Works on the manifest as it is.
+ * take that is not there. `own_beds` does the same for the loops. Sets how loud every recording plays, too. Works on the
+ * manifest as it is.
  */
 async function own(web) {
 	const data = JSON.parse(readFileSync(out("data/audio.json"), "utf8"));
@@ -330,13 +347,19 @@ async function own(web) {
 	const setOf = (l) => l.files[0][0].slice(4).replace(/_\d+\.ogg$/, "");
 	const lost = (l) => recorded(l) && !l.files.some(([f]) => kept.has(f));
 	const absent = [...new Set(Object.values(data.cues).flatMap((c) => c.layers.filter(lost).map(setOf)))];
+	const sets = {};
+	for (const l of Object.values(data.cues).flatMap((c) => c.layers.filter(recorded))) {
+		const { gains, flat } = (sets[setOf(l)] ??= played(web, setOf(l)));
+		l.files = l.files.map(([f], i) => [f, gains[i]]);
+		if (flat < 1) l.flat = +flat.toFixed(4);
+	}
 	const stand = {};
 	for (const [set, takes] of Object.entries(free.TAKES)) {
-		const held = middle(Array.from({ length: web.SFX[set] }, (_, i) => join(WEB, `public/audio/sfx/${set}_${i + 1}.opus`)).filter(existsSync).map((f) => levelOf(web, f)));
+		const { held, flat } = sets[set];
 		stand[set] = takes.map((parts, i) => {
 			const x = free.take(WORK, parts, web, held), file = `free/${set}_${i + 1}.ogg`;
 			encodePcm(file, free.pcm(x).toString("base64"), 1, 4);
-			return [file, +(held / free.loudest(x, web)).toFixed(5)];
+			return [file, +(held / flat / free.loudest(x, web)).toFixed(5)];
 		});
 	}
 	data.own_beds = {};
@@ -375,6 +398,7 @@ async function own(web) {
 	const named = new Set(Object.values(data.cues).flatMap((c) => (c.own ?? []).flatMap((l) => l.files.map(([f]) => f))));
 	for (const f of readdirSync(join(OUT, "synth"))) if (/_own_\d\.ogg$/.test(f) && !named.has(`synth/${f}`)) for (const e of ["", ".import"]) rmSync(join(OUT, "synth", f + e), { force: true });
 	const page = readFileSync(join(OUT, "CREDITS.md"), "utf8"), head = "| File | Made of | Licence |\n| --- | --- | --- |\n";
+	if (!page.includes(head)) throw new Error(`audio/CREDITS.md has no table that begins\n${head}`);
 	writeFileSync(join(OUT, "CREDITS.md"), page.slice(0, page.indexOf(head) + head.length) + free.credits().join("\n") + "\n");
 }
 

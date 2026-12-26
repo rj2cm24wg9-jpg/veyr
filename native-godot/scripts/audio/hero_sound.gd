@@ -8,7 +8,9 @@ const HAND := Vector3(0, 1.1, 0)
 ## A shield takes the blow and the arm still feels it (web: Game.ts hurtPlayer).
 const GUARD: Dictionary[String, Array] = {"parry": [&"parry"], "block": [&"block", &"hurt"], "hit": [&"hurt"]}
 ## What the rock is, for Sound.mine; the deep's other ores ring like iron.
-const ROCK := {DigField.STONE: "rock", DigField.COPPER: "copper", DigField.COAL: "rock"}
+const ROCK := {
+	DigField.STONE: "rock", DigField.COPPER: "copper", DigField.COAL: "rock", DigField.BEDROCK: "rock", DeepRock.RUBBLE: "rock",
+}
 
 var hero: Player
 var world: Hearthfen
@@ -80,6 +82,8 @@ func _hold() -> void:
 
 func _on_bag() -> void:
 	_packed = true
+	if hero.bag.stacks.is_empty() and _had.size() > 1: # not eaten up: another journey begins
+		_had = {}
 	var now := _wearing()
 	if now != _worn:
 		_worn = now
@@ -112,19 +116,21 @@ func _meals(pack: Dictionary[String, int]) -> int:
 
 
 func _on_mined(r: Dictionary, where: Vector3) -> void:
-	if _refused and not r.changed: # too hard for this pick
-		Sound.play(&"block", where, 0.5, 1.35)
-		return
-	if _refused: # the pack is full
+	var now := _pack()
+	var full: bool = r.drops.keys().any(func(id: String) -> bool: return now.get(id, 0) - _had.get(id, 0) < int(r.drops[id]))
+	if full:
 		Sound.play(&"deny")
-	if rock(r, where, hero.site):
-		var now := _pack()
-		if r.drops.keys().any(func(id: String) -> bool: return id != "mat_stone" and now.get(id, 0) > _had.get(id, 0)):
-			Sound.play(&"pickup")
+	if _refused and not full: # what was aimed at is too hard for this pick, though softer rock beside it may give way
+		Sound.play(&"block", where, 0.5, 1.35)
+	else:
+		rock(r, where, hero.site)
+	# stone falls out at every swing and is not worth a fuss
+	if r.drops.keys().any(func(id: String) -> bool: return id != "mat_stone" and now.get(id, 0) > _had.get(id, 0)):
+		Sound.play(&"pickup")
 
 
-## A pick in the rock, ours or a friend's, rings of what it struck. True when ore came out of it.
-static func rock(r: Dictionary, where: Vector3, site: DigSite) -> bool:
+## A pick in the rock, ours or a friend's, rings of what it struck.
+static func rock(r: Dictionary, where: Vector3, site: DigSite) -> void:
 	var what := -1
 	for m: int in r.broke:
 		what = maxi(what, m)
@@ -133,11 +139,8 @@ static func rock(r: Dictionary, where: Vector3, site: DigSite) -> bool:
 	if what == DigField.SOIL:
 		Sound.step("dirt", where, true, 1.5)
 		Sound.play(&"thud", where, 0.35, 1.3)
-		return false
+		return
 	var kind: String = ROCK.get(what, "iron") if what >= 0 else "rock"
 	Sound.mine(kind, where)
-	# stone falls out at every swing and is not worth a fuss
-	if not r.drops.keys().any(func(id: String) -> bool: return id != "mat_stone"):
-		return false
-	Sound.spent(kind, where)
-	return true
+	if r.drops.keys().any(func(id: String) -> bool: return id != "mat_stone"):
+		Sound.spent(kind, where)

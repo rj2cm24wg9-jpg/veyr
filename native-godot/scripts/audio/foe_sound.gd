@@ -55,8 +55,8 @@ func _process(dt: float) -> void:
 	else:
 		if foe.state != _state:
 			_goblin(at, mouth)
-		if foe.alive(): # one that the host moves never touches the ground here
-			_feet.go(at, foe.puppet or foe.is_on_floor(), 0.7)
+		if foe.alive(): # one that the host moves, or that nobody has woken yet, never touches the ground here
+			_feet.go(at, foe.puppet or foe.is_on_floor() or not foe.is_physics_processing(), 0.7)
 	_calm = _calm + dt if foe.state == SliceFoe.IDLE else 0.0
 	_state = foe.state
 	if not foe.alive() and _down < FALLS:

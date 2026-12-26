@@ -12,6 +12,7 @@ class Layer:
 	var streams: Array[AudioStreamOggVorbis] = []
 	var gains := PackedFloat32Array()
 	var gain := 1.0
+	var flat := 1.0 ## and this much of it when it is played with no place
 	var rate := 1.0
 	var spread := 0.0
 	var _last := -1
@@ -90,6 +91,7 @@ func _layers(from: Array) -> Array[Layer]:
 	for l: Dictionary in from:
 		var layer := Layer.new()
 		layer.gain = float(l.gain)
+		layer.flat = float(l.get("flat", 1.0))
 		layer.rate = float(l.rate)
 		layer.spread = float(l.spread)
 		for f: Array in l.files:

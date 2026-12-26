@@ -31,8 +31,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
   Subtitles setting.
 - **Volumes:** the music, effects and surroundings sliders in Options, Sound now work in the village.
 - **Sound:** the recordings made with ElevenLabs are left out until their licence is confirmed. Free recordings play in their
-  place, chosen to sound like them: birds and wind, crickets, rain and the stream are heard again, and swings, shields, wounds,
-  the anvil and the quest horn are real sounds instead of made ones.
+  place, chosen to sound like them: birds and wind are heard again, and swings, wounds, parries, the anvil and the quest horn are
+  real sounds instead of made ones. Crickets, rain and the stream are ready for the night, the weather and the river.
 - **Speed:** the picture's size and detail follow the console's own frame time.
 
 ## 0.2.9.0 and before

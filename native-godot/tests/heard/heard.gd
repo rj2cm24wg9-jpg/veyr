@@ -267,7 +267,9 @@ func test_the_shield_and_a_wound() -> void:
 	check(p.hp > 0.0, "awake again")
 	same(count("pickup"), 0, "waking in the village is not a meal")
 	_log.clear()
-	check(not p.cast_ember() and count("deny") == 0, "what only the words refuse is silent")
+	check(not p.cast_ember() and not p.heal(), "nothing to throw, and nothing to heal")
+	await frames(3)
+	same(count("deny"), 0, "what only the words refuse is silent")
 	await stop(m)
 
 
@@ -306,6 +308,23 @@ func test_a_goblin_is_heard_where_it_stands() -> void:
 	same(count("thud"), 1, "and it reaches the ground")
 	await frames(30)
 	same(Sound._combat, 0.0, "the fight is over")
+	await stop(m)
+
+
+## The camp's goblins stand quite still until somebody is near (story.gd).
+func test_a_goblin_wakes_without_a_step() -> void:
+	var m := await start()
+	await alone(m)
+	await put(m.player, Vector3(-1.5, 0.1, 20), Vector3.FORWARD)
+	var f := SliceFoe.make("goblin", m.player.global_position + Vector3(0, 0, -18), m.player)
+	m.add_child(f)
+	f.set_physics_process(false)
+	await frames(40)
+	_log.clear()
+	f.set_physics_process(true)
+	await frames(10)
+	check(f.is_on_floor() and f.state == SliceFoe.IDLE, "it stands there")
+	same(count("step_"), 0, "it has not moved")
 	await stop(m)
 
 
@@ -417,13 +436,24 @@ func test_the_pick_in_the_rock() -> void:
 func test_a_poor_pick_skates() -> void:
 	var m := await start()
 	alone(m)
-	var where := _find(m.world.site, DigField.BEDROCK)
-	await put(m.player, where + Vector3(0, 0, 1.0), Vector3.FORWARD)
-	_log.clear()
-	m.player.mine(where, Vector3.ZERO)
-	await frames(3)
-	same([count("block"), count("gather_"), count("deny")], [1, 0, 0], "iron on rock that will not give")
+	var p := m.player
+	if not p.holding_pick():
+		p.swap()
+	for what: int in [DigField.BEDROCK, DigField.COAL, DigField.IRON]:
+		var where := _find(m.world.site, what)
+		await put(p, where + Vector3(0, 0, 1.0), Vector3.FORWARD)
+		_log.clear()
+		p.mine(where, Vector3.ZERO)
+		await frames(3)
+		same([count("block"), count("gather_"), count("deny")], [1, 0, 0], "%d will not give, whatever softer rock beside it does" % what)
 	await stop(m)
+
+
+func test_what_rings_like_ore() -> void:
+	for want: Array in [[DeepRock.STONE, "gather_rock"], [DeepRock.RUBBLE, "gather_rock"], [DeepRock.COPPER, "gather_copper"], [DeepRock.GOLD, "gather_iron"]]:
+		_log.clear()
+		HeroSound.rock({"broke": [want[0]], "drops": {}}, Sound.ear(), null)
+		same(all("gather_").map(func(e: Array) -> String: return e[0]), [want[1]], "%d" % want[0])
 
 
 func test_three_knocks_from_below() -> void:
@@ -513,6 +543,10 @@ func test_the_air() -> void:
 	check(a.level[a.WIND] > 0.02 and a.level[a.FOREST] > 0.02, "wind and birds: %s" % a.level)
 	same(a.target[a.NIGHT], 0.0, "no crickets before eight")
 	same(Sound.theme, &"hearthfen", "the village's tune")
+	check(a.fires.size() >= 3, "the forge, the shrine and the camp")
+	for f in a.fires:
+		var ground := m.story.places.ground(Vector2(-f.x, -f.z)).y
+		check(f.y >= ground and f.y < ground + 3.0, "a fire burns above the ground: %s over %s" % [f, ground])
 	var birds: float = a.level[a.FOREST]
 	await put(m.player, GameData.from_web(8, 45) + Vector3(0, 0.1, 0), Vector3.FORWARD)
 	await frames(240)
@@ -806,10 +840,17 @@ func test_what_a_friend_does_is_heard() -> void:
 		await frames(2)
 	check(count("gather_rock") > 0, "under the soil it rings")
 	check(all("gather_rock").all(func(e: Array) -> bool: return (e[1] as Vector3).distance_to(rock) < 0.1), "where it strikes")
-	FriendBolt.seen(m, m.player.global_position + Vector3(4, 1.3, 0), Vector3.FORWARD)
+	var ahead := m.player.global_position + Vector3(4, 1.3, 0)
+	var down := Vector3(0, -0.5, -1) # until the ground stops it
+	FriendBolt.seen(m, ahead, down)
 	await frames(3)
 	same(count("ember"), 1, "their ember")
+	check(await until("burn", 80), "it bursts")
+	var burst: Variant = all("burn")[0][1]
+	check(burst is Vector3 and burst.distance_to(m.player.global_position) > 3.0, "where it struck: %s" % burst)
 	_log.clear()
+	EmberBolt.loose(m, ahead, down, 1)
+	check(await until("burn", 80) and all("burn")[0][1] == null, "our own is as near as in the web game")
 	await stop(m)
 
 
@@ -876,10 +917,13 @@ func test_a_new_journey_starts_clean() -> void:
 	var m := await start()
 	alone(m)
 	m.player.progress.live("knocks")
+	m.player.bag.add("cons_bandage", 3)
+	m.player.hp = 40.0
 	await frames(30)
 	_log.clear()
 	m._begin_again()
 	await frames(300)
+	same(count("pickup"), 0, "another pack is not a meal")
 	same(count("thud"), 0, "the last journey's knocks do not follow")
 	same(count("reward") + count("quest"), 0, "nor does anything else")
 	m.player.progress.live("knocks")

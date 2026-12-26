@@ -214,7 +214,7 @@ func play(cue: StringName, at: Variant = null, gain := 1.0, pitch := 1.0, event_
 		var l: Bank.Layer = c.layers[i]
 		var k := l.take()
 		var rate := l.rate * (1.0 - l.spread * 0.5 + randf() * l.spread) * pitch
-		var db := linear_to_db(maxf(l.gain * l.gains[k] * scale, 0.00001))
+		var db := linear_to_db(maxf(l.gain * l.gains[k] * scale * (1.0 if placed else l.flat), 0.00001))
 		if pool.start(serial, c, not began, l.streams[k], db, maxf(rate, 0.01), placed, where):
 			began = true
 	if began:

@@ -92,8 +92,17 @@ func _ready() -> void:
 			_dug.append([r, where]))
 		main.world.site.swung.connect(func(_where: Vector3, _radius: float, _tier: int) -> void:
 			_dug.pop_back()) # said right after: that one was ours, which HeroSound hears
-		Sound.set_fires(PackedVector3Array(GameData.table("hearthfen_anchors").fires.map(func(f: Array) -> Vector3:
-			return GameData.from_web(f[0], f[2]) + Vector3(0, f[1], 0))))
+		_fires()
+
+
+## The web game's fires, as high as the land is here. Where it has a hill instead of the hearth, nothing burns.
+func _fires() -> void:
+	var out := PackedVector3Array()
+	for f: Array in GameData.table("hearthfen_anchors").fires:
+		var at := main.story.places.ground(Vector2(f[0], f[2]))
+		if at.y < f[1] + 3.0:
+			out.append(Vector3(at.x, maxf(at.y, f[1]), at.z))
+	Sound.set_fires(out)
 
 
 func _exit_tree() -> void:

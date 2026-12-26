@@ -76,3 +76,45 @@ func test_the_bag_shows_them() -> void:
 	for i in rows.size():
 		check(rows[i].icon == ItemIcon.of(m.player.bag.stacks[i].def), "with its own picture: " + rows[i].text)
 	await stop(m)
+
+
+func legend(m: Main) -> String:
+	return said_in(m.hud._legend)
+
+
+func test_a_uses_what_is_lit_in_the_bag() -> void:
+	var m := await start()
+	var p := m.player
+	p.bag.stacks.clear()
+	for s: Array in [["cons_bandage", 1], ["cons_roast", 1], ["wpn_stone_knife", 1], ["mat_wood", 2]]:
+		p.bag.add(s[0], s[1])
+	m.show_screen("bag")
+	await frames(3)
+	check(legend(m) == "Use Back", "a bandage is used: " + legend(m))
+	await tap(JOY_BUTTON_A)
+	check(p.bag.count_of("cons_bandage") == 1 and m.hud._notice.text == "Already whole.", "but not on a whole hero, and it is kept: " + m.hud._notice.text)
+	p.hp = 30.0
+	await tap(JOY_BUTTON_A)
+	check(p.hp >= 30.0 + GameData.item("cons_bandage").heal and p.bag.count_of("cons_bandage") == 0, "one press, one bandage, that much better: %s" % p.hp)
+	check(m.hud._notice.text.contains("1 of 4 healing items left"), "and how many are left: " + m.hud._notice.text)
+	await frames(3)
+	check(m.hud.screen == "bag" and legend(m) == "Eat Back", "the next thing is lit, and is eaten: " + legend(m))
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await frames(3)
+	check(legend(m) == "Equip Back", "a knife is taken in hand: " + legend(m))
+	await tap(JOY_BUTTON_A)
+	await frames(3)
+	check(p.bag.equipped("main").id == "wpn_stone_knife" and legend(m) == "Back", "and is there now: " + legend(m))
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	await frames(3)
+	check(p.bag.count_of("mat_wood") == 2 and legend(m) == "Back", "wood is only carried: " + legend(m))
+	p.bag.stacks.clear()
+	p.bag.add("cons_bandage", 1)
+	p.hp = 30.0
+	m.show_screen("bag")
+	await frames(3)
+	await tap(JOY_BUTTON_A)
+	await frames(3)
+	check(p.bag.stacks.is_empty() and legend(m) == "Back", "the last thing leaves an empty bag: " + legend(m))
+	await stop(m)

@@ -449,20 +449,33 @@ func heal() -> bool:
 	if hp >= progress.max_hp():
 		return false
 	var best := {}
-	var left := -1
 	for s in bag.stacks:
 		var d := GameData.item(s.def)
-		if d.get("kind", "") != "consumable" or d.heal <= 0:
+		if not Inventory.heals(d):
 			continue
-		left += int(s.count)
 		if best.is_empty() or best.id != "cons_bandage" and (s.def == "cons_bandage" or d.heal < best.heal):
-			best = {"id": s.def, "heal": d.heal, "name": d.name}
+			best = {"id": s.def, "heal": d.heal}
 	if best.is_empty():
 		said.emit("Nothing to heal with. Craft bandages from fibre.")
 		return false
-	hp = minf(progress.max_hp(), hp + best.heal)
-	bag.take(best.id, 1)
-	said.emit("%s used. %d of %d healing items left." % [best.name, left, GameData.heal_cap])
+	return use(best.id)
+
+
+## One thing that heals, chosen by the player (web/src/game/Game.ts, useItem). False when it does nothing now: it is kept.
+func use(id: String) -> bool:
+	var d := GameData.item(id)
+	if hp <= 0.0 or not Inventory.heals(d):
+		return false
+	if hp >= progress.max_hp():
+		said.emit("Already whole.")
+		return false
+	if not bag.take(id, 1):
+		return false
+	hp = minf(progress.max_hp(), hp + d.heal)
+	var left := 0
+	for s in bag.stacks:
+		left += int(s.count) if Inventory.heals(GameData.item(s.def)) else 0
+	said.emit("%s used. %d of %d healing items left." % [d.name, left, GameData.heal_cap])
 	return true
 
 

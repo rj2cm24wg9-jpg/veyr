@@ -14,6 +14,9 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   web game. The hotbar is smaller and hides less of the ground: gold is in your hand, a pale edge is worn, green can be used up.
   What you take in hand is named for a moment, with the buttons that change it.
 
+- **Use things from the bag:** A on a bandage uses it, on food eats it; before, nothing happened. The button's word says what it
+  will do: Use, Eat or Equip. A hero who is whole keeps it. Food heals only: hunger is not in the game yet.
+
 - **Older consoles:** where the graphics card does not say how long it needs, the picture now follows the frame time and gets smaller
   when the console falls behind. Not yet seen on a console.
 - **Equipment** (View button): the eight slots with what you wear and your numbers. Choose a slot to see everything you carry for it,

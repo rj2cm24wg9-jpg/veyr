@@ -624,10 +624,11 @@ func open(which: String) -> void:
 				var s := player.bag.stacks[i]
 				var name_: String = GameData.item(s.def).get("name", s.def)
 				_button("%s%s%s" % [name_, "  x%d" % s.count if s.count > 1 else "", "   (in use)" if s.equipped else ""], func() -> void:
-					if player.bag.equip(i):
+					if player.bag.equip(i) or player.use(s.def):
 						open("bag")
 						# still on the thing just used, not back at the top
 						_light(i), s.def)
+				MenuFocus.buttons(_list)[i].focus_entered.connect(_draw_legend, CONNECT_DEFERRED)
 			if player.bag.stacks.is_empty():
 				_text("Nothing yet.")
 		"craft":
@@ -762,6 +763,8 @@ func _follow_row(id: String, name_: String, about: String) -> void:
 
 func _light(row: int) -> void:
 	var rows := MenuFocus.buttons(_list)
+	if rows.is_empty(): # the last of the last thing
+		return
 	rows[clampi(row, 0, rows.size() - 1)].grab_focus()
 	_bring = 3
 
@@ -780,7 +783,9 @@ func _draw_legend() -> void:
 		c.queue_free()
 	var says: Array = [[1, "Escape", "Back"]]
 	if screen == "options" or not MenuFocus.buttons(_list).is_empty():
-		says.push_front([0, "Enter", "Choose"])
+		var does := _bag_does() if screen == "bag" else "Choose"
+		if does:
+			says.push_front([0, "Enter", does])
 	elif screen in ["journal", "controls", "credits"]:
 		says.append_array([[12, "Up", ""], [13, "Down", "Read on"]])
 	if screen == "options":
@@ -804,6 +809,16 @@ func _draw_legend() -> void:
 			l.text = s[2]
 			pair.add_child(l)
 		_legend.add_child(pair)
+
+
+## What A does to the lit thing in the bag, in the live game's words. "" for what is only carried, or is in use already.
+func _bag_does() -> String:
+	var at := MenuFocus.buttons(_list).find(get_viewport().gui_get_focus_owner())
+	var s: Dictionary = player.bag.stacks[maxi(at, 0)]
+	var d := GameData.item(s.def)
+	if Inventory.heals(d):
+		return "Eat" if GameData.table("hunger").hunger.FOODS.has(s.def) else "Use"
+	return "" if s.equipped or d.slot == "none" else "Equip"
 
 
 ## Every action that leads somewhere, on the player's own buttons.

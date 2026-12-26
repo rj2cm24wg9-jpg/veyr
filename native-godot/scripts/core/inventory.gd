@@ -38,8 +38,8 @@ func room_for(def: String, past_load := false) -> int:
 			room += size - int(s.count)
 	if d.kind == "mat" and not past_load:
 		room = mini(room, GameData.load_limit - load_used())
-	if _is_heal(d):
-		room = mini(room, GameData.heal_cap - _sum(_is_heal))
+	if heals(d):
+		room = mini(room, GameData.heal_cap - _sum(heals))
 	return maxi(0, room)
 
 
@@ -140,7 +140,7 @@ func from_data(data: Array) -> void:
 	changed.emit()
 
 
-func _is_heal(d: Dictionary) -> bool:
+static func heals(d: Dictionary) -> bool:
 	return d.kind == "consumable" and d.heal > 0
 
 

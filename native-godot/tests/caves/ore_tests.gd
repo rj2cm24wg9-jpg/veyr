@@ -62,6 +62,8 @@ func worked(l: CaveNet.Live) -> void:
 		hero.bag.take(item, hero.bag.count_of(item))
 	for i in l.rooms.size():
 		await basin(l, i)
+	if l.id == GlowcapGrotto.CAVE:
+		await grotto(l)
 	for w in l.ways:
 		for p in w:
 			ok("the ways are free", not here.any(func(s: OreSeam) -> bool: return absf(s.position.y - p.y) < 2.5 and Vector2(s.position.x - p.x, s.position.z - p.z).length() < WIDE + 0.4), p)
@@ -86,3 +88,26 @@ func basin(l: CaveNet.Live, i: int) -> void:
 		land.of_land().dig(r.at - Vector3(0, r.pool + 0.4 * k, 0), 1.2, 9)
 	d.lay(land)
 	ok("and it runs out through a hole in the bed", water.call() == 0, water.call())
+
+
+## The web's glowcaps, little ones and pools, each on the floor and clear of ways and ore, and it stands again after a dig.
+func grotto(l: CaveNet.Live) -> void:
+	var d: CaveDress = main.systems["caves"]._dress.filter(func(one: CaveDress) -> bool: return one.cave == l and one.i == GlowcapGrotto.ROOM)[0]
+	await stand(d.room().at + Vector3(0, 0.4, 0))
+	for n in 60:
+		await step()
+	var there := func() -> Array: return d.get_children().filter(func(n: Node) -> bool: return n is GlowcapGrotto and not n.is_queued_for_deletion())
+	ok("the Glowcap Grotto is in Moss Hollow, once", there.call().size() == 1, there.call().size())
+	var t := GlowcapGrotto.table()
+	var where := GlowcapGrotto.places(l, land.of_land())
+	ok("with all its caps and drips", where.size() == t.GLOWCAPS.size() + t.CAPLETS.size() + t.DRIPS.size() and where.all(func(p: Vector3) -> bool: return is_finite(p.y)), where)
+	var solid: Array = there.call()[0].get_children().filter(func(n: Node) -> bool: return n is StaticBody3D)
+	ok("every tall cap can be walked into", solid.size() == t.GLOWCAPS.size(), solid.size())
+	for c: StaticBody3D in solid:
+		var at := Vector2(c.position.x, c.position.z)
+		ok("a cap leaves the way free", l.ways.all(func(w: Array) -> bool: return range(1, w.size()).all(func(k: int) -> bool:
+			return Geometry2D.get_closest_point_to_segment(at, Vector2(w[k - 1].x, w[k - 1].z), Vector2(w[k].x, w[k].z)).distance_to(at) > 1.1)), at)
+		ok("and the ore", site.seams.all(func(s: OreSeam) -> bool: return Vector2(s.position.x, s.position.z).distance_to(at) > WIDE + 0.4), at)
+	land.of_land().dig(where[2] + Vector3(0, 0.5, 0), 1.0, 9)
+	d.lay(land)
+	ok("and stands again after a dig", there.call().size() == 1, there.call().size())

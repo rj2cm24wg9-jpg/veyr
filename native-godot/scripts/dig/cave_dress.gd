@@ -54,6 +54,11 @@ func lay(land: LandSite) -> void:
 			for z in range(lo.z, hi.z + 1):
 				if not land.field.chunks.has(Vector3i(x, y, z)):
 					return
+	var grotto: Array[Vector3] = []
+	if cave.id == GlowcapGrotto.CAVE and i == GlowcapGrotto.ROOM:
+		grotto = GlowcapGrotto.places(cave, land.of_land())
+		if grotto.is_empty():
+			return
 	for n in get_children():
 		n.queue_free()
 	laid = true
@@ -82,6 +87,9 @@ func lay(land: LandSite) -> void:
 	_pillar()
 	if r.role == "nest":
 		_nest()
+	if grotto:
+		_stood.append_array(grotto)
+		add_child(GlowcapGrotto.make(cave, _field, grotto))
 	if r.role != "secret":
 		var at := _by_wall(1.1)
 		if at != Vector3.INF:
@@ -282,6 +290,10 @@ func _lantern(at: Vector3) -> void:
 
 
 func _light(at: Vector3, paint: Color, reach: float, power: float) -> void:
+	add_child(lamp(at, paint, reach, power))
+
+
+static func lamp(at: Vector3, paint: Color, reach: float, power: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.light_color = paint
 	l.light_energy = power * STRENGTH
@@ -291,7 +303,7 @@ func _light(at: Vector3, paint: Color, reach: float, power: float) -> void:
 	l.distance_fade_begin = 28.0
 	l.distance_fade_length = 8.0
 	l.position = at
-	add_child(l)
+	return l
 
 
 func _draw(all: Dictionary[String, Array], paint: Material) -> void:

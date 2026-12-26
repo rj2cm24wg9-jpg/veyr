@@ -25,11 +25,11 @@ node native-godot/tools/migration.mjs --check              # is the map still tr
 | `gap` | What a player still misses, and what to watch when closing it |
 | `web`, `godot` | Where it is on both sides. `trunk` is this tree, `half` the branch `claude/intelligent-feynman-qapok4`, `lane3` the branch `claude/sharp-ritchie-gqzoaf` |
 | `wired`, `test` | Who calls it in the running game, and what proves it. A row may only say `works` with both |
-| `diff` | Where the two are not the same. An entry with `by` is meant to differ and says who decided it; every other one is drift to put right |
+| `diff` | Where the two are not the same, or where Godot has something nobody asked for. `notes` is what the design notes in Notion say of it: `silent` or `as web`, and the web's value stands; anything else is a value of their own. `by` says who wanted Godot's way. "For Charlie to confirm" stands on a draft page only: leave it as it is, and do not build more on it |
 | `plain` | Functions of the web game that touch neither screen nor engine: these can be converted and compared by tool |
 
 **A change is finished when its rows are.** Put a number right: delete its `diff` entry. Decided otherwise: add `"by"` with who, when
-and where it stands. Built and wired: `state`, `godot`, `wired`, `test`. The check fails when a row that says `works` points at
+and where it stands. Something new that differs: write it down here the same day, with its `notes`. Built and wired: `state`, `godot`, `wired`, `test`. The check fails when a row that says `works` points at
 something that is gone, or a web file is in no row.
 
 ## What to know before touching anything

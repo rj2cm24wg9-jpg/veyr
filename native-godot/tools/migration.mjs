@@ -79,6 +79,7 @@ function check() {
     if (!LANES[r.lane]) wrong.push(`${r.id}: no such lane: ${r.lane}`);
     if (!r.what || !(r.web?.length || r.from)) wrong.push(`${r.id}: what it is, or where it comes from, is not said`);
     for (const d of r.diff ?? []) if (!d.web || !d.godot) wrong.push(`${r.id}: a difference needs both sides`);
+    for (const d of r.diff ?? []) if (d.by !== undefined && !d.by) wrong.push(`${r.id}: "by" must say who decided it`);
     const here = (r.godot ?? []).filter((g) => g.tree === "trunk");
     const lost = here.filter((g) => !has(g.file, g.symbol));
     if (r.state === "works") {
@@ -96,14 +97,19 @@ function check() {
   if (moved.length) console.log(`${moved.length} references have moved, worth a look when you touch the row:\n  ${moved.slice(0, 20).join("\n  ")}`);
 }
 
-/** What is not the same, first what nobody has decided: "by" on a difference says who wanted it so, and where that stands. */
+/** What is not the same, in the order of what to do about it. "notes" on a difference is what the design notes say of it; "by" is
+ *  who wanted it so. What nobody asked the notes about counts as drift: the web game's value stands until somebody decides otherwise. */
 function differs(lane) {
   const all = rows.filter((r) => r.diff && (!lane || String(r.lane) === lane)).flatMap((r) => r.diff.map((d) => ({ r, ...d })));
-  const open = all.filter((d) => !d.by);
-  const say = (d) => `  ${d.r.id} (lane ${d.r.lane})\n    web:   ${d.web}\n    Godot: ${d.godot}${d.by ? `\n    kept:  ${d.by}` : ""}`;
-  console.log(`${open.length} open: make it the web's, or say with "by" who decided otherwise\n${open.map(say).join("\n")}`);
-  const kept = all.filter((d) => d.by);
-  if (kept.length) console.log(`\n${kept.length} meant to differ\n${kept.map(say).join("\n")}`);
+  const say = (d) => `  ${d.r.id} (lane ${d.r.lane})\n    web:   ${d.web}\n    Godot: ${d.godot}${d.by ? `\n    kept:  ${d.by}` : `\n    notes: ${d.notes ?? "not asked yet"}`}`;
+  const third = (d) => d.notes && !/^(silent|as web)/.test(d.notes);
+  const parts = [
+    ["to put right: make it the web's", all.filter((d) => !d.by && !third(d))],
+    ["where the notes want something of their own: the last line says what to do", all.filter((d) => !d.by && third(d))],
+    ["kept as Godot has it, for Charlie to confirm: leave them", all.filter((d) => /to confirm/.test(d.by))],
+    ["meant to differ", all.filter((d) => d.by && !/to confirm/.test(d.by))],
+  ];
+  console.log(parts.filter(([, of]) => of.length).map(([head, of]) => `${of.length} ${head}\n${of.map(say).join("\n")}`).join("\n\n") || "nothing differs");
 }
 
 function table(file) {

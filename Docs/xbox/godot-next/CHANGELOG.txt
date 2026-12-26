@@ -1,4 +1,4 @@
-DRAFT - NOT A RELEASE. No package exists for this text yet. Delete this line only when every blank in braces is filled.
+DRAFT - NOT A RELEASE. The package for this text has not been handed over yet. Delete this line only when every blank in braces is filled.
 
 WHAT CHANGED, PACKAGE BY PACKAGE
 
@@ -6,17 +6,40 @@ Newest first.
 
 {VERSION} ({DATE})
 
-Everything in 0.2.18.0, and more that keeps the game alive on an Xbox. Two other Godot games on a real Xbox showed what stops
-them there. None of this is proven on your console yet.
+Everything in 0.2.18.0, and what follows. None of this is proven on your console yet.
 
-- Start and play: only one part of the game at a time gives work to the graphics card. With two at once a console sometimes never
-  said that it had finished, and the picture stood still.
-- Start and play: the game no longer writes straight into memory that it shares with the graphics card, which had also made a
-  game stand still.
-- Start: two kinds of lighting that crash the console's shader compiler are taken out. Veyrmarch uses neither.
-- Start: if the console refuses one shader, the game goes on without that one effect, and start.log names it.
-- Picture: at most 1920 x 1080 on a console, which stretches it over the television. A 4K picture used too much graphics memory.
-- When something is wrong: if the graphics card does not answer for 5 seconds, start.log says so and how far it got.
+START AND PLAY ON AN XBOX. Two other Godot games on a real Xbox showed what stops them there.
+- Only one part of the game at a time gives work to the graphics card. With two at once a console sometimes never said that it had finished, and the picture stood still.
+- The game no longer writes straight into memory that it shares with the graphics card, which had also made a game stand still.
+- Two kinds of lighting that crash the console's shader compiler are taken out. Veyrmarch uses neither.
+- If the console refuses one shader, the game goes on without that one effect, and start.log names it.
+- If the graphics card does not answer for 5 seconds, start.log says so and how far it got.
+- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, as in the browser game. The console stretches it over the television. A 4K picture used too much graphics memory.
+
+HEROES
+- You are one of the browser game's five people, in the armour you wear, and no longer a simple shape. You walk, run, roll, swing, dig and fall as they do.
+
+PLAYING TOGETHER
+- Your world has a code of six letters and numbers. A friend types it, or finds your world in the list.
+- You are asked before anybody comes in: Menu, then Let them in, or Not now.
+- Whoever loses the connection has forty seconds to come back to their place without being asked about again.
+- A friend no longer stands still for seconds when the home network gets slower for a moment.
+- Friends look as they do on their own console, with a ring at their feet. The top left shows the world's name and code, and each friend's health.
+- Both consoles need this version. It cannot play together with 0.2.18.0.
+
+MENUS, BUTTONS, SAVES
+- Options is now called Settings, on five pages: Controller, Picture, Interface, Sound, Play together. LB and RB turn them. A setting that does nothing yet is not shown.
+- Running: press the left stick once; it ends when you let it go. Settings, Controller, Hold to sprint brings the old way back.
+- Changing a button tells you where the other one went. Attack, block and run cannot go behind LB.
+- The letters and colours of the design: Cinzel for titles and names, Alegreya Sans for the rest.
+- The game saves every 45 seconds, and soon after a quest step, a boss, something made, or waking after a fall.
+- A journey mended from its last good copy says so. One that cannot be read is set aside, never silently replaced.
+
+SOUND
+- Hearthfen is heard: steps on grass, road and stone, swings, shields, wounds, the pick in the rock; wind and the forge; goblins that shriek when they see you and snarl before they strike; Cookie's music box, which runs down as she does; the bell with no rope and the three knocks; music for a calm and for a fight. Birds and crickets are among the recordings that wait for their licence.
+- You hear a friend's steps, blows and digging from where they are.
+- A shriek, a snarl or a bell is also written at the right edge, with the side it came from. Settings, Interface, Subtitles turns it off.
+- The sound sliders in Settings now change the sound. Before, they did nothing.
 - {OTHER LANES JOINED SINCE 0.2.18.0: their own lines, or delete this one}
 
 0.2.18.0 (25 December 2026)
@@ -25,8 +48,11 @@ them there. None of this is proven on your console yet.
 
 WHAT WAS JOINED FOR THIS PACKAGE (branch claude/sharp-archimedes-g0u5b1, commit {COMMIT})
 - All of 0.2.18.0 (76bb0eea0)
-- The console's other stops (crash lane, 3e27787f)
+- The console's other stops (crash lane, 3e27787f and later)
+- The five people and their armour (lane 2, b8d7c250)
+- Playing together, settings and saves as in the web game and the design notes (lane 6, 7d83db1a)
+- What is heard in Hearthfen (sound, f9e2367c, joined as 1cb7a3f7)
 - {OTHER LANES AND THEIR COMMITS, or delete this line}
 
 NOT IN DRIVE
-- 0.2.19.0 and 0.2.20.0 were test builds of the crash lane, without playing together, the villagers and their quests.
+- {EVERY NUMBER FROM 0.2.19.0 TO THE ONE BEFORE THIS} were test builds. 0.2.19.0 and 0.2.20.0 had no playing together, no villagers and no quests.

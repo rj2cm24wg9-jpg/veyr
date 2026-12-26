@@ -1,37 +1,31 @@
-DRAFT - NOT A RELEASE. No package exists for this text yet. Delete this line only when every blank in braces is filled.
+DRAFT - NOT A RELEASE. The package for this text has not been handed over yet. Delete this line only when every blank in braces is filled.
 
 KNOWN ISSUES IN {VERSION}
 
 NOT PROVEN
-- No version of the Godot game is known to run on a console. 0.2.7.0 lost the graphics card at its start (0x887a0005). The likely
-  cause has been out since 0.2.9.0. This version also avoids what stopped two other Godot games on a real Xbox. A stand-in graphics
-  driver with the same manners starts and plays it. Only a real start settles it.
+- No version of the Godot game is known to run on a console. 0.2.7.0 lost the graphics card at its start (0x887a0005). The likely cause has been out since 0.2.9.0. This version also avoids what stopped two other Godot games on a real Xbox. A stand-in graphics driver with the same manners starts and plays it. Only a real start settles it.
 - Frame rate, load time, how the controller feels: not measured on a console.
 - Two consoles: tested as separate games over real network connections on one computer, never on two consoles.
 - Updating over an older version, whose certificate differs: not tried on a console.
 
 LIMITS OF THIS KIND OF PACKAGE
 - Developer Mode only. It cannot go to a retail console.
-- The picture is at most 1920 x 1080, also on a 4K television. The console stretches it.
-- Playing together: the same home network only, and the same version on every console. No Xbox Live invites, party, gamertags or
-  play over the internet.
-- No voice chat. The package asks for no microphone. Options, Sound has the switch "Voice chat", but nothing is behind it yet.
+- The picture is up to 2560 x 1440 on a Series X and 1920 x 1080 on a Series S, also on a 4K television. The console stretches it.
+- Playing together: the same home network only, and the same version on every console. 0.2.18.0 and this version cannot play together. No Xbox Live invites, party, gamertags or play over the internet.
+- No voice chat. The package asks for no microphone. The On or Off setting for it comes with voice chat itself.
 
 IF YOU SEE IT
-- An effect is missing (a glow, the sky, smooth edges): the console may have refused its shader. The game goes on. Send start.log:
-  it names the shader in a line "The graphics driver refused the shader".
-- The picture stands still: start.log may say "The graphics card has not answered for 5 seconds". If the next lines say "The
-  graphics card has answered", it was only slow. If not, that line is the one we need.
-- The graphics card is lost in play: the game should show its report page with the reason. The automatic check for this failed on
-  0.2.18.0 and passes with the crash lane's fix. Never seen on a console.
+- An effect is missing (a glow, the sky, smooth edges): the console may have refused its shader. The game goes on. Send start.log: it names the shader in a line "The graphics driver refused the shader".
+- The picture stands still: start.log may say "The graphics card has not answered for 5 seconds". If the next lines say "The graphics card has answered", it was only slow. If not, that line is the one we need.
+- The graphics card is lost in play: the game should show its report page with the reason. The automatic check for this failed on 0.2.18.0 and passes with the crash lane's fix. Never seen on a console.
+- "This journey was mended from its last good copy": the save was damaged and the copy beside it was used. Play on, and send start.log.
 
 NOT IN THE GAME YET
-{CHECK EACH LINE AGAINST WHAT WAS JOINED: these are true of 0.2.18.0}
+{CHECK EACH LINE AGAINST WHAT WAS JOINED: these are true of 1cb7a3f7}
 - Only Cookie has a fight. Bram, Shift Below, Keeper of Tolls and Boe keep their places in the order.
 - Map, equipment page, steed, building and earthworks: their buttons say so.
-- Models: Hearthfen's people, the camp and things to gather are real models. The hero, friends, goblins, Cookie, houses and weapons are
-  still simple shapes.
-- No music or ambience plays in Hearthfen yet; only effects.
+- Models: the heroes and friends, Hearthfen's people, the camp and things to gather are real models. Goblins, Cookie, houses, and the weapons and tools in the hand are still simple shapes.
+- The hero is chosen by the save. There is no page to choose one of the five people yet.
 - One save slot. It is not the browser game's save.
 
 SMALLER
@@ -40,5 +34,6 @@ SMALLER
 - Text can be made 140 % as large. Microsoft advises 200 %.
 
 WAITING FOR THE OWNER
-- The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out until their licence is confirmed.
+- The ElevenLabs music (4 pieces) and effects and ambience (57 files) are left out until their licence is confirmed. The game's own instruments and free recordings play in the place of most. Birds and crickets have none, so they are silent.
   The older packages 0.2.7.0, 0.2.8.0 and 0.2.9.0 in "Ready to Install" do contain them.
+- The hero's tunic, trousers and boots, and one beard: their makers' pack says CC0, one file in it says AGPL3. The list of assets marks them open.

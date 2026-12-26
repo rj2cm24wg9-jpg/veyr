@@ -1,4 +1,4 @@
-DRAFT - NOT A RELEASE. No package exists for this text yet. Delete this line only when every blank in braces is filled.
+DRAFT - NOT A RELEASE. The package for this text has not been handed over yet. Delete this line only when every blank in braces is filled.
 
 VEYRMARCH GODOT {VERSION} FOR XBOX (Developer Mode)
 Godot is the main game, Xbox first. The browser game is the backup.
@@ -9,28 +9,23 @@ It replaces 0.2.18.0.
 NOT YET PROVEN ON A CONSOLE. It installs, starts and draws on an automatic Windows machine. Your start is the real test.
 
 FILES YOU NEED FROM THIS FOLDER
-- Veyrmarch_{VERSION}_x64.msix   the game
+- Veyrmarch_{VERSION}_x64.msix   the game, {SIZE} bytes: more than twice as large as 0.2.18.0, so saving and sending it take longer
 - Microsoft.VCLibs.x64.14.00.appx   the one dependency
 - Veyrmarch_{VERSION}_x64.cer   the certificate. Leave it: the Xbox is not expected to ask for it
 
 INSTALL FROM AN IPHONE (same Wi-Fi as the Xbox)
-1. In the Drive app, save the .msix and the .appx to Files. Take both from this folder, not from the ones beside it. Do not
-   open them. Their names must still end in .msix and .appx.
-2. On the Xbox open Dev Home. Under Remote Access, make sure Xbox Device Portal is on. Note the address it shows
-   (https://...:11443).
-3. In Safari open that address. Safari warns, because the Xbox made its own certificate: Show Details, visit this website.
-   Sign in with the Device Portal name and password you chose.
-4. If Veyrmarch Godot is already installed, copy its saves first: File explorer, Veyrmarch Godot, LocalState, saves. Download
-   slot_1.json and the copy beside it. (No saves folder: nothing to copy.)
-5. My games & apps, Add. Choose Veyrmarch_{VERSION}_x64.msix, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency.
-   Start, and wait until it says it is done.
+1. In the Drive app, save the .msix and the .appx to Files. Take both from this folder, not from the ones beside it. Do not open them. Their names must still end in .msix and .appx.
+2. On the Xbox open Dev Home. Under Remote Access, make sure Xbox Device Portal is on. Note the address it shows (https://...:11443).
+3. In Safari open that address. Safari warns, because the Xbox made its own certificate: Show Details, visit this website. Sign in with the Device Portal name and password you chose.
+4. If Veyrmarch Godot is already installed, copy its saves first: File explorer, Veyrmarch Godot, LocalState, saves. Download slot_1.json and slot_1.json.bak. (No saves folder: nothing to copy.)
+5. My games & apps, Add. Choose Veyrmarch_{VERSION}_x64.msix, then Next. Add Microsoft.VCLibs.x64.14.00.appx as a dependency. Start, and wait until it says it is done. Keep Safari open and the iPhone awake until then.
    It goes over the Veyrmarch Godot you have. DO NOT UNINSTALL the old one first: that deletes its saves.
    The older browser app, "Veyrmarch" (0.1.6.0), is another app. It stays as it is.
-6. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {VERSION} and set App type to GAME.
-   As an App it gets far too little memory and graphics.
-7. Start it. A title picture stands for a few seconds, then Hearthfen. The first start may take longer than later ones.
+6. In Dev Home choose Veyrmarch Godot, press View, View details. Check that the version is {VERSION} and set App type to GAME. As an App it gets far too little memory and graphics.
+7. Start it. A title picture stands for a while, then Hearthfen. The first start may take longer than later ones.
 
-For two consoles: install this same version on both, then follow "2 - TWO CONSOLE TEST.txt".
+TWO CONSOLES
+Install this version on both. It cannot play together with 0.2.18.0 or older. Then follow "3 - CHARLIE TEST.txt", or "2 - TWO CONSOLE TEST.txt" for the long version.
 
 WHAT TO TELL US
 - Series X or Series S. Did the title picture come? Did Hearthfen come? Could you walk about for five minutes?
@@ -38,16 +33,13 @@ WHAT TO TELL US
 - A photo of Hearthfen, and start.log (below), also when all went well.
 
 IF THE UPDATE IS REFUSED
-Every build has a new certificate, and going from one to the next has not been tried on a console. Stop there, keep what you
-have, and send a photo of the message with its code. Add no certificate and change no setting. Do not uninstall to get past it
-before you have copied the saves (see ROLLBACK.txt).
+Every build has a new certificate, and going from one to the next has not been tried on a console. Stop there, keep what you have, and send a photo of the message with its code. Add no certificate and change no setting. Do not uninstall to get past it before you have copied the saves (see ROLLBACK.txt).
 
 IF THE PICTURE STANDS STILL
 Wait one minute. Then photograph it, quit the game (Menu on its tile, Quit) and fetch start.log before you start it again.
 
 IF IT CLOSES OR DOES NOT START
-1. Fetch start.log first (and crash.txt if it is there): Device Portal, File explorer, Veyrmarch Godot, LocalState, logs.
-   The next start moves it to start-1.log, the one after that loses it.
+1. Fetch start.log first (and crash.txt if it is there): Device Portal, File explorer, Veyrmarch Godot, LocalState, logs. The next start moves it to start-1.log, the one after that loses it.
 2. Start it again and hold View + Menu while it opens: a report page says what went wrong. Photograph it.
 3. If it stops at the same place twice, press X on that page for simpler graphics and try once more.
 4. Send everything, and say which of these you did.

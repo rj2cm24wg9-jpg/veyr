@@ -1,4 +1,4 @@
-DRAFT - NOT A RELEASE. No package exists for this text yet. Delete this line only when every blank in braces is filled.
+DRAFT - NOT A RELEASE. The package for this text has not been handed over yet. Delete this line only when every blank in braces is filled.
 
 REPORT: VEYRMARCH GODOT {VERSION}
 
@@ -35,8 +35,8 @@ PART 1. SAVES AND UPDATE
 
 PART 2. ALONE
 4 Five minutes without a freeze or crash:
-4 Frames a second in the village:
-4 Frames a second outside:
+4 Frames a second (fps) in the village:
+4 Frames a second (fps) outside:
 4 "slowest 1%" outside:
 4 How it felt (smooth / some stutter / hard to play / not playable):
 5 Buttons that did nothing or did the wrong thing:
@@ -46,18 +46,23 @@ PART 2. ALONE
 7 Quest tried:
 7 Quest finished:
 7 XP and crowns paid, once:
-8 Sounds heard (steps / swing / hit / gathering / menu):
+8 Heard in the village (wind / forge / music):
+8 Heard from you (steps / swing / hit / gathering / menu):
+8 Goblin's shriek heard, and written at the right edge:
+8 Other music in a fight:
+8 Music 0 silenced only the music:
 8 Silent, too loud or ugly:
 
 PART 3. TOGETHER
-9 B found A's world by itself:
-9 B joined by address (yes / no / not needed):
+9 A's world was in B's list by itself:
+9 A was asked, and let B in:
+9 B came in by (list / code / address / not at all):
 9 Message if it failed:
 10 The other hero moved smoothly:
 11 Goblin: one health bar, fell once, both paid:
 11 Same hole on both:
 12 Message arrived on both:
-13 B came back by itself:
+13 B came back by itself, without A being asked:
 13 B kept what it earned:
 
 PART 4. LAST

@@ -541,6 +541,15 @@ test("the drafts for the next Godot package cannot pass for a release and promis
   const notes = repo("godot-next/README.md").replace(/\s+/g, " ");
   assert.match(notes, /0\.2\.20\.0 \(run 51848283493\) is not the replacement/);
   assert.match(notes, /Move, rename, replace and delete nothing/);
+  assert.match(notes, /It must say ACCEPTED for the very file that goes to Drive/);
+  // 0.2.18.0's menu words, and what is no longer so: a step that names a row nobody can find is worse than no step
+  for (const n of [...names, "3 - CHARLIE TEST.txt", "4 - REPORT.txt"]) {
+    const text = repo(`godot-next/${n}`);
+    for (const old of [/Menu, Options/, /Show frame rate/, /Text and HUD size/, /Open my world to friends/, /Ash's world/, /switch "Voice chat"/, /hold(ing)? the left stick/i])
+      assert.doesNotMatch(text, old, `${n}: ${old}`);
+  }
+  // one version cannot join the other's world, so both consoles are updated before anybody tries
+  for (const n of ["1 - INSTALL.txt", "3 - CHARLIE TEST.txt", "KNOWN ISSUES.txt"]) assert.match(repo(`godot-next/${n}`), /cannot play together/, n);
 });
 
 test("Charlie's test pack stays a draft until lane 6's package exists, and its report has a field for every step", () => {
@@ -548,7 +557,7 @@ test("Charlie's test pack stays a draft until lane 6's package exists, and its r
   // delete this loop only in the change that fills the blanks from lane 6's verified package
   for (const n of ["1 - INSTALL.txt", "CHANGELOG.txt", "KNOWN ISSUES.txt", ...pack]) {
     const text = repo(`godot-next/${n}`);
-    assert.match(text, /^DRAFT - NOT A RELEASE\. No package exists for this text yet\./, n);
+    assert.match(text, /^DRAFT - NOT A RELEASE\. The package for this text has not been handed over yet\./, n);
     assert.ok(text.includes("{VERSION}"), n);
   }
   const blanks = (n) => [...new Set(raw[n].match(/\{[^}]+\}/g))].sort();
@@ -566,7 +575,8 @@ test("Charlie's test pack stays a draft until lane 6's package exists, and its r
   assert.match(script, /BEFORE you start it again, fetch the files of step 15/);
   assert.match(script, /Do not uninstall, reset the app, add a certificate or change a network or security setting/);
   assert.match(script, /left out on purpose until their licence is settled/);
-  assert.match(script, /always 0\.2\.21\.0 or higher/);
+  // 0.2.24.0 was the first package with both playing together and the crash fixes that passed every check
+  assert.match(script, /always 0\.2\.24\.0 or higher/);
   assert.match(raw[pack[1]], /Never send the Device Portal password/);
   for (const field of ["Clock time:", "Step number:", "Words on the screen or report page, exactly:", "Files fetched BEFORE starting again (yes / no):", "Same thing again on the second try:"])
     assert.ok(raw[pack[1]].includes(`\n${field}`), field);

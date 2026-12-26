@@ -59,6 +59,10 @@ var _banner_rows := VBoxContainer.new()
 var _banner_room := MarginContainer.new() ## keeps it off the words for sounds at the right
 var _banner_left := 0.0
 var _place := PlacePlate.new()
+## News that comes while somebody speaks, over what they say. Alone it stands where they would.
+var _news := Label.new()
+var _news_plate := PanelContainer.new()
+var _news_left := 0.0
 var _prompt := Label.new()
 var _line := Label.new()
 var _who := Label.new()
@@ -159,7 +163,7 @@ func _ready() -> void:
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
 	for l: Label in [_boss_name, _who]:
 		l.add_theme_font_override("font", Ui.SERIF)
-	for l: Label in [_boss_name, _who, _line, _prompt]:
+	for l: Label in [_boss_name, _who, _line, _news, _prompt]:
 		l.add_theme_font_size_override("font_size", Ui.HUD)
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_boss_name)
@@ -191,8 +195,9 @@ func _ready() -> void:
 	Net.changed.connect(_knock)
 	var low := _stack(page, Control.PRESET_CENTER_BOTTOM)
 	low.alignment = BoxContainer.ALIGNMENT_END
-	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for l: Label in [_line, _news]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_who.add_theme_color_override("font_color", BRIGHT)
 	_who.visible = false
@@ -203,6 +208,10 @@ func _ready() -> void:
 	_plate(_line_plate, said)
 	_line_plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_line_plate.visible = false
+	_plate(_news_plate, _news)
+	_news_plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_news_plate.visible = false
+	low.add_child(_news_plate)
 	low.add_child(_line_plate)
 	_prompt_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_prompt_row.add_theme_constant_override("separation", 10)
@@ -289,8 +298,11 @@ func _process(dt: float) -> void:
 	_line_left = maxf(0.0, _line_left - dt)
 	_line_plate.modulate.a = minf(_line_left, 1.0)
 	_line_plate.visible = _line_left > 0.0 and _line.text != ""
+	_news_left = maxf(0.0, _news_left - dt)
+	_news_plate.modulate.a = minf(_news_left, 1.0)
+	_news_plate.visible = _news_left > 0.0
 	_radar.follow(around.is_valid() and screen == "" and not _boss.visible, dt)
-	_mark.give_way([_line_plate, _banner, _place])
+	_mark.give_way([_line_plate, _news_plate, _banner, _place])
 	if screen == "":
 		_worth_left = maxf(0.0, _worth_left - dt)
 	_worth.visible = _worth_left > 0.0
@@ -298,12 +310,12 @@ func _process(dt: float) -> void:
 	_fit_chat()
 	for c: Control in [_card, _worth]:
 		var at := c.get_global_rect()
-		c.modulate.a = 0.0 if _line_plate.visible and _line_plate.get_global_rect().intersects(at) or _chat.top() < at.end.y else 1.0
+		c.modulate.a = 0.0 if _over(at) or _chat.top() < at.end.y else 1.0
 	_dot.visible = screen == "" and (player.first_person or player.holding_pick())
 	if screen:
 		# the line at the bottom is put away with the rest, so a screen carries the news itself; not what somebody is saying
 		var news := _line_left > 0.0 and _who.text == ""
-		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and together() != "main" else (_line.text.get_slice("\n", 0) if news else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
+		_notice.text = LOST if Pad.missing else _door_who.text if _door_who.text and together() != "main" else ((_line if news else _news).text.get_slice("\n", 0) if news or _news_left > 0.0 else (_worth.text if screen in ["bag", "craft", "journal"] else ""))
 		_fit_list()
 		if _opened != Engine.get_process_frames():
 			_write_on()
@@ -427,9 +439,10 @@ func together() -> String:
 ## or what is told in the middle.
 func _fit_chat() -> void:
 	var foot := _page.size.y - CHAT_ABOVE
-	var speech := _line_plate.get_global_rect()
-	if _line_plate.visible and speech.position.x < _page.global_position.x + _chat.size.x + 8.0:
-		foot = minf(foot, speech.position.y - _page.global_position.y - 8.0)
+	for plate: Control in [_line_plate, _news_plate]:
+		var said := plate.get_global_rect()
+		if plate.visible and said.position.x < _page.global_position.x + _chat.size.x + 8.0:
+			foot = minf(foot, said.position.y - _page.global_position.y - 8.0)
 	_chat.offset_bottom = foot - _page.size.y
 	_chat.room = foot - _left.size.y - 12.0
 	# older lines step aside while something is told in the middle, and are back after it
@@ -437,6 +450,11 @@ func _fit_chat() -> void:
 	var told := plate.get_global_rect()
 	if plate.is_visible_in_tree() and told.position.x < _page.global_position.x + _chat.size.x + 8.0:
 		_chat.room = minf(_chat.room, foot - (told.end.y - _page.global_position.y) - 8.0)
+
+
+## Whether somebody's words or the news lie over it.
+func _over(at: Rect2) -> bool:
+	return [_line_plate, _news_plate].any(func(p: Control) -> bool: return p.visible and p.get_global_rect().intersects(at))
 
 
 func _make_party() -> void:
@@ -510,7 +528,14 @@ func _party_row() -> VBoxContainer:
 
 
 ## `who` stands over it in gold when somebody is speaking.
+## News and that do not wipe each other out: the web game has a place for each.
 func say(text: String, seconds := HAIL, who := "") -> void:
+	if text and _line_left > 0.0 and _line.text and (who == "") != (_who.text == ""):
+		_news.text = _line.text if who else text
+		_news_left = _line_left if who else seconds
+		_fit(_news, _news_plate)
+		if who == "":
+			return
 	_line.text = text
 	_who.text = who
 	_who.visible = who != ""
@@ -522,10 +547,15 @@ func say(text: String, seconds := HAIL, who := "") -> void:
 
 ## The plate is as wide as its words, up to the room there is.
 func _fit_line() -> void:
-	var f := _line.get_theme_font("font")
-	var wide := f.get_multiline_string_size(_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _line.get_theme_font_size("font_size")).x
-	_line.custom_minimum_size.x = minf(wide + 12.0, _line_room)
-	_line_plate.reset_size()
+	_fit(_line, _line_plate)
+	_fit(_news, _news_plate)
+
+
+func _fit(words: Label, plate: PanelContainer) -> void:
+	var f := words.get_theme_font("font")
+	var wide := f.get_multiline_string_size(words.text, HORIZONTAL_ALIGNMENT_LEFT, -1, words.get_theme_font_size("font_size")).x
+	words.custom_minimum_size.x = minf(wide + 12.0, _line_room)
+	plate.reset_size()
 
 
 ## What to do now: FirstLoop.card, or just a title and where.
@@ -590,6 +620,7 @@ func hush(banner := false) -> void:
 	if banner:
 		_banner_left = 0.0
 		_place.hush()
+		_news_left = 0.0
 
 
 func quiet() -> bool:

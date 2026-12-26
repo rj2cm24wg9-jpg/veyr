@@ -172,7 +172,8 @@ func test_half_and_a_fifth() -> void:
 	p.hp = 100.0
 	await frames(3)
 	same(b._roots.size(), 1, "the roots answer")
-	check(m.hud._line.text == "The roots answer.", "in words too: " + m.hud._line.text)
+	same([m.hud._news.text, m.hud._news_plate.visible], ["The roots answer.", true], "in words too")
+	same([m.hud._line.text, m.hud._line_plate.visible], [Bram.GREETING, true], "over what he is still saying")
 	b._cool = 99.0
 	await frames(60)
 	same(p.hp, 100.0, "not at once")

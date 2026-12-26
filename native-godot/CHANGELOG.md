@@ -16,6 +16,7 @@ Both consoles need this version: it does not play together with 0.2.29.0 or olde
   when the console falls behind. Not yet seen on a console.
 - **Round map** at the top right: foes in red, people in gold, friends in green, animals pale and your goal as a diamond, within 46
   metres and turned with the camera. It goes away while you fight a boss.
+- **News and speech:** "Your pack is full" and the like no longer wipe out what somebody is saying: the news stands over it.
 - **Place names:** coming into Hearthfen, the Giant Forest, Cookie's Hill or the Broken Kingsbridge, its name is told for some seconds.
 - **Large text:** a cave's name and warning no longer lie over what friends wrote or over the words for sounds; older lines step aside
   and come back. The gold arrow to your goal fades while it would cover what somebody says, and its distance stays on the screen.

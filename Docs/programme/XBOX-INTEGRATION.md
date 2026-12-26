@@ -1,129 +1,158 @@
 # Godot for Xbox: what goes into main, and in which order
 
-**Godot is the main game, Xbox first. The web game is backup and reference (Charlie, 25 December 2026).** This page is kept by the
-integration lane: the order, the conflicts, the checks. That lane changes no game file, and it has merged and packaged nothing.
+**Godot is the main game, Xbox first. The web game is backup and reference (Charlie, 25 December 2026).** The integration lane keeps this
+page: the order, the conflicts, the checks. It changes no game file, and it has merged and packaged nothing.
 
-Measured 26 December 2026, 06:10 UTC, with main at `1d9553fa3`. Branches move: compare the heads before relying on a line.
+Measured 26 December 2026, 10:52 UTC, with main at `1bbfcb7ff`. Branches move: compare the heads before relying on a line.
 
-## In short
+## Today: a package for two consoles
 
-- **Main's `godot` check has been red since 03:08 UTC.** Step 1 makes it green.
-- **Main's own package, 0.2.33.0, must not be installed.** The shipping check refuses it: a game started the normal way has no music,
-  wind or fire, and main does not yet try the start on which the console lost its graphics card. Steps 2 and 3 are the cures.
-- **Steps 1 to 4 are ready.** In our checks two games join and play together with them, as they do with 0.2.18.0. Step 5 makes playing
-  together better, and waits for the heroes' new clothes.
-- **Nobody is named to put pieces into main.** `CLAUDE.md` gives it to lane 6, and since 26 December lane 6's session has multiplayer only.
-  It waits for Charlie's word.
+- **Charlie's order this morning: sound, crash fixes, caves, then the controller fix.** One session merges, the crash session
+  (`sleepy-gates-05ck02`), one piece at a time, stopping at the first failure. Everybody else only checks, and pushes nothing to main.
+- **Steps 1 and 2 are in main**, both `godot` jobs green. Three pieces are left.
+- **Package 1 as a whole passes:** all of it joined on a local copy with the commits below, no conflict, 11,019 checks, 0 failed. The bundling
+  lane has cleared the same commits on licences: none of the 61 held recordings, no hero clothes.
+- **One red comes by chance and can stop the merging again:** `_rock`, below, about one first try in ten. Its cure is two numbers in a test.
+- **Package 2, the better game for two, is step 6, and it no longer waits for the clothes:** the character lane replaced them at 10:27 UTC.
+  Joined with package 1 it passes. **Nobody owns that one join yet**, see "The join for step 6".
+- On GitHub `godot` takes 2 to 3 minutes after each piece, and `xbox-native` with the signed package 5 to 9.
+- **0.2.33.0 and 0.2.40.0, both from main, are not to be installed:** the same game, silent at a normal start, and without step 3.
 
 ## The order
 
-One piece at a time, each on main as it is then, and the next one only when `godot` is green on that very commit.
+Each piece goes onto main as it is then, and the next one only when `godot` is green on that very commit. The numbers are names, given to the
+other sessions before; the table is the order.
 
 | | Piece | Branch, `claude/` | Commit | What the player gets | State |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Map: names four new web files | `inspiring-carson-3zu971` | `c416cd441` | Nothing: main is green again | **Ready** |
-| 2 | Sound | `great-heisenberg-2wyst2` | `30702cf20` | Hearthfen is heard in a game started the normal way, birds and rain too | **Ready** |
-| 3 | Crash fixes | `sleepy-gates-05ck02` | `e6b49fb89` | The light stays when the console refuses an effect; 2560 x 1440 on a Series X | **Ready** |
-| 4 | Caves | `sharp-ritchie-gqzoaf` | `cab853c23` | Nothing yet: no way in from the running game | **Ready** |
-| | **Package 1** | | | **The first one to try on both consoles** | |
-| 5 | Playing together, and the heroes | `sharp-archimedes-g0u5b1` | `01e75d7db` | The host is asked before anybody comes in; a friend never stands still for seconds; the five people in their armour | **Waits for the clothes** |
-| 6 | A test of HUD and menus | `godot-hud-joined-17982312583544` | `d8e8f5829` | Nothing: a test | With step 5, which it holds |
-| 7 | Speed | `amazing-mendel-9nl1rm` | `49d21030a` | No stop when a friend comes in or goes; digging does not make frames late | After step 5: it holds the clothes too |
+| 1 | Map: names four new web files | `inspiring-carson-3zu971` | `fede44fe4` | Nothing: main is green again | **In main:** `21fb6a4a8` |
+| 2 | Sound | `great-heisenberg-2wyst2` | `17f41b5ef` | Hearthfen is heard in a game started the normal way, birds and rain too | **In main:** `e2c7d6537` |
+| 3 | Crash fixes | `sleepy-gates-05ck02` | `ee32a1a61` | The light stays when the console refuses an effect; 2560 x 1440 on a Series X; the report page after a crash in play | **Next** |
+| 5 | Caves | `sharp-ritchie-gqzoaf` | `d34b22aae` | The hero walks into three caves and digs outside the village | **Ready** |
+| 4 | Controller | `upbeat-darwin-ydseuf` | `24843df48` and `cb073ab5e` | A button still held when the controller or the game comes back does nothing until it is pressed again; LB + B heals and never dodges | **Ready:** pick these two commits, after the caves |
+| 4b | Saves | `tender-bell-dq359w` | `37a7de39a`, only this commit | A save that will not open for a moment is no longer lost; a save that fails says so and is tried again | **Offered for package 1** by its lane: it joins after the four and passes |
+| 7a | Quest panel, on main | `godot-quest-panels-main` | `c0f517f7b` | What to do now grows faint after twelve seconds; a finished quest no longer covers the hero | **Optional:** it joins after the four and passes |
+| | **Package 1** | | | **The first one to try on both consoles**, once the last of these is in main | |
+| 6 | Playing together, and the heroes | `sharp-archimedes-g0u5b1`, then `busy-bohr-4zvn3y` | `bb63735ae`, then `c6a478336` | The host is asked before anybody comes in; a friend helps a fallen hero up; an arrow to the friend; the five people in their armour | **Ready to be joined:** one commit, below |
+| 7 | Quest panels, the rest | `godot-hud-joined-17982312583544` | `2a7540dd2` | The same, on step 6 | After step 6. Where 7a is in already, this side wins |
+| 8 | Speed | `amazing-mendel-9nl1rm` | `f20e2510b` | No stop when a friend comes in or goes; digging does not make frames late | After step 6: it stands on it |
+| 5b | Hearthfen's core loop | `wonderful-lovelace-l2b32g` | `47fa3f135` | Eleven people walk the web game's rounds and talk in its words; five quests; X goes to what the hero looks at | Ready but for one line of a sound test, see below |
+| 5e | Cheaper HUD | `loving-bohr-rwn9zy` | `f9f7e6d46`, never the branch | Looks as before; 26 draws in play in place of 37 | **Ready.** Next in line once package 1 has started on a console: Charlie's word, as its lane reports |
 | | **Package 2** | | | | |
-| 8 | Hearthfen's look | `vibrant-mayer-bxok4k` | `fa2abfc97` | The web game's village house for house, its ground, trees, sky and hours | Ready **without its `web/` part** |
-| 9 | Hearthfen's land | `loving-bohr-rwn9zy` | `b64bd8812` | The web game's hills, rivers, roads and castle front | **Not ready:** it breaks the caves |
+| 9 | Hearthfen's look | `vibrant-mayer-bxok4k` | `e4434061c` | The web game's village house for house, its ground, trees, sky and hours | Ready, its web part is gone. Not before package 1 has been seen on a console: it brings new shaders, and a console can refuse one |
+| 10 | Hearthfen's land | `loving-bohr-rwn9zy` | `c6ed96fa3` | The web game's hills, rivers, roads and castle front | **Not ready:** handed to the mining lane with its known faults |
 
 - What the player gets is in each lane's own words. None of it has been seen on a console.
-- Step 3's own package, 0.2.38.0, is main with the crash fixes. All its eleven jobs pass, but it lacks step 2, so it is silent too.
-- Step 8 holds none of the clothes, so it need not wait for step 5. It brings ten new shaders, and a console can refuse a shader. So it comes
-  after package 1 has been seen on a console: then we know what a fault belongs to.
+- Step 3 touches none of the paths that start `godot`: it has to be started by hand on main afterwards.
+- Step 4's branch also holds older work on the web game, and three patches for other lanes. Its two commits are all of the piece.
+- Steps 6, 7 and 8 speak a newer language between consoles: **both consoles need the same package.**
+- If step 6 has to wait after all, step 8 can go in without it: 14 of its files and two lines in `coop.gd` (step 5d, tested in an older round).
 
 ## What was tried
 
-Every join was made on a local copy, with nothing pushed. "Whole suite" is `native-godot/tests/run.sh`. The map check and the table
-check pass on every one of them.
+Every join was made on a local copy, with nothing pushed. "Whole suite" is `native-godot/tests/run.sh`. The map check and the table check pass
+on every one of them. They were made on main as it was before the web game's quest card (PR 300) went in. Joined again on `1bbfcb7ff`, nothing
+outside `web/` differs from them but one row of `migration.jsonl`, and both checks pass.
 
 | Join | Conflicts | Whole suite |
 | --- | --- | --- |
-| main, steps 1 to 4 | none | passes: 10,480 checks |
-| main, steps 1 to 4 and 8 | 1 file | passes: 33,760 checks |
-| main, steps 1 to 7 | 3 files | passes: 11,398 checks |
-| main, steps 1 to 8 | 5 files | passes: 34,678 checks |
-| main, steps 1 to 7 and 9 | 3 files, none of them step 9's | **fails** in four parts |
+| **Steps 1 to 5: package 1** | none | **passes: 11,019 checks** |
+| Package 1, the cure for `_rock` and step 7a | none | **passes: 11,800 checks** |
+| The same and step 4b | changelog | **passes: 11,832 checks** |
+| **Package 1 and step 6 with the new clothes** | 2 files | passes: 14,265 checks, and 65 in the two parts that needed the four lines below |
+| An older round: steps 1 to 5 and 9 | 1 file | passes: 34,043 checks |
+| An older round: steps 1 to 5 and 10 | none | **fails:** three parts do not compile |
 
-**Why step 9 fails, although nothing conflicts:** `cave_land.gd:43` reads `LIMIT`, which the land no longer has (`BOUNDS` took its place),
-and `tests/caves/open_land.gd:5` makes a `BOUNDS` of its own, which the land now has already. Steps 7 and 9 also disturb each other: in 4 of
-12 runs the hero did not sink into the hole they had just dug (`test_way_out_of_a_pit`), and in none of 8 with either step alone. With
-step 8 the land conflicts in `hearthfen.gd`, `terrain_stream.gd` and `models.json`.
+**No conflict does not mean ready.** Step 5b merges into main by itself, and then `tests/heard/heard.gd:165` does not compile: it reads
+`Villager.STOP`, and 5b's villager has no such name any more. Whoever goes in second puts that right.
 
-**Three reds come by chance, on main's code too.** Look here before anybody looks for a fault in their own piece:
+**Four reds come by chance.** Look here before anybody looks for a fault in their own piece:
 
-| Red | Why | Cure |
-| --- | --- | --- |
-| "resources still in use at exit" | The game closed before the mixer had let go of a sound | Step 2 |
-| "and the tunnel can be walked", limit 4.0 m | The clock runs ahead of the threads that draw the rock: 4.1 to 6.0 m on main in eight runs | Step 4 |
-| "and the host's word agrees", `net_tests` | On a slow machine the host refuses one swing and gives the guest its rock again. The game then says `mended`, and the test waits for `same`. Seen on two of 39 runs on GitHub | None yet: the multiplayer lane's |
+| Red | Where | Why | Cure |
+| --- | --- | --- | --- |
+| "and the host's word agrees", `net_tests` | Everywhere, main among them | The test stands both heroes a metre inside the hill. They fall through it, and on a slow machine the last swing comes from too far away and is refused, rightly. A player cannot get there | `tests/net/net_tests.gd:322` and `:323`: 1.4 in place of 0.2, as in step 6. It joins cleanly with every piece |
+| "and the tunnel can be walked", limit 4.0 m | Wherever step 5 is missing: 2 of 5 runs on one machine, 7 of 68 on another | The clock runs ahead of the threads that draw the rock | Step 5 |
+| "resources still in use at exit" | Wherever step 2 is missing, the branches of steps 3 and 5b among them | The game closed before the mixer had let go of a sound | Step 2 |
+| "the costliest step", `test_smooth_digging` | Step 8 only, before `f20e2510b` | A thread that was only slow was taken for one that stood still | In step 8 now |
 
 ## The conflicts, and how they were settled
 
-- `migration.jsonl`, steps 1 and 5: only the text `gap` of the row `settings-pad`. The map's session is moving its sentence to the row
-  `settings-pages`; after that it joins by itself.
-- `migration.jsonl`, steps 1 and 8: `diff` in six rows. Keep step 8's list, which leaves out what it has put right, and step 1's
-  `"notes": "silent"` on what stays.
-- `tests/heard/heard.gd`, steps 2 and 5, in `test_menus_and_volumes`: keep the sound lane's line about what a slider is heard by, and
-  the multiplayer lane's volumes of 0.4 and 0.5.
-- `CHANGELOG.md`, `ASSETS.md` and `Docs/art/ASSET_REGISTER.csv`: keep both sides' lines. The heading 0.2.29.0 in step 5 names a package that
-  was never finished: give it the number of the package that is really built.
+- `CHANGELOG.md`, `ASSETS.md`, `CREDITS.md`, `Docs/art/ASSET_REGISTER.csv` and `data/models.json`: both sides' lines. The heading 0.2.29.0 in
+  step 6 names a package that was never finished: give it the number of the one that is really built.
+- `scripts/main.gd`, steps 5 and 5b: 5b's `_near()` and `_in_reach()`, and before its `var best := {}` the loop over `systems.values()` that asks
+  each for `near()`. Without it no cave can be entered with X.
+- `scripts/main.gd`, steps 5b and 6: only the list of variables. Keep step 6's three.
+- `scripts/net/coop.gd`, steps 5d and 8: step 8's `_lay()`.
+- `tests/ui/test_quest_panels.gd:179`, steps 5e and 7: `.get_theme_stylebox("panel").bg_color.a` without the cast to `StyleBoxFlat`.
+- `scripts/story/villager.gd`, steps 5b and 9: 5b's file whole. The table of rounds that step 9 edits is gone.
+- `scripts/world/hearthfen.gd`, steps 5b and 9, three places: both sides' variables; the miner's wife is `Folk.make("wife", 1.68)`; of the board
+  only its `Kit.block`. Tanic's still figure and his block go, because he walks now.
+- `migration.jsonl`: `node native-godot/tools/migration.mjs join` settles it. Rows that step 9 also changed: step 9's `diff`.
+
+## The join for step 6
+
+One commit on main, after package 1. The parts were tested by the character lane and here.
+
+1. Join `bb63735ae` and `c6a478336`. The multiplayer lane keeps its branch at that commit until package 1 is out.
+2. `scripts/ui/credits.gd`: the constant `HEROES` goes, and `rows()` appends `PersonLook.CREDITS`. It still names the old clothes; the new ones
+   are CC BY and have to be named. The heroes' row in `ASSETS.md` changes with it; the character lane has the text.
+3. `tests/heard/heard.gd`: the sound lane's file, and three places of the multiplayer lane in it: the volumes 0.4 and 0.5 in
+   `test_menus_and_volumes`, because step 6 makes a slider mean what it says; the friend's pick (`wear`) and walk
+   (`set_physics_process(false)`) in `test_a_friend_is_heard_from_where_they_are`.
+4. `tests/caves/cave_net_tests.gd`: its function `hold` needs another name, and after `join` comes `let_in(ash, "Bea")`, because the host is
+   asked now. Without this the test does not compile. With it, digging and caves work for host and guest.
+5. With step 4b in: `save_game.gd` is step 4b's file whole, `main.gd` keeps both sides in three places.
 
 ## Held
 
-- **The heroes' tunic, trousers and boots, and Aldric's beard** ("Hold those clothes", Charlie, 26 December). They are baked into
-  `native-godot/art/heroes`, which comes with steps 5, 6 and 7 and is not on main. Every push to main builds a package, so step 5 goes in
-  only with the replacement, which the character lane is making. Packages built from those branches hold them, 0.2.24.0, 0.2.35.0 and
-  0.2.37.0 among them: not for installing.
+- **The heroes' old tunic, trousers and boots, and Aldric's beard** ("Hold those clothes", Charlie, 26 December). They are baked into
+  `native-godot/art/heroes` on the branches of steps 6, 7 and 8. Commit `c6a478336` replaces them in all 82 files, with six Meshy models (CC BY
+  4.0) and two figures of Mint's (CC0). In every join above that holds step 6 the folder is that commit's, file for file.
+- **Every package built from the branches of steps 6, 7 and 8 so far holds the old clothes**, 0.2.46.0 the newest: not for installing. That one
+  also closed by itself in the test where the console refuses shaders. The same test passed one build earlier on the same game, so it comes by
+  chance; the crash session has it.
 - **61 recordings**, until their licence is confirmed. They are left out of the package on main and in every join above.
-- **Packages 0.2.7.0 and 0.2.8.0** crash at the start and still lie in Drive's folder "Ready to Install", beside the good 0.2.18.0. Never
-  install them. Our tools may not move them: only Charlie can.
-- **The `web/` part of step 8**: 23 foe bodies for the web game, 48 source files. It is web work, so it needs Charlie's word.
+- **Packages 0.2.7.0 and 0.2.8.0** crash at the start and still lie in Drive's folder "Ready to Install", beside 0.2.18.0. Never install them. Our
+  tools may not move them: only Charlie can.
 
 ## Shared files to watch
 
-- **Two sessions work on `loving-bohr-rwn9zy`.** One of them is writing the next part of the running game there, from a local copy that
-  already holds step 5: pushing it brings the held clothes onto that branch.
-- That part rewrites `main.gd` and takes `player.gd` out of the running game. Step 5 changes both. It goes in after step 5.
-- `hearthfen.gd`: steps 8 and 9. `terrain_stream.gd`: steps 7, 8 and 9. `sound.gd`: step 2 and the subtitles.
+- `main.gd`: steps 4b, 5, 5b, 6, 7 and 8. `player.gd`: 5, 6, 7 and 8. `hearthfen.gd`: 5, 5b, 9 and 10. `models.json`: 5, 5b, 8, 9 and 10.
+- `save_game.gd`: 4b and 6. `curtain.gd`: 4b, 6 and 8. `coop.gd` and `friend_ring.gd`: 6 and 8. `hud.gd`: 5e, 6, 7 and 7a. `step_card.gd`: 6, 7
+  and 7a. `pad.gd`: 4 and 6. `hearing.gd`: 2 and 6. `terrain_stream.gd`: 8, 9 and 10. `quest_places.gd`: 5b and 10. `xbox-native.yml`: 3 and 6.
+  `sound.gd`: 2 and the subtitles.
+- **Two sessions push to `loving-bohr-rwn9zy`.** Take commits from it by name, never the branch.
 
-## Not in the order yet
+## Not in the order
 
-- **Subtitles**, `friendly-bohr-p29tqq` at `3251764e8`: eight Godot files, after step 5, joined by row in `migration.jsonl`. Its 24 web
-  files stay out.
-- **The two-console check**, `eager-ritchie-ur8szf` at `9c4693b1d`: only `.github/workflows/xbox-two-consoles.yml` and
-  `xbox-native/tests/two_consoles*`. The rest of the branch is the browser app, and conflicts in `.gitignore`.
+- **Subtitles**, `friendly-bohr-p29tqq` at `3251764e8`: after step 6, eight Godot files. Its 24 web files stay out.
+- **The two-console check**, `eager-ritchie-ur8szf` at `35f6f5516`: only `.github/workflows/xbox-two-consoles.yml` and
+  `xbox-native/tests/two_consoles*`.
+- **`codex/visual-hearthfen-dusk`** makes a second Godot game in a folder `godot/`: never merge. **`codex/visual-hero-licence-clean`** starts the
+  heroes' clothes a second time: `c6a478336` has done that. **`codex/visual-boss-weather`** changes `foe.gd`, and its `godot` check is red.
 - **`intelligent-feynman-qapok4`: never merge.** It does not compile. Take files from it by name.
+- `npc-rig-04` and `npc-rig-05`, web bodies for Ivo and Wenna: held. Godot refuses the files.
 
 ## Before a piece goes in
 
 - [ ] Its head is the one in the table. If it moved, join and test again.
 - [ ] On the joined copy the whole suite, `migration.mjs --check` and `export_data.mjs --check` pass.
-- [ ] `git ls-tree -r --name-only <commit> native-godot/art/heroes` lists nothing, or the replaced clothes.
+- [ ] `git diff --name-only c6a478336 <joined commit> -- native-godot/art/heroes` lists nothing, or the folder is not there.
 - [ ] Its rows in `migration.jsonl` and its lines under **Next** in the changelog are there.
 - [ ] Afterwards: both `godot` jobs are green on main's new commit, and only then the next piece.
 
 ## Before a package goes onto the consoles
 
 - [ ] Built from main by `xbox-native`, every job green, the seven console-like starts of step 3 among them.
-- [ ] The pipeline's `xbox-two-consoles` check is green, "may it ship" included: an old journey opens, two games join, nothing held is
-      inside.
-- [ ] The way back is ready: the last good files under a number just above the new one. An older number is refused, and uninstalling
-      deletes the journey.
-- [ ] **Both consoles get the same package**, and Charlie has said that it may go to Drive.
+- [ ] The pipeline's `xbox-two-consoles` check is green, "may it ship" included: an old journey opens, two games join, nothing held is inside.
+- [ ] The way back is ready: the last good files under a number just above the new one. An older number is refused, and uninstalling deletes the
+      journey.
+- [ ] **Both consoles get the same package.**
 
 ## The web game
 
-- **A web change that adds a source file under `web/src` must name it in `native-godot/migration.jsonl`.** Four did not, which is why main
-  is red. 89 of the 110 `grok/` branches still open would do it again. The queue that merges them does not look at `godot`.
-- [#296](https://github.com/rj2cm24wg9-jpg/veyr/pull/296), voice, draft: it works in a browser page only, not in the Xbox app. Both its
-  `godot` jobs are red. [#88](https://github.com/rj2cm24wg9-jpg/veyr/pull/88): held, never merged.
-- `npc-rig-04` and `npc-rig-05`, bodies for Ivo and Wenna: held. In the Godot game they change two table fields that no script reads.
-- The other web branches of 25 December are there to be read when the same thing is made in Godot, not to be merged.
+- **A web change that adds a source file under `web/src` must name it in `native-godot/migration.jsonl`.** Four did not, and main was red from
+  03:08 to 06:25 UTC. 89 of the 110 `grok/` branches still open would do it again, and the queue that merges them does not look at `godot`.
+- [#296](https://github.com/rj2cm24wg9-jpg/veyr/pull/296), voice, draft: it works in a browser page only, not in the Xbox app.
+  [#88](https://github.com/rj2cm24wg9-jpg/veyr/pull/88): held, never merged.
 - The old browser app on a Series X: `XBOX-AFTER-289.md`.

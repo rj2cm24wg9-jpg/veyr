@@ -17,10 +17,11 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 - **Start:** if the graphics card is lost all the same, `start.log` says why and what the card was doing.
 - **Under the grass:** the pick goes into the ground anywhere outside the village, down and sideways, and what you dig stays dug.
   Roads, quest places and Cookie's ring stay whole and say so; that swing costs nothing.
-- **Moss Hollow**, the first cave to walk into, behind a wall of ore that wants a Copper Pick: a hoard, a rune stone, a warning as
-  you go in, and more caves under it. It is dark down there but for lanterns, crystals and glow-caps. Fernhollow Burrow and the
-  Bramble Grotto are ready too, but lie under the village as it stands now and open with the real Hearthfen.
+- **A cave** to walk into: Moss Hollow, behind a wall of ore that wants a Copper Pick, with a hoard and a rune stone in it and names
+  and warnings as you go in. Fernhollow Burrow and the Bramble Grotto are made as well but cannot be reached yet: they open with
+  Hearthfen's real land.
 - **Things to gather** are real models: a mossy fallen log, split flint, nettles.
+- **Dark caves:** down there it is dark but for lanterns, crystals and glow-caps; the evening sun no longer shines through the rock.
 - **Credits:** Menu, Credits names whose models, sounds and programs are in the game.
 - **Playing together:** two to four consoles on the same home network share a world: find it or type its address, see each other,
   fight the same foes and bosses, dig the same hill, go home with what you earned. `TOGETHER.md` has the two-console test.

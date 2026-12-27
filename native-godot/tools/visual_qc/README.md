@@ -73,8 +73,12 @@ what motion looks like, never how fast the console runs it.
 `catalog.json` is the catalogue: environment (`world`, `caves`,
 `cookie-to-bram`), combat (`fight`, `bram`), mining (`first-loop`), NPC/story
 (`story`, `stage`), equipment (`gatherables`, `hero`), UI/co-op (`rescue`).
-`hero`/`stage` need a shots.json (`--shots-json`) describing wear/action/camera
-per shot; without one they are skipped, loudly. Known gaps are listed in the
+`hero` runs `hero_loadouts.json` by default (starter and bronze loadouts,
+front/swing/dodge/player view; override with `--shots-json`). `stage` still
+needs a shots.json per person and is skipped, loudly, without one. Note:
+hero_shots' `act: "swing"` presses a non-existent InputMap action `attack`
+(proven 27 Dec 2026, capture fails on it); the loadouts use `do: ["attack"]`
+through Pad instead. Known gaps are listed in the
 catalogue and printed by `list` — building placement has no shot scene yet.
 
 Adding a suite: write the shot scene under `native-godot/tests/` following the

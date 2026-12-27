@@ -383,9 +383,11 @@ def cmd_capture(args):
             continue
         folder = out / suite["name"]
         folder.mkdir(exist_ok=True)
+        shots_json = args.shots_json or (
+            str(HERE / suite["default_shots"]) if suite.get("default_shots") else "")
         user_args = [str(folder)] + [
             a.replace("{preset}", args.preset).replace(
-                "{shots_json}", str(Path(args.shots_json).resolve()) if args.shots_json else "")
+                "{shots_json}", str(Path(shots_json).resolve()) if shots_json else "")
             for a in suite["args"]]
         print(f"capture {suite['name']} ({suite['category']}) ...", flush=True)
         res = run_godot(godot, suite["scene"], user_args, suite["timeout"],

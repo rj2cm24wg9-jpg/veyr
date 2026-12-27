@@ -1,0 +1,84 @@
+[
+ {
+  "at": [
+   -1.5,
+   23
+  ],
+  "cam": {
+   "dist": 3.2,
+   "eye": 1.6,
+   "look": 1.1,
+   "yaw": 180
+  },
+  "face": [
+   0,
+   -1
+  ],
+  "file": "1_starter_front",
+  "wear": [
+   "wpn_stone_pick"
+  ]
+ },
+ {
+  "cam": {
+   "dist": 3.2,
+   "eye": 1.6,
+   "look": 1.1,
+   "yaw": 35
+  },
+  "file": "2_starter_swing",
+  "wear": [
+   "wpn_stone_knife"
+  ],
+  "do": [
+   "attack"
+  ],
+  "wait": 0.25
+ },
+ {
+  "cam": {
+   "dist": 3.2,
+   "eye": 1.6,
+   "look": 1.1,
+   "yaw": 180
+  },
+  "file": "3_bronze_front",
+  "wear": [
+   "arm_home_bronze_head",
+   "arm_home_bronze_chest",
+   "arm_home_bronze_legs",
+   "arm_home_buckler",
+   "wpn_home_bronze_sword"
+  ]
+ },
+ {
+  "cam": {
+   "dist": 3.2,
+   "eye": 1.6,
+   "look": 1.1,
+   "yaw": 35
+  },
+  "file": "4_bronze_swing",
+  "do": [
+   "attack"
+  ],
+  "wait": 0.25
+ },
+ {
+  "act": "dodge",
+  "cam": {
+   "dist": 3.6,
+   "eye": 1.6,
+   "look": 1.0,
+   "yaw": 90
+  },
+  "file": "5_bronze_dodge"
+ },
+ {
+  "file": "6_player_view",
+  "first": false,
+  "wear": [
+   "wpn_stone_pick"
+  ]
+ }
+]

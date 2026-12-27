@@ -164,36 +164,61 @@ def image_stats(path):
     }
 
 
-def diff_images(old_path, new_path, heatmap_path=None):
-    """Pixel difference between two PNGs. Returns a JSON-able dict."""
+def diff_images(old_path, new_path, heatmap_path=None, stride=1, masks=()):
+    """Pixel difference between two PNGs. Returns a JSON-able dict.
+
+    Byte-identical files short-circuit on sha256 (no decode). stride>1 samples
+    every stride-th pixel in both axes for a fast estimate; the result says
+    so, and a heatmap is only written for a full (stride=1) diff. masks are
+    (x, y, w, h) rectangles skipped entirely — for overlays that legitimately
+    differ every run (the shots' speed readout), never for hiding a change.
+    """
+    if hashlib.sha256(Path(old_path).read_bytes()).digest() == \
+            hashlib.sha256(Path(new_path).read_bytes()).digest():
+        return {"status": "identical", "mean_abs_delta": 0.0,
+                "changed_pct": 0.0, "max_delta": 0, "identical_bytes": True}
     ow, oh, orgb = read_png(old_path)
     nw, nh, nrgb = read_png(new_path)
     if (ow, oh) != (nw, nh):
         return {"status": "resized", "old_size": [ow, oh], "new_size": [nw, nh]}
-    n = ow * oh
-    total = changed = peak = 0
-    heat = bytearray(n * 3) if heatmap_path else None
-    for i in range(n):
-        j = i * 3
-        d = max(abs(orgb[j] - nrgb[j]), abs(orgb[j + 1] - nrgb[j + 1]),
-                abs(orgb[j + 2] - nrgb[j + 2]))
-        total += d
-        if d > peak:
-            peak = d
-        if d > CHANGE_DELTA:
-            changed += 1
-        if heat is not None:
-            v = min(255, d * 4)
-            heat[j:j + 3] = bytes((v, v // 3, 0))
-    if heatmap_path:
+    stride = max(1, stride)
+    total = changed = peak = sampled = 0
+    heat = bytearray(ow * oh * 3) if (heatmap_path and stride == 1) else None
+    for y in range(0, oh, stride):
+        row = y * ow
+        for x in range(0, ow, stride):
+            if any(mx <= x < mx + mw and my <= y < my + mh
+                   for mx, my, mw, mh in masks):
+                continue
+            i = row + x
+            j = i * 3
+            d = max(abs(orgb[j] - nrgb[j]), abs(orgb[j + 1] - nrgb[j + 1]),
+                    abs(orgb[j + 2] - nrgb[j + 2]))
+            total += d
+            sampled += 1
+            if d > peak:
+                peak = d
+            if d > CHANGE_DELTA:
+                changed += 1
+            if heat is not None:
+                v = min(255, d * 4)
+                heat[j:j + 3] = bytes((v, v // 3, 0))
+    if heat is not None:
         write_png(heatmap_path, ow, oh, bytes(heat))
-    pct = round(100.0 * changed / n, 3)
-    return {
+    if sampled == 0:
+        return {"status": "identical", "mean_abs_delta": 0.0,
+                "changed_pct": 0.0, "max_delta": 0, "all_masked": True}
+    result = {
         "status": "identical" if peak == 0 else "changed",
-        "mean_abs_delta": round(total / n, 3),
-        "changed_pct": pct,
+        "mean_abs_delta": round(total / sampled, 3),
+        "changed_pct": round(100.0 * changed / sampled, 3),
         "max_delta": peak,
     }
+    if stride > 1:
+        result["sampled_stride"] = stride
+    if masks:
+        result["masked_rects"] = [list(m) for m in masks]
+    return result
 
 
 def png_files(folder):
@@ -450,6 +475,15 @@ def cmd_record(args):
 
 # ------------------------------------------------------------------- compare
 def cmd_compare(args):
+    args.masks = []
+    for spec in args.mask or []:
+        try:
+            rect = tuple(int(v) for v in spec.split(","))
+            assert len(rect) == 4
+        except (ValueError, AssertionError):
+            print(f"bad --mask {spec!r}: want x,y,w,h", file=sys.stderr)
+            return 2
+        args.masks.append(rect)
     old, new = Path(args.old).resolve(), Path(args.new).resolve()
     out = Path(args.out).resolve() if args.out else new / "compare"
     (out / "diff").mkdir(parents=True, exist_ok=True)
@@ -463,13 +497,27 @@ def cmd_compare(args):
     for rel in sorted(old_files & new_files):
         heat = out / "diff" / rel
         heat.parent.mkdir(parents=True, exist_ok=True)
-        row = diff_images(old / rel, new / rel, heat)
+        row = diff_images(old / rel, new / rel, heat, stride=args.stride,
+                          masks=args.masks)
         if row["status"] == "identical":
             heat.unlink(missing_ok=True)
         rows[rel] = row
         summary[row["status"]] += 1
+    # near-black from the run's own manifest where it has one (no re-decode)
+    manifest_images = {}
+    manifest_path = new / "manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest_images = json.loads(manifest_path.read_text()).get("images", {})
+        except (ValueError, OSError):
+            manifest_images = {}
     black = []
     for rel in sorted(new_files):
+        known = manifest_images.get(rel, {})
+        if "black_pct" in known:
+            if known["black_pct"] > 98:
+                black.append(rel)
+            continue
         try:
             if image_stats(new / rel)["black_pct"] > 98:
                 black.append(rel)
@@ -584,6 +632,10 @@ def main(argv=None):
     p.add_argument("old"); p.add_argument("new")
     p.add_argument("--out")
     p.add_argument("--max-changed-pct", type=float, default=2.0)
+    p.add_argument("--stride", type=int, default=1,
+                   help="sample every Nth pixel both axes (fast estimate, no heatmaps)")
+    p.add_argument("--mask", action="append", metavar="x,y,w,h",
+                   help="rectangle to skip (repeatable), e.g. the speed overlay")
     p.add_argument("--fail-on-added", action="store_true")
     p.add_argument("--fail-on-removed", action="store_true")
     p.add_argument("--fail-on-black", action="store_true")

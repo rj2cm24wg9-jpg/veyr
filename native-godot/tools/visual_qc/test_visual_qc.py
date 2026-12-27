@@ -103,6 +103,33 @@ class StatsAndDiff(unittest.TestCase):
             self.assertEqual(row["max_delta"], 155)
             self.assertTrue(heat.exists())
 
+    def test_stride_and_hash_shortcut(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.png", Path(d) / "b.png"
+            qc.write_png(a, 20, 20, solid(20, 20, (100, 100, 100)))
+            qc.write_png(b, 20, 20, solid(20, 20, (100, 100, 100)))
+            row = qc.diff_images(a, b)
+            self.assertTrue(row["identical_bytes"])
+            rgb = bytearray(solid(20, 20, (100, 100, 100)))
+            for i in range(0, len(rgb), 3):
+                rgb[i] = 200
+            qc.write_png(b, 20, 20, bytes(rgb))
+            row = qc.diff_images(a, b, stride=2)
+            self.assertEqual(row["changed_pct"], 100.0)
+            self.assertEqual(row["sampled_stride"], 2)
+
+    def test_mask(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.png", Path(d) / "b.png"
+            qc.write_png(a, 10, 10, solid(10, 10, (0, 0, 0)))
+            rgb = bytearray(solid(10, 10, (0, 0, 0)))
+            rgb[0:30] = solid(10, 1, (255, 255, 255))
+            qc.write_png(b, 10, 10, bytes(rgb))
+            self.assertEqual(qc.diff_images(a, b)["changed_pct"], 10.0)
+            row = qc.diff_images(a, b, masks=[(0, 0, 10, 1)])
+            self.assertEqual(row["changed_pct"], 0.0)
+            self.assertEqual(row["masked_rects"], [[0, 0, 10, 1]])
+
     def test_resized(self):
         with tempfile.TemporaryDirectory() as d:
             a, b = Path(d) / "a.png", Path(d) / "b.png"

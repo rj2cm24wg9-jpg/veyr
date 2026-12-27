@@ -1,0 +1,87 @@
+name: visual-qc
+
+# Pictures of the real game for a person (or a vision tool) to look at, with a
+# manifest and contact sheet. MANUAL ONLY: software rendering is slow, so this
+# never runs on push and never gates a merge. Run it from the Actions tab on
+# the branch whose pictures you want, download the visual-qc artifact, and
+# compare two runs locally:
+#   python3 native-godot/tools/visual_qc/visual_qc.py compare OLD NEW
+# Offline pictures and draw/triangle counts only; timings are not performance,
+# and the renderer that actually drew them is recorded in manifest.json.
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: "Comma-separated suites (world,fight,hero,...) or blank for all"
+        required: false
+        default: "world,fight,hero"
+      preset:
+        description: "Graphics preset"
+        required: false
+        default: "balanced"
+        type: choice
+        options: [performance, balanced, quality]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-qc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pictures:
+    name: capture pictures (offline, not performance)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            native-godot
+      - name: engine
+        run: echo "GODOT=$(native-godot/tools/engine.sh)" >> "$GITHUB_ENV"
+      - name: software rendering
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libgl1-mesa-dri
+      - name: import
+        run: |
+          "$GODOT" --headless --path native-godot --import > import.log 2>&1
+          if grep -qE "SCRIPT ERROR|Parse Error" import.log; then cat import.log; exit 1; fi
+      - name: unit tests
+        run: python3 -m unittest discover -s native-godot/tools/visual_qc -p 'test_*.py' -v
+      - name: capture
+        env:
+          SUITES: ${{ inputs.suites }}
+          PRESET: ${{ inputs.preset }}
+        run: |
+          args=(--out "$RUNNER_TEMP/visual-qc" --preset "$PRESET")
+          if [ -n "$SUITES" ]; then args+=(--suite "$SUITES"); fi
+          python3 native-godot/tools/visual_qc/visual_qc.py capture "${args[@]}"
+      - name: summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib
+          p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "visual-qc" / "manifest.json"
+          if not p.exists():
+              print("No manifest: capture did not finish.")
+          else:
+              m = json.loads(p.read_text())
+              print(f"## Visual QC — {m['git']['branch']} {m['git']['commit'][:12]}")
+              print(f"{len(m['images'])} pictures, preset {m.get('preset')}, engine {m.get('engine')}")
+              for name, s in m.get("suites", {}).items():
+                  r = s.get("renderer", {})
+                  print(f"- {name}: {s.get('pictures', 0)} pictures, exit {s.get('exit')}, "
+                        f"renderer {r.get('api', 'unknown')}")
+              print("\nOffline software render: pictures and counts only, never performance.")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: visual-qc-${{ github.sha }}
+          path: ${{ runner.temp }}/visual-qc
+          retention-days: 14
+          if-no-files-found: warn

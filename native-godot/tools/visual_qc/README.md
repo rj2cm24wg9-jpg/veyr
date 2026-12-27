@@ -35,6 +35,7 @@ python3 visual_qc.py capture --out ~/vqc/quick --suite world,fight
 # 2. Compare: before / after / difference, with a gate
 python3 visual_qc.py compare ~/vqc/baseline ~/vqc/candidate --fail-on-removed --fail-on-black
 #    exit 1 if any picture changed over --max-changed-pct (default 2%) or resized
+#    byte-identical pictures short-circuit; --stride 2 samples for a fast estimate
 
 # 3. Inspect: open candidate/contact-sheet.html and candidate/compare/compare.html,
 #    and look at the actual PNGs with a vision tool. Blind old-vs-new where the
@@ -48,11 +49,31 @@ python3 visual_qc.py findings ~/vqc/candidate/compare/compare.json --out finding
 #    a finding closes only when its picture shows the correction.
 ```
 
+**Measured noise floor (27 Dec 2026, world suite, same commit, same OpenGL
+fallback renderer, two captures):** all 10 pictures differed; changed-pixel
+share ran 0.0–4.1% (mean delta 0.05–4.1). The world is alive between captures
+— NPC/boss animation and position, damage numbers, the speed overlay's own
+text, shadow/time drift under slow software rendering — so a 2% gate fails on
+identical code. Mask the speed overlay (`--mask 940,0,340,320` at 1280x720)
+and treat ~5% as the world suite's noise gate until shot scenes freeze time
+and animation; tighter gates suit still scenes (hero/stage). Always read the
+heatmaps: noise is scattered edges and overlay text, a real regression is a
+coherent region.
+
 Each run folder holds one subfolder per suite, a `<suite>.log`, `manifest.json`
 (commit, branch, engine, preset, per-picture size/sha256/mean colour/black %,
 per-view draw/triangle counts) and `contact-sheet.html`. Near-black pictures
 (>98% black) are flagged in the manifest, the contact sheet and the compare —
 a black frame is a failed capture or a broken view, never a pass.
+
+## In CI (manual only)
+
+`.github/workflows/visual-qc.yml` is `workflow_dispatch` only — software
+rendering is slow, so it never runs on push and never gates a merge. Run it
+from the Actions tab on the branch whose pictures you want (suites + preset
+inputs), download the `visual-qc-<sha>` artifact (pictures, manifest, contact
+sheet, logs; 14 days), and `compare` two downloaded runs locally. The job
+summary names the renderer that actually drew the pictures.
 
 ## Recording motion
 

@@ -171,6 +171,7 @@ func _chimneys(flues: Array[Vector3]) -> void:
 # Keep the cottage lighting in two shared draws. A home's glow is stable
 # across visits and independent of the order in which houses are built.
 func _cottage_lights(houses: Array[Node3D]) -> void:
+	var sills := preload("res://art/dusk/cottage_sills.gd").new()
 	var windows := MultiMesh.new()
 	var spills := MultiMesh.new()
 	var ground := PlaneMesh.new()
@@ -192,6 +193,7 @@ func _cottage_lights(houses: Array[Node3D]) -> void:
 				windows.mesh = part.mesh
 			windows.set_instance_transform(count, house.transform * part.transform)
 			windows.set_instance_custom_data(count, heat)
+			sills.place(house, part.position)
 			if count % 2 == 0:
 				# Door face is 11.5 cm ahead of the pane centre.
 				var offset := Vector3(0, 0.043, part.position.z + 0.115 + ground.size.y * 0.5)

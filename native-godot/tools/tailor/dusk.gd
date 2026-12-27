@@ -345,11 +345,47 @@ func leatherwork(origin:Vector3,yaw:float,rows:Array) -> void:
 				fit.mark.append_array([0,0,0,0])
 		for level in skin.faces[part].size():
 			var faces:PackedInt32Array=skin.faces[part][level]
+			# At range keep just the first rim and a filled octagon.
+			if level>=2:
+				if j==0 and rows.size()>3:
+					for i in range(1,7): faces.append_array([base+8,base+8+i,base+9+i])
+					skin.faces[part][level]=faces
+				continue
 			for i in 8:
 				var l:=base+i
 				var right:=base+(i+1)%8
 				faces.append_array([l,right,l+8,right,right+8,l+8])
+			if j==rows.size()-2:
+				for i in range(1,7): faces.append_array([base+8,base+8+i,base+9+i])
 			skin.faces[part][level]=faces
+	skin.sections[section+2]+=fit.at.size()-first
+
+# Each stitch follows both end bones of its strap segment. Skip stitches
+# outside the nearest mesh, where a single thread is smaller than a pixel.
+func stitch(band:Array) -> void:
+	var first:int=fit.at.size()
+	var faces:PackedInt32Array=skin.faces[part][0]
+	for j in band.size()-1:
+		var a:Array=band[j]
+		var b:Array=band[j+1]
+		var count:=maxi(2,roundi(a[0].distance_to(b[0])/.021))
+		for side:float in [-1.0,1.0]:
+			for i in count:
+				var start:int=fit.at.size()
+				for end:float in [.16,.8]:
+					var t:float=(i+end)/count
+					for offset:float in [-.002,.002]:
+						var x:=side*(.021+offset)
+						var centre:Vector3=a[0].lerp(b[0],t)
+						fit.at.append(centre+Vector3(x,0,.011)*bulk)
+						skin.normal.append(Vector3(side*.25,0,1).normalized())
+						skin.uv.append(pigment_uv(9,end,.5))
+						skin.bones.append_array([a[3],a[4],b[3],b[4]])
+						skin.weights.append_array([(1-a[5])*(1-t),a[5]*(1-t),(1-b[5])*t,b[5]*t])
+						skin.kind.append_array([0,0,0,0])
+						fit.mark.append_array([0,0,0,0])
+				faces.append_array([start,start+2,start+1,start+1,start+2,start+3])
+	skin.faces[part][0]=faces
 	skin.sections[section+2]+=fit.at.size()-first
 
 func saddlery() -> void:
@@ -368,8 +404,8 @@ func saddlery() -> void:
 		[.038,.006,.024,0,5],[.001,.001,.027,0,5]])
 	# Slung at the opposite hip from the baldric. The flap overlaps a
 	# shaded gusset, with a copper lip and a domed brass press stud.
-	var hip:=Vector3(.169*bulk,1.015*scale_factor,.147*bulk)
-	var yaw:=.79
+	var hip:=Vector3(.156*bulk,1.015*scale_factor,.161*bulk)
+	var yaw:=.72
 	leatherwork(hip,yaw,[[.069,.073,-.029,0,6],[.086,.082,.018,0,7],
 		[.083,.077,.05,0,8],[.078,.072,.054,0,6],[.073,.067,.055,0,7],
 		[.001,.001,.058,0,7]])
@@ -400,6 +436,7 @@ func tailor() -> void:
 		for r:Array in [[-.155,1.067,.151,9,0,.4],[-.11,1.142,.165,9,0,.22],[-.085,1.19,.175,9,10,.52],[.025,1.323,.192,10,11,.56],[.12,1.424,.175,11,31,.02]]:
 			band.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*side*bulk),.034*bulk,.012*bulk,r[3],r[4],r[5],7])
 		weave(band,10)
+		if side>0: stitch(band)
 		for row:Array in band:
 			var c:Vector3=row[0]+Vector3.BACK*bulk*side*.013
 			tube(c,c+Vector3.BACK*side*.009,[[0,.009,.009,0,4],[1,.005,.005,0,5],[1.1,.001,.001,0,5]],row[3],row[3],0,6)

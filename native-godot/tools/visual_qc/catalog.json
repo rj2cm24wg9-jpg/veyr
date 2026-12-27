@@ -1,9 +1,7 @@
 {
  "comment": "Every existing real-game shot scene, by what it proves. Args after the output folder; {preset} is filled by the runner. Scenes needing a shots.json (hero, stage) are listed with needs_file and only run when --shots-json is given.",
  "gaps": [
-  "building: no shot scene shows placing/snapping a building piece; tests/build is logic only",
-  "no suite records motion; use the record subcommand on a shot scene until a scripted gameplay scene exists",
-  "stage suite still needs a shots.json per person (hero has hero_loadouts.json checked in)"
+  "no suite records motion; use the record subcommand on a shot scene until a scripted gameplay scene exists"
  ],
  "suites": [
   {
@@ -41,6 +39,14 @@
    "name": "first-loop",
    "scene": "res://tests/loop/shots/loop_shots.tscn",
    "timeout": 600
+  },
+  {
+   "name": "building",
+   "category": "building",
+   "scene": "res://tests/build/shots/build_shots.tscn",
+   "args": [],
+   "timeout": 900,
+   "covers": "placing/snapping floor, wall and roof with the controller, salvage, what stands"
   },
   {
    "args": [],
@@ -105,10 +111,10 @@
    "category": "npc",
    "covers": "people on an empty stage: faces, armour, moves (not in game)",
    "name": "stage",
-   "needs_file": "shots_json",
    "resolution": "900x1200",
    "scene": "res://tests/people/shots/stage.tscn",
-   "timeout": 900
+   "timeout": 900,
+   "default_shots": "stage_loadouts.json"
   }
  ]
 }

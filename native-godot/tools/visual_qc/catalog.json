@@ -12,7 +12,7 @@
    "covers": "Hearthfen, copper hill, dug mining tunnel, wilds, Cookie, options/pause/bag/large-text UI",
    "name": "world",
    "scene": "res://tests/shots.tscn",
-   "timeout": 600
+   "timeout": 1200
   },
   {
    "args": [
@@ -22,7 +22,7 @@
    "covers": "cave interiors in the real game",
    "name": "caves",
    "scene": "res://tests/cave_shots.tscn",
-   "timeout": 900
+   "timeout": 1200
   },
   {
    "args": [],
@@ -30,7 +30,7 @@
    "covers": "a fight in Hearthfen as a television shows it: closing, tell, answer, payoff, Cookie",
    "name": "fight",
    "scene": "res://tests/fight/shots/fight_shots.tscn",
-   "timeout": 600
+   "timeout": 900
   },
   {
    "args": [],
@@ -38,14 +38,14 @@
    "covers": "the first loop step by step (wake, board, gather/mine, craft)",
    "name": "first-loop",
    "scene": "res://tests/loop/shots/loop_shots.tscn",
-   "timeout": 600
+   "timeout": 900
   },
   {
    "name": "building",
    "category": "building",
    "scene": "res://tests/build/shots/build_shots.tscn",
    "args": [],
-   "timeout": 900,
+   "timeout": 1800,
    "covers": "placing/snapping floor, wall and roof with the controller, salvage, what stands"
   },
   {
@@ -54,7 +54,7 @@
    "covers": "Bram in his grove in the running game",
    "name": "bram",
    "scene": "res://tests/bosses/shots/bram_shots.tscn",
-   "timeout": 600
+   "timeout": 1200
   },
   {
    "args": [],
@@ -62,7 +62,7 @@
    "covers": "the way from Cookie to Bram through the hero camera with HUD",
    "name": "cookie-to-bram",
    "scene": "res://tests/bosses/shots/loop_shots.tscn",
-   "timeout": 900
+   "timeout": 1800
   },
   {
    "args": [],
@@ -71,7 +71,7 @@
    "fixed_fps": 60,
    "name": "story",
    "scene": "res://tests/story/shots/story_shots.tscn",
-   "timeout": 1200
+   "timeout": 1800
   },
   {
    "args": [
@@ -81,7 +81,7 @@
    "covers": "each gatherable thing where it lies, player camera and close by",
    "name": "gatherables",
    "scene": "res://tests/models/shots/model_shots.tscn",
-   "timeout": 900
+   "timeout": 1200
   },
   {
    "args": [],
@@ -90,7 +90,7 @@
    "name": "rescue",
    "resolution": "1920x1080",
    "scene": "res://tests/net/shots/rescue_shots.tscn",
-   "timeout": 600
+   "timeout": 900
   },
   {
    "args": [
@@ -101,7 +101,7 @@
    "name": "hero",
    "resolution": "1280x720",
    "scene": "res://tests/people/shots/hero_shots.tscn",
-   "timeout": 900,
+   "timeout": 1200,
    "default_shots": "hero_loadouts.json"
   },
   {

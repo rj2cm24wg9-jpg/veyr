@@ -401,7 +401,18 @@ def cmd_capture(args):
     godot = godot_binary(args.godot)
     version = subprocess.run([godot, "--version"], capture_output=True, text=True).stdout.strip()
     results, failures = {}, 0
+    if args.resume and (out / "manifest.json").exists():
+        try:
+            results = json.loads((out / "manifest.json").read_text()).get("suites", {})
+        except (ValueError, OSError):
+            results = {}
     for suite in suites:
+        done = results.get(suite["name"], {})
+        if args.resume and done.get("exit") == 0 and done.get("pictures") \
+                and not done.get("errors"):
+            print(f"resume: {suite['name']} already captured "
+                  f"({done['pictures']} pictures), skipping")
+            continue
         if suite.get("needs_file") and not args.shots_json:
             print(f"skip {suite['name']}: needs --shots-json")
             results[suite["name"]] = {"skipped": "needs --shots-json"}
@@ -431,6 +442,9 @@ def cmd_capture(args):
             "counts": parse_counts(res["log"])}
         print(f"  {'ok' if ok else 'FAILED'}: {len(shots)} pictures, exit {res['exit']}"
               f"{', ' + errors[0] if errors else ''}")
+        # manifest after every suite, so a killed run can --resume
+        build_manifest(out, {"engine": version, "preset": args.preset,
+                             "suites": results})
     manifest = build_manifest(out, {"engine": version, "preset": args.preset,
                                     "suites": results})
     black = [r for r, s in manifest["images"].items() if s.get("black_pct", 0) > 98]
@@ -741,6 +755,8 @@ def main(argv=None):
     p.add_argument("--preset", default="balanced",
                    choices=["performance", "balanced", "quality"])
     p.add_argument("--shots-json", help="shots.json for hero/stage suites")
+    p.add_argument("--resume", action="store_true",
+                   help="skip suites already captured ok in the run folder")
     p.add_argument("--godot")
     p.set_defaults(fn=cmd_capture)
 

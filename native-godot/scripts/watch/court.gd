@@ -50,6 +50,7 @@ func _picture(id: String) -> void:
 	_effect(pool, preload("res://shaders/watch/rainstone.gdshader")).position.y = 0.064
 	_grove()
 	_carve_stones()
+	_vigil()
 
 
 func _effect(mesh: Mesh, shader: Shader) -> MeshInstance3D:
@@ -156,3 +157,14 @@ func _carve_stones() -> void:
 		_carved.set_shader_parameter("shrine", shrine)
 		_standing.material_override = _carved
 		return
+
+
+func _vigil() -> void:
+	# Leave the central shrine light and its sightline clear. Both feet extend
+	# below the altar level so they can sit on the sloping approach.
+	var places := (get_parent() as Main).story.places
+	var pair := _effect(preload("res://art/watch/vigil.res"), preload("res://shaders/watch/vigil.gdshader"))
+	pair.name = "Vigil"
+	pair.rotation.y = 0.5
+	pair.global_position = places.ground(QuestPlaces.SHRINE) + pair.basis.z * 0.24
+	pair.visibility_range_end = 34.0

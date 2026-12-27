@@ -3,7 +3,7 @@ extends RefCounted
 ## centre so the same pieces work on all eight cottage orientations.
 
 const IRON := Color("29222d")
-const OAK := Color("683b29")
+const OAK := Color("523025")
 const SAGE := Color("637239")
 const MOSS := Color("354c31")
 const GOLD := Color("eaa031")
@@ -26,7 +26,7 @@ func place(house: Node3D, pane: Vector3) -> void:
 	# The smallest frontage leaves only 30 cm before the corner post.
 	var width := minf(0.35, absf(pane.x) * 2.0 / 3.0 - 0.57)
 	for side: float in [-1.0, 1.0]:
-		var centre := pane + Vector3(side * (0.39 + width / 2), 0, 0.012)
+		var centre := pane + Vector3(side * (0.385 + width / 2), 0, -0.03)
 		for tint: Color in _panels:
 			var panel := Kit.put(house, _panels[tint], centre, tint)
 			panel.scale.x = width / 0.35
@@ -70,13 +70,13 @@ func _shutters() -> void:
 
 
 func _planter() -> void:
-	_board(OAK, Vector3(0, -0.456, 0.087), Vector3(0.87, 0.168, 0.29))
+	_board(OAK, Vector3(0, -0.456, 0.084), Vector3(0.87, 0.168, 0.296))
 	_board(Color("35232a"), Vector3(0, -0.367, 0.1), Vector3(0.81, 0.014, 0.2))
 	_board(Color("976143"), Vector3(0, -0.383, 0.232), Vector3(0.9, 0.044, 0.04))
 	for side: float in [-1.0, 1.0]:
 		_board(IRON, Vector3(0.333 * side, -0.461, 0.239), Vector3(0.035, 0.157, 0.018))
 		if not _low:
-			_board(OAK, Vector3(0.333 * side, -0.567, 0.04), Vector3(0.059, 0.065, 0.19))
+			_board(OAK, Vector3(0.333 * side, -0.567, 0.03), Vector3(0.059, 0.065, 0.21))
 	for i in 5:
 		var root := Vector3((i - 2) * 0.163, -0.362, 0.14)
 		for j in (3 if _low else 5):

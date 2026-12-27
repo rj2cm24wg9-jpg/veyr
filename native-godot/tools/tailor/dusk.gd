@@ -258,7 +258,7 @@ func begin(id:int) -> void:
 
 # Cross sections ordered from hem to collar. Each row is centre, two radii,
 # joint, second joint, blend fraction and pigment. Pleats follow the warp.
-func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0,levels:=0) -> void:
+func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0,levels:=0,first_level:=0) -> void:
 	var u:=Vector3.RIGHT.slide(axis).normalized()
 	var v:=u.cross(axis)
 	var first:int=fit.at.size()
@@ -303,7 +303,7 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0,levels:=0) -> void
 			skin.kind.append_array([0,0,0,0])
 			fit.mark.append_array([0,0,0,dye])
 	skin.sections[section+2]+=n*rings.size()
-	for level in (levels if levels>0 else skin.faces[part].size()):
+	for level in range(first_level,levels if levels>0 else skin.faces[part].size()):
 		var stride:=2 if level>0 and n>=10 else 1
 		if level>=2 and n%4==0: stride=4
 		if level>=2 and n==6: stride=2
@@ -554,7 +554,8 @@ func bracer(arm:int,elbow:Vector3,wrist:Vector3,side:float) -> void:
 
 # The baldric disappears behind the mantle. Bring its shoulder end over
 # the fold to carry a bedroll, all on the same chest joint as the yoke.
-# Keep distant meshes unchanged and use the existing dyed cloth tiles.
+# At walking distance keep the outline and two dark bindings. Reuse the
+# triangle budget of the rear strap and rivets buried under the cape.
 func trail_roll() -> void:
 	var centre:=Vector3(0,1.305*scale_factor,-.304*bulk)
 	var axis:=Vector3(1,.16,0).normalized()
@@ -570,6 +571,11 @@ func trail_roll() -> void:
 			var tone:int=end[maxi(0,k-1)][2] if side>0 else r[2]
 			blanket.append([centre+axis*side*r[0]*bulk,r[1]*bulk,r[1]*bulk,11,11,0,tone])
 	weave(blanket,12,0,axis,.035,1)
+	var outline:=[]
+	for r:Array in [[-.215,.002,1],[-.209,.071,2],[-.145,.076,HIDE],[-.101,.076,2],
+			[.101,.076,HIDE],[.145,.076,2],[.209,.071,1],[.215,.002,1]]:
+		outline.append([centre+axis*r[0]*bulk,r[1]*bulk,r[1]*bulk,11,11,0,r[2]])
+	weave(outline,12,0,axis,0,0,1)
 	for side:float in [-1.0,1.0]:
 		var anchor:=centre+axis*side*.123*bulk
 		var keeper:=[]
@@ -584,7 +590,7 @@ func trail_roll() -> void:
 	for r:Array in [[.122,1.37,-.29],[.125,1.408,-.235],[.147,1.46,-.211],
 			[.151,1.49,-.164],[.141,1.505,-.117]]:
 		sling.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*bulk),.032*bulk,.013*bulk,11,11,0,HIDE])
-	weave(sling,8,0,Vector3(0,1,.85).normalized(),0,1)
+	weave(sling,12,0,Vector3(0,1,.85).normalized())
 
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests
@@ -601,16 +607,15 @@ func tailor() -> void:
 		[1.407,0,.286,.213,11,31,0,ground],[1.481,0,.341,.198,11,31,.06,light],
 		[1.52,0,.31,.181,11,31,.13,ground],[1.551,0,.142,.118,11,31,.31,6],
 		[1.569,0,.117,.12,11,31,.48,9],[1.58,0,.078,.081,11,31,.5,9]],0,.038)
-	# Copper-bound leather baldric and a split, pleated back fall.
-	for side:float in [-1.0,1.0]:
-		var band:=[]
-		for r:Array in [[-.155,1.067,.151,9,0,.4],[-.11,1.142,.165,9,0,.22],[-.085,1.19,.175,9,10,.52],[.025,1.323,.192,10,11,.56],[.12,1.424,.175,11,31,.02]]:
-			band.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*side*bulk),.034*bulk,.012*bulk,r[3],r[4],r[5],7])
-		weave(band,10)
-		if side>0: stitch(band)
-		for row:Array in band:
-			var c:Vector3=row[0]+Vector3.BACK*bulk*side*.013
-			tube(c,c+Vector3.BACK*side*.009,[[0,.009,.009,0,4],[1,.005,.005,0,5],[1.1,.001,.001,0,5]],row[3],row[3],0,6)
+	# The front baldric continues over the yoke to the roll.
+	var band:=[]
+	for r:Array in [[-.155,1.067,.151,9,0,.4],[-.11,1.142,.165,9,0,.22],[-.085,1.19,.175,9,10,.52],[.025,1.323,.192,10,11,.56],[.12,1.424,.175,11,31,.02]]:
+		band.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*bulk),.034*bulk,.012*bulk,r[3],r[4],r[5],7])
+	weave(band,10)
+	stitch(band)
+	for row:Array in band:
+		var c:Vector3=row[0]+Vector3.BACK*bulk*.013
+		tube(c,c+Vector3.BACK*.009,[[0,.009,.009,0,4],[1,.005,.005,0,5],[1.1,.001,.001,0,5]],row[3],row[3],0,6)
 	fall()
 	trail_roll()
 	begin(13)

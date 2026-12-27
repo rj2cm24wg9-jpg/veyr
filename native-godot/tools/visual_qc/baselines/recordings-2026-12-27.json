@@ -25,6 +25,31 @@
   "mining-loop": {
    "status": "blocked",
    "reason": "loop_shots.gd:19 script error finding, owning lane"
+  },
+  "bram-fight": {
+   "scene": "res://tests/bosses/shots/bram_shots.tscn",
+   "fps": 30,
+   "frames_written": 143,
+   "sampled_every": 90,
+   "exit": 0,
+   "errors": [],
+   "uniform_sampled_pct": 0.0,
+   "eyeballed": "sampled frame 90 Bram mid-leap at the shrine"
+  },
+  "building": {
+   "scene": "res://tests/build/shots/build_shots.tscn",
+   "fps": 30,
+   "frames_written": 144,
+   "sampled_every": 30,
+   "exit": 0,
+   "errors": [],
+   "uniform_sampled_pct": 0.0,
+   "eyeballed": "sampled frame 90 wall placed, panel correct"
   }
+ },
+ "ci": {
+  "c6b94f5c3": "godot run 52180957641 FAILED story_tests test_penn_from_asking_to_paying (319 checks, 1 failed)",
+  "c60e6cfc3": "godot run 52184102888 success",
+  "classification": "flake, not branch regression: diff between heads is visual_qc files only, no game/story code, and the same suite passed on the next head; not merged past, no gate weakened"
  }
 }

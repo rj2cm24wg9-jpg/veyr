@@ -33,6 +33,8 @@ func _picture(id: String) -> void:
 	if not enabled or not _weather.is_empty():
 		return
 	_effect(preload("res://art/watch/beacons.res"), preload("res://shaders/watch/brazier.gdshader"))
+	# One fitted surface for the twelve tilted stones in Hearthfen._ring.
+	_effect(preload("res://art/watch/runes.res"), preload("res://shaders/watch/runes.gdshader")).name = "RuneMarkers"
 	var mist := CylinderMesh.new()
 	mist.top_radius = 16.0
 	mist.bottom_radius = 16.0

@@ -230,8 +230,11 @@ func _village() -> void:
 		var door := house.transform.translated_local(Vector3(0, 0, h[3] * 0.5))
 		var side := signf(house.position.x + 1.0)
 		var verge := Vector3(-1.0 + side * 1.54, 0, house.position.z)
+		# Let south-facing doors run forward before curving toward the road.
+		if door.basis.z.z > 0.85:
+			verge.z = door.origin.z + 2.0
 		if house.position.x < -18.0:
-			paths.add_path(door, Vector3(-18.0, 0, -1.94), Vector3.FORWARD)
+			paths.add_path(door, Vector3(-14.4, 0, -1.94), Vector3.FORWARD)
 		else:
 			paths.add_path(door, verge, Vector3.RIGHT * side)
 		# Kit.house places its chimney cap 5.4 metres above the foundation.

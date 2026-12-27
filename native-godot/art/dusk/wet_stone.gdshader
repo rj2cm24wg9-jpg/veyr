@@ -14,7 +14,11 @@ void fragment() {
 	vec3 curb = mix(vec3(0.23, 0.19, 0.27), vec3(0.52, 0.43, 0.39), block);
 	curb = (curb * 0.72 + cobble * 0.28) * (0.46 + 0.54 * bevel);
 	float moss = smoothstep(0.76, 0.93, side + 0.09 * (cobble.g - cobble.r));
-	float damp = smoothstep(0.18, 0.46, cobble.r) * (1.0 - rim) * (1.0 - moss);
+	// The exposed faces catch the violet sky at grazing angles. Keep the
+	// joints, raised edges and moss dull, even under the doorway spill.
+	float damp = smoothstep(0.14, 0.38, cobble.r) * (1.0 - smoothstep(0.48, 0.61, side));
+	float grazing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	EMISSION = vec3(0.09, 0.11, 0.19) * damp * grazing * grazing;
 	vec3 paving = mix(cobble * vec3(0.78, 0.84, 0.98), curb, rim);
 	ALBEDO = mix(paving, cobble * vec3(0.53, 0.82, 0.42), moss);
 	ROUGHNESS = mix(0.94, 0.28, damp);

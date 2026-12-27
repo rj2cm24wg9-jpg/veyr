@@ -250,12 +250,15 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 			var pleat:=1.0+fold*cos(6*a+0.17*j)
 			var radial:Vector3=u*sin(a)*row[1]+v*cos(a)*row[2]
 			var p:Vector3=row[0]+pleat*radial
+			if part==41 and j>=3:
+				# Lower the vamp toward the toe, keeping the heel and sole flat.
+				p.y-=smoothstep(.15,.95,cos(a))*.018*sin(PI*(j-3)/4)
 			fit.at.append(p)
 			var normal:=radial.normalized()
 			if part==13 or (part==10 and fold==0):
 				# Elliptical belts and straps have wider highlights than tubes.
 				normal=(u*sin(a)/row[1]+v*cos(a)/row[2]).normalized()
-			if part==10 and fold>0:
+			if (part==10 and fold>0) or part==40 or part==41:
 				# The ripple travels around an elliptical section. Use its
 				# tangent so the weave catches light along the actual ribs.
 				var tangent:Vector3=u*cos(a)*row[1]-v*sin(a)*row[2]
@@ -415,6 +418,50 @@ func saddlery() -> void:
 		[.001,.001,.08,.004,8]])
 	leatherwork(hip,yaw,[[.013,.013,.078,0,4],[.011,.011,.086,0,5],[.001,.001,.09,0,5]])
 
+# Two opposed turns sit between the ankle binding and the rolled cuff.
+# Wind away from the inside of each leg and lift the outer turn over
+# the inner. Both stay with the shin, including when the ankle bends.
+func wind_shin(knee:Vector3,heel:Vector3,bone:int,hand:float) -> void:
+	var axis:=(knee-heel).normalized()
+	var right:=Vector3.RIGHT.slide(axis).normalized()
+	var front:=right.cross(axis)
+	var first:int=fit.at.size()
+	const STEPS:=18
+	for turn:float in [-1.0,1.0]:
+		var start:int=fit.at.size()
+		for i in STEPS+1:
+			var t:=float(i)/STEPS
+			var a:=hand*(turn*(t-.5)*TAU*1.22+.22)
+			var out:=right*sin(a)+front*cos(a)
+			var slope:=(right*cos(a)-front*sin(a))*turn*hand
+			for edge:float in [-1.0,0.0,1.0]:
+				var h:=lerpf(.693,.338,t)-.022*edge
+				var rise:=clampf((.70-h)/.39,0,1)
+				var loft:=.004+.003*turn+.002*(1-absf(edge))
+				var radial:=right*sin(a)*lerpf(.081,.105,rise)+front*cos(a)*lerpf(.088,.111,rise)
+				fit.at.append(knee.lerp(heel,h)+(radial+out*loft)*bulk)
+				skin.normal.append((out+(axis-.22*slope)*.48*edge).normalized())
+				skin.uv.append(pigment_uv(8 if turn>0 else 7,t,.5+.45*edge))
+				skin.bones.append_array([bone,0,0,0])
+				skin.weights.append_array([1,0,0,0])
+				skin.kind.append_array([0,0,0,0])
+				fit.mark.append_array([0,0,0,0])
+		# Retain the original shaft and its existing triangle cost at range.
+		for level in 2:
+			var faces:PackedInt32Array=skin.faces[part][level]
+			var stride:=1+level
+			for i in range(0,STEPS,stride):
+				for j in range(0,2,stride):
+					var l:=start+i*3+j
+					var r:=l+3*stride
+					if turn*hand<0:
+						var tmp:=l
+						l=r
+						r=tmp
+					faces.append_array([l,l+stride,r,r,l+stride,r+stride])
+			skin.faces[part][level]=faces
+	skin.sections[section+2]+=fit.at.size()-first
+
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests
 	begin(10)
@@ -466,10 +513,17 @@ func tailor() -> void:
 			if piece==31:
 				tube(knee,heel,[[.97,.06,.06,0,12],[.4,.079,.083,0,12],[.11,.075,.075,0,13]],leg+1,leg+2)
 			if piece==40:
-				tube(knee,heel,[[.95,.075,.076,.54,6],[.74,.069,.075,.1,7],[.7,.079,.085,0,8],[.61,.076,.083,0,6],[.37,.092,.1,0,7],[.31,.101,.106,0,4],[.27,.104,.112,0,7],[.21,.102,.109,0,8],[.2,.075,.075,0,6]],leg+1,leg+2)
+				tube(knee,heel,[[.95,.067,.067,.54,6],[.76,.074,.079,.1,7],
+					[.72,.085,.091,0,8],[.68,.086,.093,0,6],[.36,.1,.107,0,7],
+					[.32,.11,.116,0,4],[.30,.111,.119,0,7],[.205,.107,.114,0,8],
+					[.2,.078,.078,0,6]],leg+1,leg+2)
+				wind_shin(knee,heel,leg+1,1.0 if side==0 else -1.0)
 			if piece==41:
 				var foot:=[]
-				for r in [[.009,.073,.001,.001,6],[.01,.073,.084,.163,6],[.036,.073,.085,.163,6],[.043,.073,.084,.16,8],[.082,.071,.08,.157,7],[.105,.043,.073,.127,7],[.15,0,.071,.08,6],[.168,0,.06,.07,7]]:
+				for r in [[.009,.073,.001,.001,6],[.01,.073,.084,.163,6],
+					[.035,.073,.089,.167,8],[.044,.073,.089,.166,6],
+					[.079,.07,.083,.158,7],[.115,.049,.082,.131,7],
+					[.157,0,.079,.084,6],[.177,0,.067,.074,7]]:
 					foot.append([Vector3(heel.x,r[0],heel.z+r[1]*bulk),r[2]*bulk,r[3]*bulk,leg+2,leg+3,0, r[4]])
 				weave(foot,16)
 

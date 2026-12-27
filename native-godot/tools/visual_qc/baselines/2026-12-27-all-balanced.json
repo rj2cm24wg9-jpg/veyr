@@ -1,0 +1,1439 @@
+{
+ "tool": "visual_qc",
+ "index_version": 1,
+ "name": "2026-12-27-all-balanced",
+ "created_utc": "2026-12-27T22:25:18Z",
+ "git": {
+  "commit": "a21d7fdab26a49efe5f3a5bb4a8e952da26a6ed3",
+  "branch": "infra/visual-qc",
+  "dirty": true
+ },
+ "engine": "4.8.stable.official.6b1d9928d",
+ "preset": "balanced",
+ "gate_pct": 5.0,
+ "suites": {
+  "world": {
+   "exit": 0,
+   "pictures": 10,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {
+    "1_hearthfen": {
+     "preset": "balanced",
+     "draw_calls": 437,
+     "triangles": 231752,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 226914,
+     "hud_draw_calls": 20,
+     "nodes": 2071
+    },
+    "2_copper_hill": {
+     "preset": "balanced",
+     "draw_calls": 293,
+     "triangles": 154873,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 156702,
+     "hud_draw_calls": 22,
+     "nodes": 2013
+    },
+    "3_tunnel": {
+     "preset": "balanced",
+     "draw_calls": 216,
+     "triangles": 130568,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 104430,
+     "hud_draw_calls": 26,
+     "nodes": 1986
+    },
+    "6_wilds": {
+     "preset": "balanced",
+     "draw_calls": 129,
+     "triangles": 105269,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 122442,
+     "hud_draw_calls": 26,
+     "nodes": 2107
+    },
+    "7_look_back": {
+     "preset": "balanced",
+     "draw_calls": 322,
+     "triangles": 199488,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 131121,
+     "hud_draw_calls": 26,
+     "nodes": 2100
+    },
+    "4_cookie": {
+     "preset": "balanced",
+     "draw_calls": 342,
+     "triangles": 137044,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 116543,
+     "hud_draw_calls": 31,
+     "nodes": 2040
+    },
+    "5_options": {
+     "preset": "balanced",
+     "draw_calls": 342,
+     "triangles": 137044,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 116543,
+     "hud_draw_calls": 30,
+     "nodes": 2071
+    },
+    "8_pause": {
+     "preset": "balanced",
+     "draw_calls": 342,
+     "triangles": 137044,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 116543,
+     "hud_draw_calls": 23,
+     "nodes": 2053
+    },
+    "8_bag": {
+     "preset": "balanced",
+     "draw_calls": 342,
+     "triangles": 137044,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 116543,
+     "hud_draw_calls": 16,
+     "nodes": 2049
+    },
+    "9_large_text": {
+     "preset": "balanced",
+     "draw_calls": 329,
+     "triangles": 132692,
+     "shadow_draw_calls": 0,
+     "shadow_triangles": 115103,
+     "hud_draw_calls": 53,
+     "nodes": 2043
+    }
+   }
+  },
+  "caves": {
+   "exit": 0,
+   "pictures": 10,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "fight": {
+   "exit": 0,
+   "pictures": 5,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "building": {
+   "exit": 0,
+   "pictures": 7,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "bram": {
+   "exit": 0,
+   "pictures": 9,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "cookie-to-bram": {
+   "exit": 0,
+   "pictures": 9,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "story": {
+   "exit": 0,
+   "pictures": 28,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "gatherables": {
+   "exit": 0,
+   "pictures": 6,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "rescue": {
+   "exit": 0,
+   "pictures": 9,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "hero": {
+   "exit": 0,
+   "pictures": 6,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "stage": {
+   "exit": 0,
+   "pictures": 10,
+   "errors": [],
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  },
+  "first-loop": {
+   "exit": "timeout",
+   "pictures": 2,
+   "errors": [
+    "SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19"
+   ],
+   "renderer": {},
+   "counts": {}
+  }
+ },
+ "images": {
+  "bram/1_asleep.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "45599ec938a8601807d23a9280e2b801b7f57614d83972f0149f3c30653fdbe8",
+   "mean_rgb": [
+    163.1,
+    116.0,
+    104.6
+   ],
+   "black_pct": 0.0
+  },
+  "bram/2_wakes.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a90a6b8fd1c40717a3fd4d9ad63d8daeaa51e7d2b968fbe63d62db9106f71a46",
+   "mean_rgb": [
+    164.9,
+    114.0,
+    99.9
+   ],
+   "black_pct": 0.0
+  },
+  "bram/3_blow.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a156ce57ef1a7d59a5b5e0c5e388390c1f03eaeef7e46abf3fe21e155a789610",
+   "mean_rgb": [
+    165.0,
+    109.8,
+    94.4
+   ],
+   "black_pct": 0.0
+  },
+  "bram/4_lands.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "cdb8c74b28934029a45b71247c2d56d8bdf3557b77e4cc8198105d361891b3a5",
+   "mean_rgb": [
+    163.1,
+    112.2,
+    96.1
+   ],
+   "black_pct": 0.0
+  },
+  "bram/5_charge.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "4969dab27d28bb97586b8c6a05b0d10ff56aa48612c6ac5c827aec7da59b1cba",
+   "mean_rgb": [
+    155.7,
+    103.7,
+    92.4
+   ],
+   "black_pct": 0.0
+  },
+  "bram/6_leap.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "5e6d09e9117e814ff0f0e0ab69d930702aedfff8fb220dacbaa624cf16129ed4",
+   "mean_rgb": [
+    151.8,
+    108.1,
+    119.0
+   ],
+   "black_pct": 0.0
+  },
+  "bram/7_overhead.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e933006085c267553414a9a4ac947af14199f1da314d39b96e9242173dfe03d5",
+   "mean_rgb": [
+    169.5,
+    112.3,
+    95.5
+   ],
+   "black_pct": 0.0
+  },
+  "bram/8_reels.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "45cb40c34a3f4dd166667005954e9296a794327febc4671ad573d41aaecb7fda",
+   "mean_rgb": [
+    165.4,
+    113.3,
+    96.5
+   ],
+   "black_pct": 0.0
+  },
+  "bram/9_kneels.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "c0e22e71a7c448332eae2057e6e84e511f2bb50375111b563899b6a9004f287e",
+   "mean_rgb": [
+    157.9,
+    109.0,
+    93.8
+   ],
+   "black_pct": 0.0
+  },
+  "building/1_ghost_floor.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e882776dd4331fdc955bae58afe136106646b7cff11fcc736d0e2040de926300",
+   "mean_rgb": [
+    130.6,
+    94.0,
+    79.8
+   ],
+   "black_pct": 0.0
+  },
+  "building/2_floor_placed.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e0d673b14de88ab15e1599f2460886043622d964bd48dccbc321a940b8f220ce",
+   "mean_rgb": [
+    133.2,
+    95.2,
+    80.6
+   ],
+   "black_pct": 0.0
+  },
+  "building/3_ghost_wall.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "1c7733d02b7f0851b688ef0fd46ef225d4152862d1782ed0d589f4d50a8f345f",
+   "mean_rgb": [
+    130.3,
+    94.1,
+    79.6
+   ],
+   "black_pct": 0.0
+  },
+  "building/4_ghost_roof.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "f2b1b3231abb4cca9d7655e4099eda2b8d567ed5ccde33f83daf279e58e9b404",
+   "mean_rgb": [
+    131.0,
+    93.8,
+    79.7
+   ],
+   "black_pct": 0.0
+  },
+  "building/5_roof_placed.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "fc689938c5c1d53ed0d50e5c25a9ed99de8de0b45101f90ee5349ed02776a519",
+   "mean_rgb": [
+    129.1,
+    91.7,
+    79.5
+   ],
+   "black_pct": 0.0
+  },
+  "building/6_salvage.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "cae4d485c99a788f98c8915c359a5c36713d2e2698546560c97383fa9278277a",
+   "mean_rgb": [
+    129.6,
+    91.8,
+    79.5
+   ],
+   "black_pct": 0.0
+  },
+  "building/7_standing.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "1efa08b3039ae9285a632328cd5e6bd57f0ba9032f48ce47e90a0f5e16d06c40",
+   "mean_rgb": [
+    143.8,
+    102.0,
+    86.4
+   ],
+   "black_pct": 0.0
+  },
+  "caves/mosshollow_1_mouth.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e14a8ac181ec85c20f7f7b7e066abfb74bd03188749131e510961d357d6050ce",
+   "mean_rgb": [
+    171.0,
+    119.4,
+    111.5
+   ],
+   "black_pct": 0.0
+  },
+  "caves/mosshollow_2_wall.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "61ebc3eb1752731043f8cfe707cdfbc6955437cfed1f98f52db1c603c18b4d33",
+   "mean_rgb": [
+    82.4,
+    51.4,
+    64.7
+   ],
+   "black_pct": 0.0
+  },
+  "caves/mosshollow_3_door.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "2d0428e668f37e9c5ec0a25499872220509c89c5c4fc4206426ad41838c433b9",
+   "mean_rgb": [
+    67.3,
+    40.1,
+    52.4
+   ],
+   "black_pct": 0.0
+  },
+  "caves/mosshollow_4_out.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e0bd60ca12466c26b040ea2288b152377e27e494682e22e261753e54e3de3b1d",
+   "mean_rgb": [
+    50.9,
+    28.3,
+    29.6
+   ],
+   "black_pct": 0.0
+  },
+  "caves/mosshollow_5_room0_mouth.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "0831c836e841d1fd25662f5369096496bfd1ead77264becbfe29f304ec06a479",
+   "mean_rgb": [
+    49.6,
+    33.0,
+    34.2
+   ],
+   "black_pct": 0.02
+  },
+  "caves/mosshollow_5_room1_hall.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "4a0340e134776448e80debc83700d89ea05ff3154356d89a87a6f99c2e4c1d3e",
+   "mean_rgb": [
+    52.7,
+    27.0,
+    20.6
+   ],
+   "black_pct": 0.2
+  },
+  "caves/mosshollow_5_room2_falls.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a28daff900966c2241ee74dba01b6441a3568a2756e286dc98eec4885dae07a1",
+   "mean_rgb": [
+    44.5,
+    26.3,
+    31.4
+   ],
+   "black_pct": 0.06
+  },
+  "caves/mosshollow_5_room3_crystal.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "f8b2f38b7bb9dbfec6be872258d77ccbddcc9b126c91c90028d4c58c4a3c1120",
+   "mean_rgb": [
+    52.7,
+    31.2,
+    28.7
+   ],
+   "black_pct": 0.23
+  },
+  "caves/mosshollow_6_cache.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "bd41746568f956aa20344b85f3a04840bbff8bfb41c0ab3bb5bb544e6e0ca0c8",
+   "mean_rgb": [
+    58.4,
+    33.1,
+    32.6
+   ],
+   "black_pct": 0.57
+  },
+  "caves/mosshollow_6_stone.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "d925c61f96a2aef278898883c75369aa154c02a9502e13d6f6f88805d7788b89",
+   "mean_rgb": [
+    58.1,
+    41.0,
+    36.9
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/1_road_to_cookie.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "02d6644561229d3bf86c446a1ca057c674739630156bc9097eb583eeed7c8b63",
+   "mean_rgb": [
+    140.0,
+    97.7,
+    89.0
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/2_cookie.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "75155379e6b3632329fcbcc6b265411890d64097394ccfaf57cb64f8249a20b1",
+   "mean_rgb": [
+    158.8,
+    101.2,
+    98.8
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/3_cookie_falls.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "ae45660e456110ed8845d7d235d5f3417faec145889a16795d8faeed8d55bdc3",
+   "mean_rgb": [
+    149.1,
+    100.0,
+    98.5
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/4_road_to_bram.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "23278610ef3d6bebd1319201f5ad5a3583678cc63e3adf50ce8638c766614f09",
+   "mean_rgb": [
+    138.2,
+    97.5,
+    81.8
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/5_bram_first.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e063be66ac6f35f7e5d638e16c4019aaca915429d0ed8ab2bd615474a15e7e08",
+   "mean_rgb": [
+    155.5,
+    104.9,
+    92.9
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/6_bram_second.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e22dd1e50d8a478c5c27fc7a26a814bea29ec474d228da6198e918b9c0db156d",
+   "mean_rgb": [
+    167.9,
+    108.9,
+    100.5
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/7_bram_third.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "1f8e8a74810c437349de902e9f3b46d5f4697dc0213eccab2e6b8552c964d431",
+   "mean_rgb": [
+    147.5,
+    95.1,
+    93.6
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/8_bram_falls.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "ca49e4820cd684ea07185e7169e05c8128d82007956ffe69314e640304f882ff",
+   "mean_rgb": [
+    140.0,
+    92.4,
+    91.3
+   ],
+   "black_pct": 0.0
+  },
+  "cookie-to-bram/9_guest_further_along.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a04e88a8a7e017ed4826e4b836f32e11de65428b051e584c7834af6b73d767ca",
+   "mean_rgb": [
+    158.6,
+    111.2,
+    89.7
+   ],
+   "black_pct": 0.0
+  },
+  "fight/1_star_closing.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "09893334fcc1d4cee8836eb67860641e58dbab9422bd8516feb49d7574b1233a",
+   "mean_rgb": [
+    178.2,
+    127.6,
+    99.2
+   ],
+   "black_pct": 0.0
+  },
+  "fight/2_star_whole.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "1d0c60d5f652fbaa79dd38dbbb44aa94d3bac548523a7098090a9edd4aebdf89",
+   "mean_rgb": [
+    178.5,
+    127.3,
+    98.8
+   ],
+   "black_pct": 0.0
+  },
+  "fight/3_strike_now.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "b7eb5953b58f8c3e67705b03e1eba58b2f8f5d6382be1bcc209531ec076b2252",
+   "mean_rgb": [
+    174.8,
+    125.7,
+    98.2
+   ],
+   "black_pct": 0.0
+  },
+  "fight/4_riposte.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "23e509239777fb74792886f6bb5f943c8e2cdd47feba897f56d3780aaa1423b4",
+   "mean_rgb": [
+    177.5,
+    127.3,
+    99.0
+   ],
+   "black_pct": 0.0
+  },
+  "fight/5_spoils.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "06ac309fda8fcbfef63f61fcdf4e9625edba628b5d4aaf13f2e1b87a4c21b202",
+   "mean_rgb": [
+    177.2,
+    127.1,
+    99.3
+   ],
+   "black_pct": 0.0
+  },
+  "gatherables/mat_fibre_close.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "98d06004bc5a9ab776317d8f3bee49b2f08c5ef631e2d74fa09677e848039ee1",
+   "mean_rgb": [
+    120.7,
+    88.6,
+    64.0
+   ],
+   "black_pct": 0.0
+  },
+  "gatherables/mat_fibre_played.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "bf77fc4dec43d4e514706b5094acbfdd114aea2e886daf5d1019dc9126eff0d9",
+   "mean_rgb": [
+    142.6,
+    99.9,
+    91.7
+   ],
+   "black_pct": 0.0
+  },
+  "gatherables/mat_flint_close.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a14f4b09792952f90843671ddf0b7a05cb827be8294d58e45404b7812dce0eed",
+   "mean_rgb": [
+    164.4,
+    120.4,
+    79.5
+   ],
+   "black_pct": 0.0
+  },
+  "gatherables/mat_flint_played.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "624e93e595fe324099a14ad8009b3a633fc154be65b7fd524b9dd0eeffb0a10d",
+   "mean_rgb": [
+    144.4,
+    103.6,
+    93.2
+   ],
+   "black_pct": 0.0
+  },
+  "gatherables/mat_wood_close.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "add041f93273e8d6ec248003b247c1d4ee4f231db25b10858c62568e3019096e",
+   "mean_rgb": [
+    121.7,
+    86.2,
+    60.8
+   ],
+   "black_pct": 0.0
+  },
+  "gatherables/mat_wood_played.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "b77d457674a00d31692db3a569af95c65463101783a14e3f8925e50407e4afd3",
+   "mean_rgb": [
+    142.5,
+    102.3,
+    93.2
+   ],
+   "black_pct": 0.0
+  },
+  "hero/1_starter_front.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "1825552fbe7603264b2f11fb1a41c9238ea65ae07b897966cef0432a00d77220",
+   "mean_rgb": [
+    185.5,
+    129.5,
+    92.6
+   ],
+   "black_pct": 0.0
+  },
+  "hero/2_starter_swing.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "f5d8397d7b5b34a19639554478b9b9c11948da3f282e68a9690456e295d67b05",
+   "mean_rgb": [
+    195.4,
+    140.4,
+    104.9
+   ],
+   "black_pct": 0.0
+  },
+  "hero/3_bronze_front.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "b5a8917398eb9a8132fd9fb58b1e6c9d706e6fda9390a845210596dbde943370",
+   "mean_rgb": [
+    181.4,
+    126.7,
+    91.0
+   ],
+   "black_pct": 0.0
+  },
+  "hero/4_bronze_swing.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "d828f40065cf73e45cf078e7a2c741ae68e27bf96ee0c52fb76fa593bb4de0cd",
+   "mean_rgb": [
+    191.7,
+    137.3,
+    102.7
+   ],
+   "black_pct": 0.0
+  },
+  "hero/5_bronze_dodge.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "f45166172431414b75a4f8db86db2773195c9b618f8d221884746779f52d8599",
+   "mean_rgb": [
+    187.3,
+    135.0,
+    101.0
+   ],
+   "black_pct": 0.0
+  },
+  "hero/6_player_view.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "c78a8e0fc2cae2b5aedce17a3f8e08957c654d8523248f3f092ed4ef7a449325",
+   "mean_rgb": [
+    186.1,
+    134.5,
+    103.8
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/1_down.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "beaec25aafac88e98a8d3d7a9d064fea2dfefbf9ce113245e6a8274b53a8d5bd",
+   "mean_rgb": [
+    159.9,
+    116.1,
+    89.0
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/2_reached.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "b19ccd7ffdb30fdbef52a1082c8513b2868e56e4ff979464a85656740cf3951b",
+   "mean_rgb": [
+    158.4,
+    114.4,
+    87.4
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/3_pulled_up.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "f8d27af93b817855a780458e1b3297dbd383cb87dbfcb2bb1633d41e4a94129f",
+   "mean_rgb": [
+    159.5,
+    115.3,
+    87.7
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/4_up.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "81bc436556a9053e11aed4d93931c7d6a8354d2a6676dae60b222c7a2c165fb3",
+   "mean_rgb": [
+    173.4,
+    125.2,
+    97.8
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/5_offer.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "6ab51f992c60d778a599d07191d296f187518b6c00dd45162f10629cf3536b9a",
+   "mean_rgb": [
+    175.8,
+    126.3,
+    98.6
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/6_helping.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "99995d2be01e3d779f10045be180cdd4d11f4ad91d5f2c74094c654fa79ca7c3",
+   "mean_rgb": [
+    173.5,
+    124.7,
+    95.8
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/7_let_go.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "05bf658dcf5ce55580a27199ead1c62041598a9aca25bea550819af4f4d7d375",
+   "mean_rgb": [
+    175.9,
+    126.4,
+    98.6
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/8_out_of_sight.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "adeef125d814e47cda88f068501f013cd5ba7f4a0740853c4b14d40d7115f6cc",
+   "mean_rgb": [
+    177.1,
+    127.2,
+    99.0
+   ],
+   "black_pct": 0.0
+  },
+  "rescue/9_out_of_sight_and_well.png": {
+   "width": 1920,
+   "height": 1080,
+   "sha256": "f786ade2442863da87d49d5822249b98505d1a44816b7f0457e9073c7d44b1b0",
+   "mean_rgb": [
+    177.2,
+    127.5,
+    99.1
+   ],
+   "black_pct": 0.0
+  },
+  "stage/10_corin_night.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "62eedf4a86f723cc1df8b0c447b4d55374ff64b5309e823b4a3ec2143e47957a",
+   "mean_rgb": [
+    52.8,
+    51.0,
+    61.2
+   ],
+   "black_pct": 6.45
+  },
+  "stage/1_hallam_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "c72f58df123508be0c16f1c7476626de96143140b4cfb2a5697369c22a4e330f",
+   "mean_rgb": [
+    117.4,
+    100.4,
+    91.6
+   ],
+   "black_pct": 0.03
+  },
+  "stage/2_edric_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "2712d1ab6ba19728cf5b5ba39c242037ce12172ae7e87e010e0761a0a1c8f1d5",
+   "mean_rgb": [
+    110.4,
+    101.6,
+    90.2
+   ],
+   "black_pct": 1.36
+  },
+  "stage/3_aldric_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "bb2b3f9a411c9194ebe5c426cdc8349585079d844ed0bd84ad61fe3fa8f1fd76",
+   "mean_rgb": [
+    111.7,
+    97.8,
+    92.8
+   ],
+   "black_pct": 1.33
+  },
+  "stage/4_corin_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "cbe386314ac79785d8bdfab8218cd272a66db07e7d34d6666935abb9aad17d15",
+   "mean_rgb": [
+    119.5,
+    105.4,
+    99.6
+   ],
+   "black_pct": 0.23
+  },
+  "stage/5_isolde_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "d9069af7ace9a2316b7ee24c3c3e8e0351088836b8d33be9713ee5a0b498098a",
+   "mean_rgb": [
+    112.6,
+    100.1,
+    96.4
+   ],
+   "black_pct": 0.08
+  },
+  "stage/6_hallam_bronze_dusk.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "8ece9c24752f1062914f088dd44dafd10a0f45510ff23594e4044beef9e9b0d2",
+   "mean_rgb": [
+    100.8,
+    72.5,
+    59.4
+   ],
+   "black_pct": 0.61
+  },
+  "stage/7_isolde_steel_guard.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "67c8996e9872f2f9962fce42a2796af21136f58412bc4d3e2aa6e97c43eeac68",
+   "mean_rgb": [
+    107.1,
+    96.2,
+    92.3
+   ],
+   "black_pct": 0.85
+  },
+  "stage/8_edric_walk.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "019eb94b56470268bad3918840dd10620334667034742360f276dd984ea6e8ae",
+   "mean_rgb": [
+    111.8,
+    102.1,
+    91.4
+   ],
+   "black_pct": 0.9
+  },
+  "stage/9_hallam_swing.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "eadee2e9b0f109c523dd2a0138f5d47cc635288620e563429a9eb38a77b3c0a3",
+   "mean_rgb": [
+    111.8,
+    95.6,
+    87.4
+   ],
+   "black_pct": 0.1
+  },
+  "story/bell.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a549c83c02048825e4060b02c54f3d9eaefd63096af2a0b8eb4a90cb33d85592",
+   "mean_rgb": [
+    176.6,
+    126.8,
+    98.6
+   ],
+   "black_pct": 0.0
+  },
+  "story/board.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "d4cb6b1846a7a2f15fab6f13a04302411eba0311549faf8f427db8d0f0a19f2b",
+   "mean_rgb": [
+    79.5,
+    59.1,
+    54.0
+   ],
+   "black_pct": 0.0
+  },
+  "story/bridge.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "ca3e149e348779afc870480dca9e83517fb51153e434f46671b82c919ef1d3fd",
+   "mean_rgb": [
+    127.2,
+    90.2,
+    84.1
+   ],
+   "black_pct": 0.0
+  },
+  "story/camp.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "437ea72168799558be187d8ffd87f2f44763f060305902391f40c7b9b881cf56",
+   "mean_rgb": [
+    134.5,
+    93.7,
+    82.3
+   ],
+   "black_pct": 0.0
+  },
+  "story/copper.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "c4a802f08b26c298db2d4f292a9b243d0fec797ef2123c6fa64b08a5304fd74d",
+   "mean_rgb": [
+    155.7,
+    110.3,
+    89.1
+   ],
+   "black_pct": 0.0
+  },
+  "story/digging.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "396449bc49701a2bbacf8c93e83c416d4727f0fe5aa368ca3103c2336df4fca8",
+   "mean_rgb": [
+    151.1,
+    108.9,
+    88.0
+   ],
+   "black_pct": 0.0
+  },
+  "story/fibre.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "45350c0fc1d959d844afc5587f56013220006c221ffed8e013333db68ec33145",
+   "mean_rgb": [
+    112.1,
+    76.1,
+    62.7
+   ],
+   "black_pct": 0.0
+  },
+  "story/give.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "dbaf805dc2f6038178a38ec13ac8aa44f918fc5cd3d185cbe018fa10b7fe8591",
+   "mean_rgb": [
+    142.5,
+    102.5,
+    87.9
+   ],
+   "black_pct": 0.0
+  },
+  "story/hand.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "4e2337b0bc728626fe21720a01abab96560c6af404f53f10555619d9216bc714",
+   "mean_rgb": [
+    171.7,
+    125.8,
+    94.4
+   ],
+   "black_pct": 0.0
+  },
+  "story/harl.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "66706490f1a37bbd428e914b8fdb129e5aa93b40ee0839bdcec08d0a27c0320b",
+   "mean_rgb": [
+    169.0,
+    122.6,
+    95.0
+   ],
+   "black_pct": 0.0
+  },
+  "story/hearth.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "99682e1fe1c4811abc96452d9dac3bbc91d5faae8b55706175c0291c1cc28e89",
+   "mean_rgb": [
+    137.8,
+    98.9,
+    80.0
+   ],
+   "black_pct": 0.0
+  },
+  "story/journal.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "ada198aa46f50c9de3562304ae98b6212a2871fb9b133bc22706f6fe0281fe22",
+   "mean_rgb": [
+    62.9,
+    48.0,
+    48.4
+   ],
+   "black_pct": 0.0
+  },
+  "story/knock.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "319a7fd02fd11949ca39311500c8e77fc65300102a3f0427516c3d29d7bb960d",
+   "mean_rgb": [
+    156.0,
+    109.6,
+    90.3
+   ],
+   "black_pct": 0.0
+  },
+  "story/lid.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "002dac86ad5e6b432867c479633e7e0492b6552ec0118ca6cae16581d39d3b44",
+   "mean_rgb": [
+    136.1,
+    97.4,
+    80.3
+   ],
+   "black_pct": 0.0
+  },
+  "story/light.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e6ef6b576dcbac834827aa921b7d42735cc846a79b6e42a4cd2cb499535055fe",
+   "mean_rgb": [
+    117.7,
+    82.3,
+    77.2
+   ],
+   "black_pct": 0.0
+  },
+  "story/mabry.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "6de8aacb70ba7a2d120909e575580b0f83a23a0ad14fdd5fb675b46c70f6479e",
+   "mean_rgb": [
+    162.4,
+    115.2,
+    91.0
+   ],
+   "black_pct": 0.0
+  },
+  "story/paid.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "35c011c730c2333c2290ae1a6da59314f0bcb6eb28352d6cd1c228f6554f2800",
+   "mean_rgb": [
+    134.7,
+    96.8,
+    83.1
+   ],
+   "black_pct": 0.0
+  },
+  "story/penn_offer.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "224380f229cc3ea8230aa3cca3c7283c405b0f4272a4b69b20e1fe9599ad85ec",
+   "mean_rgb": [
+    142.2,
+    102.2,
+    87.4
+   ],
+   "black_pct": 0.0
+  },
+  "story/read.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "eb8067e503cf8366800db0158d6f9ebe3ba652461ea647450548fbc2d72b6dd7",
+   "mean_rgb": [
+    137.1,
+    98.4,
+    79.9
+   ],
+   "black_pct": 0.0
+  },
+  "story/rope.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "16ce69d5510285a7c0bfbaee7f08649d3a9376f4fdc244f7f61ca0a8d99fbf3b",
+   "mean_rgb": [
+    179.9,
+    128.3,
+    97.6
+   ],
+   "black_pct": 0.0
+  },
+  "story/ruts.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "f48cc5902aa181feca0892717562c51fc56d09d522e9a0abee502efebf15bb0a",
+   "mean_rgb": [
+    153.2,
+    110.7,
+    91.1
+   ],
+   "black_pct": 0.0
+  },
+  "story/shrine.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "64db91bfff16c4b4cb12dc03b4bb50f57410717b90293770de59d363ffcfe968",
+   "mean_rgb": [
+    157.9,
+    115.0,
+    91.9
+   ],
+   "black_pct": 0.0
+  },
+  "story/square.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "6eb59bb87670b8b391bc893e3f055a7780b1a719e87c72926c9130c45686632e",
+   "mean_rgb": [
+    168.5,
+    120.1,
+    97.0
+   ],
+   "black_pct": 0.0
+  },
+  "story/stool.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "b5aac549a2bd19092cad35d8ddc8573f4feb59a9cb02e06b98161a7053915f64",
+   "mean_rgb": [
+    180.8,
+    133.9,
+    100.1
+   ],
+   "black_pct": 0.0
+  },
+  "story/supper.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "9ae84705c1870d84049c79503ea0b45f857328ed5996cc65d9bc8a3293fd83b3",
+   "mean_rgb": [
+    179.3,
+    132.4,
+    99.3
+   ],
+   "black_pct": 0.0
+  },
+  "story/taken.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "1df22fef8d6b9ff18d20baef07529d3ceca57ad5a7c0d1a737cab980f30b7c9c",
+   "mean_rgb": [
+    143.1,
+    102.8,
+    87.4
+   ],
+   "black_pct": 0.0
+  },
+  "story/tanic.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a9e39e3759b7da45d6f19a7d265d462b39ff4a8dcdd411ec3bca110b4b0af6b3",
+   "mean_rgb": [
+    173.0,
+    126.7,
+    97.4
+   ],
+   "black_pct": 0.0
+  },
+  "story/wren.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "e1c08c0c93205d96f89fb8dda0742fdc4cbeb0150b7beeb1b9e0039e63ecbdeb",
+   "mean_rgb": [
+    178.1,
+    125.2,
+    101.4
+   ],
+   "black_pct": 0.0
+  },
+  "world/1_hearthfen.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "5ec19b66c5b4f44809308cc9a4eeab7011cec7c0759d9fd530fdbee7472429af",
+   "mean_rgb": [
+    173.6,
+    125.3,
+    106.7
+   ],
+   "black_pct": 0.0
+  },
+  "world/2_copper_hill.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "398e072a9700097cf1d5bb7c85316dee712f4547d944520ac828e0ff97b551d4",
+   "mean_rgb": [
+    145.2,
+    102.6,
+    92.0
+   ],
+   "black_pct": 0.0
+  },
+  "world/3_tunnel.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "8f295606e419d30f68460a8dba30c4b7aeed5f27a8ef0e21065cfb5868c07a5c",
+   "mean_rgb": [
+    64.5,
+    34.5,
+    29.0
+   ],
+   "black_pct": 0.0
+  },
+  "world/4_cookie.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "1434c3a9ae7b04a03dcc09ec97b350dc7f963669417a3f12d5a05c24d210d773",
+   "mean_rgb": [
+    162.2,
+    105.3,
+    104.1
+   ],
+   "black_pct": 0.0
+  },
+  "world/5_options.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "9036bc24779e2a0e29725cc2d3039ab72c3acac3b1c3348bf17303e4e55f234d",
+   "mean_rgb": [
+    114.5,
+    77.5,
+    78.2
+   ],
+   "black_pct": 0.0
+  },
+  "world/6_wilds.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "c38cedcd6eb98db464b1f110ec8ed5b07bd175879a934bd3e7226371332869a6",
+   "mean_rgb": [
+    140.6,
+    99.6,
+    87.3
+   ],
+   "black_pct": 0.0
+  },
+  "world/7_look_back.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "2b2079df63ef22015e0445986c2474ca7654b0427a45d17a388730d99e57aa71",
+   "mean_rgb": [
+    142.5,
+    100.8,
+    88.2
+   ],
+   "black_pct": 0.0
+  },
+  "world/8_bag.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "74ea61a098218af299e857ef4ea9d34dae7b5c57b7af56d2bc7ede198099315e",
+   "mean_rgb": [
+    81.0,
+    54.6,
+    58.1
+   ],
+   "black_pct": 0.0
+  },
+  "world/8_pause.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "9e25aa2924fb07defb71f11c878a639c274f6fc7ccf5838382d9b4e0e57a05ff",
+   "mean_rgb": [
+    70.8,
+    49.0,
+    52.9
+   ],
+   "black_pct": 0.0
+  },
+  "world/9_large_text.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "0d2283d97c13bd13a48f3d557af5dbfa1576945ace7994637bf8809513f958ce",
+   "mean_rgb": [
+    148.5,
+    102.3,
+    98.9
+   ],
+   "black_pct": 0.0
+  }
+ },
+ "notes": "11 of 12 suites ok, 109 pictures, balanced, OpenGL Compatibility fallback renderer. first-loop FAILED (loop_shots.gd:19 Dictionary 'act' script error, timeout, 2 pictures in the lost earlier run; owning lane fixes, finding filed). Earlier all-suite run folder lost in VM replacement; this run completed in ~/workspace/vqc-runs/all-balanced via --resume across a second VM replacement. Per-suite gates: world 5% masked, hero 1%, stage stills 0.5%; 5% here is the world-driven default."
+}

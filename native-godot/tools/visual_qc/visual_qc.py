@@ -637,7 +637,9 @@ def baseline_index(run_folder, name, gate_pct):
     manifest = json.loads(manifest_path.read_text())
     suites = {}
     for suite, info in manifest.get("suites", {}).items():
-        suites[suite] = {"renderer": info.get("renderer", {}),
+        suites[suite] = {"exit": info.get("exit"), "pictures": info.get("pictures"),
+                         "errors": info.get("errors", []),
+                         "renderer": info.get("renderer", {}),
                          "counts": info.get("counts", {})}
     return {
         "tool": "visual_qc", "index_version": 1, "name": name,

@@ -219,6 +219,7 @@ func _village() -> void:
 	var paths := preload("res://art/dusk/cottage_paths.gd").new()
 	var fence := preload("res://art/dusk/garden_fence.gd").new()
 	var stores := preload("res://art/dusk/cottage_stores.gd").new()
+	var roofs := preload("res://art/dusk/cottage_roofs.gd").new()
 	var houses: Array[Node3D] = []
 	var flues: Array[Vector3] = []
 	# x, z, width, depth, turn, thatch
@@ -245,9 +246,9 @@ func _village() -> void:
 			paths.add_path(door, Vector3(-14.4, 0, -1.94), Vector3.FORWARD)
 		else:
 			paths.add_path(door, verge, Vector3.RIGHT * side)
-		# Kit.house places its chimney cap 5.4 metres above the foundation.
+		var mouth := roofs.place(house, h[2], h[5])
 		if h[5]:
-			flues.append(house.transform * Vector3(h[2] * 0.32, 5.38, -0.5))
+			flues.append(mouth)
 	add_child(paths.finish())
 	_cottage_lights(houses)
 	_chimneys(flues)

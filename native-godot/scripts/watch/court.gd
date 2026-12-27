@@ -168,3 +168,9 @@ func _vigil() -> void:
 	pair.rotation.y = 0.5
 	pair.global_position = places.ground(QuestPlaces.SHRINE) + pair.basis.z * 0.24
 	pair.visibility_range_end = 34.0
+	# Both crossbars are tied into the rear shoes of the vigil stands.
+	var banners := _effect(preload("res://art/watch/standards.res"), preload("res://shaders/watch/standards.gdshader"))
+	banners.name = "OathBanners"
+	banners.transform = pair.transform
+	banners.extra_cull_margin = 0.24
+	banners.visibility_range_end = pair.visibility_range_end

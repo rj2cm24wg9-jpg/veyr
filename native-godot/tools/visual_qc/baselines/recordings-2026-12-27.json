@@ -1,0 +1,30 @@
+{
+ "date": "2026-12-27",
+ "renderer": "OpenGL Compatibility fallback (llvmpipe), not Forward+, not Xbox",
+ "note": "offline recordings, timings never performance; uniform frames are grey void while shot scenes disable 3D waiting",
+ "recordings": {
+  "cookie-fight": {
+   "scene": "res://tests/fight/shots/fight_shots.tscn",
+   "fps": 30,
+   "frames_written": 93,
+   "sampled_every": 60,
+   "exit": 0,
+   "errors": [],
+   "uniform_sampled_pct": null,
+   "uniform_note": "sampled frame 60 grey void (fight_shots _till disables 3D); final frame Cookie struck, eyeballed"
+  },
+  "mining-caves": {
+   "scene": "res://tests/cave_shots.tscn",
+   "fps": 30,
+   "frames_written": 900,
+   "sampled_every": 60,
+   "exit": 0,
+   "errors": [],
+   "uniform_sampled_pct": 12.5
+  },
+  "mining-loop": {
+   "status": "blocked",
+   "reason": "loop_shots.gd:19 script error finding, owning lane"
+  }
+ }
+}

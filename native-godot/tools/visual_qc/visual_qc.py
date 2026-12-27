@@ -146,14 +146,18 @@ def image_stats(path):
     width, height, rgb = read_png(path)
     n = width * height
     sr = sg = sb = black = white = 0
+    lum_sum = lum_sq = 0
     for i in range(0, len(rgb), 3):
         r, g, b = rgb[i], rgb[i + 1], rgb[i + 2]
         sr += r; sg += g; sb += b
         lum = (r * 299 + g * 587 + b * 114) // 1000
+        lum_sum += lum; lum_sq += lum * lum
         if lum < BLACK_LUM:
             black += 1
         elif lum > 247:
             white += 1
+    mean_lum = lum_sum / n
+    lum_std = max(0.0, lum_sq / n - mean_lum * mean_lum) ** 0.5
     return {
         "width": width, "height": height,
         "bytes": Path(path).stat().st_size,
@@ -161,6 +165,9 @@ def image_stats(path):
         "mean_rgb": [round(sr / n, 1), round(sg / n, 1), round(sb / n, 1)],
         "black_pct": round(100.0 * black / n, 2),
         "white_pct": round(100.0 * white / n, 2),
+        # low stddev = near-uniform frame (grey void while a shot scene
+        # disables 3D waiting, loading screen, black frame)
+        "lum_std": round(lum_std, 2),
     }
 
 
@@ -455,6 +462,23 @@ def cmd_capture(args):
 
 
 def cmd_record(args):
+    if args.target:
+        targets = {t["name"]: t for t in load_catalog().get("recordings", [])}
+        if args.target not in targets:
+            print(f"unknown recording target: {args.target} "
+                  f"(have: {', '.join(sorted(targets))})", file=sys.stderr)
+            return 2
+        t = targets[args.target]
+        args.scene = args.scene or t["scene"]
+        args.frames = t.get("frames", args.frames)
+        args.fps = t.get("fps", args.fps)
+        args.sample_every = t.get("sample_every", args.sample_every)
+        args.timeout = t.get("timeout", args.timeout)
+        args.scene_args = list(t.get("scene_args", [])) + list(args.scene_args or [])
+        print(f"record target {args.target} ({t['category']}): {t.get('note', '')}")
+    if not args.scene:
+        print("record needs --scene or --target", file=sys.stderr)
+        return 2
     out = Path(args.out).resolve()
     frames = out / "frames"
     frames.mkdir(parents=True, exist_ok=True)
@@ -475,9 +499,15 @@ def cmd_record(args):
         picks.append(shot[-1])
     for i, frame in enumerate(picks):
         (sampled / f"{i:03d}_{frame.name}").write_bytes(frame.read_bytes())
+    uniform = [f.name for f in picks
+               if image_stats(f).get("lum_std", 99) < 12]
     manifest = build_manifest(out, {
         "engine": version, "recording": {
-            "scene": args.scene, "fps": args.fps, "frames_written": len(shot),
+            "target": args.target, "scene": args.scene, "fps": args.fps,
+            "frames_written": len(shot),
+            "uniform_sampled_frames": uniform,
+            "uniform_sampled_pct": round(100.0 * len(uniform) / len(picks), 1)
+            if picks else None,
             "sampled_every": args.sample_every, "exit": res["exit"],
             "renderer": parse_renderer(res["log"]),
             "errors": classify_log(res["log"])[0][:10],
@@ -764,7 +794,9 @@ def main(argv=None):
 
     p = sub.add_parser("record", help="record a scene as a PNG frame sequence")
     p.add_argument("--out", required=True)
-    p.add_argument("--scene", required=True)
+    p.add_argument("--scene")
+    p.add_argument("--target", help="catalogue recording target "
+                   "(cookie-fight, bram-fight, mining-caves, building)")
     p.add_argument("--frames", type=int, default=600)
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--sample-every", type=int, default=30)

@@ -99,6 +99,15 @@ python3 visual_qc.py record --out ~/vqc/build-rec \
   --scene res://tests/build/shots/build_shots.tscn --frames 600 --fps 30 --sample-every 30
 # proven 27 Dec 2026: scripted building sequence, 142 frames written before
 # the scene quit itself, 6 sampled frames, pieces floor/wall/roof in the log
+python3 visual_qc.py record --target cookie-fight --out ~/vqc-runs/record-cookie-fight
+python3 visual_qc.py record --target mining-caves --out ~/vqc-runs/record-mining-caves
+# catalogue targets (cookie-fight, bram-fight, mining-caves, building) carry
+# scene/args/frames; proven 27 Dec: Cookie fight 93 frames (final frame the
+# strike landing, eyeballed), caves 900 frames. Shot scenes disable 3D while
+# waiting, so some movie frames are grey void: the manifest reports
+# uniform_sampled_pct (lum_std in image stats) so nobody mistakes them for
+# gameplay. The mining first-loop recording stays blocked by the
+# loop_shots.gd:19 script error until its owning lane fixes it.
 ```
 
 Uses Godot's movie writer (`--write-movie`, fixed fps) to write a PNG frame

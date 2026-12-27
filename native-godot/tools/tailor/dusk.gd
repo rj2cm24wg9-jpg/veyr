@@ -8,7 +8,8 @@ extends SceneTree
 
 const PEOPLE := ["hallam","aldric","edric","corin","isolde"]
 const PAINT := ["353041","514252","74805a","958862","c88044","f5c877","32232a","653c2c",
-	"95543a","c9b18d","732f28","a44730","39313e","524553","787574","aaa5a0"]
+	"95543a","c9b18d","732f28","a44730","39313e","524553","787574","aaa5a0","723d2b"]
+const HIDE:=16
 var target: String
 var data: Resource
 var skin: Resource
@@ -39,7 +40,7 @@ func _initialize() -> void:
 		scale_factor=data.height/1.84
 		bulk=1.0 if who in ["edric","aldric"] else 0.93 if who=="hallam" else 0.85
 		# Extract only face, scalp, forearms, hands, eyes and neck.
-		trim(skin,fit,[0,1,2,3,4,5])
+		trim(skin,fit,[0,1,2,3,4,5],0 if who=="aldric" else 2)
 		if not reserve_swatches():
 			push_error("No clear dye space on "+who)
 			quit(1)
@@ -55,6 +56,12 @@ func _initialize() -> void:
 				return
 			begin(0)
 			beard()
+			# The new locks belong to the face. Repack once to extend the
+			# forearm next, without joining the two armour cuts.
+			trim(skin,fit,[0,1,2,3,4,5],2)
+		begin(2)
+		for arm:int in [13,34]:
+			bracer(arm,data.rests[arm+1],data.rests[arm+2],1.0 if arm==13 else -1.0)
 		tailor()
 		fit_cuffs()
 		if ResourceSaver.save(data,target.path_join(who+".res"),ResourceSaver.FLAG_COMPRESS)!=OK:
@@ -63,18 +70,21 @@ func _initialize() -> void:
 		print(who,"   ",skin.normal.size()," body vertices")
 	quit()
 
-func trim(m: Resource,f: Resource,keep: Array) -> void:
+func trim(m: Resource,f: Resource,keep: Array,last:=-1) -> void:
 	var sections:=PackedInt32Array()
 	var ids:=PackedInt32Array()
 	var source:=PackedInt32Array()
 	var index:=PackedInt32Array()
 	index.resize(m.normal.size())
 	index.fill(-1)
-	# Keep the face last so the new beard extends its contiguous vertex
-	# range. A closed visor hides both the face and its locks.
+	# Keep each extension contiguous with the section that hides it.
 	var order:=range(0,m.sections.size(),3)
-	if m==skin and m.sections[0]==0:
-		order.append(order.pop_front())
+	if last>=0:
+		for offset in order:
+			if m.sections[offset]==last:
+				order.erase(offset)
+				order.append(offset)
+				break
 	for i in order:
 		var id:int=m.sections[i]
 		var start:int=m.sections[i+1]
@@ -164,7 +174,9 @@ func atlas(who:String,suffix:String,m:Resource) -> bool:
 			if suffix=="orm": c=Color("ff6500") if i in [4,5] else Color("ffdf00")
 			var tile:=Rect2i(swatches[i]*(size/16),size/16)
 			image.fill_rect(tile,c)
-			if suffix=="base":
+			if i==HIDE and suffix=="base":
+				wear_leather(image,tile)
+			elif suffix=="base":
 				# Broken twill highlights, baked into the existing colour map.
 				for y in tile.size.y:
 					for x in tile.size.x:
@@ -172,6 +184,23 @@ func atlas(who:String,suffix:String,m:Resource) -> bool:
 						image.set_pixelv(tile.position+Vector2i(x,y),Color(c.r*(1+thread),c.g*(1+thread),c.b*(1+thread)))
 		paint_panel(image,suffix)
 	return image.save_webp(target.path_join(file),true)==OK
+
+# Burnishing follows the straps. The worn grain stays in its own tile
+# so it never changes the colour of boots, hair or the hip pouch.
+func wear_leather(image:Image,tile:Rect2i) -> void:
+	var hide:=Color(PAINT[HIDE])
+	var copper:=Color("ad6941")
+	var shadow:=Color("372439")
+	for y in tile.size.y:
+		var v:=clampf((float(y)/tile.size.y-.2)/.6,0,1)
+		for x in tile.size.x:
+			var grain:=sin(.81*x+sin(.36*y))+cos(1.8*y+.25*x)
+			var crease:=absf(sin(.23*y+.39*x+.36*sin(.71*x)))
+			var rub:=.5+.5*cos(.21*x-.42*y+sin(.33*y))
+			var edge:=smoothstep(.24,.38,absf(v-.5))
+			var wear:=.20*rub+.24*(1-smoothstep(.04,.18,crease))*rub
+			var c:=hide.lerp(copper,wear).lerp(shadow,.58*edge)
+			image.set_pixelv(tile.position+Vector2i(x,y),c.lightened(.021*grain))
 
 # One continuous piece of cloth across the whole back. The light still
 # comes from the scene. Only the gathers and the thread relief are baked.
@@ -258,7 +287,7 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0,levels:=0) -> void
 			if part==13 or (part==10 and fold==0):
 				# Elliptical belts and straps have wider highlights than tubes.
 				normal=(u*sin(a)/row[1]+v*cos(a)/row[2]).normalized()
-			if (part==10 and fold>0) or part==12 or part==40 or part==41:
+			if (part==10 and fold>0) or part==2 or part==12 or part==40 or part==41:
 				# The ripple travels around an elliptical section. Use its
 				# tangent so the weave catches light along the actual ribs.
 				var tangent:Vector3=u*cos(a)*row[1]-v*sin(a)*row[2]
@@ -315,7 +344,7 @@ func fit_cuffs() -> void:
 			var along:float=(p-elbow).dot(wrist-elbow)/elbow.distance_squared_to(wrist)
 			if along<=.14: continue
 			ids.append(i)
-			tucked.append(p.lerp(elbow.lerp(wrist,along),.83*smoothstep(.14,.43,along)))
+			tucked.append(p.lerp(elbow.lerp(wrist,along),.55*smoothstep(.14,.47,along)))
 			marks.append_array([0,0,0,0])
 	for letter in ["l","i","s","h","g","b","z","v","o"]:
 		fit.ways[StringName("12:hands-"+letter)]=[ids,tucked,marks]
@@ -465,14 +494,17 @@ func wind_shin(knee:Vector3,heel:Vector3,bone:int,hand:float) -> void:
 			skin.faces[part][level]=faces
 	# A shallow brass tack pins the crossing. Its rim shares the shin
 	# joint and disappears with the bindings on distant meshes.
-	var pin:int=fit.at.size()
 	var out:=front.rotated(axis,hand*.22)
+	skin.sections[section+2]+=fit.at.size()-first
+	stud(knee.lerp(heel,.518)+out*.112*bulk,out,axis,bone,.012)
+
+func stud(centre:Vector3,out:Vector3,axis:Vector3,bone:int,radius:float) -> void:
+	var pin:int=fit.at.size()
 	var across:=axis.cross(out)
-	var centre:=knee.lerp(heel,.518)+out*.112*bulk
 	for i in 9:
 		var rim:=across*cos(TAU*i/8)+axis*sin(TAU*i/8)
 		var crown:=i==8
-		fit.at.append(centre+(out*.006 if crown else rim*.012)*bulk)
+		fit.at.append(centre+(out*.006 if crown else rim*radius)*bulk)
 		skin.normal.append(out if crown else (out+rim).normalized())
 		skin.uv.append(pigment_uv(5,.5,.5))
 		skin.bones.append_array([bone,0,0,0])
@@ -481,20 +513,22 @@ func wind_shin(knee:Vector3,heel:Vector3,bone:int,hand:float) -> void:
 		fit.mark.append_array([0,0,0,0])
 	for i in 8:
 		skin.faces[part][0].append_array([pin+8,pin+(i+1)%8,pin+i])
-	skin.sections[section+2]+=fit.at.size()-first
+	skin.sections[section+2]+=fit.at.size()-pin
 
-# Fitted on the unposed forearm, with the elbow seam shared by the sleeve.
+func sleeve(arm:int,elbow:Vector3,wrist:Vector3) -> void:
+	tube(elbow,wrist,[[.99,.033,.034,1,0],[.955,.049,.05,1,1],
+		[.865,.055,.056,1,6],[.80,.062,.063,1,HIDE],[.41,.078,.080,1,6],
+		[.36,.082,.083,1,1],[.29,.088,.088,1,0],[.16,.09,.09,.97,1],
+		[-.14,.084,.083,.51,0]],arm,arm+1)
+
+# Fastenings belong to the bare forearm. Gauntlets remove section 2
+# entirely while the cloth in section 12 stays under the elbow.
 # Keep the silhouette and arm cuts at every distance. Only close meshes
 # carry the rolled edging, leather keepers and raised brass hardware.
 func bracer(arm:int,elbow:Vector3,wrist:Vector3,side:float) -> void:
 	var up:=(elbow-wrist).normalized()
 	var right:=Vector3.RIGHT.slide(up).normalized()
 	var front:=right.cross(up)
-	tube(elbow,wrist,[[.99,.033,.034,1,0],[.955,.049,.05,1,1],
-		[.865,.055,.056,1,6],[.80,.062,.063,1,7],[.41,.078,.080,1,6],
-		[.36,.082,.083,1,1],[.29,.088,.088,1,0],[.16,.09,.09,.97,1],
-		[-.14,.084,.083,.51,0]],arm,arm+1)
-
 	# Crease the leather inward at both ends. The bright edge is a bevel
 	# facing the light and the dark return lies under the fastener.
 	for end in 2:
@@ -506,8 +540,7 @@ func bracer(arm:int,elbow:Vector3,wrist:Vector3,side:float) -> void:
 			var radius:float=(r+step[1])*bulk
 			rows.append([elbow.lerp(wrist,t+step[0]),radius,radius,arm,arm+1,1.0,step[2]])
 		weave(rows,12,0,up,0.0,2)
-		# Mirror the closures across the body. Use the sleeve's bone order
-		# so the gauntlet fit draws the entire clasp in with the cuff.
+		# Mirror the closures across the body.
 		for angle:float in [-.55,.55,1.65,2.75]:
 			var outward:=front*cos(angle)+right*sin(angle)*side
 			var centre:=elbow.lerp(wrist,t)+outward*(r+.006)*bulk
@@ -517,8 +550,7 @@ func bracer(arm:int,elbow:Vector3,wrist:Vector3,side:float) -> void:
 					[.022,.014,.007,0,5],[.016,.009,.007,0,6],[.015,.008,.004,0,7],
 					[.001,.001,.005,0,7]],arm,frame)
 			else:
-				leatherwork(centre,0,[[.009,.009,-.002,0,4],[.009,.009,.003,0,5],
-					[.001,.001,.008,0,5]],arm,frame)
+				stud(centre,outward,up,arm+1,.009)
 
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests
@@ -561,7 +593,7 @@ func tailor() -> void:
 			if piece==11:
 				tube(joint[arm],elbow,[[1.06,.082,.081,.6,7],[.94,.09,.09,.38,1],[.72,.096,.098,.04,0],[.63,.101,.102,0,4],[.59,.102,.105,0,2],[.32,.119,.117,0,2],[0,.118,.115,0,3],[-.18,.071,.071,0,2]],arm,arm+1,3)
 			if piece==12:
-				bracer(arm,elbow,hand,1.0 if side==0 else -1.0)
+				sleeve(arm,elbow,hand)
 			if piece==30:
 				tube(joint[leg],joint[leg+1],[[.92,.083,.087,.25,12],[.74,.096,.098,0,13],[.48,.098,.103,0,12],[.2,.089,.093,0,13],[-.15,.066,.076,0,12]],leg,leg+1)
 			if piece==32:

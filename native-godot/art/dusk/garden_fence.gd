@@ -10,19 +10,23 @@ func _init() -> void:
 	var shoes: Array = []
 	var caps: Array = []
 	for side: float in [-1.0, 1.0]:
-		var x := side * 1.25
+		var x := side * 1.30
 		# Square oak posts with a flared stone foot, iron collar and copper cap.
-		stakes.append(_upright(x, 0.57, 0.14, 0.16, 0.96, 4))
-		shoes.append(_upright(x, 0.13, 0.19, 0.24, 0.26, 5))
-		bands.append(_upright(x, 0.91, 0.16, 0.16, 0.07, 4))
-		caps.append(_upright(x, 1.1, 0.038, 0.21, 0.18, 4))
+		stakes.append(_upright(x, 0.57, 0.13, 0.15, 0.96, 4))
+		shoes.append(_upright(x, 0.115, 0.17, 0.21, 0.23, 4))
+		bands.append(_upright(x, 0.965, 0.154, 0.154, 0.09, 4))
+		bands.append(_upright(x, 0.3, 0.164, 0.164, 0.045, 4))
+		caps.append(_upright(x, 1.053, 0.052, 0.195, 0.115, 4))
+		# A small diamond-shaped copper stud on the road side of each post.
+		caps.append([Kit.tube(0.039, 0.049, 0.024, 4),
+				Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(x, 0.965, 0.113))])
 		for i in range(1, 6):
 			var height := 0.78 + 0.045 * sin(i * 3.7 + side)
-			stakes.append(_upright(x + side * i * 0.39, height * 0.5, 0.036, 0.05, height, 5))
+			stakes.append(_upright(x + side * i * 0.39, height * 0.5, 0.036, 0.05, height, 4))
 	_parts = [
-		[Kit.merge(stakes), Color("704638")], [Kit.merge(shoes), Color("655663")],
-		[Kit.merge(bands), Color("42313a")], [Kit.merge(caps), Color("bd7843")],
-		[_weave(0), Color("a46a40")], [_weave(1), Color("855137")]
+		[Kit.merge(stakes), Color("412b2b")], [Kit.merge(shoes), Color("514354")],
+		[Kit.merge(bands), Color("251f2c")], [Kit.merge(caps), Color("95512c")],
+		[_weave(0), Color("71412b")], [_weave(1), Color("512f26")]
 	]
 
 
@@ -40,11 +44,13 @@ func _weave(parity: int) -> ArrayMesh:
 		for row in range(parity, 6, 2):
 			for face: float in [-1.0, 1.0]:
 				for i in 11:
-					var x := side * (1.25 + i * 0.195)
+					var x := side * (1.30 + i * 0.195)
 					var y := 0.13 + row * 0.107 + sin(i * 0.77 + side) * 0.025
-					var z := cos(i * PI / 2 + row * PI) * 0.055
+					var phase := i * PI / 2 + row * PI
+					var z := cos(phase) * 0.055
+					var slope := side * sin(phase) * 0.055 * PI / 0.39
 					for end: float in [-1.0, 1.0]:
-						strip.set_normal(Vector3(0, 0.26, face).normalized())
+						strip.set_normal(Vector3(slope * face, end * 0.17, face).normalized())
 						strip.add_vertex(Vector3(x, y + end * 0.043, z))
 					if i > 0:
 						var a := next - 2

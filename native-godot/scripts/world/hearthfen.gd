@@ -258,6 +258,7 @@ func _village() -> void:
 	Kit.block(self, Vector3(2.6, 3.6, 0.4), bell + Vector3(0, 1.8, 0))
 	# the well, the forge and the stall
 	var well := GameData.from_web(-3.6, -6)
+	preload("res://art/dusk/well_fittings.gd").place(self, well)
 	Kit.put(self, Kit.tube(1.0, 1.1, 0.9, 12), well + Vector3(0, 0.45, 0), Kit.STONE)
 	Kit.put(self, Kit.tube(0.05, 1.5, 0.9, 4), well + Vector3(0, 2.7, 0), Kit.SOOT)
 	for s: float in [-0.95, 0.95]:

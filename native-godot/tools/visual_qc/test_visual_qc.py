@@ -242,6 +242,28 @@ class ManifestCompareFindings(unittest.TestCase):
         self.assertTrue(renderer["fell_back_to_opengl"])
         self.assertIn("llvmpipe", renderer["device"])
 
+    def test_validate_recordings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = Path(tmp)
+            folder = runs / "record-demo"
+            (folder / "frames").mkdir(parents=True)
+            (folder / "sampled").mkdir()
+            for i in range(3):
+                (folder / "frames" / f"frame{i}.png").write_bytes(b"x")
+            (folder / "sampled" / "000.png").write_bytes(b"x")
+            (folder / "manifest.json").write_text(json.dumps({"recording": {
+                "exit": 0, "errors": [], "frames_written": 3,
+                "uniform_sampled_pct": 33.3}}))
+            index = {"recordings": {
+                "demo": {"frames_written": 3},
+                "loop": {"status": "blocked", "reason": "script error"}}}
+            problems, flags = qc.validate_recordings(index, runs)
+            self.assertEqual(problems, [])
+            self.assertEqual(len(flags), 2)  # uniform share + blocked
+            index["recordings"]["demo"]["frames_written"] = 99
+            problems, _ = qc.validate_recordings(index, runs)
+            self.assertEqual(len(problems), 1)
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

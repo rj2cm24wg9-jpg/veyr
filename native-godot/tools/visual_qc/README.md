@@ -108,6 +108,10 @@ python3 visual_qc.py record --target mining-caves --out ~/vqc-runs/record-mining
 # uniform_sampled_pct (lum_std in image stats) so nobody mistakes them for
 # gameplay. The mining first-loop recording stays blocked by the
 # loop_shots.gd:19 script error until its owning lane fixes it.
+python3 visual_qc.py validate-recordings baselines/recordings-2026-12-27.json \
+  --runs ~/vqc-runs
+# checks index vs run folders (exit, errors, frame files, sampled presence);
+# uniform/waiting shares and blocked recordings print as FLAGs, never hidden
 ```
 
 Uses Godot's movie writer (`--write-movie`, fixed fps) to write a PNG frame

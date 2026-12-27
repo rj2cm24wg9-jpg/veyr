@@ -763,6 +763,64 @@ def count_rows(old_folder, new_folder):
     return {"old_preset": old_preset, "new_preset": new_preset, "rows": rows}
 
 
+def validate_recordings(index, runs_dir):
+    """Check a recordings index against the run folders it claims.
+
+    Returns (problems, flags): problems fail validation (missing manifest,
+    nonzero exit, frame/sample mismatch, errors); flags are honest caveats
+    that must stay visible (uniform/waiting frames, blocked recordings).
+    """
+    problems, flags = [], []
+    runs = Path(runs_dir)
+    for name, entry in index.get("recordings", {}).items():
+        if entry.get("status") == "blocked":
+            flags.append(f"{name}: BLOCKED - {entry.get('reason', 'no reason recorded')}")
+            continue
+        folder = runs / f"record-{name}"
+        manifest_path = folder / "manifest.json"
+        if not manifest_path.exists():
+            problems.append(f"{name}: no manifest at {manifest_path}")
+            continue
+        rec = json.loads(manifest_path.read_text()).get("recording", {})
+        if rec.get("exit") != 0:
+            problems.append(f"{name}: exit {rec.get('exit')!r}, expected 0")
+        if rec.get("errors"):
+            problems.append(f"{name}: errors {rec['errors']}")
+        frames = len(list((folder / "frames").glob("*.png"))) \
+            if (folder / "frames").exists() else 0
+        if frames != rec.get("frames_written"):
+            problems.append(f"{name}: {frames} frame files, manifest says "
+                            f"{rec.get('frames_written')}")
+        if entry.get("frames_written") != rec.get("frames_written"):
+            problems.append(f"{name}: index says {entry.get('frames_written')} frames, "
+                            f"manifest says {rec.get('frames_written')}")
+        sampled = sorted((folder / "sampled").glob("*.png")) \
+            if (folder / "sampled").exists() else []
+        if not sampled:
+            problems.append(f"{name}: no sampled frames")
+        uniform = rec.get("uniform_sampled_pct")
+        if uniform is None:
+            flags.append(f"{name}: uniform/waiting share not measured "
+                         f"(recorded before lum_std); sampled frames may "
+                         f"include grey waiting frames")
+        elif uniform > 0:
+            flags.append(f"{name}: uniform/waiting sampled frames {uniform}% "
+                         f"(grey void while the shot scene waits, not gameplay)")
+    return problems, flags
+
+
+def cmd_validate_recordings(args):
+    index = json.loads(Path(args.index).read_text())
+    problems, flags = validate_recordings(index, args.runs)
+    for f in flags:
+        print(f"FLAG {f}")
+    for p in problems:
+        print(f"PROBLEM {p}")
+    n = len(index.get("recordings", {}))
+    print(f"{n} recordings checked: {len(problems)} problems, {len(flags)} flags")
+    return 1 if problems else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -845,6 +903,13 @@ def main(argv=None):
     p.add_argument("old"); p.add_argument("new")
     p.add_argument("--out")
     p.set_defaults(fn=cmd_counts)
+
+    p = sub.add_parser("validate-recordings",
+                       help="check a recordings index against its run folders")
+    p.add_argument("index")
+    p.add_argument("--runs", required=True,
+                   help="folder holding record-<name> run folders")
+    p.set_defaults(fn=cmd_validate_recordings)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

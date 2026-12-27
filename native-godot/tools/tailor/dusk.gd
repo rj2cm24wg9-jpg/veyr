@@ -552,6 +552,40 @@ func bracer(arm:int,elbow:Vector3,wrist:Vector3,side:float) -> void:
 			else:
 				stud(centre,outward,up,arm+1,.009)
 
+# The baldric disappears behind the mantle. Bring its shoulder end over
+# the fold to carry a bedroll, all on the same chest joint as the yoke.
+# Keep distant meshes unchanged and use the existing dyed cloth tiles.
+func trail_roll() -> void:
+	var centre:=Vector3(0,1.305*scale_factor,-.304*bulk)
+	var axis:=Vector3(1,.16,0).normalized()
+	var top:=Vector3(-axis.y,axis.x,0)
+	var blanket:=[]
+	# Recess the cut ends in alternating turns of wool and shadow.
+	var end:=[[.209,.001,6],[.212,.021,3],[.216,.031,6],[.212,.039,2],
+		[.22,.057,6],[.218,.063,3],[.205,.074,2],[.17,.076,2]]
+	for side:float in [-1.0,1.0]:
+		for i in end.size():
+			var k:=i if side<0 else end.size()-1-i
+			var r:Array=end[k]
+			var tone:int=end[maxi(0,k-1)][2] if side>0 else r[2]
+			blanket.append([centre+axis*side*r[0]*bulk,r[1]*bulk,r[1]*bulk,11,11,0,tone])
+	weave(blanket,12,0,axis,.035,1)
+	for side:float in [-1.0,1.0]:
+		var anchor:=centre+axis*side*.123*bulk
+		var keeper:=[]
+		for r:Array in [[-.023,.072,6],[-.02,.081,8],[-.016,.083,HIDE],
+				[.016,.083,8],[.02,.081,6],[.023,.072,6]]:
+			keeper.append([anchor+axis*r[0]*bulk,r[1]*bulk,r[1]*bulk,11,11,0,r[2]])
+		weave(keeper,12,0,axis,0,1)
+		leatherwork(anchor+Vector3.FORWARD*.081*bulk,0,[
+			[.026,.021,-.005,0,4],[.025,.02,.005,0,5],[.019,.014,.006,0,6],
+			[.018,.013,.002,0,HIDE]],10,Basis(-axis,top,Vector3.FORWARD))
+	var sling:=[]
+	for r:Array in [[.122,1.37,-.29],[.125,1.408,-.235],[.147,1.46,-.211],
+			[.151,1.49,-.164],[.141,1.505,-.117]]:
+		sling.append([Vector3(r[0]*bulk,r[1]*scale_factor,r[2]*bulk),.032*bulk,.013*bulk,11,11,0,HIDE])
+	weave(sling,8,0,Vector3(0,1,.85).normalized(),0,1)
+
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests
 	begin(10)
@@ -578,6 +612,7 @@ func tailor() -> void:
 			var c:Vector3=row[0]+Vector3.BACK*bulk*side*.013
 			tube(c,c+Vector3.BACK*side*.009,[[0,.009,.009,0,4],[1,.005,.005,0,5],[1.1,.001,.001,0,5]],row[3],row[3],0,6)
 	fall()
+	trail_roll()
 	begin(13)
 	saddlery()
 	var brooch:=Vector3(.11*bulk,1.458*scale_factor,.165*bulk)

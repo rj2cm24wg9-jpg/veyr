@@ -596,6 +596,89 @@ def cmd_findings(args):
     return 0
 
 
+# ------------------------------------------------------------------ baseline
+def baseline_index(run_folder, name, gate_pct):
+    """A small committable index of a run: identity + per-picture hashes.
+
+    Pictures themselves never enter the repo (BASELINES.md); this index is
+    what a later run is checked against when the pictures are elsewhere.
+    """
+    folder = Path(run_folder)
+    manifest_path = folder / "manifest.json"
+    if not manifest_path.exists():
+        build_manifest(folder)
+    manifest = json.loads(manifest_path.read_text())
+    suites = {}
+    for suite, info in manifest.get("suites", {}).items():
+        suites[suite] = {"renderer": info.get("renderer", {}),
+                         "counts": info.get("counts", {})}
+    return {
+        "tool": "visual_qc", "index_version": 1, "name": name,
+        "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "git": manifest.get("git", {}), "engine": manifest.get("engine", ""),
+        "preset": manifest.get("preset", ""), "gate_pct": gate_pct,
+        "suites": suites,
+        "images": {rel: {k: v[k] for k in
+                         ("width", "height", "sha256", "mean_rgb", "black_pct")
+                         if k in v}
+                   for rel, v in manifest.get("images", {}).items()},
+    }
+
+
+def cmd_baseline(args):
+    index = baseline_index(args.run, args.name, args.gate_pct)
+    out = Path(args.out or f"baselines/{args.name}.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists() and not args.force:
+        print(f"{out} exists; baselines are never overwritten "
+              f"(new name, or --force if it was never used)", file=sys.stderr)
+        return 2
+    out.write_text(json.dumps(index, indent=1) + "\n")
+    print(f"baseline index {args.name}: {len(index['images'])} pictures, "
+          f"commit {index['git'].get('commit', '')[:12]}, gate {args.gate_pct}% -> {out}")
+    return 0
+
+
+def check_index(index, run_folder):
+    """Hash-level check of a run against a baseline index (no pixel diff)."""
+    folder = Path(run_folder)
+    manifest_path = folder / "manifest.json"
+    if not manifest_path.exists():
+        build_manifest(folder)
+    manifest = json.loads(manifest_path.read_text())
+    images = manifest.get("images", {})
+    rows = {}
+    for rel, want in sorted(index["images"].items()):
+        got = images.get(rel)
+        if got is None:
+            rows[rel] = "missing"
+        elif got.get("sha256") == want.get("sha256"):
+            rows[rel] = "identical"
+        elif (got.get("width"), got.get("height")) != (want.get("width"), want.get("height")):
+            rows[rel] = "resized"
+        else:
+            rows[rel] = "changed"
+    added = sorted(set(images) - set(index["images"]))
+    return {"baseline": index["name"], "pictures": rows, "added": added,
+            "preset_match": manifest.get("preset", "") == index.get("preset", "")}
+
+
+def cmd_check_index(args):
+    index = json.loads(Path(args.index).read_text())
+    result = check_index(index, args.run)
+    counts = {}
+    for status in result["pictures"].values():
+        counts[status] = counts.get(status, 0) + 1
+    print(f"baseline {result['baseline']}: " +
+          ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) +
+          f", added {len(result['added'])}, preset match {result['preset_match']}")
+    for rel, status in result["pictures"].items():
+        if status != "identical":
+            print(f"  {status}: {rel}")
+    print("hash check only; run compare against the baseline pictures for pixel detail")
+    return 1 if counts.get("missing") or counts.get("resized") else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -645,6 +728,18 @@ def main(argv=None):
     p.add_argument("compare_json")
     p.add_argument("--out")
     p.set_defaults(fn=cmd_findings)
+
+    p = sub.add_parser("baseline", help="write a committable baseline index of a run")
+    p.add_argument("run")
+    p.add_argument("--name", required=True, help="e.g. 2026-12-27-stage-balanced")
+    p.add_argument("--gate-pct", type=float, default=2.0)
+    p.add_argument("--out")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(fn=cmd_baseline)
+
+    p = sub.add_parser("check-index", help="hash-check a run against a baseline index")
+    p.add_argument("index"); p.add_argument("run")
+    p.set_defaults(fn=cmd_check_index)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

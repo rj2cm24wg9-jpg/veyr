@@ -1,0 +1,136 @@
+{
+ "tool": "visual_qc",
+ "index_version": 1,
+ "name": "2026-12-27-stage-balanced",
+ "created_utc": "2026-12-27T16:47:14Z",
+ "git": {
+  "commit": "e009c0431005381659a5e107ec9400c0ee8713e0",
+  "branch": "infra/visual-qc",
+  "dirty": true
+ },
+ "engine": "4.8.stable.official.6b1d9928d",
+ "preset": "balanced",
+ "gate_pct": 0.5,
+ "suites": {
+  "stage": {
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  }
+ },
+ "images": {
+  "stage/10_corin_night.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "f904b6f551fa582cffbcf6ea8278652a9ea85d9d4e7d7cfb9d4bef0ecfd679e7",
+   "mean_rgb": [
+    52.8,
+    51.0,
+    61.2
+   ],
+   "black_pct": 6.44
+  },
+  "stage/1_hallam_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "17ebe734da47f5a019a21633beb692e411d1e2a316f2083e08cd64a3392226f6",
+   "mean_rgb": [
+    117.4,
+    100.4,
+    91.6
+   ],
+   "black_pct": 0.03
+  },
+  "stage/2_edric_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "b106dc35ba3d1bb7757fb1fc1f75d21e8e43f0c711eddb9d5ad308bd13f1292b",
+   "mean_rgb": [
+    110.4,
+    101.6,
+    90.2
+   ],
+   "black_pct": 1.36
+  },
+  "stage/3_aldric_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "06fc8a3112a8a82565f6daffbbc17f882e25adde93b65280b9673fae9f33c7c3",
+   "mean_rgb": [
+    111.7,
+    97.8,
+    92.8
+   ],
+   "black_pct": 1.33
+  },
+  "stage/4_corin_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "982d68728b6732d3fd09fca6a6e06d8e75729d061b036bcc282a4eb8732546c1",
+   "mean_rgb": [
+    119.5,
+    105.4,
+    99.6
+   ],
+   "black_pct": 0.23
+  },
+  "stage/5_isolde_day.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "ed1217a1a01f8b3cd3d050d21cdbb41d8b22f5815de2baa12d43a491f46c2934",
+   "mean_rgb": [
+    112.6,
+    100.1,
+    96.4
+   ],
+   "black_pct": 0.08
+  },
+  "stage/6_hallam_bronze_dusk.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "9c7672e32b539d2e949f12f28aff7342844c4d79e0d0166db96d88b522d03c40",
+   "mean_rgb": [
+    100.8,
+    72.5,
+    59.4
+   ],
+   "black_pct": 0.61
+  },
+  "stage/7_isolde_steel_guard.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "4ee42f99c2a0a96cd0e76692c09fbf253586d890b6c081d477873b55dd015db8",
+   "mean_rgb": [
+    107.1,
+    96.2,
+    92.3
+   ],
+   "black_pct": 0.85
+  },
+  "stage/8_edric_walk.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "d30ded7f70b63d3277cfc8fa9a650f3d6bee9f5c74670ea34b0755ebe21f89ab",
+   "mean_rgb": [
+    111.8,
+    102.1,
+    91.4
+   ],
+   "black_pct": 0.91
+  },
+  "stage/9_hallam_swing.png": {
+   "width": 900,
+   "height": 1200,
+   "sha256": "ff6059b953e3b46ca52f116356129bcfc9c9e9c832a9fa4554ff47c9385270ee",
+   "mean_rgb": [
+    111.8,
+    95.6,
+    87.4
+   ],
+   "black_pct": 0.1
+  }
+ }
+}

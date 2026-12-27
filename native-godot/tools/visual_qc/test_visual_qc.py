@@ -177,6 +177,22 @@ class ManifestCompareFindings(unittest.TestCase):
             self.assertEqual([f["picture"] for f in findings], ["world/1_hearthfen.png"])
             self.assertEqual(findings[0]["status"], "open")
 
+    def test_baseline_index_and_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = Path(d) / "run"
+            (run / "world").mkdir(parents=True)
+            qc.write_png(run / "world" / "a.png", 4, 4, solid(4, 4, (10, 20, 30)))
+            index = qc.baseline_index(run, "test-base", 5.0)
+            self.assertEqual(index["name"], "test-base")
+            self.assertEqual(index["gate_pct"], 5.0)
+            self.assertIn("sha256", index["images"]["world/a.png"])
+            result = qc.check_index(index, run)
+            self.assertEqual(result["pictures"]["world/a.png"], "identical")
+            qc.write_png(run / "world" / "a.png", 4, 4, solid(4, 4, (200, 20, 30)))
+            qc.build_manifest(run)
+            result = qc.check_index(index, run)
+            self.assertEqual(result["pictures"]["world/a.png"], "changed")
+
     def test_catalog_scenes_exist(self):
         catalog = qc.load_catalog()
         names = [s["name"] for s in catalog["suites"]]

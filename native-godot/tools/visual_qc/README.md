@@ -56,9 +56,13 @@ share ran 0.0–4.1% (mean delta 0.05–4.1). The world is alive between capture
 text, shadow/time drift under slow software rendering — so a 2% gate fails on
 identical code. Mask the speed overlay (`--mask 940,0,340,320` at 1280x720)
 and treat ~5% as the world suite's noise gate until shot scenes freeze time
-and animation; tighter gates suit still scenes (hero/stage). Always read the
-heatmaps: noise is scattered edges and overlay text, a real regression is a
-coherent region.
+and animation; tighter gates suit still scenes (hero/stage). Measured the
+same day, the stage suite's still poses re-capture at 0.03–0.29% changed
+(walk pose 2.3%, animation phase), so 0.5% is its honest gate. Always read
+the heatmaps: noise is scattered edges and overlay text, a real regression
+is a coherent region. Baseline naming, matching rules and gates:
+`BASELINES.md`; `baseline` writes a committable index, `check-index`
+hash-checks a run against one.
 
 Each run folder holds one subfolder per suite, a `<suite>.log`, `manifest.json`
 (commit, branch, engine, preset, per-picture size/sha256/mean colour/black %,

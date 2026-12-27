@@ -247,7 +247,7 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 		var row:Array=rows[j]
 		for i in n:
 			var a:=TAU*i/n
-			var pleat:=1.0+fold*cos(6*a+0.17*j)
+			var pleat:=1.0 if part==40 else 1.0+fold*cos(6*a+0.17*j)
 			var radial:Vector3=u*sin(a)*row[1]+v*cos(a)*row[2]
 			var p:Vector3=row[0]+pleat*radial
 			if part==41 and j>=3:
@@ -435,10 +435,13 @@ func wind_shin(knee:Vector3,heel:Vector3,bone:int,hand:float) -> void:
 			var out:=right*sin(a)+front*cos(a)
 			var slope:=(right*cos(a)-front*sin(a))*turn*hand
 			for edge:float in [-1.0,0.0,1.0]:
-				var h:=lerpf(.693,.338,t)-.022*edge
-				var rise:=clampf((.70-h)/.39,0,1)
-				var loft:=.004+.003*turn+.002*(1-absf(edge))
-				var radial:=right*sin(a)*lerpf(.081,.105,rise)+front*cos(a)*lerpf(.088,.111,rise)
+				var h:=lerpf(.716,.32,t)-.021*edge
+				var rise:=clampf((.68-h)/.32,0,1)
+				# Allow for the chords of the 18-segment winding. Recess
+				# the ends into the welt instead of leaving a floating edge.
+				var tuck:=1.0-smoothstep(0,.07,minf(t,1-t))
+				var loft:=.006+.002*turn+.002*(1-absf(edge))-.017*tuck
+				var radial:=right*sin(a)*lerpf(.086,.1,rise)+front*cos(a)*lerpf(.093,.107,rise)
 				fit.at.append(knee.lerp(heel,h)+(radial+out*loft)*bulk)
 				skin.normal.append((out+(axis-.22*slope)*.48*edge).normalized())
 				skin.uv.append(pigment_uv(8 if turn>0 else 7,t,.5+.45*edge))
@@ -460,6 +463,24 @@ func wind_shin(knee:Vector3,heel:Vector3,bone:int,hand:float) -> void:
 						r=tmp
 					faces.append_array([l,l+stride,r,r,l+stride,r+stride])
 			skin.faces[part][level]=faces
+	# A shallow brass tack pins the crossing. Its rim shares the shin
+	# joint and disappears with the bindings on distant meshes.
+	var pin:int=fit.at.size()
+	var out:=front.rotated(axis,hand*.22)
+	var across:=axis.cross(out)
+	var centre:=knee.lerp(heel,.518)+out*.112*bulk
+	for i in 9:
+		var rim:=across*cos(TAU*i/8)+axis*sin(TAU*i/8)
+		var crown:=i==8
+		fit.at.append(centre+(out*.006 if crown else rim*.012)*bulk)
+		skin.normal.append(out if crown else (out+rim).normalized())
+		skin.uv.append(pigment_uv(5,.5,.5))
+		skin.bones.append_array([bone,0,0,0])
+		skin.weights.append_array([1,0,0,0])
+		skin.kind.append_array([0,0,0,0])
+		fit.mark.append_array([0,0,0,0])
+	for i in 8:
+		skin.faces[part][0].append_array([pin+8,pin+(i+1)%8,pin+i])
 	skin.sections[section+2]+=fit.at.size()-first
 
 func tailor() -> void:

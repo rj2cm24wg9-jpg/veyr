@@ -1,0 +1,607 @@
+#!/usr/bin/env python3
+"""Automated visual QC for Veyrmarch (Godot, Xbox first).
+
+Capture repeatable pictures/recordings of the real game with the existing shot
+scenes, describe them in a manifest, and compare two runs picture by picture.
+
+Offline software rendering (xvfb + lavapipe) gives pictures and draw/triangle
+COUNTS only. Its timings are never performance; real-time frame rate is judged
+on a named console/GPU, separately.
+
+Stdlib only, so it runs anywhere python3 does (CI included). PNG support is
+8/16-bit grey, grey+alpha, RGB, RGBA, palette, non-interlaced: what Godot's
+save_png and --write-movie produce.
+
+  visual_qc.py list
+  visual_qc.py capture --out DIR [--suite world,fight] [--category combat]
+                       [--preset performance|balanced|quality] [--shots-json F]
+  visual_qc.py record  --out DIR --scene res://tests/fight/shots/fight_shots.tscn
+                       [--frames 600] [--fps 30] [--sample-every 30] [-- args...]
+  visual_qc.py manifest DIR          # (re)build manifest.json + contact sheet
+  visual_qc.py compare OLD NEW [--out DIR] [--max-changed-pct 2.0]
+                       [--fail-on-added] [--fail-on-removed] [--fail-on-black]
+  visual_qc.py findings COMPARE_JSON [--out findings.json]
+"""
+import argparse
+import hashlib
+import html
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+NATIVE = HERE.parents[1]          # native-godot/
+ROOT = NATIVE.parent              # repo root
+CATALOG = HERE / "catalog.json"
+BLACK_LUM = 8                     # luminance below this counts as black
+CHANGE_DELTA = 16                 # per-channel delta that counts as changed
+
+
+# ---------------------------------------------------------------- PNG codec
+def read_png(path):
+    """Return (width, height, rgb_bytes). Raises ValueError on unsupported PNGs."""
+    data = Path(path).read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{path}: not a PNG")
+    pos, idat, plte, trns = 8, b"", None, None
+    width = height = depth = ctype = interlace = None
+    while pos < len(data):
+        (length,) = struct.unpack(">I", data[pos:pos + 4])
+        kind, chunk = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if kind == b"IHDR":
+            width, height, depth, ctype, _c, _f, interlace = struct.unpack(">IIBBBBB", chunk)
+        elif kind == b"PLTE":
+            plte = chunk
+        elif kind == b"tRNS":
+            trns = chunk
+        elif kind == b"IDAT":
+            idat += chunk
+        elif kind == b"IEND":
+            break
+    if interlace:
+        raise ValueError(f"{path}: interlaced PNG not supported")
+    if depth not in (8, 16):
+        raise ValueError(f"{path}: bit depth {depth} not supported")
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(ctype)
+    if channels is None:
+        raise ValueError(f"{path}: colour type {ctype} not supported")
+    raw = zlib.decompress(idat)
+    step = channels * (depth // 8)
+    stride = width * step
+    out = bytearray(height * stride)
+    prev = bytearray(stride)
+    p = 0
+    for y in range(height):
+        filt = raw[p]; p += 1
+        line = bytearray(raw[p:p + stride]); p += stride
+        if filt == 1:
+            for i in range(step, stride):
+                line[i] = (line[i] + line[i - step]) & 0xFF
+        elif filt == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 0xFF
+        elif filt == 3:
+            for i in range(stride):
+                left = line[i - step] if i >= step else 0
+                line[i] = (line[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif filt == 4:
+            for i in range(stride):
+                a = line[i - step] if i >= step else 0
+                b = prev[i]
+                c = prev[i - step] if i >= step else 0
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                pred = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                line[i] = (line[i] + pred) & 0xFF
+        elif filt != 0:
+            raise ValueError(f"{path}: bad PNG filter {filt}")
+        out[y * stride:(y + 1) * stride] = line
+        prev = line
+    if depth == 16:  # keep the high byte of each sample
+        out = bytearray(out[0::2])
+        step = channels
+    rgb = bytearray(width * height * 3)
+    if ctype == 2:
+        rgb[:] = out
+    elif ctype == 6:
+        for i in range(width * height):
+            rgb[i * 3:i * 3 + 3] = out[i * 4:i * 4 + 3]
+    elif ctype == 0:
+        for i in range(width * height):
+            rgb[i * 3:i * 3 + 3] = bytes((out[i],)) * 3
+    elif ctype == 4:
+        for i in range(width * height):
+            rgb[i * 3:i * 3 + 3] = bytes((out[i * 2],)) * 3
+    elif ctype == 3:
+        if plte is None:
+            raise ValueError(f"{path}: palette PNG without PLTE")
+        for i in range(width * height):
+            j = out[i] * 3
+            rgb[i * 3:i * 3 + 3] = plte[j:j + 3]
+    return width, height, bytes(rgb)
+
+
+def write_png(path, width, height, rgb):
+    def chunk(kind, payload):
+        c = struct.pack(">I", len(payload)) + kind + payload
+        return c + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+    stride = width * 3
+    raw = b"".join(b"\x00" + rgb[y * stride:(y + 1) * stride] for y in range(height))
+    Path(path).write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 6))
+        + chunk(b"IEND", b""))
+
+
+# ------------------------------------------------------------------ analysis
+def image_stats(path):
+    width, height, rgb = read_png(path)
+    n = width * height
+    sr = sg = sb = black = white = 0
+    for i in range(0, len(rgb), 3):
+        r, g, b = rgb[i], rgb[i + 1], rgb[i + 2]
+        sr += r; sg += g; sb += b
+        lum = (r * 299 + g * 587 + b * 114) // 1000
+        if lum < BLACK_LUM:
+            black += 1
+        elif lum > 247:
+            white += 1
+    return {
+        "width": width, "height": height,
+        "bytes": Path(path).stat().st_size,
+        "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+        "mean_rgb": [round(sr / n, 1), round(sg / n, 1), round(sb / n, 1)],
+        "black_pct": round(100.0 * black / n, 2),
+        "white_pct": round(100.0 * white / n, 2),
+    }
+
+
+def diff_images(old_path, new_path, heatmap_path=None):
+    """Pixel difference between two PNGs. Returns a JSON-able dict."""
+    ow, oh, orgb = read_png(old_path)
+    nw, nh, nrgb = read_png(new_path)
+    if (ow, oh) != (nw, nh):
+        return {"status": "resized", "old_size": [ow, oh], "new_size": [nw, nh]}
+    n = ow * oh
+    total = changed = peak = 0
+    heat = bytearray(n * 3) if heatmap_path else None
+    for i in range(n):
+        j = i * 3
+        d = max(abs(orgb[j] - nrgb[j]), abs(orgb[j + 1] - nrgb[j + 1]),
+                abs(orgb[j + 2] - nrgb[j + 2]))
+        total += d
+        if d > peak:
+            peak = d
+        if d > CHANGE_DELTA:
+            changed += 1
+        if heat is not None:
+            v = min(255, d * 4)
+            heat[j:j + 3] = bytes((v, v // 3, 0))
+    if heatmap_path:
+        write_png(heatmap_path, ow, oh, bytes(heat))
+    pct = round(100.0 * changed / n, 3)
+    return {
+        "status": "identical" if peak == 0 else "changed",
+        "mean_abs_delta": round(total / n, 3),
+        "changed_pct": pct,
+        "max_delta": peak,
+    }
+
+
+def png_files(folder):
+    folder = Path(folder)
+    return sorted(p.relative_to(folder).as_posix()
+                  for p in folder.rglob("*.png") if p.is_file())
+
+
+def git_info():
+    def run(*args):
+        try:
+            return subprocess.run(["git", "-C", str(ROOT), *args],
+                                  capture_output=True, text=True, timeout=20).stdout.strip()
+        except Exception:
+            return ""
+    return {"commit": run("rev-parse", "HEAD"), "branch": run("branch", "--show-current"),
+            "dirty": bool(run("status", "--porcelain"))}
+
+
+def build_manifest(folder, extra=None):
+    folder = Path(folder)
+    images = {}
+    for rel in png_files(folder):
+        if rel.startswith(("diff/", "frames/")):
+            continue  # recording frames are counted, sampled frames are pictured
+        try:
+            images[rel] = image_stats(folder / rel)
+        except ValueError as exc:
+            images[rel] = {"error": str(exc)}
+    manifest = {
+        "tool": "visual_qc", "version": 1,
+        "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "git": git_info(),
+        "note": "offline software render: pictures and counts only, timings are not performance",
+        "images": images,
+    }
+    if extra:
+        manifest.update(extra)
+    (folder / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
+    write_contact_sheet(folder, manifest)
+    return manifest
+
+
+def write_contact_sheet(folder, manifest):
+    folder = Path(folder)
+    cards = []
+    for rel, st in sorted(manifest["images"].items()):
+        meta = "error" if "error" in st else (
+            f"{st['width']}x{st['height']} · black {st['black_pct']}% · "
+            f"mean {st['mean_rgb']}")
+        flag = ' class="bad"' if st.get("black_pct", 0) > 98 else ""
+        cards.append(f'<figure{flag}><img loading="lazy" src="{html.escape(rel)}">'
+                     f"<figcaption>{html.escape(rel)}<br>{html.escape(meta)}</figcaption></figure>")
+    git = manifest.get("git", {})
+    page = ("<!doctype html><meta charset=utf-8><title>Visual QC contact sheet</title>"
+            "<style>body{font:14px system-ui;background:#17130f;color:#e8ddc9}"
+            ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}"
+            "figure{margin:0}img{width:100%;display:block;background:#000}"
+            ".bad{outline:3px solid #c0392b}figcaption{padding:4px 2px;color:#b8a888}</style>"
+            f"<h1>Visual QC — {html.escape(str(git.get('branch','')))} "
+            f"{html.escape(str(git.get('commit',''))[:12])}</h1>"
+            f"<p>{html.escape(manifest.get('created_utc',''))} · {len(cards)} pictures · "
+            "offline render, counts only, not performance</p>"
+            f"<div class=grid>{''.join(cards)}</div>")
+    (folder / "contact-sheet.html").write_text(page)
+
+
+# ------------------------------------------------------------------- capture
+def load_catalog():
+    return json.loads(CATALOG.read_text())
+
+
+def godot_binary(explicit=None):
+    if explicit:
+        return explicit
+    if os.environ.get("GODOT"):
+        return os.environ["GODOT"]
+    out = subprocess.run([str(NATIVE / "tools" / "engine.sh")],
+                         capture_output=True, text=True, check=True)
+    return out.stdout.strip()
+
+
+def run_godot(godot, scene, user_args, timeout, fixed_fps=None, resolution=None,
+              movie=None, quit_after=None):
+    cmd = []
+    if not os.environ.get("DISPLAY"):
+        cmd += ["xvfb-run", "-a"]
+    cmd += [godot, "--path", str(NATIVE)]
+    if fixed_fps:
+        cmd += ["--fixed-fps", str(fixed_fps)]
+    if resolution:
+        cmd += ["--resolution", resolution]
+    if movie:
+        cmd += ["--write-movie", str(movie), "--disable-vsync"]
+    if quit_after:
+        cmd += ["--quit-after", str(quit_after)]
+    cmd += [scene, "--", *user_args]
+    env = dict(os.environ)
+    with tempfile.TemporaryDirectory(prefix="visual-qc-user-") as data:
+        env["XDG_DATA_HOME"] = data
+        started = time.time()
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  timeout=timeout, env=env)
+            return {"cmd": cmd, "exit": proc.returncode,
+                    "seconds": round(time.time() - started, 1),
+                    "log": proc.stdout + proc.stderr}
+        except subprocess.TimeoutExpired as exc:
+            log = (exc.stdout or b"").decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            return {"cmd": cmd, "exit": "timeout",
+                    "seconds": round(time.time() - started, 1), "log": log}
+
+
+# Exact engine lines an offline xvfb/software-render run always prints while
+# still producing correct pictures (proven 27 Dec 2026: Vulkan surface missing
+# under xvfb, so it falls back to OpenGL 3 on llvmpipe; no audio device).
+# They are recorded as warnings, never silently dropped. SCRIPT ERROR and
+# Parse Error always fail, as does any other ERROR line.
+BENIGN_OFFLINE = (
+    "ERROR: Required Vulkan instance extension VK_KHR_surface not found.",
+    'ERROR: Condition "err != OK" is true. Returning: err',
+    'ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN',
+)
+# exit-time resource leaks on a scene that quit itself (count varies);
+# recorded as warnings so a growing leak is still visible in manifests
+BENIGN_SUFFIXES = (" resources still in use at exit (run with --verbose for details).",)
+
+
+def classify_log(log):
+    errors, warnings = [], []
+    for line in log.splitlines():
+        if "SCRIPT ERROR" in line or "Parse Error" in line:
+            errors.append(line)
+        elif line.startswith("ERROR"):
+            benign = line.strip() in BENIGN_OFFLINE or line.strip().endswith(BENIGN_SUFFIXES)
+            (warnings if benign else errors).append(line)
+        elif line.startswith("WARNING"):
+            warnings.append(line)
+    return errors, warnings
+
+
+def parse_renderer(log):
+    """Which renderer actually drew the pictures (never assume Forward+)."""
+    m = re.search(r"OpenGL API .*|Vulkan API .*", log)
+    device = re.search(r"(llvmpipe[^\n;]*|lavapipe[^\n;]*)", log)
+    return {"api": m.group(0).strip() if m else "unknown",
+            "device": device.group(1).strip() if device else "unknown",
+            "fell_back_to_opengl": "switching to OpenGL" in log}
+
+
+DRAW_LINE = re.compile(r"(\S+), (\w+): seen (\d+) draw calls (\d+) triangles, "
+                       r"shadows (\d+) draw calls (\d+) triangles, HUD (\d+) draw calls, nodes (\d+)")
+
+
+def parse_counts(log):
+    counts = {}
+    for m in DRAW_LINE.finditer(log):
+        counts[m.group(1)] = {
+            "preset": m.group(2), "draw_calls": int(m.group(3)),
+            "triangles": int(m.group(4)), "shadow_draw_calls": int(m.group(5)),
+            "shadow_triangles": int(m.group(6)), "hud_draw_calls": int(m.group(7)),
+            "nodes": int(m.group(8))}
+    return counts
+
+
+def cmd_capture(args):
+    catalog = load_catalog()
+    suites = catalog["suites"]
+    if args.suite:
+        wanted = set(args.suite.split(","))
+        suites = [s for s in suites if s["name"] in wanted]
+        missing = wanted - {s["name"] for s in suites}
+        if missing:
+            print(f"unknown suite(s): {', '.join(sorted(missing))}", file=sys.stderr)
+            return 2
+    if args.category:
+        suites = [s for s in suites if s["category"] == args.category]
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    godot = godot_binary(args.godot)
+    version = subprocess.run([godot, "--version"], capture_output=True, text=True).stdout.strip()
+    results, failures = {}, 0
+    for suite in suites:
+        if suite.get("needs_file") and not args.shots_json:
+            print(f"skip {suite['name']}: needs --shots-json")
+            results[suite["name"]] = {"skipped": "needs --shots-json"}
+            continue
+        folder = out / suite["name"]
+        folder.mkdir(exist_ok=True)
+        user_args = [str(folder)] + [
+            a.replace("{preset}", args.preset).replace(
+                "{shots_json}", str(Path(args.shots_json).resolve()) if args.shots_json else "")
+            for a in suite["args"]]
+        print(f"capture {suite['name']} ({suite['category']}) ...", flush=True)
+        res = run_godot(godot, suite["scene"], user_args, suite["timeout"],
+                        fixed_fps=suite.get("fixed_fps"),
+                        resolution=suite.get("resolution"))
+        (out / f"{suite['name']}.log").write_text(res["log"])
+        shots = png_files(folder)
+        errors, warnings = classify_log(res["log"])
+        ok = res["exit"] == 0 and shots and not errors
+        failures += 0 if ok else 1
+        results[suite["name"]] = {
+            "category": suite["category"], "scene": suite["scene"],
+            "exit": res["exit"], "seconds_offline": res["seconds"],
+            "pictures": len(shots), "errors": errors[:10],
+            "warnings": warnings[:10], "renderer": parse_renderer(res["log"]),
+            "counts": parse_counts(res["log"])}
+        print(f"  {'ok' if ok else 'FAILED'}: {len(shots)} pictures, exit {res['exit']}"
+              f"{', ' + errors[0] if errors else ''}")
+    manifest = build_manifest(out, {"engine": version, "preset": args.preset,
+                                    "suites": results})
+    black = [r for r, s in manifest["images"].items() if s.get("black_pct", 0) > 98]
+    print(f"{len(manifest['images'])} pictures, manifest + contact sheet in {out}")
+    if black:
+        print(f"WARNING near-black: {', '.join(black)}")
+    return 1 if failures else 0
+
+
+def cmd_record(args):
+    out = Path(args.out).resolve()
+    frames = out / "frames"
+    frames.mkdir(parents=True, exist_ok=True)
+    godot = godot_binary(args.godot)
+    version = subprocess.run([godot, "--version"], capture_output=True, text=True).stdout.strip()
+    # Godot numbers PNG movie frames from the given name: frame00000000.png ...
+    movie = frames / "frame.png"
+    user_args = [str(out)] + list(args.scene_args or [])
+    res = run_godot(godot, args.scene, user_args, args.timeout,
+                    fixed_fps=args.fps, resolution=args.resolution,
+                    movie=movie, quit_after=args.frames)
+    (out / "record.log").write_text(res["log"])
+    shot = sorted(frames.glob("*.png"))
+    sampled = out / "sampled"
+    sampled.mkdir(exist_ok=True)
+    picks = shot[::max(1, args.sample_every)]
+    if shot and shot[-1] not in picks:
+        picks.append(shot[-1])
+    for i, frame in enumerate(picks):
+        (sampled / f"{i:03d}_{frame.name}").write_bytes(frame.read_bytes())
+    manifest = build_manifest(out, {
+        "engine": version, "recording": {
+            "scene": args.scene, "fps": args.fps, "frames_written": len(shot),
+            "sampled_every": args.sample_every, "exit": res["exit"],
+            "renderer": parse_renderer(res["log"]),
+            "errors": classify_log(res["log"])[0][:10],
+            "seconds_offline": res["seconds"]}})
+    print(f"{len(shot)} frames, {len(picks)} sampled, exit {res['exit']}, "
+          f"{len(manifest['images'])} pictures in manifest: {out}")
+    return 0 if res["exit"] == 0 and shot else 1
+
+
+# ------------------------------------------------------------------- compare
+def cmd_compare(args):
+    old, new = Path(args.old).resolve(), Path(args.new).resolve()
+    out = Path(args.out).resolve() if args.out else new / "compare"
+    (out / "diff").mkdir(parents=True, exist_ok=True)
+    old_files, new_files = set(png_files(old)), set(png_files(new))
+    # a run's own compare output is not part of the run
+    old_files = {f for f in old_files if not f.startswith(("compare/", "diff/"))}
+    new_files = {f for f in new_files if not f.startswith(("compare/", "diff/"))}
+    rows, summary = {}, {"identical": 0, "changed": 0, "resized": 0,
+                         "added": sorted(new_files - old_files),
+                         "removed": sorted(old_files - new_files)}
+    for rel in sorted(old_files & new_files):
+        heat = out / "diff" / rel
+        heat.parent.mkdir(parents=True, exist_ok=True)
+        row = diff_images(old / rel, new / rel, heat)
+        if row["status"] == "identical":
+            heat.unlink(missing_ok=True)
+        rows[rel] = row
+        summary[row["status"]] += 1
+    black = []
+    for rel in sorted(new_files):
+        try:
+            if image_stats(new / rel)["black_pct"] > 98:
+                black.append(rel)
+        except ValueError:
+            pass
+    report = {"old": str(old), "new": str(new), "summary": summary,
+              "near_black_new": black, "pictures": rows}
+    (out / "compare.json").write_text(json.dumps(report, indent=1) + "\n")
+    write_compare_html(out, old, new, report)
+    over = {r: v["changed_pct"] for r, v in rows.items()
+            if v.get("changed_pct", 0) > args.max_changed_pct}
+    print(f"identical {summary['identical']}, changed {summary['changed']}, "
+          f"resized {summary['resized']}, added {len(summary['added'])}, "
+          f"removed {len(summary['removed'])}, near-black {len(black)}")
+    for rel, pct in sorted(over.items(), key=lambda kv: -kv[1]):
+        print(f"  over {args.max_changed_pct}%: {rel} {pct}% pixels changed")
+    print(f"report: {out / 'compare.html'}")
+    failed = bool(over) or summary["resized"] > 0
+    failed |= bool(summary["added"]) and args.fail_on_added
+    failed |= bool(summary["removed"]) and args.fail_on_removed
+    failed |= bool(black) and args.fail_on_black
+    return 1 if failed else 0
+
+
+def write_compare_html(out, old, new, report):
+    def rel_link(base, rel):
+        return html.escape(os.path.relpath(base / rel, out))
+    cards = []
+    order = sorted(report["pictures"].items(),
+                   key=lambda kv: -kv[1].get("changed_pct", 0))
+    for rel, row in order:
+        if row["status"] == "identical":
+            continue
+        heat = f'<img loading="lazy" src="{rel_link(out, "diff/" + rel)}">' \
+            if row["status"] == "changed" else ""
+        cards.append(
+            f"<section><h2>{html.escape(rel)} — {html.escape(json.dumps(row))}</h2>"
+            f'<div class=row><figure><img loading="lazy" src="{rel_link(old, rel)}">'
+            f"<figcaption>before</figcaption></figure>"
+            f'<figure><img loading="lazy" src="{rel_link(new, rel)}">'
+            f"<figcaption>after</figcaption></figure>"
+            f"<figure>{heat}<figcaption>difference x4</figcaption></figure></div></section>")
+    s = report["summary"]
+    page = ("<!doctype html><meta charset=utf-8><title>Visual QC compare</title>"
+            "<style>body{font:14px system-ui;background:#17130f;color:#e8ddc9}"
+            ".row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}"
+            "figure{margin:0}img{width:100%;display:block;background:#000}"
+            "figcaption{color:#b8a888;padding:3px}</style>"
+            f"<h1>Before / after / difference</h1><p>identical {s['identical']} · "
+            f"changed {s['changed']} · resized {s['resized']} · "
+            f"added {len(s['added'])} · removed {len(s['removed'])} · "
+            f"near-black {len(report['near_black_new'])}</p>"
+            + "".join(cards))
+    (out / "compare.html").write_text(page)
+
+
+def cmd_findings(args):
+    report = json.loads(Path(args.compare_json).read_text())
+    findings = []
+    for rel, row in sorted(report["pictures"].items()):
+        if row["status"] == "identical":
+            continue
+        findings.append({
+            "picture": rel, "change": row, "verdict": "unreviewed",
+            "category": "", "severity": "", "what_is_wrong": "",
+            "correction": "", "owner_lane": "", "verify_with": rel,
+            "status": "open"})
+    for rel in report["summary"]["removed"]:
+        findings.append({"picture": rel, "change": {"status": "removed"},
+                         "verdict": "unreviewed", "category": "", "severity": "",
+                         "what_is_wrong": "", "correction": "", "owner_lane": "",
+                         "verify_with": rel, "status": "open"})
+    out = Path(args.out or "findings.json")
+    out.write_text(json.dumps({"findings": findings}, indent=1) + "\n")
+    print(f"{len(findings)} finding(s) to review -> {out}")
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list", help="list catalogue suites and known gaps")
+
+    p = sub.add_parser("capture", help="run shot suites into a run folder")
+    p.add_argument("--out", required=True)
+    p.add_argument("--suite", help="comma-separated suite names (default: all)")
+    p.add_argument("--category")
+    p.add_argument("--preset", default="balanced",
+                   choices=["performance", "balanced", "quality"])
+    p.add_argument("--shots-json", help="shots.json for hero/stage suites")
+    p.add_argument("--godot")
+    p.set_defaults(fn=cmd_capture)
+
+    p = sub.add_parser("record", help="record a scene as a PNG frame sequence")
+    p.add_argument("--out", required=True)
+    p.add_argument("--scene", required=True)
+    p.add_argument("--frames", type=int, default=600)
+    p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--sample-every", type=int, default=30)
+    p.add_argument("--resolution")
+    p.add_argument("--timeout", type=int, default=1200)
+    p.add_argument("--godot")
+    p.add_argument("scene_args", nargs="*", help="extra user args after --")
+    p.set_defaults(fn=cmd_record)
+
+    p = sub.add_parser("manifest", help="(re)build manifest + contact sheet")
+    p.add_argument("folder")
+    p.set_defaults(fn=lambda a: (build_manifest(a.folder),
+                                 print(f"manifest in {a.folder}"), 0)[2])
+
+    p = sub.add_parser("compare", help="compare two run folders picture by picture")
+    p.add_argument("old"); p.add_argument("new")
+    p.add_argument("--out")
+    p.add_argument("--max-changed-pct", type=float, default=2.0)
+    p.add_argument("--fail-on-added", action="store_true")
+    p.add_argument("--fail-on-removed", action="store_true")
+    p.add_argument("--fail-on-black", action="store_true")
+    p.set_defaults(fn=cmd_compare)
+
+    p = sub.add_parser("findings", help="scaffold correction findings from a compare")
+    p.add_argument("compare_json")
+    p.add_argument("--out")
+    p.set_defaults(fn=cmd_findings)
+
+    args = ap.parse_args(argv)
+    if args.cmd == "list":
+        catalog = load_catalog()
+        for s in catalog["suites"]:
+            print(f"{s['name']:<15} {s['category']:<12} {s['scene']}  — {s['covers']}")
+        for gap in catalog["gaps"]:
+            print(f"GAP: {gap}")
+        return 0
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

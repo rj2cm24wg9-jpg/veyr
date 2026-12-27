@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Tests for visual_qc.py. Stdlib only: python3 -m unittest test_visual_qc -v
+(run from this folder). Synthetic PNGs only; the real capture is proven by
+running the tool on a shot suite, not here."""
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import visual_qc as qc
+
+
+def solid(w, h, rgb):
+    return bytes(rgb) * (w * h)
+
+
+def write_rgba(path, w, h, rgba, filt=0):
+    """Write an RGBA PNG with a chosen filter on every row (codec exercise)."""
+    stride = w * 4
+    rows, prev = [], bytes(stride)
+    for _ in range(h):
+        line = bytearray(bytes(rgba) * w)
+        enc = bytearray(line)
+        if filt == 1:
+            for i in range(stride - 1, 3, -1):
+                enc[i] = (line[i] - line[i - 4]) & 0xFF
+        elif filt == 2:
+            for i in range(stride):
+                enc[i] = (line[i] - prev[i]) & 0xFF
+        elif filt == 3:
+            for i in range(stride):
+                left = line[i - 4] if i >= 4 else 0
+                enc[i] = (line[i] - ((left + prev[i]) >> 1)) & 0xFF
+        elif filt == 4:
+            for i in range(stride):
+                a = line[i - 4] if i >= 4 else 0
+                b, c = prev[i], (prev[i - 4] if i >= 4 else 0)
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                pred = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                enc[i] = (line[i] - pred) & 0xFF
+        rows.append(bytes([filt]) + bytes(enc))
+        prev = bytes(line)
+
+    def chunk(kind, payload):
+        return (struct.pack(">I", len(payload)) + kind + payload
+                + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF))
+    Path(path).write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"".join(rows)))
+        + chunk(b"IEND", b""))
+
+
+class Codec(unittest.TestCase):
+    def test_roundtrip_rgb(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "a.png"
+            qc.write_png(p, 4, 3, solid(4, 3, (10, 20, 30)))
+            self.assertEqual(qc.read_png(p), (4, 3, solid(4, 3, (10, 20, 30))))
+
+    def test_all_filters_rgba(self):
+        with tempfile.TemporaryDirectory() as d:
+            for filt in range(5):
+                p = Path(d) / f"f{filt}.png"
+                write_rgba(p, 7, 5, (200, 100, 50, 255), filt)
+                self.assertEqual(qc.read_png(p)[2], solid(7, 5, (200, 100, 50)),
+                                 f"filter {filt}")
+
+    def test_not_a_png(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.png"
+            p.write_bytes(b"nope")
+            with self.assertRaises(ValueError):
+                qc.read_png(p)
+
+
+class StatsAndDiff(unittest.TestCase):
+    def test_black_and_mean(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "black.png"
+            qc.write_png(p, 10, 10, solid(10, 10, (0, 0, 0)))
+            st = qc.image_stats(p)
+            self.assertEqual(st["black_pct"], 100.0)
+            self.assertEqual(st["mean_rgb"], [0.0, 0.0, 0.0])
+
+    def test_identical_and_changed(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b, heat = Path(d) / "a.png", Path(d) / "b.png", Path(d) / "h.png"
+            qc.write_png(a, 10, 10, solid(10, 10, (100, 100, 100)))
+            qc.write_png(b, 10, 10, solid(10, 10, (100, 100, 100)))
+            self.assertEqual(qc.diff_images(a, b)["status"], "identical")
+            rgb = bytearray(solid(10, 10, (100, 100, 100)))
+            rgb[0:30] = solid(10, 1, (255, 100, 100))  # top row: 10% of pixels
+            qc.write_png(b, 10, 10, bytes(rgb))
+            row = qc.diff_images(a, b, heat)
+            self.assertEqual(row["status"], "changed")
+            self.assertEqual(row["changed_pct"], 10.0)
+            self.assertEqual(row["max_delta"], 155)
+            self.assertTrue(heat.exists())
+
+    def test_resized(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.png", Path(d) / "b.png"
+            qc.write_png(a, 4, 4, solid(4, 4, (1, 2, 3)))
+            qc.write_png(b, 8, 4, solid(8, 4, (1, 2, 3)))
+            self.assertEqual(qc.diff_images(a, b)["status"], "resized")
+
+
+class ManifestCompareFindings(unittest.TestCase):
+    def make_run(self, folder, colour):
+        (folder / "world").mkdir(parents=True)
+        qc.write_png(folder / "world" / "1_hearthfen.png", 8, 8, solid(8, 8, colour))
+        qc.write_png(folder / "world" / "2_hill.png", 8, 8, solid(8, 8, (9, 9, 9)))
+
+    def test_end_to_end_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            old, new = Path(d) / "old", Path(d) / "new"
+            self.make_run(old, (50, 60, 70))
+            self.make_run(new, (200, 60, 70))
+            manifest = qc.build_manifest(new)
+            self.assertEqual(len(manifest["images"]), 2)
+            self.assertTrue((new / "contact-sheet.html").exists())
+            tool = str(Path(__file__).parent / "visual_qc.py")
+            # 50% of pixels changed in one picture: over the 2% gate
+            proc = subprocess.run([sys.executable, tool, "compare", str(old), str(new)],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            report = json.loads((new / "compare" / "compare.json").read_text())
+            self.assertEqual(report["summary"]["changed"], 1)
+            self.assertEqual(report["summary"]["identical"], 1)
+            self.assertTrue((new / "compare" / "compare.html").exists())
+            self.assertTrue((new / "compare" / "diff" / "world" / "1_hearthfen.png").exists())
+            # same run against itself passes the gate
+            proc = subprocess.run([sys.executable, tool, "compare", str(new), str(new),
+                                   "--out", str(Path(d) / "self")],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            # findings scaffold carries the changed picture only
+            out = Path(d) / "findings.json"
+            proc = subprocess.run([sys.executable, tool, "findings",
+                                   str(new / "compare" / "compare.json"),
+                                   "--out", str(out)], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            findings = json.loads(out.read_text())["findings"]
+            self.assertEqual([f["picture"] for f in findings], ["world/1_hearthfen.png"])
+            self.assertEqual(findings[0]["status"], "open")
+
+    def test_catalog_scenes_exist(self):
+        catalog = qc.load_catalog()
+        names = [s["name"] for s in catalog["suites"]]
+        self.assertEqual(len(names), len(set(names)))
+        for suite in catalog["suites"]:
+            scene = qc.NATIVE / suite["scene"].removeprefix("res://")
+            self.assertTrue(scene.exists(), f"{suite['name']}: {scene} missing")
+
+    def test_classify_log(self):
+        log = "\n".join([
+            "ERROR: Required Vulkan instance extension VK_KHR_surface not found.",
+            "WARNING: switching to OpenGL 3.",
+            "SCRIPT ERROR: something broke",
+            "ERROR: a real failure",
+        ])
+        errors, warnings = qc.classify_log(log)
+        self.assertEqual(len(errors), 2)
+        self.assertEqual(len(warnings), 2)
+        renderer = qc.parse_renderer(
+            "OpenGL API 4.5 - Compatibility - Using Device: llvmpipe (LLVM 20)\n"
+            "WARNING: drivers seem not to support Vulkan, switching to OpenGL 3.")
+        self.assertTrue(renderer["fell_back_to_opengl"])
+        self.assertIn("llvmpipe", renderer["device"])
+
+    def test_parse_counts(self):
+        log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
+               "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")
+        counts = qc.parse_counts(log)
+        self.assertEqual(counts["1_hearthfen"]["draw_calls"], 412)
+        self.assertEqual(counts["1_hearthfen"]["triangles"], 890123)
+
+
+if __name__ == "__main__":
+    unittest.main()

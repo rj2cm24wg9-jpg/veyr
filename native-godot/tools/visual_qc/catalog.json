@@ -1,7 +1,7 @@
 {
  "comment": "Every existing real-game shot scene, by what it proves. Args after the output folder; {preset} is filled by the runner. Scenes needing a shots.json (hero, stage) are listed with needs_file and only run when --shots-json is given.",
  "gaps": [
-  "no suite records motion; use the record subcommand on a shot scene until a scripted gameplay scene exists"
+  "no scripted combat/mining recording scene yet; record works on fight and building shot scenes (building proven 142 frames at 30fps, 27 Dec 2026)"
  ],
  "suites": [
   {

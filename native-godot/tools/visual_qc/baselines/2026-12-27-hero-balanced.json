@@ -1,0 +1,92 @@
+{
+ "tool": "visual_qc",
+ "index_version": 1,
+ "name": "2026-12-27-hero-balanced",
+ "created_utc": "2026-12-27T17:18:25Z",
+ "git": {
+  "commit": "bde0d167463e2e85f7de19b02be4ad60489ffc37",
+  "branch": "infra/visual-qc",
+  "dirty": true
+ },
+ "engine": "4.8.stable.official.6b1d9928d",
+ "preset": "balanced",
+ "gate_pct": 1.0,
+ "suites": {
+  "hero": {
+   "renderer": {
+    "api": "OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "fell_back_to_opengl": true
+   },
+   "counts": {}
+  }
+ },
+ "images": {
+  "hero/1_starter_front.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "5b86416ec0e798f393cd2d85eb28ffe63d5f16035e25cbf18bbf312e02a947c9",
+   "mean_rgb": [
+    185.4,
+    129.5,
+    92.6
+   ],
+   "black_pct": 0.0
+  },
+  "hero/2_starter_swing.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "a51ad901e11d7c2be8ab5f08f7b56918ca1189526b96ec53217ba0eb3ab4c2ef",
+   "mean_rgb": [
+    195.4,
+    140.4,
+    104.9
+   ],
+   "black_pct": 0.0
+  },
+  "hero/3_bronze_front.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "de8a42abe7a64b7c6f9da7a202a1e0dd4bebe237bb6c6b164c5d81195e8f5fad",
+   "mean_rgb": [
+    181.4,
+    126.7,
+    91.0
+   ],
+   "black_pct": 0.0
+  },
+  "hero/4_bronze_swing.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "ee1f4c1bf85aea3eb9604b0c9be5477b4f5dce9230fb58d7297f2de20fdd614e",
+   "mean_rgb": [
+    191.7,
+    137.3,
+    102.7
+   ],
+   "black_pct": 0.0
+  },
+  "hero/5_bronze_dodge.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "346ddade0ca961891a074e6e463d7160f496a51ec0ab8579b762f68061bac313",
+   "mean_rgb": [
+    186.5,
+    134.1,
+    100.6
+   ],
+   "black_pct": 0.0
+  },
+  "hero/6_player_view.png": {
+   "width": 1280,
+   "height": 720,
+   "sha256": "f4ab945cce9ebf7a60f171697b8cf7d5808045abf9de1b916a6a3962ca839df1",
+   "mean_rgb": [
+    186.2,
+    134.6,
+    103.9
+   ],
+   "black_pct": 0.0
+  }
+ }
+}

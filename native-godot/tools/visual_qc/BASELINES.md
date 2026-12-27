@@ -44,6 +44,10 @@ Measured same-commit, same-renderer re-captures:
   phase under slow rendering). Gate stills at **0.5%**; treat the walk
   picture as eyeball-only or gate it separately. First index:
   `baselines/2026-12-27-stage-balanced.json` (gate 0.5%).
+- `hero` (in the living world, not on a stage): fronts/swings/player view
+  0.32–0.67% changed, dodge 5.4% (animation phase). Gate at **1%** with the
+  dodge picture eyeball-only. Index:
+  `baselines/2026-12-27-hero-balanced.json` (gate 1%).
 
 A gate failure is a prompt to read the heatmaps and file findings
 (`visual_qc.py findings`), not proof of a regression; a pass with a

@@ -84,6 +84,10 @@ summary names the renderer that actually drew the pictures.
 ```sh
 python3 visual_qc.py record --out ~/vqc/fight-rec \
   --scene res://tests/fight/shots/fight_shots.tscn --frames 900 --fps 30 --sample-every 30
+python3 visual_qc.py record --out ~/vqc/build-rec \
+  --scene res://tests/build/shots/build_shots.tscn --frames 600 --fps 30 --sample-every 30
+# proven 27 Dec 2026: scripted building sequence, 142 frames written before
+# the scene quit itself, 6 sampled frames, pieces floor/wall/roof in the log
 ```
 
 Uses Godot's movie writer (`--write-movie`, fixed fps) to write a PNG frame

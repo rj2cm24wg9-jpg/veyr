@@ -2,11 +2,11 @@ extends RefCounted
 ## One reusable set of split firewood, coopered oak and a braced crate.
 ## Still.join bakes the painted pieces into the existing village cells.
 
-const BARK := Color("412b2b")
-const MOSS := Color("45492a")
-const IRON := Color("312936")
-const OAK := Color("74422c")
-const CUT := Color("dca762")
+const BARK := Color("32212a")
+const MOSS := Color("353e26")
+const IRON := Color("211e2c")
+const OAK := Color("603528")
+const CUT := Color("bc905c")
 
 var _parts: Dictionary = {}
 var _logs: Dictionary
@@ -66,7 +66,12 @@ func _face(tint: Color, a: Vector3, b: Vector3, c: Vector3, d := Vector3.INF) ->
 
 func _board(tint: Color, size: Vector3, at: Vector3, tilt := 0.0) -> void:
 	var surface := _surface(tint)
-	surface.append_from(Kit.box(size), 0, Transform3D(Basis(Vector3.BACK, tilt), at))
+	# Keep boards and split faces non-indexed until the whole tint is complete.
+	var shape := Kit.box(size).get_mesh_arrays()
+	var basis := Basis(Vector3.BACK, tilt)
+	for i: int in shape[Mesh.ARRAY_INDEX]:
+		surface.set_normal(basis * shape[Mesh.ARRAY_NORMAL][i])
+		surface.add_vertex(at + basis * shape[Mesh.ARRAY_VERTEX][i])
 
 
 func _woodpile() -> void:
@@ -78,18 +83,20 @@ func _woodpile() -> void:
 			var x := (i - (3 - row) * 0.5) * 0.366
 			var end := Vector3(x, 0.12 + row * 0.17, 0.79 + 0.065 * sin(i * 4.1 + row))
 			var back := Vector3(x, end.y, 0)
-			var wood := CUT if (row + i) % 2 == 0 else Color("ba7743")
+			var wood := CUT if (row + i) % 2 == 0 else Color("986543")
 			var sides := 4 if _low else 7
 			for j in sides:
 				var a := Vector3(cos(PI * j / sides), sin(PI * j / sides), 0) * 0.181
 				var b := Vector3(cos(PI * (j + 1) / sides), sin(PI * (j + 1) / sides), 0) * 0.181
-				var rind := MOSS if row == 0 and j == 1 else BARK
+				var rind := BARK if (i + j) % 3 else Color("503227")
+				if row == 0 and j == 1:
+					rind = MOSS
 				_face(rind, back + a, end + a, end + b, back + b)
 				_face(rind, end + a, end + a * 0.85, end + b * 0.85, end + b)
 				_face(wood, end, end + b * 0.85, end + a * 0.85)
 			_face(BARK, back + Vector3.LEFT * 0.181, end + Vector3.LEFT * 0.181,
 					end + Vector3.RIGHT * 0.181, back + Vector3.RIGHT * 0.181)
-			if not _low:
+			if not _low or (row + i) % 2 == 0:
 				_face(BARK, end + Vector3(-0.012, 0, 0.001), end + Vector3(0.036, 0.11, 0.001),
 						end + Vector3(0.011, 0, 0.001))
 
@@ -106,7 +113,7 @@ func _cask() -> void:
 	for i in sides:
 		var a := Vector3.RIGHT.rotated(Vector3.DOWN, TAU * i / sides)
 		var b := Vector3.RIGHT.rotated(Vector3.DOWN, TAU * (i + 1) / sides)
-		var stave := OAK if i % 2 else Color("593128")
+		var stave := OAK if i % 2 else Color("49262a")
 		for j in profile.size() - 1:
 			var p: Vector2 = profile[j]
 			var q: Vector2 = profile[j + 1]
@@ -127,13 +134,18 @@ func _cask() -> void:
 
 func _box() -> void:
 	for i in 4:
-		var tint := OAK if i % 2 else Color("905a35")
+		var tint := OAK if i % 2 else Color("814932")
 		_board(tint, Vector3(0.174, 0.59, 0.60), Vector3((i - 1.5) * 0.18, 0.32, 0))
-	for y: float in [0.065, 0.585]:
+	for y: float in [0.047, 0.585]:
 		_board(MOSS if y < 0.1 else BARK, Vector3(0.77, 0.094, 0.69), Vector3(0, y, 0))
 	for x: float in [-0.328, 0.328]:
 		_board(BARK, Vector3(0.086, 0.46, 0.68), Vector3(x, 0.325, 0))
-	_board(Color("a56536"), Vector3(0.69, 0.095, 0.052), Vector3(0, 0.325, 0.333), 0.61)
+	# End rails lock the slatted sides to the corner uprights.
+	for x: float in [-0.37, 0.37]:
+		_board(OAK, Vector3(0.04, 0.46, 0.11), Vector3(x, 0.32, 0.255))
+		if not _low:
+			_board(IRON, Vector3(0.045, 0.075, 0.63), Vector3(x, 0.51, 0))
+	_board(Color("89502f"), Vector3(0.69, 0.095, 0.052), Vector3(0, 0.325, 0.333), 0.61)
 	if not _low:
 		for x: float in [-0.27, 0.27]:
 			_board(IRON, Vector3.ONE * 0.036, Vector3(x, 0.325 + x * 0.70, 0.354), PI / 4)

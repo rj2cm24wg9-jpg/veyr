@@ -524,7 +524,10 @@ def cmd_compare(args):
         except ValueError:
             pass
     report = {"old": str(old), "new": str(new), "summary": summary,
-              "near_black_new": black, "pictures": rows}
+              "near_black_new": black, "pictures": rows,
+              "gate": {"max_changed_pct": args.max_changed_pct,
+                       "stride": args.stride, "masks": args.masks},
+              "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     (out / "compare.json").write_text(json.dumps(report, indent=1) + "\n")
     write_compare_html(out, old, new, report)
     over = {r: v["changed_pct"] for r, v in rows.items()
@@ -591,7 +594,17 @@ def cmd_findings(args):
                          "what_is_wrong": "", "correction": "", "owner_lane": "",
                          "verify_with": rel, "status": "open"})
     out = Path(args.out or "findings.json")
-    out.write_text(json.dumps({"findings": findings}, indent=1) + "\n")
+    provenance = {
+        "compare_json": str(Path(args.compare_json).resolve()),
+        "old_run": report.get("old", ""), "new_run": report.get("new", ""),
+        "gate": report.get("gate", {}),
+        "compared_utc": report.get("created_utc", ""),
+        "recorded_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "method": "capture -> compare -> vision inspection -> finding -> "
+                  "owner correction -> re-capture compare (verify_with picture)",
+    }
+    out.write_text(json.dumps({"provenance": provenance, "findings": findings},
+                              indent=1) + "\n")
     print(f"{len(findings)} finding(s) to review -> {out}")
     return 0
 
@@ -679,6 +692,43 @@ def cmd_check_index(args):
     return 1 if counts.get("missing") or counts.get("resized") else 0
 
 
+def count_rows(old_folder, new_folder):
+    """Draw/triangle counts per picture from two runs' manifests.
+
+    Counts only: offline software-render seconds are never performance.
+    """
+    def counts(folder):
+        manifest = json.loads((Path(folder) / "manifest.json").read_text())
+        rows = {}
+        for suite, info in manifest.get("suites", {}).items():
+            for shot, c in info.get("counts", {}).items():
+                rows[f"{suite}/{shot}"] = c
+        return manifest.get("preset", ""), rows
+    old_preset, old = counts(old_folder)
+    new_preset, new = counts(new_folder)
+    rows = []
+    for key in sorted(set(old) | set(new)):
+        o, n = old.get(key, {}), new.get(key, {})
+        rows.append({"picture": key,
+                     "old_draw_calls": o.get("draw_calls"),
+                     "new_draw_calls": n.get("draw_calls"),
+                     "old_triangles": o.get("triangles"),
+                     "new_triangles": n.get("triangles")})
+    return {"old_preset": old_preset, "new_preset": new_preset, "rows": rows}
+
+
+def cmd_counts(args):
+    result = count_rows(args.old, args.new)
+    print(f"counts {result['old_preset']} -> {result['new_preset']} "
+          f"(draw calls / triangles, offline counts only, never performance)")
+    for r in result["rows"]:
+        print(f"  {r['picture']}: {r['old_draw_calls']}->{r['new_draw_calls']} draws, "
+              f"{r['old_triangles']}->{r['new_triangles']} triangles")
+    if args.out:
+        Path(args.out).write_text(json.dumps(result, indent=1) + "\n")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -740,6 +790,11 @@ def main(argv=None):
     p = sub.add_parser("check-index", help="hash-check a run against a baseline index")
     p.add_argument("index"); p.add_argument("run")
     p.set_defaults(fn=cmd_check_index)
+
+    p = sub.add_parser("counts", help="draw/triangle counts of two runs side by side")
+    p.add_argument("old"); p.add_argument("new")
+    p.add_argument("--out")
+    p.set_defaults(fn=cmd_counts)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

@@ -1,0 +1,275 @@
+{
+ "provenance": {
+  "compare_json": "/tmp/vqc-det-masked2/compare.json",
+  "old_run": "/tmp/vqc-baseline",
+  "new_run": "/tmp/vqc-baseline2",
+  "gate": {
+   "max_changed_pct": 5.0,
+   "stride": 1,
+   "masks": [
+    [
+     940,
+     0,
+     340,
+     320
+    ]
+   ]
+  },
+  "compared_utc": "2026-12-27T17:48:18Z",
+  "recorded_utc": "2026-12-27T17:48:35Z",
+  "method": "capture -> compare -> vision inspection -> finding -> owner correction -> re-capture compare (verify_with picture)"
+ },
+ "findings": [
+  {
+   "picture": "world/1_hearthfen.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 0.204,
+    "changed_pct": 0.387,
+    "max_delta": 159,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/1_hearthfen.png",
+   "status": "closed-noise"
+  },
+  {
+   "picture": "world/2_copper_hill.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 0.054,
+    "changed_pct": 0.083,
+    "max_delta": 145,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/2_copper_hill.png",
+   "status": "closed-noise"
+  },
+  {
+   "picture": "world/3_tunnel.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 0.243,
+    "changed_pct": 0.0,
+    "max_delta": 12,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "open observation",
+   "category": "lighting",
+   "severity": "medium",
+   "what_is_wrong": "Dug mining tunnel picture is very dark and featureless under the fallback renderer (mean RGB 64.5,34.5,28.9 both runs); cannot tell tunnel shape or ore from the picture. May be renderer-specific; needs a Forward+/Xbox check before any lighting change.",
+   "correction": "Owning lane: confirm tunnel readability on Forward+ and Xbox One SM5.1; only then adjust tunnel lighting/ambient.",
+   "owner_lane": "mining/world lane",
+   "verify_with": "world/3_tunnel.png",
+   "status": "open"
+  },
+  {
+   "picture": "world/4_cookie.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 2.065,
+    "changed_pct": 2.465,
+    "max_delta": 175,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "open observation",
+   "category": "combat readability",
+   "severity": "low",
+   "what_is_wrong": "Cookie telegraph carpet reads very saturated flat red against Painted Dusk ground in the fallback render; check it stays readable but in-palette on Forward+/Xbox.",
+   "correction": "Owning lane: eyeball telegraph on target renderer; adjust only if equally saturated there.",
+   "owner_lane": "boss/combat lane",
+   "verify_with": "world/4_cookie.png",
+   "status": "open"
+  },
+  {
+   "picture": "world/5_options.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 1.027,
+    "changed_pct": 1.015,
+    "max_delta": 109,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/5_options.png",
+   "status": "closed-noise"
+  },
+  {
+   "picture": "world/6_wilds.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 1.649,
+    "changed_pct": 1.385,
+    "max_delta": 218,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/6_wilds.png",
+   "status": "closed-noise"
+  },
+  {
+   "picture": "world/7_look_back.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 2.421,
+    "changed_pct": 2.964,
+    "max_delta": 226,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/7_look_back.png",
+   "status": "closed-noise"
+  },
+  {
+   "picture": "world/8_bag.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 0.649,
+    "changed_pct": 0.278,
+    "max_delta": 49,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/8_bag.png",
+   "status": "closed-noise"
+  },
+  {
+   "picture": "world/8_pause.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 0.532,
+    "changed_pct": 0.241,
+    "max_delta": 49,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/8_pause.png",
+   "status": "closed-noise"
+  },
+  {
+   "picture": "world/9_large_text.png",
+   "change": {
+    "status": "changed",
+    "mean_abs_delta": 2.041,
+    "changed_pct": 1.973,
+    "max_delta": 208,
+    "masked_rects": [
+     [
+      940,
+      0,
+      340,
+      320
+     ]
+    ]
+   },
+   "verdict": "noise: living world between captures (NPC/boss motion, damage numbers, overlay, shadow drift)",
+   "category": "",
+   "severity": "",
+   "what_is_wrong": "",
+   "correction": "",
+   "owner_lane": "",
+   "verify_with": "world/9_large_text.png",
+   "status": "closed-noise"
+  }
+ ],
+ "review": "Vision inspection by Lane 2, 27 Dec 2026, OpenGL Compatibility fallback renderer (not Forward+, not Xbox). Same commit both runs: every change below is run-to-run noise unless marked otherwise; the two open findings are picture-quality observations for owning lanes, not regressions."
+}

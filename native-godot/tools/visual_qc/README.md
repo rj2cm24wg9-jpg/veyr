@@ -43,7 +43,17 @@ python3 visual_qc.py compare ~/vqc/baseline ~/vqc/candidate --fail-on-removed --
 
 # 4. Assign corrections
 python3 visual_qc.py findings ~/vqc/candidate/compare/compare.json --out findings.json
-#    fill verdict/category/severity/what_is_wrong/correction/owner_lane per finding
+#    fill verdict/category/severity/what_is_wrong/correction/owner_lane per finding;
+#    the record carries provenance (runs, gate, mask, timestamps). Reviewed
+#    records worth keeping live in findings/ — see 2026-12-27-world.json:
+#    8 closed as living-world noise, 2 open observations for owning lanes
+#    (tunnel darkness, Cookie telegraph saturation; both fallback-renderer
+#    caveated, verify on Forward+/Xbox before changing anything).
+
+python3 visual_qc.py counts ~/vqc/balanced ~/vqc/performance
+#    draw/triangle counts side by side (counts only, never performance).
+#    Measured 27 Dec 2026, world suite: performance preset draws ~30% less
+#    than balanced (Hearthfen 310 vs 440 draws, 164k vs 232k triangles).
 
 # 5. Verify: recapture the same suites, compare against the same baseline;
 #    a finding closes only when its picture shows the correction.

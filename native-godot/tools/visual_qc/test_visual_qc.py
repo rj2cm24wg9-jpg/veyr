@@ -193,6 +193,31 @@ class ManifestCompareFindings(unittest.TestCase):
             result = qc.check_index(index, run)
             self.assertEqual(result["pictures"]["world/a.png"], "changed")
 
+    def test_counts_and_findings_provenance(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, preset, draws in (("old", "balanced", 440), ("new", "performance", 300)):
+                folder = Path(d) / name
+                folder.mkdir()
+                (folder / "manifest.json").write_text(json.dumps({
+                    "preset": preset,
+                    "suites": {"world": {"counts": {
+                        "1_hearthfen": {"draw_calls": draws, "triangles": 1000}}}}}))
+            result = qc.count_rows(Path(d) / "old", Path(d) / "new")
+            self.assertEqual(result["rows"][0]["old_draw_calls"], 440)
+            self.assertEqual(result["rows"][0]["new_draw_calls"], 300)
+            compare = Path(d) / "compare.json"
+            compare.write_text(json.dumps({
+                "old": "a", "new": "b", "gate": {"max_changed_pct": 5.0},
+                "created_utc": "2026-12-27T00:00:00Z",
+                "summary": {"removed": []},
+                "pictures": {"world/x.png": {"status": "changed", "changed_pct": 9.0}}}))
+            out = Path(d) / "findings.json"
+            args = type("A", (), {"compare_json": str(compare), "out": str(out)})()
+            self.assertEqual(qc.cmd_findings(args), 0)
+            record = json.loads(out.read_text())
+            self.assertEqual(record["provenance"]["gate"]["max_changed_pct"], 5.0)
+            self.assertEqual(record["findings"][0]["verify_with"], "world/x.png")
+
     def test_catalog_scenes_exist(self):
         catalog = qc.load_catalog()
         names = [s["name"] for s in catalog["suites"]]

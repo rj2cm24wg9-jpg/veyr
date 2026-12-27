@@ -216,6 +216,7 @@ func _light_batch(batch: MultiMesh, shader: Shader) -> void:
 func _village() -> void:
 	var paths := preload("res://art/dusk/cottage_paths.gd").new()
 	var fence := preload("res://art/dusk/garden_fence.gd").new()
+	var stores := preload("res://art/dusk/cottage_stores.gd").new()
 	var houses: Array[Node3D] = []
 	var flues: Array[Vector3] = []
 	# x, z, width, depth, turn, thatch
@@ -232,6 +233,7 @@ func _village() -> void:
 		# Leave turning paths open. The straighter garden entrances clear both verges.
 		if absf(door.basis.z.z) < 0.28:
 			fence.place(self, door)
+			stores.place(self, door, signf(house.position.x), h[2] >= 6.0)
 		var side := signf(house.position.x + 1.0)
 		var verge := Vector3(-1.0 + side * 1.54, 0, house.position.z)
 		# Let south-facing doors run forward before curving toward the road.

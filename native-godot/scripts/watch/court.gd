@@ -51,6 +51,7 @@ func _picture(id: String) -> void:
 	_grove()
 	_carve_stones()
 	_vigil()
+	_masonry()
 
 
 func _effect(mesh: Mesh, shader: Shader) -> MeshInstance3D:
@@ -174,3 +175,29 @@ func _vigil() -> void:
 	banners.transform = pair.transform
 	banners.extra_cull_margin = 0.24
 	banners.visibility_range_end = pair.visibility_range_end
+
+
+func _masonry() -> void:
+	# Bake the nine fittings into one decorative surface. Terrain heights differ
+	# around the old shrine, so each piece follows its own local slope.
+	var places := (get_parent() as Main).story.places
+	var shrine := places.ground(QuestPlaces.SHRINE)
+	var batch := SurfaceTool.new()
+	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_set_course(batch, preload("res://art/watch/treads.res"), places, shrine, shrine, 0.5)
+	for i in 8:
+		var angle := TAU * i / 8.0
+		var foot := places.ground(QuestPlaces.SHRINE + Vector2.from_angle(angle) * 9.5)
+		_set_course(batch, preload("res://art/watch/socle.res"), places, shrine, foot, -angle)
+	var fittings := _effect(batch.commit(), preload("res://shaders/watch/masonry.gdshader"))
+	fittings.name = "ShrineMasonry"
+	fittings.global_position = shrine
+	fittings.visibility_range_end = 30.0
+
+
+func _set_course(batch: SurfaceTool, mesh: Mesh, places: QuestPlaces, shrine: Vector3, foot: Vector3, angle: float) -> void:
+	var land := places.shape
+	var dx := land.height(foot.x + 0.5, foot.z) - land.height(foot.x - 0.5, foot.z)
+	var dz := land.height(foot.x, foot.z + 0.5) - land.height(foot.x, foot.z - 0.5)
+	var slope := Basis(Vector3(1, dx, 0), Vector3.UP, Vector3(0, dz, 1))
+	batch.append_from(mesh, 0, Transform3D(slope * Basis(Vector3.UP, angle), foot - shrine))

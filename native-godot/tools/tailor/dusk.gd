@@ -229,7 +229,7 @@ func begin(id:int) -> void:
 
 # Cross sections ordered from hem to collar. Each row is centre, two radii,
 # joint, second joint, blend fraction and pigment. Pleats follow the warp.
-func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
+func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0,levels:=0) -> void:
 	var u:=Vector3.RIGHT.slide(axis).normalized()
 	var v:=u.cross(axis)
 	var first:int=fit.at.size()
@@ -258,7 +258,7 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 			if part==13 or (part==10 and fold==0):
 				# Elliptical belts and straps have wider highlights than tubes.
 				normal=(u*sin(a)/row[1]+v*cos(a)/row[2]).normalized()
-			if (part==10 and fold>0) or part==40 or part==41:
+			if (part==10 and fold>0) or part==12 or part==40 or part==41:
 				# The ripple travels around an elliptical section. Use its
 				# tangent so the weave catches light along the actual ribs.
 				var tangent:Vector3=u*cos(a)*row[1]-v*sin(a)*row[2]
@@ -274,7 +274,7 @@ func weave(rows:Array,n:int,dye:=0,axis:=Vector3.UP,fold:=0.0) -> void:
 			skin.kind.append_array([0,0,0,0])
 			fit.mark.append_array([0,0,0,dye])
 	skin.sections[section+2]+=n*rings.size()
-	for level in skin.faces[part].size():
+	for level in (levels if levels>0 else skin.faces[part].size()):
 		var stride:=2 if level>0 and n>=10 else 1
 		if level>=2 and n%4==0: stride=4
 		if level>=2 and n==6: stride=2
@@ -315,15 +315,15 @@ func fit_cuffs() -> void:
 			var along:float=(p-elbow).dot(wrist-elbow)/elbow.distance_squared_to(wrist)
 			if along<=.14: continue
 			ids.append(i)
-			tucked.append(p.lerp(elbow.lerp(wrist,along),.55*smoothstep(.14,.47,along)))
+			tucked.append(p.lerp(elbow.lerp(wrist,along),.83*smoothstep(.14,.43,along)))
 			marks.append_array([0,0,0,0])
 	for letter in ["l","i","s","h","g","b","z","v","o"]:
 		fit.ways[StringName("12:hands-"+letter)]=[ids,tucked,marks]
 
 # Bevelled leatherwork in the belt slot. A row gives width and height
 # radii, depth, vertical offset and pigment for the band leading inward.
-func leatherwork(origin:Vector3,yaw:float,rows:Array) -> void:
-	var frame:=Basis(Vector3.UP,yaw)
+func leatherwork(origin:Vector3,yaw:float,rows:Array,arm:=-1,frame:=Basis.IDENTITY) -> void:
+	if arm<0: frame=Basis(Vector3.UP,yaw)
 	var first:int=fit.at.size()
 	var outline:=[Vector2(.72,1),Vector2(1,.65),Vector2(1,-.65),Vector2(.72,-1),
 		Vector2(-.72,-1),Vector2(-1,-.65),Vector2(-1,.65),Vector2(-.72,1)]
@@ -342,11 +342,11 @@ func leatherwork(origin:Vector3,yaw:float,rows:Array) -> void:
 				var normal:Vector3=edge*(b[2]-a[2])+Vector3.BACK*inward
 				skin.normal.append(frame*normal.normalized())
 				skin.uv.append(pigment_uv(a[4],(q.x+1)*.5,(q.y+1)*.5))
-				skin.bones.append_array([0,9,0,0])
-				skin.weights.append_array([.4,.6,0,0])
+				skin.bones.append_array([0,9,0,0] if arm<0 else [arm,arm+1,0,0])
+				skin.weights.append_array([.4,.6,0,0] if arm<0 else [0,1,0,0])
 				skin.kind.append_array([0,0,0,0])
 				fit.mark.append_array([0,0,0,0])
-		for level in skin.faces[part].size():
+		for level in (1 if arm>=0 else skin.faces[part].size()):
 			var faces:PackedInt32Array=skin.faces[part][level]
 			# At range keep just the first rim and a filled octagon.
 			if level>=2:
@@ -483,6 +483,43 @@ func wind_shin(knee:Vector3,heel:Vector3,bone:int,hand:float) -> void:
 		skin.faces[part][0].append_array([pin+8,pin+(i+1)%8,pin+i])
 	skin.sections[section+2]+=fit.at.size()-first
 
+# Fitted on the unposed forearm, with the elbow seam shared by the sleeve.
+# Keep the silhouette and arm cuts at every distance. Only close meshes
+# carry the rolled edging, leather keepers and raised brass hardware.
+func bracer(arm:int,elbow:Vector3,wrist:Vector3,side:float) -> void:
+	var up:=(elbow-wrist).normalized()
+	var right:=Vector3.RIGHT.slide(up).normalized()
+	var front:=right.cross(up)
+	tube(elbow,wrist,[[.99,.033,.034,1,0],[.955,.049,.05,1,1],
+		[.865,.055,.056,1,6],[.80,.062,.063,1,7],[.41,.078,.080,1,6],
+		[.36,.082,.083,1,1],[.29,.088,.088,1,0],[.16,.09,.09,.97,1],
+		[-.14,.084,.083,.51,0]],arm,arm+1)
+
+	# Crease the leather inward at both ends. The bright edge is a bevel
+	# facing the light and the dark return lies under the fastener.
+	for end in 2:
+		var t:=.735 if end==0 else .47
+		var r:=.066 if end==0 else .077
+		var rows:=[]
+		for step:Array in [[.061,-.004,6],[.05,.005,8],[.036,.007,7],
+				[-.032,.008,8],[-.046,.008,6],[-.061,0,6]]:
+			var radius:float=(r+step[1])*bulk
+			rows.append([elbow.lerp(wrist,t+step[0]),radius,radius,arm,arm+1,1.0,step[2]])
+		weave(rows,12,0,up,0.0,2)
+		# Mirror the closures across the body. Use the sleeve's bone order
+		# so the gauntlet fit draws the entire clasp in with the cuff.
+		for angle:float in [-.55,.55,1.65,2.75]:
+			var outward:=front*cos(angle)+right*sin(angle)*side
+			var centre:=elbow.lerp(wrist,t)+outward*(r+.006)*bulk
+			var frame:=Basis(up.cross(outward),up,outward)
+			if angle==.55 and end==1:
+				leatherwork(centre,0,[[.024,.016,-.006,0,6],[.025,.017,.003,0,4],
+					[.022,.014,.007,0,5],[.016,.009,.007,0,6],[.015,.008,.004,0,7],
+					[.001,.001,.005,0,7]],arm,frame)
+			else:
+				leatherwork(centre,0,[[.009,.009,-.002,0,4],[.009,.009,.003,0,5],
+					[.001,.001,.008,0,5]],arm,frame)
+
 func tailor() -> void:
 	var joint:PackedVector3Array=data.rests
 	begin(10)
@@ -524,7 +561,7 @@ func tailor() -> void:
 			if piece==11:
 				tube(joint[arm],elbow,[[1.06,.082,.081,.6,7],[.94,.09,.09,.38,1],[.72,.096,.098,.04,0],[.63,.101,.102,0,4],[.59,.102,.105,0,2],[.32,.119,.117,0,2],[0,.118,.115,0,3],[-.18,.071,.071,0,2]],arm,arm+1,3)
 			if piece==12:
-				tube(elbow,hand,[[.79,.05,.05,1,6],[.75,.061,.061,1,4],[.7,.063,.063,1,7],[.51,.078,.077,1,7],[.48,.076,.076,1,4],[.41,.084,.083,1,1],[.3,.079,.08,1,0],[.16,.093,.093,.97,1],[-.14,.084,.083,.51,0]],arm,arm+1)
+				bracer(arm,elbow,hand,1.0 if side==0 else -1.0)
 			if piece==30:
 				tube(joint[leg],joint[leg+1],[[.92,.083,.087,.25,12],[.74,.096,.098,0,13],[.48,.098,.103,0,12],[.2,.089,.093,0,13],[-.15,.066,.076,0,12]],leg,leg+1)
 			if piece==32:

@@ -37,7 +37,7 @@ void fragment() {
 	slate *= 0.44 + 0.56 * smoothstep(0.01, 0.055, edge);
 	slate += 0.12 * (1.0 - smoothstep(0.0, 0.033, abs(edge - 0.065)));
 	float moss = smoothstep(0.87, 1.21, growth + 0.43 * (1.0 - smoothstep(0.0, 0.25, edge)));
-	slate = mix(slate, mix(vec3(0.16, 0.23, 0.13), vec3(0.48, 0.53, 0.22), grit), moss);
+	slate = mix(slate, mix(vec3(0.16, 0.23, 0.13), vec3(0.39, 0.46, 0.21), grit), moss);
 
 	// Eight standing stones share an axis with the lozenges. Split the paired
 	// copper strands around each bone pin, then braid them back together.
@@ -53,7 +53,7 @@ void fragment() {
 	vec3 pigment = mix(slate, copper, metal * wear);
 	pigment = mix(pigment, vec3(0.97, 0.85, 0.62), bone);
 	ALBEDO = OUTPUT_IS_SRGB ? pigment : pigment * pigment;
-	ROUGHNESS = 0.93 - 0.44 * metal * wear;
+	ROUGHNESS = 0.93 - 0.34 * metal * wear;
 	METALLIC = 0.29 * metal * wear;
 	EMISSION = ALBEDO * (0.14 + 0.27 * metal * wear);
 }

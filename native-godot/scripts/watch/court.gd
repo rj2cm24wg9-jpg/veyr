@@ -2,6 +2,9 @@ extends Node3D
 ## Decorative layer only. Hearthfen owns the ground, standing stones and four lamp lights.
 
 var _weather: Array[MeshInstance3D] = []
+var _standing: MultiMeshInstance3D
+var _original: StandardMaterial3D
+var _carved: ShaderMaterial
 
 
 func _ready() -> void:
@@ -23,6 +26,8 @@ func _picture(id: String) -> void:
 	if id != "preset":
 		return
 	var enabled := Settings.preset_name() != "performance"
+	if is_instance_valid(_standing):
+		_standing.material_override = _carved if enabled else _original
 	for piece in _weather:
 		piece.visible = enabled
 	if not enabled or not _weather.is_empty():
@@ -44,6 +49,7 @@ func _picture(id: String) -> void:
 	pool.cap_bottom = false
 	_effect(pool, preload("res://shaders/watch/rainstone.gdshader")).position.y = 0.064
 	_grove()
+	_carve_stones()
 
 
 func _effect(mesh: Mesh, shader: Shader) -> MeshInstance3D:
@@ -130,3 +136,23 @@ func _paving(shape: WildsShape, radius: float) -> void:
 	var paint := stones.material_override as ShaderMaterial
 	paint.set_shader_parameter("centre", Vector2(shrine.x - origin.x, shrine.z - origin.z))
 	paint.set_shader_parameter("radius", radius)
+
+
+func _carve_stones() -> void:
+	# Only the shrine's own batch. Neither the shared rock nor its other uses change.
+	var places := (get_parent() as Main).story.places
+	var shrine := places.ground(QuestPlaces.SHRINE)
+	for node in places.get_children():
+		if not node is MultiMeshInstance3D or not node.position.is_equal_approx(shrine):
+			continue
+		var base := node.material_override as StandardMaterial3D
+		if not base or not base.albedo_texture or base.albedo_texture.resource_path != "res://art/places/stone_coat.webp":
+			continue
+		_standing = node
+		_original = base
+		_carved = ShaderMaterial.new()
+		_carved.shader = preload("res://shaders/watch/standing.gdshader")
+		_carved.set_shader_parameter("coat", base.albedo_texture)
+		_carved.set_shader_parameter("shrine", shrine)
+		_standing.material_override = _carved
+		return

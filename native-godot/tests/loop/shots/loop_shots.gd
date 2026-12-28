@@ -15,19 +15,19 @@ func _ready() -> void:
 	var p := m.player
 	var w := m.world
 	await _take("1_wake", p, w.spawn, w.board - w.spawn, 20)
-	await _take("2_board_near", p, w.board + Vector3(-1.2, 0, 2.4), Vector3(0.6, 0, -1))
-	m._near().act.call()
-	await _take("3_board_read", p, p.global_position, Vector3(0.6, 0, -1))
+	await _take("2_board_near", p, w.board + Vector3(0, 0, 1.8), Vector3(0, 0, -1))
+	_act(m)
+	await _take("3_board_read", p, p.global_position, Vector3(0, 0, -1))
 	m.show_screen("")
 	await _take("4_tanic", p, w.tanic + Vector3(-2.4, 0, 1.4), Vector3(1, 0, -0.5))
-	m._near().act.call()
+	_act(m)
 	await _take("5_tanic_speaks", p, p.global_position, Vector3(1, 0, -0.5))
 	while not m._lines.is_empty():
 		m._next_line()
 	var flint := w.nodes[0].global_position
 	await _take("6_way_to_flint", p, GameData.from_web(1, 28), Vector3(0, 0, -1))
 	await _take("7_flint", p, flint + Vector3(0.6, 0, 1.9), Vector3(-0.3, 0, -1))
-	m._near().act.call()
+	_act(m)
 	await _take("8_flint_taken", p, p.global_position, Vector3(-0.3, 0, -1), 3)
 	p.bag.add("mat_flint", 1)
 	var wood: Vector3 = w.nodes.filter(func(n: GatherNode) -> bool: return n.item == "mat_wood")[0].global_position
@@ -38,7 +38,7 @@ func _ready() -> void:
 	await _take("11_craft", p, p.global_position, Vector3(-0.3, 0, -1))
 	m._on_crafted(FirstLoop.recipe())
 	await _take("12_return", p, w.tanic + Vector3(-2.4, 0, 1.4), Vector3(1, 0, -0.5))
-	m._near().act.call()
+	_act(m)
 	while not m._lines.is_empty():
 		m._next_line()
 	await _take("13_paid", p, p.global_position, Vector3(1, 0, -0.5))
@@ -60,3 +60,11 @@ func _take(name_: String, p: Player, at: Vector3, way: Vector3, settle := 6) -> 
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_folder.path_join(name_ + ".png"))
 	print(name_, "  draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+
+## _near() is {} when nothing is in reach; calling .act on it script-errored and hung the suite.
+func _act(m: Main) -> void:
+	var near := m._near()
+	if near.has("act"):
+		near.act.call()
+	else:
+		push_warning("loop_shots: nothing in reach to act on")

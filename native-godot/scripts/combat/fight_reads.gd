@@ -105,7 +105,7 @@ func _physics_process(dt: float) -> void:
 
 ## `Hero` keeps its riposte to itself: open until a moment, and nought once a blow has spent it.
 func _watch_hero() -> void:
-	if not _him is Hero:
+	if not is_instance_valid(_him) or not _him is Hero:
 		return
 	var until := (_him as Hero)._riposte_until
 	if until == 0.0 and _until > 0.0 and _clock - _parried <= window + 0.05:

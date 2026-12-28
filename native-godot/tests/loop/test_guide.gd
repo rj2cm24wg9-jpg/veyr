@@ -43,3 +43,21 @@ func test_the_game_shows_it_and_keeps_it() -> void:
 	q.from_data({"xp": 10})
 	same(q.marks, [] as Array[String], "an old save without it loads")
 	await stop(m)
+
+
+## The ford tells it (web ford-lead.ts): the followed quest's card says what the work pays, and stops when it is done.
+func test_the_card_says_what_the_work_pays() -> void:
+	var p := Progress.new()
+	var bag := Inventory.new()
+	same(QuestBook.card(p, bag, "q_penn"), {}, "no card before the work is taken")
+	check(QuestBook.take_up(p, "q_penn"), "Old Penn's work taken")
+	var card := QuestBook.card(p, bag, p.follow)
+	same(card.title, "Bring Old Penn four fibre", "the card stands")
+	check(card.where.ends_with("Pays 60 XP \u00b7 15 crowns"), "and says what it pays: " + card.where)
+	bag.add("mat_fibre", 4)
+	same(QuestBook.card(p, bag, p.follow).where.get_slice("\n", 0), "Take it to Old Penn", "and where to take it")
+	same(QuestBook.pass_step(p, bag, "q_penn", Vector2.ZERO, "penn"), "done", "handed over")
+	same(QuestBook.card(p, bag, "q_penn"), {}, "paid work's card never repeats")
+	var q := Progress.new()
+	q.from_data(p.to_data())
+	same(QuestBook.card(q, bag, "q_penn"), {}, "through a save and Continue")

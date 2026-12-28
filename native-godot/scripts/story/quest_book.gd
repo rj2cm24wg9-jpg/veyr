@@ -145,6 +145,8 @@ static func card(p: Progress, bag: Inventory, id: String) -> Dictionary:
 		out.needs = [{"id": id, "name": GameData.item(s.item).name if s.k == "give" else str(s.kind).capitalize() + "s", "have": n[0], "n": n[1]}]
 		if s.k == "give" and n[0] >= n[1]:
 			out.where = "Take it to %s" % GameData.npc(s.npc).name
+	# the ford tells it (web ford-lead.ts): the work on the card says what it pays, while it stands
+	out.where += "\nPays " + pay_words(id)
 	return out
 
 

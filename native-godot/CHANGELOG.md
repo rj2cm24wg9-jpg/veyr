@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **What the work pays:** the card for the quest you follow now says its pay — XP, crowns and goods — while the work stands.
+
 - **Your shelter:** once Tanic has seen your knife, the game leads you to lay a bedroll on your homestead plot — and stops leading once it stands.
 
 - **First fights:** the game names what is happening as it first happens — the red ground, a blow taken, a clean roll, a good hit, a foe down — once each, so the first fight reads without a manual.

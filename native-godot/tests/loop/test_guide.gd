@@ -152,8 +152,8 @@ func test_the_board_needs_and_follow() -> void:
 	check(says.call().contains("On your objective line"), "and says Penn is on it")
 	var rows := MenuFocus.buttons(m.hud._list)
 	var show: Array = rows.filter(func(b: Button) -> bool: return b.text.begins_with("Show on objective line"))
-	same(show.size(), 1, "only the taken work not followed offers the button")
-	same(show[0].text, "Show on objective line: " + m.story.notices()[0].name, "for Mara, not gated or answered work")
+	same(show.size(), 2, "the taken work not followed, and the untaken bridge errand, offer the button")
+	same(show[0].text, "Show on objective line: " + m.story.notices()[0].name, "for Mara first, not gated or answered work")
 	show[0].pressed.emit()
 	same(p.follow, "q_mara", "choosing it follows Mara")
 	same(m.hud.screen, "board", "and the board stands again")
@@ -166,4 +166,54 @@ func test_the_board_needs_and_follow() -> void:
 	same(p.follow, "q_mara", "through a save and Continue")
 	p.from_data({})
 	same(m.story.notices()[1].needs, [], "an old save loads with no needs standing")
+	await stop(m)
+
+
+## Picking an errand off the board (web penn/bramble loops): after Tanic, an untaken errand can be put on
+## the objective line before its giver is spoken to — it leads to the giver, never takes the work itself,
+## one at a time, and can be put back. Gated or answered work offers no pick.
+func test_an_errand_is_picked_off_the_board() -> void:
+	var m := await start()
+	var p := m.player.progress
+	same(m.story.picked(), "", "nothing picked at first")
+	check(not m.story.notices()[1].pickable, "and Penn cannot be picked before Tanic")
+	m.story.pick("q_penn", true)
+	same(m.story.picked(), "", "picking then does nothing")
+	p.marks.append("ember")
+	check(m.story.notices()[1].pickable, "after Tanic, Penn's errand can be picked")
+	check(not m.story.notices()[2].pickable, "the bridge work is still gated by level")
+	m.show_screen("board")
+	var rows := MenuFocus.buttons(m.hud._list)
+	var show: Array = rows.filter(func(b: Button) -> bool: return b.text.begins_with("Show on objective line"))
+	same(show.size(), 1, "one pick is offered")
+	same(show[0].text, "Show on objective line: Smoke and Bees", "for Penn's errand")
+	show[0].pressed.emit()
+	same(m.story.picked(), "q_penn", "choosing it picks the errand")
+	same(m.hud.screen, "board", "and the board stands again")
+	check(MenuFocus.buttons(m.hud._list).any(func(b: Button) -> bool: return b.has_focus()), "with a row lit for the controller")
+	var penn: Dictionary = m.story.notices()[1]
+	same(penn.stamp, "Picked", "the notice is stamped Picked")
+	same(penn.steps.map(func(s: Dictionary) -> String: return s.state), ["now", "next"], "speak first, then the work")
+	check(not p.quests.has("q_penn"), "the work itself is not taken")
+	same(m._next().title, "Speak to Old Penn", "the objective line leads to the giver")
+	m._point()
+	check(m.hud._mark.at != null, "with the mark over him")
+	p.xp = 100 # level 2, so the bridge work opens too
+	m.story.pick("q_bridge_timber", true)
+	same(m.story.picked(), "q_bridge_timber", "picking another errand puts the first back")
+	same(m._next().title, "Speak to Captain Bramble", "and the line leads there instead")
+	m.story.pick("q_bridge_timber", false)
+	same(m.story.picked(), "", "putting it back clears the pick")
+	m.story.pick("q_penn", true)
+	var kept := p.to_data()
+	p.from_data(kept)
+	same(m.story.picked(), "q_penn", "through a save and Continue")
+	m.coop.visiting = true
+	same(m.story.picked(), "q_penn", "a guest's pick is their own progress")
+	m.coop.visiting = false
+	check(QuestBook.take_up(p, "q_penn"), "the giver is spoken to and the work taken")
+	same(m.story.picked(), "", "the pick is spent once the work is under way")
+	same(m.story.notices()[1].stamp, "Under way", "and the stamp says so")
+	p.from_data({})
+	same(m.story.picked(), "", "an old save loads with nothing picked")
 	await stop(m)

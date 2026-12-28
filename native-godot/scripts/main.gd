@@ -780,7 +780,7 @@ func _shelter_card() -> Dictionary:
 ## The card to show: the quest the player follows, else the first loop, else the shelter guide, else the road.
 func _next() -> Dictionary:
 	var next := _road()
-	for card: Dictionary in [_shelter_card(), FirstLoop.card(player.progress, player.bag), story.card()]:
+	for card: Dictionary in [_shelter_card(), FirstLoop.card(player.progress, player.bag), story.picked_card(), story.card()]:
 		if not card.is_empty():
 			next = card
 	# as in the live game, a line under the task while The Second Bell's light stands within a walk
@@ -813,6 +813,9 @@ func _road() -> Dictionary:
 func _point() -> void:
 	if not story.card().is_empty():
 		hud.mark(story.place())
+		return
+	if not story.picked_card().is_empty():
+		hud.mark(story.picked_place())
 		return
 	if not _shelter_card().is_empty() and FirstLoop.card(player.progress, player.bag).is_empty():
 		hud.mark(story.places.ground(Vector2(GameData.table("home").x, GameData.table("home").z)))

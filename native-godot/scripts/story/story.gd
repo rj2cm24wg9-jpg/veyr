@@ -4,6 +4,8 @@ extends Node3D
 ## here, what the card says, and where the mark goes. All else about quests is here and in QuestBook.
 
 const PEOPLE: Array[String] = ["tanic", "mara", "penn", "bramble", "sera", "corrin", "v1", "v2", "v3", "child1", "child2", SecondBell.WIFE]
+## Errands off the main path, picked off the board before their giver is spoken to (web penn/bramble loops).
+const ERRANDS: Array[String] = ["q_penn", "q_bridge_timber"]
 const TICK := 0.2
 const CAMP_WAKE := 22.0 ## the camp's goblins stand still until the hero is this near and there is ground under them
 const CAMP_BACK := 75.0 ## walked this far off from an empty camp, it fills again
@@ -181,7 +183,8 @@ func notices() -> Array[Dictionary]:
 	var led := not p.marks.has("ember") # Tanic's notice leads first
 	for id: String in listed.keys() + QuestBook.HERE.filter(func(q: String) -> bool: return not listed.has(q) and p.quests.has(q)):
 		var d := QuestBook.def(id)
-		var row := {"id": id, "name": d.name, "state": "", "about": "", "stamp": "Later", "steps": [], "needs": [], "following": p.follow == id}
+		var row := {"id": id, "name": d.name, "state": "", "about": "", "stamp": "Later", "steps": [], "needs": [], "following": p.follow == id,
+			"picked": picked() == id, "pickable": _pickable(id)}
 		if QuestBook.done(p, id):
 			row.state = "answered"
 			row.stamp = "Done"
@@ -205,6 +208,8 @@ func notices() -> Array[Dictionary]:
 			else:
 				row.stamp = "Start here"
 				led = true
+		if row.picked:
+			row.stamp = "Picked"
 		row.steps = _notice_steps(id, listed.get(id, {}))
 		out.append(row)
 	return out
@@ -253,6 +258,52 @@ func tally() -> Array[int]:
 func follow(id: String) -> void:
 	main.player.progress.follow = id
 	main.player.progress.changed.emit()
+
+
+## An errand that can be picked off the board now: Tanic answered, its giver not yet spoken to, and
+## nothing gating it. Picking never takes the work — it only leads to the giver, who still asks.
+func _pickable(id: String) -> bool:
+	var p := main.player.progress
+	return id in ERRANDS and p.marks.has("ember") and QuestBook.may(p, id)
+
+
+## The errand picked off the board, or "" — kept as a mark in the player's own save, so a guest's
+## pick is their own and Continue keeps it. Once the giver is spoken to the work is under way and
+## the pick is spent, exactly as the live board puts it back.
+func picked() -> String:
+	for id in ERRANDS:
+		if main.player.progress.marks.has("pick:" + id) and _pickable(id):
+			return id
+	return ""
+
+
+## Pick an errand off the board, or put it back. One at a time, as the live board keeps it.
+func pick(id: String, on: bool) -> void:
+	var p := main.player.progress
+	if on and not _pickable(id):
+		return
+	for other in ERRANDS:
+		p.marks.erase("pick:" + other)
+	if on:
+		p.marks.append("pick:" + id)
+	p.changed.emit()
+
+
+## The picked errand's card: speak to its giver, where they stand. {} when nothing is picked.
+func picked_card() -> Dictionary:
+	var id := picked()
+	if not id:
+		return {}
+	for o: Dictionary in GameData.table("loops").first_ten.ORDER:
+		if o.id == id:
+			return {"title": "Speak to " + o.who, "where": o.where}
+	return {}
+
+
+## Where the picked errand's giver stands, or null.
+func picked_place() -> Variant:
+	var id := picked()
+	return people[QuestBook.def(id).giver].global_position if id else null
 
 
 # ------------------------------------------------------------------ talking

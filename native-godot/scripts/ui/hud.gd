@@ -703,7 +703,7 @@ func open(which: String) -> void:
 						_text(n.about)
 						if n.state:
 							_text(n.state.left(1).to_upper() + n.state.substr(1))
-					if n.stamp in ["Start here", "Under way"]:
+					if n.stamp in ["Start here", "Under way", "Picked"]:
 						for s: Dictionary in n.steps:
 							match s.state:
 								"done":
@@ -721,6 +721,15 @@ func open(which: String) -> void:
 							_button("Show on objective line: " + n.name, func() -> void:
 								story.follow(n.id)
 								open("board"))
+					elif n.picked:
+						_text("On your objective line")
+						_button("Put it back: " + n.name, func() -> void:
+							story.pick(n.id, false)
+							open("board"))
+					elif n.pickable:
+						_button("Show on objective line: " + n.name, func() -> void:
+							story.pick(n.id, true)
+							open("board"))
 				if later:
 					_text("%d more once Tanic's is answered." % later)
 			_button("Back to the road", resumed.emit)

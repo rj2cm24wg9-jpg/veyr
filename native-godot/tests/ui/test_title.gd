@@ -88,3 +88,16 @@ func test_an_old_save_without_a_choice_loads() -> void:
 	m.restore(d)
 	same(PersonLook.of(m.player.chosen_look), &"hallam", "a journey saved before the choice is Hallam")
 	await stop(m)
+
+
+func test_play_together_stands_on_the_title() -> void:
+	var m := await start()
+	m._show_title()
+	await frames(3)
+	check(_rows(m).has("Play together"), "the title offers to play together, as the first playtest begins")
+	check(await _choose(m, "Play together"), "the row is reached by controller")
+	same(m.hud.screen, "together", "open my world, or find a friend's, stands")
+	await tap(JOY_BUTTON_B)
+	same(m.hud.screen, "title", "B comes back to the title, not into the game")
+	check(_rows(m).has("Begin") or _rows(m).has("Continue"), "and the journey still waits there")
+	await stop(m)

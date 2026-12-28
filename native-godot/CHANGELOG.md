@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Playing together:** the title itself offers Play together — open your world or find a friend's before you even step into Hearthfen; B comes back to the title.
+
 - **Earthworks:** stone can be laid on the surface too, not only in the deep — a step, a wall, a bridge begun — and friends see it stand; protected places refuse it, and it stays in your save.
 
 - **The title:** the game opens on Veyrmarch over Hearthfen — Continue your journey, or start a new one and choose your hero from the five. Pause can leave to the title; a new journey sets the old one aside, never destroys it.

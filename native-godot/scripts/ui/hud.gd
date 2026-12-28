@@ -602,7 +602,7 @@ func boss(foe: SliceFoe) -> void:
 
 ## B: one screen back where there is one. False when it should leave the menus.
 func back() -> bool:
-	if screen == "heroes" or screen in ["options", "credits"] and came_from == "title":
+	if screen == "heroes" or screen in ["options", "credits", "together"] and came_from == "title":
 		open("title")
 		return true
 	if not UNDER_PAUSE.has(screen) or screen == "together" and came_from != "pause":
@@ -638,6 +638,7 @@ func open(which: String) -> void:
 			_text(journey if journey_kept else "A new journey waits in Hearthfen.")
 			_button("Continue" if journey_kept else "Begin", continued.emit)
 			_button("New journey", open.bind("heroes"))
+			_button("Play together", open.bind("together"))
 			_button("Settings", open.bind("options"))
 			_button("Credits", open.bind("credits"))
 		"heroes":

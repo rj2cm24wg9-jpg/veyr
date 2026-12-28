@@ -1897,6 +1897,59 @@ def cmd_freshness_trend_check(args):
     return 1 if result["flags"] else 0
 
 
+def freshness_trend_check_diff(old, new):
+    """Diff two trend-check exports; worsened drives exit code."""
+    for label, export in (("old", old), ("new", new)):
+        errors = validate_freshness_trend_check(export)
+        if errors:
+            raise ValueError(f"{label} export rejected: {errors}")
+    if new["checked_utc"] <= old["checked_utc"]:
+        raise ValueError("out-of-order exports refused, never swapped")
+    added = sorted(set(new["flags"]) - set(old["flags"]))
+    resolved = sorted(set(old["flags"]) - set(new["flags"]))
+    worsened = bool(added) or (old["current"] and not new["current"]) or \
+        (old["latest_verdict"] == "READY" and
+         new["latest_verdict"] == "NOT-READY")
+    return {"schema": "veyrmarch-visual-qc-freeze-freshness-trend-diff/1",
+            "checked_utc": {"old": old["checked_utc"],
+                            "new": new["checked_utc"]},
+            "verdict": {"old": old["latest_verdict"],
+                        "new": new["latest_verdict"]},
+            "current": {"old": old["current"], "new": new["current"]},
+            "age_hours": {"old": old["age_hours"],
+                          "new": new["age_hours"]},
+            "points": {"old": old["points"], "new": new["points"]},
+            "flags_added": added, "flags_resolved": resolved,
+            "flags_persistent": sorted(set(old["flags"]) &
+                                       set(new["flags"])),
+            "worsened": worsened, "read_only": True}
+
+
+def cmd_freshness_trend_diff(args):
+    try:
+        old = json.loads(Path(args.old).read_text())
+        new = json.loads(Path(args.new).read_text())
+        diff = freshness_trend_check_diff(old, new)
+    except (ValueError, json.JSONDecodeError, KeyError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(diff, indent=1,
+                                             sort_keys=True) + "\n")
+    if args.json:
+        print(json.dumps(diff, indent=1, sort_keys=True))
+    else:
+        print(f"verdict {diff['verdict']['old']} -> {diff['verdict']['new']}, "
+              f"current {diff['current']['old']} -> "
+              f"{diff['current']['new']}, age {diff['age_hours']['old']}h "
+              f"-> {diff['age_hours']['new']}h, worsened {diff['worsened']}")
+        for f in diff["flags_added"]:
+            print(f"  ADDED {f}")
+        for f in diff["flags_resolved"]:
+            print(f"  RESOLVED {f}")
+    return 1 if diff["worsened"] else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -2087,6 +2140,14 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the check JSON here")
     p.set_defaults(fn=cmd_freshness_trend_check)
+
+    p = sub.add_parser("freshness-trend-diff",
+                       help="diff two freshness-trend-check exports")
+    p.add_argument("old")
+    p.add_argument("new")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the diff JSON here")
+    p.set_defaults(fn=cmd_freshness_trend_diff)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

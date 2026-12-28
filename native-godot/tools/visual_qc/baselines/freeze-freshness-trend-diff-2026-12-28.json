@@ -1,0 +1,28 @@
+{
+ "age_hours": {
+  "new": 1.503,
+  "old": 0.989
+ },
+ "checked_utc": {
+  "new": "2026-12-28T10:43:38Z",
+  "old": "2026-12-28T10:12:47Z"
+ },
+ "current": {
+  "new": true,
+  "old": true
+ },
+ "flags_added": [],
+ "flags_persistent": [],
+ "flags_resolved": [],
+ "points": {
+  "new": 3,
+  "old": 3
+ },
+ "read_only": true,
+ "schema": "veyrmarch-visual-qc-freeze-freshness-trend-diff/1",
+ "verdict": {
+  "new": "NOT-READY",
+  "old": "NOT-READY"
+ },
+ "worsened": false
+}

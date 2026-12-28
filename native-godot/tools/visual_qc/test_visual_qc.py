@@ -480,7 +480,7 @@ class ManifestCompareFindings(unittest.TestCase):
         edited = dict(trend, flags=[])
         self.assertTrue(qc.validate_freshness_trend(edited))
         stale_trend = qc.freshness_trend_check(
-            trend, qc._parse_utc("2026-12-31T05:00:00Z"))
+            trend, qc._parse_utc("2027-01-01T05:00:00Z"))
         self.assertFalse(stale_trend["current"])
         self.assertTrue(any("historical, not current" in f
                             for f in stale_trend["flags"]))
@@ -490,6 +490,13 @@ class ManifestCompareFindings(unittest.TestCase):
         self.assertEqual(qc.validate_freshness_trend_check(stale_trend), [])
         relabelled = dict(stale_trend, current=True, flags=[])
         self.assertTrue(qc.validate_freshness_trend_check(relabelled))
+        fresh_check = qc.freshness_trend_check(
+            trend, qc._parse_utc("2026-12-30T06:00:00Z"))
+        diff = qc.freshness_trend_check_diff(fresh_check, stale_trend)
+        self.assertTrue(diff["worsened"])
+        self.assertTrue(diff["flags_added"])
+        with self.assertRaises(ValueError):
+            qc.freshness_trend_check_diff(stale_trend, fresh_check)
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

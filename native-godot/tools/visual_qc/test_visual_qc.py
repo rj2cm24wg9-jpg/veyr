@@ -416,6 +416,27 @@ class ManifestCompareFindings(unittest.TestCase):
                                "persistent": []}
         self.assertTrue(qc.validate_freeze_diff(tampered))
 
+    def test_freeze_trend(self):
+        def packet(stamp, reasons, flags):
+            return {"schema": "veyrmarch-visual-qc-freeze-check/1",
+                    "generated_utc": stamp, "index": "demo", "commit": "abc",
+                    "verdict": "READY" if not reasons else "NOT-READY",
+                    "reasons": sorted(reasons), "flags": sorted(flags),
+                    "inputs": {"pictures_approved": False},
+                    "pictures_approved": False, "read_only": True}
+        trend = qc.freeze_trend([
+            packet("2026-12-28T01:00:00Z", ["dirty"], ["loop FAILED"]),
+            packet("2026-12-28T02:00:00Z", ["dirty"], ["loop FAILED"]),
+            packet("2026-12-28T03:00:00Z", [], ["loop FAILED"])])
+        self.assertEqual(trend["verdicts"],
+                         ["NOT-READY", "NOT-READY", "READY"])
+        self.assertEqual(trend["ages"]["reasons"]["dirty"]["age_exports"], 3)
+        self.assertFalse(trend["ages"]["reasons"]["dirty"]["still_present"])
+        self.assertTrue(trend["ages"]["flags"]["loop FAILED"]["still_present"])
+        with self.assertRaises(ValueError):
+            qc.freeze_trend([packet("2026-12-28T01:00:00Z", [], []),
+                             {"schema": "unknown/9"}])
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

@@ -1,0 +1,91 @@
+{
+ "ages": {
+  "flags": {
+   "109 pictures predate lum_std: uniform/waiting frames not measured in this index": {
+    "age_exports": 2,
+    "exports_present": 2,
+    "first_seen_export": 0,
+    "last_seen_export": 1,
+    "still_present": true
+   },
+   "first-loop: FAILED exit 'timeout' errors [\"SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19\"] (recorded, not hidden)": {
+    "age_exports": 2,
+    "exports_present": 2,
+    "first_seen_export": 0,
+    "last_seen_export": 1,
+    "still_present": true
+   }
+  },
+  "reasons": {
+   "capture tree not clean (dirty=True)": {
+    "age_exports": 2,
+    "exports_present": 2,
+    "first_seen_export": 0,
+    "last_seen_export": 1,
+    "still_present": true
+   },
+   "pictures destination approval not given (explicit input required, never assumed)": {
+    "age_exports": 2,
+    "exports_present": 2,
+    "first_seen_export": 0,
+    "last_seen_export": 1,
+    "still_present": true
+   },
+   "pictures destination not named (Drive/CI/workspace)": {
+    "age_exports": 2,
+    "exports_present": 2,
+    "first_seen_export": 0,
+    "last_seen_export": 1,
+    "still_present": true
+   }
+  }
+ },
+ "from": "2026-12-28T04:14:12Z",
+ "points": 2,
+ "read_only": true,
+ "schema": "veyrmarch-visual-qc-freeze-trend/1",
+ "steps": [
+  {
+   "commit": {
+    "new": "a21d7fdab26a49efe5f3a5bb4a8e952da26a6ed3",
+    "old": "a21d7fdab26a49efe5f3a5bb4a8e952da26a6ed3"
+   },
+   "flags": {
+    "added": [],
+    "persistent": [
+     "109 pictures predate lum_std: uniform/waiting frames not measured in this index",
+     "first-loop: FAILED exit 'timeout' errors [\"SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19\"] (recorded, not hidden)"
+    ],
+    "resolved": []
+   },
+   "generated_utc": {
+    "new": "2026-12-28T05:44:35Z",
+    "old": "2026-12-28T04:14:12Z"
+   },
+   "index": {
+    "new": "2026-12-27-all-balanced",
+    "old": "2026-12-27-all-balanced"
+   },
+   "read_only": true,
+   "reasons": {
+    "added": [],
+    "persistent": [
+     "capture tree not clean (dirty=True)",
+     "pictures destination approval not given (explicit input required, never assumed)",
+     "pictures destination not named (Drive/CI/workspace)"
+    ],
+    "resolved": []
+   },
+   "schema": "veyrmarch-visual-qc-freeze-diff/1",
+   "verdict": {
+    "new": "NOT-READY",
+    "old": "NOT-READY"
+   }
+  }
+ ],
+ "to": "2026-12-28T05:44:35Z",
+ "verdicts": [
+  "NOT-READY",
+  "NOT-READY"
+ ]
+}

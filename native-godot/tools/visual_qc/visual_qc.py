@@ -1387,6 +1387,63 @@ def cmd_freeze_diff(args):
     return 1 if diff["reasons"]["added"] else 0
 
 
+def freeze_trend(packets):
+    """Trend over freeze packets: transitions, per-item age in exports."""
+    if len(packets) < 2:
+        raise ValueError("trend needs at least 2 packets")
+    for i, packet in enumerate(packets):
+        errors = validate_freeze_packet(packet)
+        if errors:
+            raise ValueError(f"packet {i} rejected: {errors}")
+    stamps = [_parse_utc(p.get("generated_utc")) for p in packets]
+    if stamps != sorted(stamps) or len(set(stamps)) != len(stamps):
+        raise ValueError("packet timestamps duplicate/out-of-order: refused")
+    steps = [freeze_diff(a, b) for a, b in zip(packets, packets[1:])]
+    ages = {}
+    for key in ("reasons", "flags"):
+        items = {}
+        for i, packet in enumerate(packets):
+            for item in packet[key]:
+                entry = items.setdefault(item, {"first_seen_export": i,
+                                                "last_seen_export": i,
+                                                "exports_present": 0})
+                entry["last_seen_export"] = i
+                entry["exports_present"] += 1
+        for item, entry in items.items():
+            entry["age_exports"] = len(packets) - entry["first_seen_export"]
+            entry["still_present"] = entry["last_seen_export"] == len(packets) - 1
+        ages[key] = dict(sorted(items.items()))
+    return {"schema": "veyrmarch-visual-qc-freeze-trend/1",
+            "points": len(packets),
+            "from": packets[0]["generated_utc"],
+            "to": packets[-1]["generated_utc"],
+            "verdicts": [p["verdict"] for p in packets],
+            "steps": steps, "ages": ages, "read_only": True}
+
+
+def cmd_freeze_trend(args):
+    try:
+        packets = [json.loads(Path(p).read_text()) for p in args.packets]
+        trend = freeze_trend(packets)
+    except (ValueError, json.JSONDecodeError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(trend, indent=1,
+                                             sort_keys=True) + "\n")
+    if args.json:
+        print(json.dumps(trend, indent=1, sort_keys=True))
+    else:
+        print(f"freeze trend {trend['points']} packets {trend['from']} -> "
+              f"{trend['to']}, verdicts {' -> '.join(trend['verdicts'])}")
+        for key in ("reasons", "flags"):
+            for item, age in trend["ages"][key].items():
+                state = "still present" if age["still_present"] else "gone"
+                print(f"  {key[:-1]} age {age['age_exports']} exports, "
+                      f"present in {age['exports_present']}, {state}: {item}")
+    return 1 if trend["verdicts"][-1] == "NOT-READY" else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -1530,6 +1587,12 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the diff JSON here")
     p.set_defaults(fn=cmd_freeze_diff)
+
+    p = sub.add_parser("freeze-trend", help="trend over freeze packets")
+    p.add_argument("packets", nargs="+")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the trend JSON here")
+    p.set_defaults(fn=cmd_freeze_trend)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

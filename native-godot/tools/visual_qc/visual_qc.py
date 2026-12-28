@@ -1100,6 +1100,24 @@ def cmd_health_history(args):
             print(f"appended {report['generated_utc']} verdict "
                   f"{report['verdict']} ({len(history['entries'])} entries)")
             return 0
+        if args.action == "check":
+            now = _parse_utc(args.now) if args.now else datetime.now(timezone.utc)
+            result = history_check(history, now, args.max_age_hours,
+                                   args.max_gap_hours)
+            if args.json:
+                print(json.dumps(result, indent=1))
+            else:
+                print(f"history {result['points']} points, latest "
+                      f"{result['latest']} age {result['age_hours']}h, gaps "
+                      f"{result['gaps_hours']}h, verdict "
+                      f"{result['latest_verdict']} "
+                      f"({result['latest_problems']} problems, "
+                      f"{result['latest_flags']} flags)")
+                for f in result["flags"]:
+                    print(f"  FLAG {f}")
+                if not result["flags"]:
+                    print("  fresh: within stated thresholds")
+            return 1 if result["flags"] else 0
         trend = history_trend(history)
     except ValueError as exc:
         print(f"REFUSED {exc}", file=sys.stderr)
@@ -1128,6 +1146,57 @@ def cmd_health_history(args):
             for item in trend["span_persistent"][key]:
                 print(f"  PERSISTENT {key[:-1]} {item}")
     return 1 if any(s["problems"]["new"] for s in trend["steps"]) else 0
+
+
+def _parse_utc(stamp):
+    try:
+        return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        raise ValueError(f"malformed timestamp {stamp!r}: refused")
+
+
+def history_check(history, now, max_age_hours, max_gap_hours):
+    """Staleness/gap flags; malformed ledger refused, never guessed."""
+    if history.get("schema") != HISTORY_SCHEMA:
+        raise ValueError(f"history schema {history.get('schema')!r}: refused")
+    entries = history.get("entries")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("history entries missing or empty: refused")
+    stamps = []
+    for e in entries:
+        errors = validate_health(e)
+        if errors:
+            raise ValueError(f"ledger entry invalid: {errors}")
+        stamps.append(_parse_utc(e.get("generated_utc")))
+    if stamps != sorted(stamps) or len(set(stamps)) != len(stamps):
+        raise ValueError("ledger timestamps duplicate/out-of-order: refused")
+    flags = []
+    age_h = (now - stamps[-1]).total_seconds() / 3600
+    if age_h < 0:
+        flags.append(f"latest point {entries[-1]['generated_utc']} is in "
+                     f"the future ({-age_h:.2f}h): clock skew, not freshness")
+    elif age_h > max_age_hours:
+        flags.append(f"STALE latest point {entries[-1]['generated_utc']} is "
+                     f"{age_h:.2f}h old (threshold {max_age_hours}h); "
+                     f"verdict {entries[-1]['verdict']} may no longer hold")
+    gaps = []
+    for a, b in zip(entries, entries[1:]):
+        gap_h = (_parse_utc(b["generated_utc"]) -
+                 _parse_utc(a["generated_utc"])).total_seconds() / 3600
+        gaps.append(round(gap_h, 3))
+        if gap_h > max_gap_hours:
+            flags.append(f"GAP {a['generated_utc']} -> {b['generated_utc']} "
+                         f"is {gap_h:.2f}h (threshold {max_gap_hours}h); "
+                         f"changes inside it are unattributed")
+    latest = entries[-1]
+    return {"schema": "veyrmarch-visual-qc-health-check/1",
+            "points": len(entries), "latest": latest["generated_utc"],
+            "age_hours": round(age_h, 3), "gaps_hours": gaps,
+            "max_age_hours": max_age_hours, "max_gap_hours": max_gap_hours,
+            "latest_verdict": latest["verdict"],
+            "latest_problems": latest["problems"],
+            "latest_flags": latest["flags"], "flags": flags}
 
 
 def cmd_counts(args):
@@ -1241,8 +1310,11 @@ def main(argv=None):
     p.set_defaults(fn=cmd_health_diff)
 
     p = sub.add_parser("health-history", help="append/trend health exports")
-    p.add_argument("action", choices=("append", "trend"))
+    p.add_argument("action", choices=("append", "trend", "check"))
     p.add_argument("export", nargs="?", help="export file for append")
+    p.add_argument("--max-age-hours", type=float, default=24.0)
+    p.add_argument("--max-gap-hours", type=float, default=24.0)
+    p.add_argument("--now", help="ISO UTC override for check (tests/replay)")
     p.add_argument("--history",
                    default=str(HERE / "baselines" / "health-history.json"))
     p.add_argument("--json", action="store_true")

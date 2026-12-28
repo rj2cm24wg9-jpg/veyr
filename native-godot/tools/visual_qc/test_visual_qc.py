@@ -342,6 +342,30 @@ class ManifestCompareFindings(unittest.TestCase):
         self.assertEqual(trend["steps"][1]["flags"]["resolved"],
                          ["a.json: uniform"])
 
+    def test_history_check(self):
+        def report(stamp):
+            return {"schema": "veyrmarch-visual-qc-health/1",
+                    "generated_utc": stamp, "verdict": "flags-only",
+                    "sections": [{"file": "a.json", "kind": "stills",
+                                  "count": 1, "problems": [],
+                                  "flags": ["loop FAILED"]}],
+                    "problems": 0, "flags": 1}
+        history = {"schema": qc.HISTORY_SCHEMA,
+                   "entries": [report("2026-12-28T01:00:00Z"),
+                               report("2026-12-29T03:00:00Z")]}
+        now = qc._parse_utc("2026-12-30T03:00:00Z")
+        result = qc.history_check(history, now, 24.0, 24.0)
+        self.assertEqual(len(result["flags"]), 1)  # 26h gap; age exactly 24h ok
+        self.assertIn("GAP", result["flags"][0])
+        stale = qc.history_check(history, qc._parse_utc("2026-12-31T00:00:00Z"),
+                                 24.0, 48.0)
+        self.assertIn("STALE", stale["flags"][0])
+        with self.assertRaises(ValueError):
+            qc.history_check({"schema": "x", "entries": []}, now, 24, 24)
+        bad = {"schema": qc.HISTORY_SCHEMA, "entries": [report("not-a-time")]}
+        with self.assertRaises(ValueError):
+            qc.history_check(bad, now, 24, 24)
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

@@ -11,7 +11,7 @@ const WORDS := {
 	"shriek": ["a shriek", 8.0], "growl": ["growl", 0.5], "howl": ["a howl", 10.0], "roar": ["a roar", 10.0],
 	"screech": ["a thin screech", 10.0], "chitter": ["something chitters", 10.0], "gurgle": ["a wet gurgle", 10.0],
 	"wail": ["a wail", 10.0], "draw": ["a bowstring, drawn back", 0.5],
-	"clack": ["brass key ticking", 1.0], "squeak": ["a squeak of springs", 1.0], "bell_660": ["a small bright bell", 6.0],
+	"clack": ["brass key ticking", 1.0], "burn": ["fire takes hold", 2.0], "squeak": ["a squeak of springs", 1.0], "bell_660": ["a small bright bell", 6.0],
 	"boe_breath": ["Boe breathes in", 3.0], "lift_answer": ["the lift answers", 6.0], "lift_creak": ["rock creaks above", 6.0],
 	"box": ["music box winds", 40.0], "bell": ["a bell", 6.0], "second_bell": ["the second bell", 6.0],
 	"knocks": ["knocks, from below", 6.0], "picks": ["picks at work, far below", 10.0],
@@ -21,7 +21,7 @@ const WORDS := {
 	"thunder": ["thunder", 20.0], "wolf": ["a wolf, far off", 60.0], "owl": ["an owl, far off", 90.0], "crow": ["crows, far off", 90.0],
 }
 ## What means danger. Anything else makes way for these, never the other way round (web: audio/cues.ts).
-const WARNINGS: Array[String] = ["growl", "howl", "shriek", "screech", "chitter", "gurgle", "roar", "wail", "draw", "clack", "boe_breath", "lift_creak"]
+const WARNINGS: Array[String] = ["growl", "howl", "shriek", "screech", "chitter", "gurgle", "roar", "wail", "draw", "clack", "burn", "boe_breath", "lift_creak"]
 ## A thud or a pick so far under the ears comes from below the hill: the three knocks, and the miners after the bell.
 const BELOW := 3.0
 const FAR_BELOW := 5.5

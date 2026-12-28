@@ -31,6 +31,9 @@ var _down := 0.0
 var _calm := CALM
 var _tick := 0.0
 var _burnt := INF ## seconds since an ember burst on it
+var _move := ""
+var _dizzy := false
+var _spin_s := 0.0
 
 
 func _ready() -> void:
@@ -119,6 +122,8 @@ func _toy(mouth: Vector3) -> void:
 
 
 func _cookie(dt: float, mouth: Vector3) -> void:
+	var boss := foe as BossFoe
+	var move: String = boss.move if boss else ""
 	if foe.state == SliceFoe.TELL:
 		_tick -= dt
 		if _tick <= 0.0:
@@ -126,11 +131,40 @@ func _cookie(dt: float, mouth: Vector3) -> void:
 			Sound.play(&"clack", mouth, 0.5, 1.6)
 	else:
 		_tick = 0.0
+	# a move beginning is heard as itself, so the tell can be read by ear
+	if move != _move and foe.state == SliceFoe.TELL:
+		match move:
+			"call": Sound.bell(0.35, 880.0, mouth) # he rings for his toys
+			"slide": Sound.play(&"squeak", mouth, 0.7, 0.8)
+			"spin": Sound.play(&"clack", mouth, 0.6, 1.2)
+			"beam": Sound.bell(0.15, 880.0, mouth)
+			"slam": Sound.play(&"squeak", mouth, 0.8, 1.3)
+	if foe.state == SliceFoe.STRIKE and move == "spin":
+		_spin_s -= dt
+		if _spin_s <= 0.0:
+			_spin_s += 0.45 # the move's own every
+			Sound.swing(false, mouth)
+	else:
+		_spin_s = 0.0
 	if foe.state != _state:
 		if foe.state == SliceFoe.CHASE and _calm >= CALM:
 			Sound.bell(0.2, 660.0, mouth)
 		elif foe.state == SliceFoe.STRIKE:
-			Sound.play(&"squeak", mouth)
+			match move:
+				"slide":
+					Sound.swing(true, mouth)
+					Sound.play(&"clack", mouth, 0.7, 0.7)
+				"beam": Sound.play(&"burn", mouth, 0.8, 1.0)
+				"slam": Sound.swing(true, mouth)
+				_: Sound.play(&"squeak", mouth)
+		elif foe.state == SliceFoe.DEAD:
+			Sound.play(&"squeak", mouth, 0.9, 0.6)
+			Sound.play(&"clack", mouth, 0.8, 0.7)
+	var dizzy: bool = boss.dizzy if boss else false
+	if dizzy and not _dizzy:
+		Sound.play(&"squeak", mouth, 0.8, 0.75) # springs running down: strike now
+	_dizzy = dizzy
+	_move = move
 	var now := VillageSound._phase(foe)
 	if now > _phase and foe.alive():
 		Sound.play(&"squeak", mouth)

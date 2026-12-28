@@ -24,6 +24,9 @@ var owed: Dictionary = {}
 var survey: Dictionary = {}
 ## First-fight coach lessons already said (data/combat.json coach), once per character ever.
 var coach: Array[String] = []
+## Soil dug up and kept in hand, as the web earthworks keep it: whole units, and points toward the next.
+var soil := 0
+var soil_spare := 0
 var _coach_last := -INF
 
 
@@ -61,6 +64,16 @@ func note_coach(event: String, now: float) -> String:
 	_coach_last = now
 	changed.emit()
 	return c.COACH_LINES[event]
+
+
+## Dug soil points banked: DigField.PER_ITEM points make one soil to backfill with, as stone is won.
+func add_soil_points(n: int) -> void:
+	if n <= 0:
+		return
+	soil_spare += n
+	soil += soil_spare / DigField.PER_ITEM
+	soil_spare %= DigField.PER_ITEM
+	changed.emit()
 
 
 func count_kill(kind: String) -> void:
@@ -160,7 +173,7 @@ func walked(zone: String, x: float, z: float) -> void:
 func to_data() -> Dictionary:
 	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate(), "marks": marks.duplicate(),
 		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate(), "survey": survey.duplicate(),
-		"coach": coach.duplicate()}
+		"coach": coach.duplicate(), "soil": soil, "soil_spare": soil_spare}
 
 
 func from_data(d: Dictionary) -> void:
@@ -177,6 +190,8 @@ func from_data(d: Dictionary) -> void:
 	follow = SaveGame.part(d, "follow", "")
 	survey = _read(d.get("survey"), func(s: Variant) -> Variant: return s if s is String else null)
 	coach.assign(SaveGame.part(d, "coach", []).filter(func(e: Variant) -> bool: return e is String and GameData.table("combat").coach.COACH_LINES.has(e)))
+	soil = maxi(0, int(SaveGame.part(d, "soil", 0)))
+	soil_spare = clampi(int(SaveGame.part(d, "soil_spare", 0)), 0, DigField.PER_ITEM - 1)
 	changed.emit()
 
 

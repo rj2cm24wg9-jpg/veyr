@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Earthworks:** digging soil banks it in hand, and the earthworks panel puts it back where you dug — or lays stone against the rock ahead. Friends see it stand; protected places refuse it.
+
 - **A new journey opens on the Kingsroad at night:** something dead is standing on the bridge, and however it ends you wake in Hearthfen marked — nothing counted against you.
 
 - **The noticeboard:** an errand can be picked off the board before its giver is spoken to — it leads you to them, and can be put back.

@@ -500,8 +500,8 @@ func _on_action(a: String, down: bool) -> void:
 		var near := _near()
 		if not near.is_empty():
 			near.act.call()
-	elif a == "earth":
-		pass # the hero lays stone himself, in the deep and on the surface (Player.lay_stone)
+	elif a == "earth" and player.hp > 0.0 and player.controls:
+		show_screen("earth") # earthworks: backfill with soil in hand, or lay stone (Hud "earth")
 	elif NOT_YET.has(a):
 		hud.say(NOT_YET[a].says + " is not in the native prototype yet.")
 

@@ -733,6 +733,17 @@ func open(which: String) -> void:
 				if later:
 					_text("%d more once Tanic's is answered." % later)
 			_button("Back to the road", resumed.emit)
+		"earth":
+			_title.text = "Earthworks"
+			_text("%d soil · %d stone" % [player.progress.soil, player.bag.count_of("mat_stone")])
+			_text("Digging soil banks it. Backfill puts it back where you dug; stone builds against the rock ahead.")
+			_button("Backfill · Soil (%d)" % player.progress.soil, func() -> void:
+				resumed.emit()
+				player.lay_earth("soil"))
+			_button("Lay · Stone (%d)" % player.bag.count_of("mat_stone"), func() -> void:
+				resumed.emit()
+				player.lay_earth("stone"))
+			_button("Back to the road", resumed.emit)
 		"journal":
 			_title.text = "Journal"
 			if story and not player.progress.quests.is_empty():

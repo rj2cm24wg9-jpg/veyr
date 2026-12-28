@@ -98,8 +98,8 @@ func dig_at(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	return r
 
 
-func lay_at(where: Vector3, body := AABB()) -> Dictionary:
-	var r := super(where, body)
+func lay_at(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
+	var r := super(where, body, material)
 	_see_breaks()
 	return r
 

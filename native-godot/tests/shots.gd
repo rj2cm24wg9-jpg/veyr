@@ -52,7 +52,7 @@ func _ready() -> void:
 	Settings.put("show_speed", true)
 	await _take(folder, "5_options", p, p.global_position, Vector3.FORWARD, 6)
 	print(Perf.line())
-	for which: String in ["pause", "bag"]:
+	for which: String in ["pause", "bag", "earth"]:
 		m.show_screen(which)
 		await _take(folder, "8_" + which, p, p.global_position, Vector3.FORWARD, 3)
 	m.show_screen("")

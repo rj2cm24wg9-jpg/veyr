@@ -175,7 +175,6 @@ func _on_action(a: String, down: bool) -> void:
 		"perspective": set_first_person(not first_person)
 		"hotNext": step_hotbar(1)
 		"hotPrevious": step_hotbar(-1)
-		"earth": lay_stone()
 
 
 func _physics_process(dt: float) -> void:
@@ -327,6 +326,7 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 			deep_full = got + bag.add(id, n - got) < n or deep_full
 		if deep_full:
 			said.emit("Your pack is full.")
+		progress.add_soil_points(int(deep_r.get("soil_points", 0)))
 		mined.emit(deep_r, where)
 		return deep_r
 	# a little into the rock, so the bite is out of the wall and not out of the air in front
@@ -344,38 +344,56 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 		full = got + bag.add(id, n - got) < n or full
 	if full:
 		said.emit("Your pack is full.")
+	progress.add_soil_points(int(r.get("soil_points", 0)))
 	mined.emit(r, where)
 	return r
 
 
-## Earthworks (GB-GODOT-40): a stone from the bag set against the rock ahead — a step, a wall, a bridge
-## begun. Down the shaft it is the deep's rock; on the surface, the land's (DigLand refuses protected places).
+## Earthworks (GB-GODOT-40): fill set against the rock ahead — stone from the bag (a step, a wall, a
+## bridge begun) or soil dug up and kept in hand, put back where somebody dug. Down the shaft it is the
+## deep's rock; on the surface, the land's (DigLand refuses protected places).
 func lay_stone() -> bool:
+	return lay_earth("stone")
+
+
+func lay_earth(fill: String) -> bool:
 	if global_position.y > 100.0 and not deep:
 		return false
 	var hit := rock_ahead()
 	if hit.is_empty():
-		said.emit("Nothing to set a stone against.")
+		said.emit("Nothing to set %s against." % fill)
 		return false
-	return lay_stone_at(hit.position + hit.normal * LAY_OUT)
+	return lay_earth_at(hit.position + hit.normal * LAY_OUT, fill)
 
 
-## The stone itself, at a place already chosen: judged by the bag, the body and the rock, as the Delver's is.
+## The fill itself, at a place already chosen: judged by what is in hand, the body and the rock.
 func lay_stone_at(where: Vector3) -> bool:
+	return lay_earth_at(where, "stone")
+
+
+func lay_earth_at(where: Vector3, fill: String) -> bool:
 	if _swing > 0.0 or (global_position.y > 100.0 and not deep):
 		return false
 	if not may_dig:
 		said.emit("The rock waits for your friend.")
 		return false
-	if bag.count_of("mat_stone") < 1:
+	if fill == "soil" and progress.soil < 1:
+		said.emit("No soil in hand. Digging soil banks it.")
+		return false
+	if fill != "soil" and bag.count_of("mat_stone") < 1:
 		said.emit("No stone to lay.")
 		return false
+	var material := DeepRock.SOIL if fill == "soil" else DeepRock.RUBBLE
 	var body_box := AABB(global_position - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
-	var r: Dictionary = deep.lay_at(where, body_box) if global_position.y > 100.0 else (site as DigLand).lay_at(where, body_box)
+	var r: Dictionary = deep.lay_at(where, body_box, material) if global_position.y > 100.0 else (site as DigLand).lay_at(where, body_box, material)
 	if not r.changed:
-		said.emit(str(r.get("why", "")) if r.get("why", "") else "No room for a stone there.")
+		said.emit(str(r.get("why", "")) if r.get("why", "") else ("Aim at an excavated cell." if fill == "soil" else "No room for a stone there."))
 		return false
-	bag.take("mat_stone", 1)
+	if fill == "soil":
+		progress.soil -= 1
+		progress.changed.emit()
+	else:
+		bag.take("mat_stone", 1)
 	_swing = SWING_TIME
 	_landed = true
 	figure.play_for(&"mine", SWING_TIME, HIT_AT)

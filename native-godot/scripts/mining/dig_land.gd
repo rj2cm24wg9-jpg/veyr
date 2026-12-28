@@ -11,7 +11,7 @@ var land: LandSite
 var seams: Array[OreSeam] = [] ## the ore that stands on the land. Each hero works their own, as in the web game
 var keep := Callable() ## (place) -> why its ground must stay, or "": what the hero has built stands on it (Builder)
 
-signal laid(where: Vector3) ## our own stone set on the surface, for friends to be told
+signal laid(where: Vector3, material: int) ## our own fill set on the surface, for friends to be told
 
 
 func _init() -> void:
@@ -112,21 +112,21 @@ func dig_for_friend(where: Vector3, radius: float, pick_tier: int) -> void:
 ## A stone laid on the surface (GB-GODOT-40): the land's own rock takes it, as the deep's does, but never
 ## where the hero's pieces stand, and never in a protected place (Builder.protected: roads, arenas, quest
 ## places; the homestead plot itself is the hero's to work). `body` must stay clear.
-func lay_at(where: Vector3, body := AABB()) -> Dictionary:
+func lay_at(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
 	var why := _lay_refusal(where)
 	if why or land == null:
 		return {"changed": false, "cells": {}, "why": why}
-	var r := land.lay_at(where, body)
+	var r := land.lay_at(where, body, material)
 	if r.changed:
-		laid.emit(where)
+		laid.emit(where, material)
 	return r
 
 
 ## A friend's stone on the surface, judged the same way; not told on as ours.
-func lay_for_friend(where: Vector3, body := AABB()) -> Dictionary:
+func lay_for_friend(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
 	if _lay_refusal(where) or land == null:
 		return {"changed": false, "cells": {}}
-	return land.lay_for_friend(where, body)
+	return land.lay_for_friend(where, body, material)
 
 
 func _lay_refusal(where: Vector3) -> String:

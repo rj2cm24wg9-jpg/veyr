@@ -44,7 +44,7 @@ var _parries: Dictionary = {} ## host: id -> msec of a friend's last parry, whic
 var _embers := {} ## friend -> when they last threw one
 var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
 var _mended: Dictionary = {} ## host: id -> msec
-var _stones_awaiting := 0 ## guest: stones we laid in the host's world whose verdict is still owed
+var _stones_awaiting: Array[int] = [] ## guest: fill materials laid in the host's world whose verdict is still owed, in order
 var _worn: Array = [] ## what we last told of who we are and what we wear
 var _struck: Dictionary = {} ## host: number of a boss -> the names of the friends who struck him
 var _left: Dictionary = {} ## host: name -> [msec when they went, whether that was from the arena of a boss who stood]
@@ -167,7 +167,7 @@ func _on_closed(_why: String) -> void:
 	_embers.clear()
 	_lit.clear()
 	_mended.clear()
-	_stones_awaiting = 0
+	_stones_awaiting.clear()
 	ground = ""
 	if visiting:
 		_go_home()
@@ -442,21 +442,21 @@ func _on_deep_swung(where: Vector3, radius: float, tier: int) -> void:
 
 
 ## Our own stone set in the deep: the host judges a guest's, and tells the rest of a host's.
-func _on_deep_laid(where: Vector3) -> void:
+func _on_deep_laid(where: Vector3, material: int) -> void:
 	_dug_at = Time.get_ticks_msec()
 	stand_here()
 	if visiting and not Net.is_host():
-		_stones_awaiting += 1 # our bag paid; the host's verdict says whether it stays paid
-	Net.send(&"deeplay", [where])
+		_stones_awaiting.append(material) # we paid; the host's verdict says whether it stays paid
+	Net.send(&"deeplay", [where, material])
 
 
 ## Our own stone on the surface: the host judges a guest's, and tells the rest of a host's, as in the deep.
-func _on_laid(where: Vector3) -> void:
+func _on_laid(where: Vector3, material: int) -> void:
 	_dug_at = Time.get_ticks_msec()
 	stand_here()
 	if visiting and not Net.is_host():
-		_stones_awaiting += 1
-	Net.send(&"lay", [where])
+		_stones_awaiting.append(material)
+	Net.send(&"lay", [where, material])
 
 
 # ------------------------------------------------------------------ hearing
@@ -504,10 +504,10 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				_deepdig(f, data)
 		&"deeplay":
-			if _list(data, [TYPE_VECTOR3]):
+			if _list(data, [TYPE_VECTOR3]) or _list(data, [TYPE_VECTOR3, TYPE_INT]):
 				_deeplay(f, data)
 		&"lay":
-			if _list(data, [TYPE_VECTOR3]):
+			if _list(data, [TYPE_VECTOR3]) or _list(data, [TYPE_VECTOR3, TYPE_INT]):
 				_lay_stone(f, data)
 		&"ground":
 			_mend(f.id)
@@ -605,7 +605,12 @@ func _deepdig(f: Friend, d: Array) -> void:
 			Net.send(&"deepdig", d, other)
 
 
-## A friend's stone down the shaft, judged as their swing is: the purse and the reach, and down the shaft only.
+## The fill a lay message asks for: soil or rubble, nothing else; an older message with none is stone.
+static func _fill(d: Array) -> int:
+	return DeepRock.SOIL if d.size() > 1 and int(d[1]) == DeepRock.SOIL else DeepRock.RUBBLE
+
+
+## A friend's fill down the shaft, judged as their swing is: the purse and the reach, and down the shaft only.
 ## Their bag paid for it on their console, so every stone gets a verdict: kept, or refused with our deep
 ## again whole and the stone back in their bag. A stone with no room here is refused the same way.
 func _deeplay(f: Friend, d: Array) -> void:
@@ -616,7 +621,7 @@ func _deeplay(f: Friend, d: Array) -> void:
 	var where: Vector3 = d[0]
 	var body := AABB(f.trail.last - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
 	if p.left < 1.0 or not where.is_finite() or where.y <= 100.0 or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
-			or not main.deep.lay_for_friend(where, body).changed:
+			or not main.deep.lay_for_friend(where, body, _fill(d)).changed:
 		Net.note("a stone of %s's in the deep was refused" % f.who)
 		Net.send(&"deepground", main.deep.field.to_data(), f.id)
 		Net.send(&"deepstone", false, f.id)
@@ -638,7 +643,7 @@ func _lay_stone(f: Friend, d: Array) -> void:
 	var where: Vector3 = d[0]
 	var body := AABB(f.trail.last - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
 	if p.left < 1.0 or not where.is_finite() or where.y > 100.0 or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
-			or not (main.world.site as DigLand).lay_for_friend(where, body).changed:
+			or not (main.world.site as DigLand).lay_for_friend(where, body, _fill(d)).changed:
 		Net.note("a stone of %s's on the surface was refused" % f.who)
 		_mend(f.id)
 		Net.send(&"stone", false, f.id)
@@ -728,26 +733,34 @@ func _from_host(what: StringName, data: Variant) -> void:
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				main.deep.dig_for_friend(data[0], data[1], data[2])
 		&"deeplay":
-			if _list(data, [TYPE_VECTOR3]):
-				main.deep.lay_for_friend(data[0])
+			if _list(data, [TYPE_VECTOR3]) or _list(data, [TYPE_VECTOR3, TYPE_INT]):
+				main.deep.lay_for_friend(data[0], AABB(), _fill(data))
 		&"lay":
-			if _list(data, [TYPE_VECTOR3]):
-				(main.world.site as DigLand).lay_for_friend(data[0])
+			if _list(data, [TYPE_VECTOR3]) or _list(data, [TYPE_VECTOR3, TYPE_INT]):
+				(main.world.site as DigLand).lay_for_friend(data[0], AABB(), _fill(data))
 		&"stone": # the host's verdict on a surface stone of ours, as deepstone is in the deep
-			if data is bool and _stones_awaiting > 0:
-				_stones_awaiting -= 1
+			if data is bool and not _stones_awaiting.is_empty():
+				var material: int = _stones_awaiting.pop_front()
 				if not data:
-					main.player.bag.add("mat_stone", 1, true)
+					if material == DeepRock.SOIL:
+						main.player.progress.soil += 1
+						main.player.progress.changed.emit()
+					else:
+						main.player.bag.add("mat_stone", 1, true)
 		&"deepground":
 			if data is Dictionary:
 				var host_deep := DeepField.new()
 				if host_deep.from_data(data):
 					main.deep.use(host_deep)
 		&"deepstone": # the host's verdict on a stone of ours: refused, the stone comes back, once
-			if data is bool and _stones_awaiting > 0:
-				_stones_awaiting -= 1
+			if data is bool and not _stones_awaiting.is_empty():
+				var material: int = _stones_awaiting.pop_front()
 				if not data:
-					main.player.bag.add("mat_stone", 1, true)
+					if material == DeepRock.SOIL:
+						main.player.progress.soil += 1
+						main.player.progress.changed.emit()
+					else:
+						main.player.bag.add("mat_stone", 1, true)
 		&"sum":
 			# a swing of our own may still be on its way there
 			if Time.get_ticks_msec() - _dug_at > 2000:
@@ -763,7 +776,7 @@ func _from_host(what: StringName, data: Variant) -> void:
 
 
 func _arrive(d: Dictionary) -> void:
-	_stones_awaiting = 0 # the host's deep as it stands replaces any verdict we never heard
+	_stones_awaiting.clear() # the host's deep as it stands replaces any verdict we never heard
 	_clear_foes()
 	if d.get("deep") is Dictionary:
 		var host_deep := DeepField.new()

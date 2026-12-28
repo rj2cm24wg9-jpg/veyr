@@ -140,7 +140,7 @@ func material_near(local: Vector3) -> int:
 func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	var lo := Vector3i(((local - Vector3.ONE * radius) / CELL).ceil()).clamp(Vector3i.ZERO, size - Vector3i.ONE)
 	var hi := Vector3i(((local + Vector3.ONE * radius) / CELL).floor()).clamp(Vector3i.ZERO, size - Vector3i.ONE)
-	var out := {"changed": false, "drops": {}, "broke": [], "lo": hi, "hi": lo}
+	var out := {"changed": false, "drops": {}, "broke": [], "lo": hi, "hi": lo, "soil_points": 0}
 	for y in range(lo.y, hi.y + 1):
 		for z in range(lo.z, hi.z + 1):
 			for x in range(lo.x, hi.x + 1):
@@ -164,6 +164,8 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 				out.lo = p.min(out.lo)
 				out.hi = p.max(out.hi)
 				if before >= SURFACE and after < SURFACE:
+					if mat == SOIL:
+						out.soil_points += 1
 					if not out.broke.has(mat):
 						out.broke.append(mat)
 					if ORE.has(mat):

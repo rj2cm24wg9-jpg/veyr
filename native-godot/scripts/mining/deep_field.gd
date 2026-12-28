@@ -76,7 +76,7 @@ func why(_p: Vector3i, _pick_tier: int) -> String:
 ## One swing. {changed, drops: {item id: n}, broke: [material], cells: what to send another player, for apply(), and why
 ## nothing gave, if the ground there is kept}
 func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
-	var out := {"changed": false, "drops": {}, "broke": [], "cells": {}, "why": ""}
+	var out := {"changed": false, "drops": {}, "broke": [], "cells": {}, "why": "", "soil_points": 0}
 	var kept := ""
 	for p in _ball(local, radius):
 		var before := density_at(p)
@@ -98,6 +98,8 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 			continue
 		_edit(p, after, DeepRock.SOIL if mat == DeepRock.SKY else mat, out)
 		if before >= DeepRock.SURFACE and after < DeepRock.SURFACE:
+			if mat == DeepRock.SOIL:
+				out.soil_points += 1
 			if not out.broke.has(mat):
 				out.broke.append(mat)
 			if DeepRock.ORE.has(mat):
@@ -112,8 +114,10 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	return out
 
 
-## Lays one stone's worth of rubble, nearest points first. `clear` is where a body stands: nothing is laid there.
-func lay(local: Vector3, clear := AABB()) -> Dictionary:
+## Lays one unit's worth of fill, nearest points first: rubble for a stone, soil for backfill. Soil only
+## goes back where somebody dug (an edited open point), never into natural air. `clear` is where a body
+## stands: nothing is laid there.
+func lay(local: Vector3, clear := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
 	var out := {"changed": false, "cells": {}}
 	var left := PER_STONE
 	for p in _ball(local, LAY_RADIUS):
@@ -121,7 +125,9 @@ func lay(local: Vector3, clear := AABB()) -> Dictionary:
 			break
 		if density_at(p) >= DeepRock.SURFACE or source.is_held(p) or (clear.has_volume() and clear.has_point(Vector3(p) * DeepRock.CELL)):
 			continue
-		_edit(p, 255, DeepRock.RUBBLE, out)
+		if material == DeepRock.SOIL and not edits.get(DeepRock.chunk_of(p), {}).has(DeepRock.index_of(p)):
+			continue # backfill only: aim at an excavated cell, as the web panel says
+		_edit(p, 255, material, out)
 		left -= 1
 	return out
 

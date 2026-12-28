@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Playing together:** a stone the host refuses in the deep comes back to your bag; it is not lost.
+
 - **Sound:** Bram is heard before he falls on you: a low growl as the maul goes back, and his gathering for a charge or a leap is captioned.
 
 - **The mine:** stone can be laid back in the deep — a step, a wall, a bridge begun — and friends see it stand; it stays in your save.

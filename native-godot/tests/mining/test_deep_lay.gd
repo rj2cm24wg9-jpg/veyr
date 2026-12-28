@@ -53,3 +53,28 @@ func test_a_friends_stone_in_the_deep_is_judged() -> void:
 	m.coop._deeplay(bea, [Vector3(0, 1, 0)])
 	same(JSON.stringify(m.deep.field.to_data()), after, "a surface stone does not touch the deep")
 	await alone_again(m)
+
+
+func test_a_refused_stone_comes_back_once() -> void:
+	var m := await together()
+	var bea: Friend = m.coop.friends[BEA]
+	var at := m.deep.landing() + Vector3(5, 1, 0)
+	for i in 6:
+		m.deep.dig_at(at, Player.DIG_RADIUS, 9)
+	tell(m, m.deep.landing() + Vector3(3, 0, 0))
+	m.coop._purse[BEA] = {"left": 0.0, "at": Time.get_ticks_msec() / 1000.0}
+	var after := JSON.stringify(m.deep.field.to_data())
+	m.coop._deeplay(bea, [at]) # no purse left: refused, and the deep does not change
+	same(JSON.stringify(m.deep.field.to_data()), after, "a refused stone does not stand")
+	# and on the guest's console the verdict settles the bag: refused once, refunded once
+	m.coop.visiting = true
+	m.coop.arrived = true
+	m.coop._stones_awaiting = 2
+	var stones := m.player.bag.count_of("mat_stone")
+	m.coop._from_host(&"deepstone", false)
+	same(m.player.bag.count_of("mat_stone"), stones + 1, "a refused stone is back in the bag")
+	m.coop._from_host(&"deepstone", true)
+	same(m.player.bag.count_of("mat_stone"), stones + 1, "a kept stone is not refunded")
+	m.coop._from_host(&"deepstone", false)
+	same(m.player.bag.count_of("mat_stone"), stones + 1, "a verdict with no stone awaiting mints nothing")
+	await alone_again(m)

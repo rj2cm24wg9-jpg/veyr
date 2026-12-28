@@ -220,6 +220,8 @@ func _go(s: int, long: float) -> void:
 		INTRO:
 			Sound.play(&"growl", mouth, 1.0, 0.7)
 			_say(GREETING, 5.0)
+		WIND: # the maul goes back: heard before it falls, lower than his greeting
+			Sound.play(&"growl", mouth, 0.8, 0.55)
 		SWING:
 			Sound.swing(_blow >= 2, mouth)
 		CHARGE_TELL, LEAP_TELL:

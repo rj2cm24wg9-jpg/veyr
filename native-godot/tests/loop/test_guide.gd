@@ -85,3 +85,45 @@ func test_the_board_keeps_the_tally() -> void:
 	p.from_data({})
 	same(m.story.tally()[0], 0, "an old save loads with nothing answered")
 	await stop(m)
+
+
+## The board's stamps and steps (web Noticeboard STAMP, first-ten steps): each notice says Done, Under way,
+## Start here, Open or Later, and the live ones list their steps done, now and next, from this player's own work.
+func test_the_board_stamps_and_steps() -> void:
+	var m := await start()
+	var p := m.player.progress
+	var stamps := func() -> Array: return m.story.notices().map(func(n: Dictionary) -> String: return n.stamp)
+	same(stamps.call(), ["Later", "Open", "Later"], "Tanic leads first, so nothing here says Start here yet")
+	p.marks.append("ember")
+	same(stamps.call()[1], "Start here", "then the first work that can be taken leads")
+	var penn: Dictionary = m.story.notices()[1]
+	same(penn.steps.map(func(s: Dictionary) -> String: return s.state), ["now", "next"], "speak first, then the work")
+	check(QuestBook.take_up(p, "q_penn"), "Old Penn's work taken")
+	penn = m.story.notices()[1]
+	same(penn.stamp, "Under way", "taken work is under way")
+	same(penn.steps.map(func(s: Dictionary) -> String: return s.state), ["done", "now"], "the speaking is behind, the fibre in hand")
+	same(penn.steps[1].progress, "0 / 4", "and how far it is")
+	m.player.bag.add("mat_fibre", 4)
+	same(m.story.notices()[1].steps[1].progress, "4 / 4", "counted from the bag")
+	m.show_screen("board")
+	var says := "\n".join(m.hud._list.get_children().filter(func(c: Node) -> bool: return c is Label).map(func(l: Label) -> String: return l.text))
+	check(says.contains("Smoke and Bees   (Under way)") and says.contains("> Bring Old Penn four fibre   4 / 4"), "the board itself stamps and steps it: " + says)
+	same(QuestBook.pass_step(p, m.player.bag, "q_penn", Vector2.ZERO, "penn"), "done", "handed over")
+	penn = m.story.notices()[1]
+	same(penn.stamp, "Done", "answered work is done")
+	same(penn.steps.map(func(s: Dictionary) -> String: return s.state), ["done", "done"], "every step behind")
+	p.xp = 99999
+	check(QuestBook.take_up(p, "q_bridge_timber"), "the bridge work taken")
+	var bridge: Dictionary = m.story.notices()[2]
+	same(bridge.steps.map(func(s: Dictionary) -> String: return s.state), ["done", "now", "next"], "a longer notice steps in order")
+	same(QuestBook.pass_step(p, m.player.bag, "q_bridge_timber", Vector2(82, 0)), "step", "the timber inspected")
+	same(m.story.notices()[2].steps.map(func(s: Dictionary) -> String: return s.state), ["done", "done", "now"], "and the next step stands")
+	m.coop.visiting = true
+	same(stamps.call(), ["Start here", "Done", "Under way"], "a guest's stamps are their own progress")
+	m.coop.visiting = false
+	var kept := p.to_data()
+	p.from_data(kept)
+	same(stamps.call(), ["Start here", "Done", "Under way"], "through a save and Continue, never counted twice")
+	p.from_data({})
+	same(stamps.call(), ["Later", "Open", "Later"], "an old save loads with the board as it was")
+	await stop(m)

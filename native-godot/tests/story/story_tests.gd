@@ -197,7 +197,7 @@ func test_the_journal_chooses_what_to_follow() -> void:
 	same(m.hud._mark.at, m.story.places.ground(Vector2(GameData.table("home").x, GameData.table("home").z)), "and the mark goes home with it")
 	m.show_screen("board")
 	var says := "\n".join(m.hud._list.get_children().filter(func(c: Node) -> bool: return c is Label).map(func(l: Label) -> String: return l.text))
-	check(says.contains("Smoke and Bees   (taken)") and not says.contains("Smoke on Stilts"), "the live board's list, and no more: " + says)
+	check(says.contains("Smoke and Bees   (Under way)") and not says.contains("Smoke on Stilts"), "the live board's list, and no more: " + says)
 	await stop(m)
 
 

@@ -164,7 +164,11 @@ func place() -> Variant:
 
 
 ## The live noticeboard's list, as far as it can be walked here, and after it whatever else has been taken or answered,
-## which the journal wants: each {id, name, about, state}.
+## which the journal wants: each {id, name, about, state, stamp, steps}. The stamp and the steps are the live board's
+## (web Noticeboard STAMP and first-ten steps): Done, Under way, Start here for the first work that can be taken now,
+## Open for the rest that can, Later for what is gated. Tanic's own notice stands above these and leads until it is
+## answered, so no notice here says Start here before the ember. All of it is read from this player's own progress,
+## so a guest's board is their own and nothing is stored twice.
 func notices() -> Array[Dictionary]:
 	var p := main.player.progress
 	var out: Array[Dictionary] = []
@@ -172,14 +176,17 @@ func notices() -> Array[Dictionary]:
 	for o: Dictionary in GameData.table("loops").first_ten.ORDER:
 		if o.id in QuestBook.HERE:
 			listed[o.id] = o
+	var led := not p.marks.has("ember") # Tanic's notice leads first
 	for id: String in listed.keys() + QuestBook.HERE.filter(func(q: String) -> bool: return not listed.has(q) and p.quests.has(q)):
 		var d := QuestBook.def(id)
-		var row := {"id": id, "name": d.name, "state": "", "about": ""}
+		var row := {"id": id, "name": d.name, "state": "", "about": "", "stamp": "Later", "steps": []}
 		if QuestBook.done(p, id):
 			row.state = "answered"
+			row.stamp = "Done"
 		elif QuestBook.active(p, id):
 			var n := QuestBook.count(p, main.player.bag, id)
 			row.state = "taken"
+			row.stamp = "Under way"
 			row.about = QuestBook.step(p, id).text + ("   %d / %d" % n if not n.is_empty() else "")
 		else:
 			var o: Dictionary = listed[id]
@@ -188,8 +195,40 @@ func notices() -> Array[Dictionary]:
 				row.state = "after Tanic's notice"
 			elif not QuestBook.may(p, id):
 				row.state = "when you reach level %d" % d.level
+			elif led:
+				row.stamp = "Open"
+			else:
+				row.stamp = "Start here"
+				led = true
+		row.steps = _notice_steps(id, listed.get(id, {}))
 		out.append(row)
 	return out
+
+
+## One notice's steps as the live board lists them: speak to its giver first when it is asked for in words, then the
+## quest's own steps, each done, now or next, the one in hand saying where and how far it is.
+func _notice_steps(id: String, o: Dictionary) -> Array[Dictionary]:
+	var p := main.player.progress
+	var d := QuestBook.def(id)
+	var who: String = o.get("who", GameData.npc(d.giver).name)
+	var ask: Array[Dictionary] = []
+	if not d.offer.is_empty():
+		ask.append({"text": "Speak to " + who, "where": o.get("where", "")})
+	var at := ask.size() + clampi(int(p.quests[id].s), 0, d.steps.size() - 1) if QuestBook.active(p, id) else 0
+	if QuestBook.done(p, id):
+		at = ask.size() + d.steps.size()
+	var where: Array = QuestBook.WHERE.get(id, [])
+	var steps: Array[Dictionary] = []
+	for i in ask.size() + d.steps.size():
+		var s: Dictionary = ask[i] if i < ask.size() else d.steps[i - ask.size()]
+		var step := {"text": s.text, "where": where[i - ask.size()] if i >= ask.size() and i - ask.size() < where.size() else s.get("where", s.get("sub", "")),
+			"progress": "", "state": "done" if i < at else "now" if i == at else "next"}
+		if i == at and QuestBook.active(p, id):
+			var n := QuestBook.count(p, main.player.bag, id)
+			if not n.is_empty():
+				step.progress = "%d / %d" % n
+		steps.append(step)
+	return steps
 
 
 ## How far through the board the player is, for its heading (web boardTally): Tanic's notice and every

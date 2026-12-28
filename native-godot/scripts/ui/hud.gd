@@ -684,7 +684,7 @@ func open(which: String) -> void:
 			if story:
 				var t := story.tally()
 				_text("Every notice here is answered. The road is yours." if t[0] == t[1] else "Work for a newcomer, in the order it is best done. %d of %d done." % t)
-			_text("%s%s" % [bell.name, "   (answered)" if player.progress.marks.has("ember") else ""])
+			_text("%s   (%s)" % [bell.name, "Done" if player.progress.marks.has("ember") else "Start here"])
 			if not player.progress.marks.has("ember"):
 				_text("“%s”\n%s. %s." % [note.plea, note.who, note.where])
 				_text("Make a Stone Knife: two flint from the creek banks, and wood from the fallen limbs by the forest path.")
@@ -695,10 +695,22 @@ func open(which: String) -> void:
 					if n.state == "after Tanic's notice":
 						later += 1
 						continue
+					_text("%s   (%s)" % [n.name, n.stamp])
 					if n.state == "answered":
-						_text("%s   (answered)" % n.name)
 						continue
-					_text("%s%s\n%s" % [n.name, "   (%s)" % n.state if n.state else "", n.about])
+					if n.state != "taken":
+						_text(n.about)
+						if n.state:
+							_text(n.state.left(1).to_upper() + n.state.substr(1))
+					if n.stamp in ["Start here", "Under way"]:
+						for s: Dictionary in n.steps:
+							match s.state:
+								"done":
+									_text("  - %s (done)" % s.text)
+								"now":
+									_text("  > %s%s%s" % [s.text, "   " + s.progress if s.progress else "", "\n    " + s.where if s.where else ""])
+								_:
+									_text("  - %s" % s.text)
 				if later:
 					_text("%d more once Tanic's is answered." % later)
 			_button("Back to the road", resumed.emit)

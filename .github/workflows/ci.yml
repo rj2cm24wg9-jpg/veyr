@@ -37,6 +37,11 @@ on:
   # without opening a PR. Always code=true, like a main push.
   workflow_dispatch:
 
+# Least privilege: read the code, and list a pull request's files (changes job).
+permissions:
+  contents: read
+  pull-requests: read
+
 # A newer commit supersedes the older run on the same ref: cancel it instead
 # of letting stale runs finish and queue behind the new one.
 concurrency:
@@ -51,6 +56,7 @@ jobs:
   changes:
     name: changed paths
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       code: ${{ steps.detect.outputs.code }}
     steps:
@@ -78,6 +84,7 @@ jobs:
   web-core:
     name: web core (checks, unit tests, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web
@@ -216,6 +223,7 @@ jobs:
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: web
@@ -257,6 +265,7 @@ jobs:
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: web
@@ -282,6 +291,7 @@ jobs:
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: web
@@ -325,6 +335,7 @@ jobs:
     needs: [changes, web-core]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -345,8 +356,15 @@ jobs:
         run: |
           fail=0
           for p in ${{ matrix.profiles }}; do
-            node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out --only "$p" || fail=1
+            node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out --only "$p" 2>&1 | tee -a notice.log
+            [ "${PIPESTATUS[0]}" = 0 ] || fail=1
           done
+          {
+            echo "### Location notice (${{ matrix.label }})"
+            echo '```'
+            grep -E '^FAIL ' notice.log || echo "no FAIL lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit $fail
       - name: map (HEADLESS)
         if: always()
@@ -354,8 +372,15 @@ jobs:
         run: |
           fail=0
           for p in ${{ matrix.profiles }}; do
-            node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out --only "$p" || fail=1
+            node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out --only "$p" 2>&1 | tee -a map.log
+            [ "${PIPESTATUS[0]}" = 0 ] || fail=1
           done
+          {
+            echo "### Map (${{ matrix.label }})"
+            echo '```'
+            grep -E '^FAIL ' map.log || echo "no FAIL lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit $fail
       # Slice 12: HUD layout + death screen join the desktop leg only
       # (notice+map desktop 12.0 + layout job 18.4 min measured dispatch
@@ -365,11 +390,31 @@ jobs:
       - name: HUD layout (U-20 bounding boxes at four sizes)
         if: always() && matrix.label == 'desktop'
         timeout-minutes: 15
-        run: node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: |
+          set +e
+          node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out 2>&1 | tee layout.log
+          code=${PIPESTATUS[0]}
+          {
+            echo "### HUD layout"
+            echo '```'
+            grep -E '^FAIL |strict mode violation' layout.log || echo "no FAIL lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       - name: death and respawn screen (U-16 at three sizes)
         if: always() && matrix.label == 'desktop'
         timeout-minutes: 15
-        run: node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out
+        run: |
+          set +e
+          node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out 2>&1 | tee death.log
+          code=${PIPESTATUS[0]}
+          {
+            echo "### Death and respawn screen"
+            echo '```'
+            grep -E '^FAIL |strict mode violation' death.log || echo "no FAIL lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -382,6 +427,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 95
     defaults:
       run:
         working-directory: web
@@ -459,10 +505,60 @@ jobs:
         run: npx playwright install --with-deps chromium
       # MPT-01..22 against PGlite and the local relay only; fails on a scenario that used to pass, not on the known failures.
       # Drawing one frame in 40 and starting no scenario after 9.5 minutes keep the whole job inside 12 minutes on a slow runner.
-      - run: npm run mp -- --out mp-out --render-every 40 --deadline 9.5 --expect scripts/mp/expected.json
+      # Same run, same verdict: the scenario lines also land in the step
+      # summary, so a failure is classifiable from the run page (which
+      # scenario regressed, which are known failures) without a log download.
+      - name: MP-T0 scenarios
+        run: |
+          set +e
+          npm run mp -- --out mp-out --render-every 40 --deadline 9.5 --expect scripts/mp/expected.json 2>&1 | tee mp.log
+          code=${PIPESTATUS[0]}
+          {
+            echo "### MP-T0"
+            echo '```'
+            grep -E 'MPT-[0-9]+ (PASS|FAIL|NOT RUN)|REGRESSION|passed|failed:' mp.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mp-report
           path: web/mp-out
           if-no-files-found: ignore
+
+  # One check for the merge rule, readable at a glance inside a 41-job run
+  # that a newer push usually cancels: web core (checks, sim, unit tests,
+  # build), benchmark, MP-T0 and endings must all pass. On a docs-only pull
+  # request the last three are skipped by design (see changes) and this
+  # passes on web-core alone. A cancelled or failed gate fails this check:
+  # unclassified is not green. Additive only; every job above still runs.
+  core-gates:
+    name: core gates (web core and sim, benchmark, MP-T0, endings)
+    needs: [changes, web-core, bench, mp, browser-endings]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every core gate passed, or was skipped on a docs-only change
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB_CORE: ${{ needs.web-core.result }}
+          BENCH: ${{ needs.bench.result }}
+          MP: ${{ needs.mp.result }}
+          ENDINGS: ${{ needs.browser-endings.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "changed paths=$CHANGES web core=$WEB_CORE benchmark=$BENCH MP-T0=$MP endings=$ENDINGS code=$CODE"
+          fail=0
+          [ "$CHANGES" = success ] || fail=1
+          [ "$WEB_CORE" = success ] || fail=1
+          for result in "$BENCH" "$MP" "$ENDINGS"; do
+            case "$result" in
+              success) ;;
+              skipped) [ "$CODE" = true ] && fail=1 ;;
+              *) fail=1 ;;
+            esac
+          done
+          if [ "$fail" = 1 ]; then echo "a core gate did not pass"; fi
+          exit $fail

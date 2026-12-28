@@ -36,10 +36,24 @@ jobs:
             native-godot
             web/src
             web/public/audio
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/veyrmarch
+          key: godot-engine-${{ hashFiles('native-godot/tools/engine.sh') }}
       - name: engine
         run: echo "GODOT=$(native-godot/tools/engine.sh)" >> "$GITHUB_ENV"
       - name: tests
-        run: native-godot/tests/run.sh
+        run: |
+          set +e
+          native-godot/tests/run.sh 2>&1 | tee tests.log
+          code=${PIPESTATUS[0]}
+          {
+            echo "### Godot tests"
+            echo '```'
+            grep -E '^FAIL |^RESULT |^FAILED:' tests.log || echo "no FAIL/RESULT lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       - name: the game's files
         run: |
           mkdir -p native-godot/builds
@@ -63,6 +77,10 @@ jobs:
             web/src
       - name: the map of what came over is true
         run: node native-godot/tools/migration.mjs --check
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('web/package-lock.json') }}
       - name: the tables are the web game's own
         run: |
           npm ci --prefix web --ignore-scripts --no-audit --no-fund

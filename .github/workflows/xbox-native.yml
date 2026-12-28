@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch supersedes the older run; main always finishes,
+# because its signed package is the one that gets installed on the console.
+concurrency:
+  group: xbox-native-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 env:
   GODOT: 4.8-stable
   VERSION: 0.2.${{ github.run_number }}.0
@@ -137,14 +143,29 @@ jobs:
             web/public/audio
       - name: tests of the app's plain parts
         run: sh xbox-native/tests/run.sh
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: tool
+          key: godot-editor-${{ env.GODOT }}
       - name: editor
+        if: hashFiles('tool/godot') == ''
         run: |
           curl -sSfL -o godot.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip
           mkdir tool && unzip -q godot.zip -d tool && mv tool/Godot_v${GODOT}_linux.x86_64 tool/godot
       - name: import
         run: timeout 1200 tool/godot --headless --path native-godot --import 2>&1 | tail -20
       - name: tests
-        run: native-godot/tests/run.sh "$PWD/tool/godot"
+        run: |
+          set +e
+          native-godot/tests/run.sh "$PWD/tool/godot" 2>&1 | tee tests.log
+          code=${PIPESTATUS[0]}
+          {
+            echo "### Godot tests"
+            echo '```'
+            grep -E '^FAIL |^RESULT |^FAILED:' tests.log || echo "no FAIL/RESULT lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
       - name: export
         run: |
           mkdir -p native-godot/builds

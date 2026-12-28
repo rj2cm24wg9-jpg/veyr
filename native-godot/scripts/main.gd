@@ -77,6 +77,7 @@ var _then := Callable()
 var _yes := ""
 var _save_soon := false
 var _steps := 0
+var _coach_clock := 0.0 ## seconds this sitting, for the first-fight coach's gap between lessons
 ## A journey was kept in the slot when the game began: the title offers to continue it.
 var _kept_journey := false ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
 
@@ -119,6 +120,11 @@ func _ready() -> void:
 	Net.heard.connect(hud.told)
 	player.said.connect(hud.say)
 	player.died.connect(_on_died)
+	player.hurt.connect(func(_n: int, how: String) -> void:
+		if how == "hit":
+			_coach("hurt"))
+	player.struck.connect(func(_f: SliceFoe, _n: int, _t: float) -> void: _coach("hit"))
+	player.dodged.connect(func() -> void: _coach("dodged"))
 	Pad.action.connect(_on_action)
 	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
@@ -288,6 +294,12 @@ func _deep_light(on: bool) -> void:
 
 
 func _process(dt: float) -> void:
+	_coach_clock += dt
+	if not player.progress.coach.has("tell") and player.progress.level() <= 3:
+		for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+			if f.alive() and f.state == SliceFoe.TELL and f.global_position.distance_to(player.global_position) < 12.0:
+				_coach("tell")
+				break
 	_since_save += dt
 	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and _may_save():
 		save()
@@ -665,9 +677,17 @@ func _call_foes() -> void:
 	_call_boss()
 
 
+## A first-fight lesson, said once on the HUD line (Progress.note_coach decides whether).
+func _coach(event: String) -> void:
+	var line := player.progress.note_coach(event, _coach_clock)
+	if line:
+		hud.say(line, 6.0)
+
+
 func _on_fell(f: SliceFoe) -> void:
 	if f.boss_id == "" and f.kind == "called":
 		return
+	_coach("kill")
 	if f.boss_id == "":
 		player.progress.gain(int(GameData.foes[f.kind].xp))
 		story.fell(f)

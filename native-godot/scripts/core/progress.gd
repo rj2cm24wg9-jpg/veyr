@@ -22,6 +22,9 @@ var kills: Dictionary = {}
 var owed: Dictionary = {}
 ## The ground walked in each land, as the web game keeps it: zone -> hex (see Survey).
 var survey: Dictionary = {}
+## First-fight coach lessons already said (data/combat.json coach), once per character ever.
+var coach: Array[String] = []
+var _coach_last := -INF
 
 
 func level() -> int:
@@ -46,6 +49,18 @@ func max_stamina() -> int:
 func gain(n: int) -> void:
 	xp += n
 	changed.emit()
+
+
+## A first-fight moment happened at `now` (seconds): the lesson to show, or "". Each once, never two within the
+## gap, and nothing past the level where a veteran would only be lectured (web: systems/combat/coach.ts).
+func note_coach(event: String, now: float) -> String:
+	var c: Dictionary = GameData.table("combat").coach
+	if level() > int(c.COACH_MAX_LEVEL) or coach.has(event) or not c.COACH_LINES.has(event) or now - _coach_last < float(c.COACH_GAP):
+		return ""
+	coach.append(event)
+	_coach_last = now
+	changed.emit()
+	return c.COACH_LINES[event]
 
 
 func count_kill(kind: String) -> void:
@@ -144,7 +159,8 @@ func walked(zone: String, x: float, z: float) -> void:
 
 func to_data() -> Dictionary:
 	return {"xp": xp, "crowns": crowns, "flags": flags.duplicate(), "sb": beats.duplicate(), "marks": marks.duplicate(),
-		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate(), "survey": survey.duplicate()}
+		"quests": quests.duplicate(true), "follow": follow, "kills": kills.duplicate(), "owed": owed.duplicate(), "survey": survey.duplicate(),
+		"coach": coach.duplicate()}
 
 
 func from_data(d: Dictionary) -> void:
@@ -160,6 +176,7 @@ func from_data(d: Dictionary) -> void:
 	owed = _read(d.get("owed"), _whole)
 	follow = SaveGame.part(d, "follow", "")
 	survey = _read(d.get("survey"), func(s: Variant) -> Variant: return s if s is String else null)
+	coach.assign(SaveGame.part(d, "coach", []).filter(func(e: Variant) -> bool: return e is String and GameData.table("combat").coach.COACH_LINES.has(e)))
 	changed.emit()
 
 

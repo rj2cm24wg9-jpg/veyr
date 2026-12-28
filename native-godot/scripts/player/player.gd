@@ -4,6 +4,8 @@ extends CharacterBody3D
 
 signal mined(result: Dictionary, where: Vector3)
 signal hurt(amount: int, how: String)
+## A blow came in and the roll took us clear of it.
+signal dodged
 ## A blow of ours landed; `times` is over 1 when it answered a parry.
 signal struck(foe: SliceFoe, damage: int, times: float)
 signal said(text: String)
@@ -383,6 +385,8 @@ func lay_stone_at(where: Vector3) -> bool:
 ## A blow coming in, and whose. Returns "dodge", "parry", "block" or "hit".
 func take_hit(damage: int, from: Vector3, whose := "") -> String:
 	if hp <= 0.0 or dodging() or safe > 0.0:
+		if hp > 0.0 and dodging():
+			dodged.emit()
 		return "dodge"
 	var facing := CombatRules.in_arc(global_position, forward(), from, 99.0, 1.3)
 	if blocking and facing and block_time <= CombatRules.PARRY_WINDOW:

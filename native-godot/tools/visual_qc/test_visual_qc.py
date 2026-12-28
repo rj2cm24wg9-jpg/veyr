@@ -385,6 +385,10 @@ class ManifestCompareFindings(unittest.TestCase):
         unapproved = qc.freeze_check(index, None, history, now)
         self.assertEqual(unapproved["verdict"], "NOT-READY")
         self.assertEqual(len(unapproved["reasons"]), 2)
+        self.assertEqual(qc.validate_freeze_packet(ready), [])
+        self.assertEqual(qc.validate_freeze_packet(unapproved), [])
+        tampered = dict(unapproved, verdict="READY")
+        self.assertTrue(qc.validate_freeze_packet(tampered))
         dirty = dict(index, git={"commit": "abc", "dirty": True})
         self.assertEqual(qc.freeze_check(
             dirty, None, history, now, pictures_approved=True,

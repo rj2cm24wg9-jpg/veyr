@@ -1,0 +1,42 @@
+{
+ "commit": "a21d7fdab26a49efe5f3a5bb4a8e952da26a6ed3",
+ "flags": [
+  "109 pictures predate lum_std: uniform/waiting frames not measured in this index",
+  "first-loop: FAILED exit 'timeout' errors [\"SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19\"] (recorded, not hidden)"
+ ],
+ "generated_utc": "2026-12-28T04:14:12Z",
+ "health": {
+  "age_hours": 2.006,
+  "flags": [],
+  "gaps_hours": [
+   0.511,
+   0.497
+  ],
+  "latest": "2026-12-28T02:13:52Z",
+  "latest_flags": 11,
+  "latest_problems": 0,
+  "latest_verdict": "flags-only",
+  "max_age_hours": 24.0,
+  "max_gap_hours": 24.0,
+  "points": 3,
+  "schema": "veyrmarch-visual-qc-health-check/1"
+ },
+ "index": "2026-12-27-all-balanced",
+ "inputs": {
+  "max_age_hours": 24.0,
+  "max_gap_hours": 24.0,
+  "pictures_approved": false,
+  "pictures_destination": null,
+  "run_dir": "/home/hatch/workspace/vqc-runs/all-balanced"
+ },
+ "pictures_approved": false,
+ "pictures_destination": null,
+ "read_only": true,
+ "reasons": [
+  "capture tree not clean (dirty=True)",
+  "pictures destination approval not given (explicit input required, never assumed)",
+  "pictures destination not named (Drive/CI/workspace)"
+ ],
+ "schema": "veyrmarch-visual-qc-freeze-check/1",
+ "verdict": "NOT-READY"
+}

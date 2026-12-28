@@ -1233,12 +1233,43 @@ def freeze_check(index, run_dir, history, now, max_age_hours=24.0,
     if not pictures_destination:
         reasons.append("pictures destination not named (Drive/CI/workspace)")
     return {"schema": "veyrmarch-visual-qc-freeze-check/1",
+            "generated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "index": index.get("name"), "commit": git.get("commit"),
             "verdict": "READY" if not reasons else "NOT-READY",
-            "reasons": reasons, "flags": flags,
+            "reasons": sorted(reasons), "flags": sorted(flags),
+            "inputs": {"run_dir": str(run_dir) if run_dir else None,
+                       "max_age_hours": max_age_hours,
+                       "max_gap_hours": max_gap_hours,
+                       "pictures_destination": pictures_destination,
+                       "pictures_approved": bool(pictures_approved)},
             "pictures_destination": pictures_destination,
             "pictures_approved": bool(pictures_approved),
+            "read_only": True,
             "health": check}
+
+
+def validate_freeze_packet(packet):
+    """Evidence packet schema: verdict must match reasons, ordering
+    deterministic, approvals recorded exactly as supplied."""
+    errors = []
+    if packet.get("schema") != "veyrmarch-visual-qc-freeze-check/1":
+        errors.append(f"schema {packet.get('schema')!r}")
+    for key in ("reasons", "flags"):
+        value = packet.get(key)
+        if not isinstance(value, list) or \
+                not all(isinstance(x, str) for x in value):
+            errors.append(f"{key} not a list of strings")
+        elif value != sorted(value):
+            errors.append(f"{key} not deterministically sorted")
+    expected = "READY" if not packet.get("reasons") else "NOT-READY"
+    if packet.get("verdict") != expected:
+        errors.append(f"verdict {packet.get('verdict')!r}, expected {expected!r}")
+    inputs = packet.get("inputs") or {}
+    if inputs.get("pictures_approved") is not packet.get("pictures_approved"):
+        errors.append("approval input does not match packet approval")
+    if packet.get("read_only") is not True:
+        errors.append("read_only must be true")
+    return errors
 
 
 def cmd_freeze_check(args):
@@ -1249,8 +1280,16 @@ def cmd_freeze_check(args):
     result = freeze_check(index, args.run, history, now,
                           args.max_age_hours, args.max_gap_hours,
                           args.pictures_approved, args.pictures_destination)
+    errors = validate_freeze_packet(result)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(result, indent=1,
+                                             sort_keys=True) + "\n")
     if args.json:
-        print(json.dumps(result, indent=1))
+        print(json.dumps(result, indent=1, sort_keys=True))
     else:
         print(f"freeze-check {result['index']} @ {result['commit']}: "
               f"{result['verdict']}")
@@ -1396,6 +1435,7 @@ def main(argv=None):
     p.add_argument("--pictures-approved", action="store_true",
                    help="explicit approval for that destination")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the evidence packet JSON here")
     p.set_defaults(fn=cmd_freeze_check)
 
     args = ap.parse_args(argv)

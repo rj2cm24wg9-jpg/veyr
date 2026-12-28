@@ -4,6 +4,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Dust:** toys and goblins land in a puff of dust.
 - **Menus:** every menu can be driven start to finish with a controller alone; a row is always lit and the ends meet.
 - **The HUD** keeps inside the television's safe area at every text size.
 - **Playing together:** friends dig the same deep rock: a swing down the shaft is the host's to judge, and the deep you arrive in is theirs.

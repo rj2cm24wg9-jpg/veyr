@@ -391,7 +391,8 @@ func _fall_down(dt: float) -> void:
 		elif d.mark:
 			Fx.free_mark(d.mark)
 			d.mark = null
-			Fx.burst(14, d.at + Vector3(0, 0.4, 0), 4.0, Color("d8c8b0"), 0.6, 0.25, 1.5)
+			Fx.burst(24, d.at + Vector3(0, 0.4, 0), 2.0, Color("d8c8b0"), 0.7, 0.22, 0.6, 3.0)
+			Fx.ring(d.at, float(d.r), Color("d8c8b0"), 0.5)
 			Sound.play(&"thud", d.at, 0.5, 1.4)
 			if d.thing:
 				d.thing.global_position = d.at

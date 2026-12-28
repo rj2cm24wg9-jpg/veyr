@@ -252,6 +252,8 @@ func fall() -> void:
 	remove_from_group("foes")
 	collision_layer = 0
 	_mark.visible = false
+	# It lands in its own dust: moss for a goblin, bone for one of Cookie's toys.
+	Fx.burst(18, global_position + Vector3(0, 0.5, 0), 1.6, Color("7c8a4e") if kind == "goblin" else Color("d8c8b0"), 0.8, 0.2, 0.5, 2.5)
 	fell.emit(self)
 	var t := create_tween()
 	t.tween_property(_body, "rotation:x", -PI / 2, 0.45)

@@ -3,6 +3,8 @@ extends Node3D
 ## The deep in the world. Rock near the hero is grown and drawn on threads, nearest first, and one finished chunk is put
 ## in the tree each physics frame. This node's origin is the shaft head.
 
+signal swung(where: Vector3, radius: float, pick_tier: int)
+
 const SPAN := DeepRock.SPAN
 ## How far rock is drawn, in chunks of 8 m (sideways, up and down), and how many jobs may be out at once, for each preset.
 ## Series S takes "performance" by itself.
@@ -76,7 +78,17 @@ func ready_at(where: Vector3) -> bool:
 func dig_at(where: Vector3, radius: float, pick_tier: int) -> Dictionary:
 	var r := field.dig(to_local(where), radius, pick_tier)
 	_touched(r.cells)
+	if r.changed:
+		swung.emit(where, radius, pick_tier)
 	return r
+
+
+## A friend's swing down the shaft: the rock goes, and what it yields is theirs (as DigSite.dig_for_friend).
+func dig_for_friend(where: Vector3, radius: float, pick_tier: int) -> void:
+	var ours := field.spare.duplicate()
+	var r := field.dig(to_local(where), radius, pick_tier)
+	_touched(r.cells)
+	field.spare = ours
 
 
 ## `body` is a box in the world that must stay clear.

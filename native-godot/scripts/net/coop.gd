@@ -60,6 +60,7 @@ func _ready() -> void:
 	Net.parted.connect(_on_parted)
 	Net.got.connect(_on_got)
 	main.world.site.swung.connect(_on_swung)
+	main.deep.swung.connect(_on_deep_swung)
 	main.player.bag.changed.connect(_show_ourselves)
 	main.child_entered_tree.connect(func(n: Node) -> void:
 		if n is EmberBolt and not n is FriendBolt:
@@ -84,6 +85,7 @@ func own(d: Dictionary) -> Dictionary:
 		d.player.pos = _own.pos
 		d.player.yaw = _own.yaw
 		d.dig = _own.dig
+		d.deep = _own.deep
 	return d
 
 
@@ -114,7 +116,7 @@ func _on_entered() -> void:
 		if Main.saving and main.player.hp > 0.0:
 			main.save()
 		var p := main.player.to_data()
-		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data()}
+		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data(), "deep": main.deep.field.to_data()}
 		visiting = true
 		arrived = false
 	for id: int in Net.roster:
@@ -200,6 +202,10 @@ func _go_home() -> void:
 	var pos: Array = _own.pos
 	var yaw: float = _own.yaw
 	main.world.site.load_data(_own.dig, Vector3(pos[0], pos[1], pos[2]))
+	var own_deep := DeepField.new()
+	if own_deep.from_data(_own.get("deep", {})):
+		main.deep.use(own_deep)
+	main._deep_light(false)
 	main.break_off()
 	if main.player.hp <= 0.0:
 		main.player.revive()
@@ -413,7 +419,7 @@ func _on_thrown(b: EmberBolt) -> void:
 
 func _give_world(id: int) -> void:
 	var papers: Array = foes.values().map(_paper)
-	Net.send(&"world", {"dig": main.world.site.field.to_data(), "foes": papers}, id)
+	Net.send(&"world", {"dig": main.world.site.field.to_data(), "deep": main.deep.field.to_data(), "foes": papers}, id)
 	Net.note("gave %s the world: %d foes, %d places dug" % [Net.name_of(id), papers.size(), main.world.site.field.edits.size()])
 
 
@@ -422,6 +428,13 @@ func _on_swung(where: Vector3, radius: float, tier: int) -> void:
 	_dug_at = Time.get_ticks_msec()
 	stand_here()
 	Net.send(&"dig", [where, radius, tier])
+
+
+## Our own swing went into the deep's rock.
+func _on_deep_swung(where: Vector3, radius: float, tier: int) -> void:
+	_dug_at = Time.get_ticks_msec()
+	stand_here()
+	Net.send(&"deepdig", [where, radius, tier])
 
 
 # ------------------------------------------------------------------ hearing
@@ -465,6 +478,9 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 		&"dig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				_dig(f, data)
+		&"deepdig":
+			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
+				_deepdig(f, data)
 		&"ground":
 			_mend(f.id)
 		&"aid":
@@ -542,6 +558,25 @@ func _dig(f: Friend, d: Array) -> void:
 			Net.send(&"dig", d, other)
 
 
+## A friend's swing down the shaft, judged as a swing in the hill is: the purse, the reach, the pick they hold.
+func _deepdig(f: Friend, d: Array) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var p: Dictionary = _purse.get_or_add(f.id, {"left": DIGS, "at": now})
+	p.left = minf(DIGS, p.left + (now - p.at) * DIGS_A_SECOND)
+	p.at = now
+	var where: Vector3 = d[0]
+	if p.left < 1.0 or not where.is_finite() or where.y <= 100.0 or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
+			or not is_equal_approx(d[1], Player.DIG_RADIUS) or d[2] > int(GameData.item(f.held).get("tier", 0)):
+		Net.note("a swing of %s's in the deep was refused" % f.who)
+		Net.send(&"deepground", main.deep.field.to_data(), f.id)
+		return
+	p.left -= 1.0
+	main.deep.dig_for_friend(where, Player.DIG_RADIUS, d[2])
+	for other: int in friends:
+		if other != f.id:
+			Net.send(&"deepdig", d, other)
+
+
 ## Gives a guest our rock again, but not more often than it is worth.
 func _mend(id: int) -> void:
 	var now := Time.get_ticks_msec()
@@ -616,6 +651,14 @@ func _from_host(what: StringName, data: Variant) -> void:
 		&"dig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				main.world.site.dig_for_friend(data[0], data[1], data[2])
+		&"deepdig":
+			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
+				main.deep.dig_for_friend(data[0], data[1], data[2])
+		&"deepground":
+			if data is Dictionary:
+				var host_deep := DeepField.new()
+				if host_deep.from_data(data):
+					main.deep.use(host_deep)
 		&"sum":
 			# a swing of our own may still be on its way there
 			if Time.get_ticks_msec() - _dug_at > 2000:
@@ -632,6 +675,10 @@ func _from_host(what: StringName, data: Variant) -> void:
 
 func _arrive(d: Dictionary) -> void:
 	_clear_foes()
+	if d.get("deep") is Dictionary:
+		var host_deep := DeepField.new()
+		if host_deep.from_data(d.deep):
+			main.deep.use(host_deep)
 	if not d.get("dig") is Dictionary or not _lay(d.dig) or not d.get("foes") is Array:
 		Net.leave("Your friend's world could not be read.")
 		return

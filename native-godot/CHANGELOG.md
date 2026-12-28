@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **A new journey opens on the Kingsroad:** the road itself is night now — dark sky over the bridge — before you wake in Hearthfen in the morning.
+
 - **A new journey opens on the Kingsroad:** you wake in Hearthfen in the morning now — sun up, sky pale — however the night road ended.
 
 - **Earthworks:** the panel now previews before you spend — what backfill or stone would set against the rock ahead, what it costs, or why it would set none.

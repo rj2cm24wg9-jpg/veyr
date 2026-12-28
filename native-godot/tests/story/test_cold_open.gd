@@ -109,14 +109,22 @@ func test_b_on_the_kingsroad_skips_to_waking() -> void:
 	await stop(m)
 
 
-func test_waking_is_morning() -> void:
+func test_the_road_is_night_and_waking_is_morning() -> void:
 	var m := await start()
 	var light := m.world.get_node("PaintedDusk") as PaintedDusk
 	same(light.hour, -1.0, "the village stands in its painted dusk before the scene")
 	var dusk_sky := light._sky_paint.sky_top_color
 	m.start_cold_open()
 	await frames(3)
-	check(not light._sun.visible, "night on the road: the sun is put out")
+	same(light.hour, 23.5, "the road stands at half past eleven, as the web game cuts its clock")
+	near(light._sun.light_energy, 0.069, 0.01, "the day keys' faint night sun, eased between 20.6 and 24")
+	check(light._sky_paint.sky_top_color != dusk_sky and light._sky_paint.sky_top_color.get_luminance() < 0.1, "and the sky has gone dark with it")
+	check(m.player.camera.environment == null, "the night road keeps the world's sky, not the deep's gloom")
+	near(light._env.tonemap_exposure, 0.578 * Settings.part("brightness"), 0.01, "the night keys' own exposure")
+	Settings.put("brightness", 150)
+	near(light._env.tonemap_exposure, 0.578 * 1.5, 0.01, "brightness scales the night exposure, not the dusk's")
+	same(light.hour, 23.5, "and the hour itself does not move")
+	Settings.put("brightness", 100)
 	m.end_cold_open()
 	await frames(2)
 	same(light.hour, 7.5, "waking cuts the light to half past seven, as the web game does")

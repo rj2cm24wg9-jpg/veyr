@@ -198,7 +198,10 @@ func start_cold_open() -> void:
 	_cold.state = SliceFoe.CHASE
 	_cold_t = 0.0
 	_cold_from = at
-	_deep_light(true) # night on the road, by the same gloom the deep uses; put out on waking
+	# night on the road, as the web game's startCold cuts its clock to 23.5 behind the black:
+	# the day keys' own dark sky and faint sun, not the deep's gloom. No clock runs here yet,
+	# so the hour holds for the scene and is never stored.
+	_cold_light(23.5)
 	hud.finished("THE KINGSROAD, AT NIGHT", "Something dead is standing on the bridge.", "", 9.0)
 	_objective()
 
@@ -223,14 +226,10 @@ func _wake_from_cold(knight: SliceFoe) -> void:
 	coop.forget(knight)
 	knight.remove_from_group("foes")
 	knight.queue_free()
-	_deep_light(false)
 	# morning, as the web game's endCold cuts the clock to 7.5 behind the black: the sun is up
 	# when the eyes open. The light holds for the sitting and is never stored, so a Continue
 	# (which never sees the scene) opens on the painted dusk as before, and no save is touched.
-	if world:
-		var light := world.get_node_or_null("PaintedDusk") as PaintedDusk
-		if light:
-			light.set_hour(7.5)
+	_cold_light(7.5)
 	var bed: Array = GameData.table("hearthfen_anchors").anchors.bed
 	player.velocity = Vector3.ZERO
 	player.global_position = Vector3(bed[0], bed[1] + 0.1, bed[2] + 0.6)
@@ -245,6 +244,14 @@ func _wake_from_cold(knight: SliceFoe) -> void:
 	_objective()
 	if saving:
 		save()
+
+
+## The cold open's light at an hour of the web game's day (23.5 on the road, 7.5 on waking).
+func _cold_light(h: float) -> void:
+	if world:
+		var light := world.get_node_or_null("PaintedDusk") as PaintedDusk
+		if light:
+			light.set_hour(h)
 
 ## The title stands over Hearthfen: continue the kept journey, or choose a hero and begin another.
 func _show_title() -> void:

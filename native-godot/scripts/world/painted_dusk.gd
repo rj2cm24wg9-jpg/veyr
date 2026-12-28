@@ -11,9 +11,10 @@ const SUN := Color("ffb066")
 var _env: Environment
 var _sun: DirectionalLight3D
 var _sky_paint: ProceduralSkyMaterial
-## The hour the light stands at, once something sets it (the cold open's waking sets 7.5, as the web
-## game's cutClock does); -1 is the painted dusk the game otherwise keeps. No clock runs here yet:
-## the hour holds for the sitting and is never stored, so Continue opens on the dusk as before.
+## The hour the light stands at, once something sets it (the cold open sets 23.5 on the Kingsroad
+## and 7.5 on waking, as the web game's cutClock does); -1 is the painted dusk the game otherwise
+## keeps. No clock runs here yet: the hour holds for the sitting and is never stored, so Continue
+## opens on the dusk as before.
 var hour := -1.0
 
 
@@ -65,8 +66,8 @@ func _init() -> void:
 
 
 ## The light at an hour of the web game's day (data/day_keys.json, its TIME_KEYS), eased between the
-## two keys either side as updateLighting does. Only the waking calls this, at 7.5: morning in
-## Hearthfen, the sun up in the east and the sky gone pale, where the night road was gloom.
+## two keys either side as updateLighting does. Only the cold open calls this: 23.5 for the night
+## road, its dark sky and faint sun below the horizon, then 7.5 for morning in Hearthfen.
 func set_hour(h: float) -> void:
 	var keys: Array = GameData.rows("day_keys")
 	var i := 0
@@ -113,7 +114,7 @@ func _apply() -> void:
 	var p := Settings.preset()
 	_env.ssao_enabled = p.ssao
 	if hour >= 0.0:
-		set_hour(hour) # brightness moved: the morning's own exposure, scaled, not the dusk's
+		set_hour(hour) # brightness moved: this hour's own exposure, scaled, not the dusk's
 	else:
 		_env.tonemap_exposure = 1.05 * Settings.part("brightness")
 	_sun.directional_shadow_max_distance = p.shadow_far

@@ -127,3 +127,43 @@ func test_the_board_stamps_and_steps() -> void:
 	p.from_data({})
 	same(stamps.call(), ["Later", "Open", "Later"], "an old save loads with the board as it was")
 	await stop(m)
+
+
+## The board's needs and follow (web Noticeboard need chips, Show on objective line): the step in hand says
+## what it wants and how much is still wanted, Tanic's knife likewise, and taken work can be put on the
+## objective line from the board itself. Gated or answered work offers no such button.
+func test_the_board_needs_and_follow() -> void:
+	var m := await start()
+	var p := m.player.progress
+	m.show_screen("board")
+	var says := func() -> String: return "\n".join(m.hud._list.get_children().filter(func(c: Node) -> bool: return c is Label).map(func(l: Label) -> String: return l.text))
+	check(says.call().contains("still need"), "Tanic's knife says what is still wanted: " + says.call())
+	p.marks.append("ember")
+	p.xp = 100 # level 2, so Mara will ask
+	check(QuestBook.take_up(p, "q_mara"), "Mara's work taken")
+	check(QuestBook.take_up(p, "q_penn"), "then Old Penn's, so Penn is followed")
+	var penn: Dictionary = m.story.notices()[1]
+	same(penn.needs, [{"name": "Fibre", "have": 0, "n": 4}], "the step in hand names its need")
+	check(penn.following, "and Penn stands on the objective line")
+	m.player.bag.add("mat_fibre", 3)
+	same(m.story.notices()[1].needs[0].have, 3, "counted from the bag")
+	m.show_screen("board")
+	check(says.call().contains("Fibre 3/4, still need 1 more"), "the board chips it in words: " + says.call())
+	check(says.call().contains("On your objective line"), "and says Penn is on it")
+	var rows := MenuFocus.buttons(m.hud._list)
+	var show: Array = rows.filter(func(b: Button) -> bool: return b.text.begins_with("Show on objective line"))
+	same(show.size(), 1, "only the taken work not followed offers the button")
+	same(show[0].text, "Show on objective line: " + m.story.notices()[0].name, "for Mara, not gated or answered work")
+	show[0].pressed.emit()
+	same(p.follow, "q_mara", "choosing it follows Mara")
+	same(m.hud.screen, "board", "and the board stands again")
+	check(MenuFocus.buttons(m.hud._list).any(func(b: Button) -> bool: return b.has_focus()), "with a row lit for the controller")
+	m.coop.visiting = true
+	same(m.story.notices()[1].needs[0].have, 3, "a guest's needs are their own progress")
+	m.coop.visiting = false
+	var kept := p.to_data()
+	p.from_data(kept)
+	same(p.follow, "q_mara", "through a save and Continue")
+	p.from_data({})
+	same(m.story.notices()[1].needs, [], "an old save loads with no needs standing")
+	await stop(m)

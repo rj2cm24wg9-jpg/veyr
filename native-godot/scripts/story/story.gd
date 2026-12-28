@@ -166,7 +166,9 @@ func place() -> Variant:
 ## The live noticeboard's list, as far as it can be walked here, and after it whatever else has been taken or answered,
 ## which the journal wants: each {id, name, about, state, stamp, steps}. The stamp and the steps are the live board's
 ## (web Noticeboard STAMP and first-ten steps): Done, Under way, Start here for the first work that can be taken now,
-## Open for the rest that can, Later for what is gated. Tanic's own notice stands above these and leads until it is
+## Open for the rest that can, Later for what is gated; needs are the live board's chips for the step in hand
+## (what it asks for, how much is held, how much is still wanted), and following says whose card stands.
+## Tanic's own notice stands above these and leads until it is
 ## answered, so no notice here says Start here before the ember. All of it is read from this player's own progress,
 ## so a guest's board is their own and nothing is stored twice.
 func notices() -> Array[Dictionary]:
@@ -179,7 +181,7 @@ func notices() -> Array[Dictionary]:
 	var led := not p.marks.has("ember") # Tanic's notice leads first
 	for id: String in listed.keys() + QuestBook.HERE.filter(func(q: String) -> bool: return not listed.has(q) and p.quests.has(q)):
 		var d := QuestBook.def(id)
-		var row := {"id": id, "name": d.name, "state": "", "about": "", "stamp": "Later", "steps": []}
+		var row := {"id": id, "name": d.name, "state": "", "about": "", "stamp": "Later", "steps": [], "needs": [], "following": p.follow == id}
 		if QuestBook.done(p, id):
 			row.state = "answered"
 			row.stamp = "Done"
@@ -188,6 +190,9 @@ func notices() -> Array[Dictionary]:
 			row.state = "taken"
 			row.stamp = "Under way"
 			row.about = QuestBook.step(p, id).text + ("   %d / %d" % n if not n.is_empty() else "")
+			if not n.is_empty():
+				var s := QuestBook.step(p, id)
+				row.needs = [{"name": GameData.item(s.item).name if s.k == "give" else str(s.kind).capitalize() + "s", "have": n[0], "n": n[1]}]
 		else:
 			var o: Dictionary = listed[id]
 			row.about = "“%s”\n%s. %s.\nPays %s" % [o.get("plea", d.offer[0]), o.who, o.where, QuestBook.pay_words(id)]

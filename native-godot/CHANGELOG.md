@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The noticeboard:** the work in hand now says what it still wants — “Fibre 3/4, still need 1 more” — and taken work can be shown on your objective line straight from the board.
+
 - **The noticeboard:** each notice is stamped Done, Under way, Start here, Open or Later, and the work in hand lists its steps — what is behind you, what stands now, and what comes next.
 
 - **The noticeboard:** its heading now keeps the tally — how many of the notices shown are answered.

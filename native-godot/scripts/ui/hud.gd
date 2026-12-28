@@ -688,6 +688,7 @@ func open(which: String) -> void:
 			if not player.progress.marks.has("ember"):
 				_text("“%s”\n%s. %s." % [note.plea, note.who, note.where])
 				_text("Make a Stone Knife: two flint from the creek banks, and wood from the fallen limbs by the forest path.")
+				_text(_needs_line(GameData.table("loops").first_ten.KNIFE.inputs.map(func(i: Dictionary) -> Dictionary: return {"name": GameData.item(i.id).name, "have": mini(player.bag.count_of(i.id), int(i.n)), "n": int(i.n)})))
 				_text("Pays %d XP, %d crowns and the ember." % [bell.rewards.xp, bell.rewards.crowns])
 			if story:
 				var later := 0
@@ -711,6 +712,15 @@ func open(which: String) -> void:
 									_text("  > %s%s%s" % [s.text, "   " + s.progress if s.progress else "", "\n    " + s.where if s.where else ""])
 								_:
 									_text("  - %s" % s.text)
+					if n.stamp == "Under way" and not n.needs.is_empty():
+						_text("    " + _needs_line(n.needs))
+					if n.state == "taken":
+						if n.following:
+							_text("On your objective line")
+						else:
+							_button("Show on objective line: " + n.name, func() -> void:
+								story.follow(n.id)
+								open("board"))
 				if later:
 					_text("%d more once Tanic's is answered." % later)
 			_button("Back to the road", resumed.emit)
@@ -796,6 +806,12 @@ func open(which: String) -> void:
 	_was_focus = get_viewport().gui_get_focus_owner()
 	_fit_list()
 	_draw_legend()
+
+
+## The live board's need chips in words: what is wanted, how much is held, how much is still wanted.
+func _needs_line(needs: Array) -> String:
+	return " · ".join(needs.map(func(i: Dictionary) -> String:
+		return "%s %d/%d, %s" % [i.name, i.have, i.n, "enough gathered" if i.have >= i.n else "still need %d more" % (i.n - i.have)]))
 
 
 ## A quest in the journal: choosing it puts the card and the mark on it.

@@ -464,6 +464,10 @@ class ManifestCompareFindings(unittest.TestCase):
         with self.assertRaises(ValueError):
             qc.freeze_check_freshness({"schema": "x"},
                                       qc._parse_utc("2026-12-28T05:00:00Z"))
+        self.assertEqual(qc.validate_freeze_freshness(now_fresh), [])
+        self.assertEqual(qc.validate_freeze_freshness(later), [])
+        relabelled = dict(later, current=True, flags=[])
+        self.assertTrue(qc.validate_freeze_freshness(relabelled))
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

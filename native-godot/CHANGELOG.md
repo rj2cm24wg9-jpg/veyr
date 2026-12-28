@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The title:** the game opens on Veyrmarch over Hearthfen — Continue your journey, or start a new one and choose your hero from the five. Pause can leave to the title; a new journey sets the old one aside, never destroys it.
+
 - **Playing together:** a stone the host refuses in the deep comes back to your bag; it is not lost.
 
 - **Sound:** Bram is heard before he falls on you: a low growl as the maul goes back, and his gathering for a charge or a leap is captioned.

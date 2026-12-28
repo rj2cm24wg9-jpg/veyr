@@ -392,7 +392,7 @@ func _tell_party() -> void:
 
 
 func _dress() -> Array:
-	var look: Variant = main.player.get("look") # who was chosen in the character creator, once there is one
+	var look: Variant = main.player.get("chosen_look") # who was chosen at the title
 	return Friend.dress_of(look if look is Dictionary else {}, main.player.bag)
 
 

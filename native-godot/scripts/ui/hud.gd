@@ -9,6 +9,12 @@ extends CanvasLayer
 signal resumed
 signal saved
 signal restarted
+## From the title: carry on with the journey that is kept, or the one just begun.
+signal continued
+## From the title, by way of choosing: one of PersonLook.PEOPLE.
+signal chose_hero(who: StringName)
+## From pause: put the journey away and stand at the title again.
+signal to_title
 signal crafted(recipe: Dictionary, times: int)
 
 const INK := Ui.SOOT
@@ -38,6 +44,9 @@ var came_from := ""
 ## Asked when crafting opens: where the hero stands and what can be made there (Builder.workplace). Unset: by hand.
 var places := Callable()
 var home: Home
+## The journey the title offers to continue, in words; empty where there is none kept yet.
+var journey := ""
+var journey_kept := false
 ## The chest that is open, by its place on the grid.
 var chest := ""
 
@@ -593,6 +602,9 @@ func boss(foe: SliceFoe) -> void:
 
 ## B: one screen back where there is one. False when it should leave the menus.
 func back() -> bool:
+	if screen == "heroes" or screen in ["options", "credits"] and came_from == "title":
+		open("title")
+		return true
 	if not UNDER_PAUSE.has(screen) or screen == "together" and came_from != "pause":
 		return false
 	open("pause")
@@ -621,6 +633,19 @@ func open(which: String) -> void:
 		_list.remove_child(c)
 		c.queue_free()
 	match which:
+		"title":
+			_title.text = "Veyrmarch"
+			_text(journey if journey_kept else "A new journey waits in Hearthfen.")
+			_button("Continue" if journey_kept else "Begin", continued.emit)
+			_button("New journey", open.bind("heroes"))
+			_button("Settings", open.bind("options"))
+			_button("Credits", open.bind("credits"))
+		"heroes":
+			_title.text = "Choose your hero"
+			_text("A new journey starts from nothing. This one is saved first and set aside." if journey_kept else "Who walks into Hearthfen? Every one of them can wear, wield and learn everything.")
+			for who: StringName in PersonLook.PEOPLE:
+				_button("%s — %s" % [str(who).capitalize(), PersonLook.NAMES[who]], chose_hero.emit.bind(who))
+			_button("Keep this journey" if journey_kept else "Back", open.bind("title"))
 		"bag":
 			_title.text = "Backpack   %d / %d" % [player.bag.load_used(), GameData.load_limit]
 			for i in player.bag.stacks.size():
@@ -701,6 +726,7 @@ func open(which: String) -> void:
 			_button("Play together", open.bind("together"))
 			_button("Credits", open.bind("credits"))
 			_button("Start again", open.bind("again"))
+			_button("Leave to title", to_title.emit)
 		"controls":
 			_title.text = "Controls"
 			_controls()
@@ -781,7 +807,7 @@ func _draw_legend() -> void:
 	for c in _legend.get_children():
 		_legend.remove_child(c)
 		c.queue_free()
-	var says: Array = [[1, "Escape", "Back"]]
+	var says: Array = [] if screen == "title" else [[1, "Escape", "Back"]]
 	if screen == "options" or not MenuFocus.buttons(_list).is_empty():
 		says.push_front([0, "Enter", "Choose"])
 	elif screen in ["journal", "controls", "credits"]:

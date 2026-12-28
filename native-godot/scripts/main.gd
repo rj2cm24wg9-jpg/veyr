@@ -77,7 +77,9 @@ var _spoken_at := Vector3.ZERO
 var _then := Callable()
 var _yes := ""
 var _save_soon := false
-var _steps := 0 ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
+var _steps := 0
+## A journey was kept in the slot when the game began: the title offers to continue it.
+var _kept_journey := false ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
 
 
 func _ready() -> void:
@@ -99,6 +101,7 @@ func _ready() -> void:
 	hud.player = player
 	add_child(hud)
 	var kept := SaveGame.read(slot) if saving else {}
+	_kept_journey = not kept.is_empty()
 	if kept.is_empty():
 		player.give_starter(TO_BE_MADE)
 	else:
@@ -121,6 +124,11 @@ func _ready() -> void:
 	Pad.lost.connect(_on_pad_lost)
 	hud.resumed.connect(show_screen.bind(""))
 	hud.restarted.connect(_begin_again)
+	hud.continued.connect(func() -> void:
+		show_screen("")
+		_tell_of_the_save())
+	hud.chose_hero.connect(_choose_hero)
+	hud.to_title.connect(_leave_to_title)
 	hud.crafted.connect(_craft)
 	hud.story = story
 	hud.home = home
@@ -135,7 +143,7 @@ func _ready() -> void:
 	# only for somebody who plays: tests and pictures look at the world from its first moment
 	if saving and DisplayServer.get_name() != "headless":
 		var curtain := Curtain.before("Hearthfen", player.camera, func() -> bool: return world.wilds.is_settled and player.figure.ready_to_show())
-		curtain.lifted.connect(_tell_of_the_save)
+		curtain.lifted.connect(_show_title)
 		add_child(curtain)
 	else:
 		_tell_of_the_save()
@@ -144,6 +152,40 @@ func _ready() -> void:
 func _tell_of_the_save() -> void:
 	if SaveGame.told:
 		hud.say(SaveGame.told, 10.0)
+
+
+## The title stands over Hearthfen: continue the kept journey, or choose a hero and begin another.
+func _show_title() -> void:
+	var who := PersonLook.of(player.chosen_look)
+	hud.journey_kept = _kept_journey
+	hud.journey = "%s, the %s — level %d" % [str(who).capitalize(), PersonLook.NAMES[who], player.progress.level()]
+	show_screen("title")
+	_tell_of_the_save()
+
+
+## A hero chosen at the title. Where a journey is kept, choosing is the explicit word: it is saved and set aside first.
+func _choose_hero(who: StringName) -> void:
+	var look := PersonLook.CAST[who].duplicate()
+	look["who"] = str(who)
+	if _kept_journey:
+		_begin_again(look)
+	else:
+		player.be(look)
+		_kept_journey = true
+		show_screen("")
+		if saving:
+			save()
+		hud.say("%s walks into Hearthfen." % str(who).capitalize())
+
+
+## Pause's way out: the journey is saved, then the title stands again. Nothing is set aside.
+func _leave_to_title() -> void:
+	if saving and save() != OK:
+		hud.say("That journey could not be saved, so it stays open.")
+		return
+	Net.leave()
+	_kept_journey = true
+	_show_title()
 
 
 func _make_systems() -> void:
@@ -354,7 +396,10 @@ func _on_action(a: String, down: bool) -> void:
 	if not down:
 		return
 	if hud.screen != "":
-		if hud.page_takes(a) or a == "dodge" and hud.back(): # a page's own button, or one screen back where there is one
+		if hud.screen in ["title", "heroes"]:
+			if a == "dodge":
+				hud.back() # heroes back to the title; at the title itself B goes nowhere and nothing is lost
+		elif hud.page_takes(a) or a == "dodge" and hud.back(): # a page's own button, or one screen back where there is one
 			pass
 		elif a in ["pause", "dodge"] or a == hud.screen and hud.may_close(): # Menu, B, or the button that opened it
 			show_screen("")
@@ -659,7 +704,7 @@ func wake(after := 2.5) -> void:
 		_save_soon = true
 
 
-func _begin_again() -> void:
+func _begin_again(look := {}) -> void:
 	show_screen("")
 	Net.leave() # it is our own world that begins again, not a friend's, and not under a friend's feet
 	if saving and (not SaveGame.is_shut(slot) and save() != OK or SaveGame.set_aside(slot) != OK):
@@ -671,6 +716,8 @@ func _begin_again() -> void:
 	player.progress.from_data({})
 	home.from_data({})
 	player.give_starter(TO_BE_MADE)
+	if not look.is_empty():
+		player.be(look)
 	player.revive()
 	world.site.load_data({})
 	deep.use(DeepField.new(randi())) # a new journey, whole rock
@@ -684,6 +731,7 @@ func _begin_again() -> void:
 	_call_foes()
 	second_bell.begin()
 	_objective()
+	_kept_journey = true
 	hud.say("A new journey. The last one is set aside in the saves folder.")
 	if saving:
 		save()

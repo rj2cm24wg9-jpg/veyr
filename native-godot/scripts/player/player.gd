@@ -46,6 +46,8 @@ var safe := 0.0 ## seconds in which nothing hurts: somebody has just pulled us u
 var hands := false ## they are at something, so what holds the arm is no blow
 var open_to_harm := 1.0 ## how much worse a blow is just now
 var home := Vector3.ZERO
+## Who was chosen at the title, as PersonLook keeps it; {} is Hallam as he comes. Friends are sent this (Coop).
+var chosen_look: Dictionary = {}
 var lowest := -20.0 ## whoever is under this has fallen out of the world and wakes at home; Digging opens the land under it
 
 var _pitch := -0.18
@@ -591,14 +593,22 @@ static func put_in_hand(hand: Node3D, was: Node3D, w: Dictionary) -> Node3D:
 	return it
 
 
+## Be the chosen one of the five.
+func be(chosen: Dictionary) -> void:
+	chosen_look = chosen.duplicate()
+	if figure:
+		figure.be(chosen_look)
+
+
 func to_data() -> Dictionary:
 	return {
 		"pos": [global_position.x, global_position.y, global_position.z], "yaw": yaw.rotation.y, "hp": hp,
-		"first": first_person, "bag": bag.to_data(), "progress": progress.to_data(),
+		"first": first_person, "bag": bag.to_data(), "progress": progress.to_data(), "look": chosen_look.duplicate(),
 	}
 
 
 func from_data(d: Dictionary) -> void:
+	be(SaveGame.part(d, "look", {})) # a journey saved before there was a choice is Hallam
 	bag.from_data(SaveGame.part(d, "bag", []))
 	progress.from_data(SaveGame.part(d, "progress", {}))
 	var p: Array = SaveGame.part(d, "pos", [])

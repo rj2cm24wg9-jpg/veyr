@@ -93,9 +93,13 @@ func _physics_process(dt: float) -> void:
 		_raised = _clock
 	_up = guard
 	_watch_hero()
-	for f: SliceFoe in _rocked.keys():
+	for key in _rocked.keys():
+		if not is_instance_valid(key):
+			_rocked.erase(key) # freed while rocking: a typed key would error on the way in
+			continue
+		var f := key as SliceFoe
 		_rocked[f] -= dt
-		if not is_instance_valid(f) or not f.alive():
+		if not f.alive():
 			_rocked.erase(f)
 			continue
 		f._body.position.z = ROCK * maxf(0.0, _rocked[f] / FLINCH)

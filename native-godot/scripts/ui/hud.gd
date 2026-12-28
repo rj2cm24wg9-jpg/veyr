@@ -44,6 +44,8 @@ var came_from := ""
 ## Asked when crafting opens: where the hero stands and what can be made there (Builder.workplace). Unset: by hand.
 var places := Callable()
 var home: Home
+## The world's running hour (Main.hour), for the clock at the top right. Unset: no clock is shown.
+var world_hour := Callable()
 ## The journey the title offers to continue, in words; empty where there is none kept yet.
 var journey := ""
 var journey_kept := false
@@ -107,6 +109,9 @@ var _party_rows := VBoxContainer.new()
 var _door := PanelContainer.new()
 var _door_who := Label.new()
 var _chat := ChatLog.new()
+var _clock := Label.new()
+var _clock_plate := PanelContainer.new()
+var _clock_minute := -1 ## the minute last written, so the words are not remade every frame
 
 
 func _ready() -> void:
@@ -157,6 +162,16 @@ func _ready() -> void:
 	_card.add_theme_stylebox_override("panel", _box(0.5, 0.0, 0, PLATE_SIDE, 3))
 	left.add_child(_card)
 	left.add_child(_worth)
+	# the world clock where the web game keeps it, under its minimap: top right, inside the safe area.
+	# Godot has no minimap yet, so the clock stands there alone; no day count is kept, so none is shown.
+	_clock.add_theme_font_override("font", Ui.SERIF)
+	_clock.add_theme_font_size_override("font_size", Ui.HUD)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_plate(_clock_plate, _clock)
+	_clock_plate.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_clock_plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_clock_plate.visible = false
+	page.add_child(_clock_plate)
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
 	for l: Label in [_boss_name, _who]:
 		l.add_theme_font_override("font", Ui.SERIF)
@@ -268,6 +283,7 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
+	_draw_clock()
 	_mana.visible = player.progress.max_mana() > 0
 	_mana.max_value = maxi(1, player.progress.max_mana())
 	_mana.value = player.mana
@@ -314,6 +330,27 @@ func _process(dt: float) -> void:
 			push = clampf(push + Input.get_axis("ui_up", "ui_down"), -1.0, 1.0)
 		if push:
 			_scroll.scroll_vertical += roundi(push * READ_ON * dt)
+
+
+## The web game's clockLabel (ui/hudClock.ts): HH:MM alone, the day only where a real count is kept.
+static func clock_label(hour: float) -> String:
+	var safe := hour if is_finite(hour) else 0.0
+	var minutes := int(floor(fposmod(safe, 24.0) * 60.0))
+	return "%02d:%02d" % [minutes / 60, minutes % 60]
+
+
+## The running hour, not the title's morning light: hidden with the rest of the page behind any screen,
+## title and heroes included, and shown in the deep as on the surface, as the web HUD shows it in play.
+func _draw_clock() -> void:
+	if not world_hour.is_valid():
+		_clock_plate.visible = false
+		return
+	var hour := float(world_hour.call())
+	var minutes := int(floor(fposmod(hour if is_finite(hour) else 0.0, 24.0) * 60.0))
+	if minutes != _clock_minute:
+		_clock_minute = minutes
+		_clock.text = clock_label(hour)
+	_clock_plate.visible = screen == ""
 
 
 func _exit_tree() -> void:

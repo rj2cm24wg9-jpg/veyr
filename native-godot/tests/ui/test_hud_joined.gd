@@ -661,3 +661,26 @@ func test_the_deep_has_the_same_hud() -> void:
 	check(await soon(func() -> bool: return bar(m, 0, 0.0) and news(m, was) != ""), "a death is told: " + news(m, was))
 	check(await until(func() -> bool: return p.hp == 100.0, 4.0) and await soon(func() -> bool: return bar(m, 0, 100.0)), "and the hero wakes: %s" % [bars(m)])
 	await stop(m)
+
+func test_the_clock_tells_the_worlds_hour() -> void:
+	# the web clockLabel, word for word: time alone, wrapping, never NaN
+	same(Hud.clock_label(0.0), "00:00", "midnight")
+	same(Hud.clock_label(17.7), "17:42", "evening")
+	same(Hud.clock_label(24.25), "00:15", "round midnight")
+	same(Hud.clock_label(-1.0), "23:00", "before midnight")
+	same(Hud.clock_label(NAN), "00:00", "a broken hour never reads NaN")
+	var m := await start()
+	m.hour = 17.7
+	await frames(3)
+	check(words(m).contains("17:42"), "the clock stands in play: " + words(m))
+	check(not words(m).contains("Day"), "no day count is kept, so none is shown")
+	m.hour = 23.99
+	await frames(3)
+	check(words(m).contains("23:59"), "it follows the running hour")
+	m.show_screen("pause")
+	await frames(3)
+	check(not words(m).contains("23:59"), "put away behind a screen, as the rest of the page is")
+	m.show_screen("")
+	await frames(3)
+	check(words(m).contains("23:59"), "and back in play")
+	await stop(m)

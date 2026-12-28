@@ -108,6 +108,7 @@ func _ready() -> void:
 	player.set_first_person(false)
 	hud = Hud.new()
 	hud.player = player
+	hud.world_hour = func() -> float: return hour
 	add_child(hud)
 	add_child(_fade)
 	var kept := SaveGame.read(slot) if saving else {}

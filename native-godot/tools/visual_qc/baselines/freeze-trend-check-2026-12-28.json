@@ -1,0 +1,16 @@
+{
+ "age_hours": 1.012,
+ "current": true,
+ "flags": [],
+ "gaps_hours": [
+  1.506,
+  0.477
+ ],
+ "latest": "2026-12-28T06:13:12Z",
+ "latest_verdict": "NOT-READY",
+ "max_age_hours": 24.0,
+ "max_gap_hours": 24.0,
+ "points": 3,
+ "read_only": true,
+ "schema": "veyrmarch-visual-qc-freeze-trend-check/1"
+}

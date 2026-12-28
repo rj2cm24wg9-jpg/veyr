@@ -450,6 +450,10 @@ class ManifestCompareFindings(unittest.TestCase):
         with self.assertRaises(ValueError):
             qc.freeze_trend_check({"schema": "x"},
                                   qc._parse_utc("2026-12-28T04:00:00Z"))
+        self.assertEqual(qc.validate_freeze_trend_check(fresh), [])
+        self.assertEqual(qc.validate_freeze_trend_check(stale), [])
+        tampered = dict(stale, current=True, flags=[])
+        self.assertTrue(qc.validate_freeze_trend_check(tampered))
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

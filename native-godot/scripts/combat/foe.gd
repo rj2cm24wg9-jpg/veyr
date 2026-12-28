@@ -275,6 +275,8 @@ func _build() -> void:
 			_soldier()
 		"mouse":
 			_mouse()
+		"undead_knight":
+			_knight()
 		_:
 			_goblin()
 
@@ -288,6 +290,20 @@ func _goblin() -> void:
 		Kit.put(_body, Kit.ball(0.035), Vector3(s * 0.08, 1.13, -0.2), Kit.AMBER, Vector3.ZERO, 3.0)
 	Kit.put(_body, Kit.box(Vector3(0.04, 0.06, 0.45)), Vector3(0.3, 0.72, -0.3), Kit.BONE)
 
+
+## The deathless knight of the cold open: tall, soot armour, bone helm, a great blade. Kit-built like the
+## other SliceFoes; the skeleton warrior model lives only in the web tree, unproven for Godot import/licence.
+func _knight() -> void:
+	Kit.put(_body, Kit.tube(0.34, 0.46, 1.0, 10), Vector3(0, 1.05, 0), Kit.SOOT)
+	Kit.put(_body, Kit.box(Vector3(0.72, 0.16, 0.3)), Vector3(0, 1.52, 0), Kit.STONE)
+	Kit.put(_body, Kit.ball(0.24), Vector3(0, 1.86, 0), Kit.BONE)
+	Kit.put(_body, Kit.box(Vector3(0.08, 0.34, 0.44)), Vector3(0, 2.02, 0), Kit.SOOT)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.tube(0.11, 0.13, 0.62, 8), Vector3(s * 0.2, 0.31, 0), Kit.SOOT)
+		Kit.put(_body, Kit.tube(0.09, 0.11, 0.72, 8), Vector3(s * 0.48, 1.18, 0), Kit.STONE, Vector3(0, 0, s * 0.25))
+		Kit.put(_body, Kit.ball(0.04), Vector3(s * 0.09, 1.9, -0.21), Kit.AMBER, Vector3.ZERO, 3.0)
+	Kit.put(_body, Kit.box(Vector3(0.07, 0.1, 1.35)), Vector3(0.58, 0.95, -0.55), Kit.BONE, Vector3(0.5, 0, 0))
+	Kit.put(_body, Kit.box(Vector3(0.3, 0.05, 0.05)), Vector3(0.58, 1.28, -0.08), Kit.GOLD)
 
 ## One of Cookie's toys: a tin soldier with a tall hat, a key in its back and a bayonet.
 func _soldier() -> void:

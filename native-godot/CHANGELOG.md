@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **A new journey opens on the Kingsroad at night:** something dead is standing on the bridge, and however it ends you wake in Hearthfen marked — nothing counted against you.
+
 - **The noticeboard:** an errand can be picked off the board before its giver is spoken to — it leads you to them, and can be put back.
 
 - **The noticeboard:** the work in hand now says what it still wants — “Fibre 3/4, still need 1 more” — and taken work can be shown on your objective line straight from the board.

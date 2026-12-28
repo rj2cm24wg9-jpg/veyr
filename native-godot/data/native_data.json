@@ -38,6 +38,11 @@
    "run": 3.2, "aggro": 10, "leash": 30, "radius": 0.7, "height": 2.1,
    "attack": { "name": "maul", "range": 3.4, "active": 0.3, "recover": 0.6, "half": 1.05, "size": 3.1, "dmg": 16, "tell": 0.8, "cooldown": 0.55 },
    "source": "web/src/game/play/bosses/bram.ts; his whole fight is scripts/combat/bram.gd, these are for whoever asks how big he is"
+  },
+  "undead_knight": {
+   "hp": 1000000, "run": 3.0, "aggro": 14, "leash": 40, "radius": 0.65, "height": 2.2, "xp": 0,
+   "attack": { "name": "cleave", "range": 3.6, "tell": 0.9, "active": 0.3, "recover": 1.2, "half": 0.6, "size": 4.0, "dmg": 42, "cooldown": 2.0 },
+   "source": "data/foes.json undead_knight cleave; deathless and pays nothing in the cold open (web Game.ts startCold)"
   }
  },
  "pad": {

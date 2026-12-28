@@ -80,6 +80,9 @@ var _steps := 0
 var _coach_clock := 0.0 ## seconds this sitting, for the first-fight coach's gap between lessons
 ## A journey was kept in the slot when the game began: the title offers to continue it.
 var _kept_journey := false ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
+var _cold: SliceFoe ## the deathless knight, while the cold open stands; null the rest of the journey
+var _cold_t := 0.0
+var _cold_from := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -165,6 +168,63 @@ func _tell_of_the_save() -> void:
 		hud.say(SaveGame.told, 10.0)
 
 
+## The cold open (web Game.ts startCold): a brand-new solo hero meets a deathless knight on the Kingsroad,
+## falls, runs or outlasts 45 seconds, and wakes in Hearthfen marked. Real display only, like the title:
+## tests and pictures look at the village from its first moment. Never on Continue, never for a guest.
+func _maybe_cold_open() -> bool:
+	if not saving or DisplayServer.get_name() == "headless" or coop.visiting or Net.shared():
+		return false
+	var p := player.progress
+	if p.level() > 1 or not p.kills.is_empty() or p.marks.has("talked") or p.marks.has("cold_open"):
+		return false
+	start_cold_open()
+	return true
+
+
+func start_cold_open() -> void:
+	var anchors: Dictionary = GameData.table("hearthfen_anchors").anchors
+	var gate := Vector3(anchors.gate[0], 0.0, anchors.gate[2])
+	var at := gate + Vector3(12.0, 0.0, 0.0) # web: the hero gate.x-12, the knight gate.x-4, mirrored
+	at.y = world.wilds.shape.height(at.x, at.z) + 0.1
+	player.velocity = Vector3.ZERO
+	player.global_position = at
+	player.yaw.rotation.y = PI / 2.0 # facing the knight, down the road
+	player.body.rotation.y = PI / 2.0
+	var knight_at := gate + Vector3(4.0, 0.0, 0.0)
+	knight_at.y = world.wilds.shape.height(knight_at.x, knight_at.z) + 0.1
+	_cold = _spawn("undead_knight", knight_at)
+	_cold.state = SliceFoe.CHASE
+	_cold_t = 0.0
+	_cold_from = at
+	_deep_light(true) # night on the road, by the same gloom the deep uses; put out on waking
+	hud.finished("THE KINGSROAD, AT NIGHT", "Something dead is standing on the bridge.", "", 9.0)
+	_objective()
+
+
+## However it ends, you wake by the bed in Hearthfen and nothing is counted against you.
+func end_cold_open() -> void:
+	if not _cold:
+		return
+	coop.forget(_cold)
+	_cold.remove_from_group("foes")
+	_cold.queue_free()
+	_cold = null
+	_deep_light(false)
+	var bed: Array = GameData.table("hearthfen_anchors").anchors.bed
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(bed[0], bed[1] + 0.1, bed[2] + 0.6)
+	player.yaw.rotation.y = 0.4
+	player.body.rotation.y = 0.4
+	player.hp = player.progress.max_hp()
+	player.stamina = player.progress.max_stamina()
+	player.safe = 5.0 # cold_open_wake_iframes
+	player.figure.renew()
+	player.progress.mark("cold_open")
+	hud.finished("THE MARCH MARKS YOU", "You should have died on that bridge. You woke in Hearthfen instead.", "", 9.0)
+	_objective()
+	if saving:
+		save()
+
 ## The title stands over Hearthfen: continue the kept journey, or choose a hero and begin another.
 func _show_title() -> void:
 	var who := PersonLook.of(player.chosen_look)
@@ -186,7 +246,8 @@ func _choose_hero(who: StringName) -> void:
 		show_screen("")
 		if saving:
 			save()
-		hud.say("%s walks into Hearthfen." % str(who).capitalize())
+		if not _maybe_cold_open():
+			hud.say("%s walks into Hearthfen." % str(who).capitalize())
 
 
 ## Pause's way out: the journey is saved, then the title stands again. Nothing is set aside.
@@ -301,6 +362,10 @@ func _deep_light(on: bool) -> void:
 
 func _process(dt: float) -> void:
 	_coach_clock += dt
+	if _cold:
+		_cold_t += dt
+		if _cold_t > 45.0 or player.global_position.distance_to(_cold_from) > 30.0:
+			end_cold_open()
 	if not player.progress.coach.has("tell") and player.progress.level() <= 3:
 		for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 			if f.alive() and f.state == SliceFoe.TELL and f.global_position.distance_to(player.global_position) < 12.0:
@@ -714,6 +779,9 @@ func _on_fell(f: SliceFoe) -> void:
 
 
 func _on_died() -> void:
+	if _cold: # struck down on the Kingsroad: nothing is counted against you
+		end_cold_open()
+		return
 	break_off()
 	if not coop.fell(): # a friend may still pull us up
 		hud.say("You fell. %s" % (
@@ -759,9 +827,10 @@ func _begin_again(look := {}) -> void:
 	second_bell.begin()
 	_objective()
 	_kept_journey = true
-	hud.say("A new journey. The last one is set aside in the saves folder.")
 	if saving:
 		save()
+	if not _maybe_cold_open():
+		hud.say("A new journey. The last one is set aside in the saves folder.")
 
 
 func _objective() -> void:
@@ -779,6 +848,8 @@ func _shelter_card() -> Dictionary:
 
 ## The card to show: the quest the player follows, else the first loop, else the shelter guide, else the road.
 func _next() -> Dictionary:
+	if _cold: # the opening scene: nothing about Hearthfen's errands belongs on screen
+		return {"title": "The Kingsroad, at night", "where": "Something dead is standing on the bridge"}
 	var next := _road()
 	for card: Dictionary in [_shelter_card(), FirstLoop.card(player.progress, player.bag), story.picked_card(), story.card()]:
 		if not card.is_empty():

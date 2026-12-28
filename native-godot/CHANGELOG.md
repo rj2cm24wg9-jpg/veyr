@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The noticeboard:** its heading now keeps the tally — how many of the notices shown are answered.
+
 - **What the work pays:** the card for the quest you follow now says its pay — XP, crowns and goods — while the work stands.
 
 - **Your shelter:** once Tanic has seen your knife, the game leads you to lay a bedroll on your homestead plot — and stops leading once it stands.

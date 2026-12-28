@@ -192,6 +192,20 @@ func notices() -> Array[Dictionary]:
 	return out
 
 
+## How far through the board the player is, for its heading (web boardTally): Tanic's notice and every
+## notice the board actually shows; ones still waiting on Tanic are only counted in its later line.
+func tally() -> Array[int]:
+	var done := 1 if main.player.progress.marks.has("ember") else 0
+	var of := 1
+	for n in notices():
+		if n.state == "after Tanic's notice":
+			continue
+		of += 1
+		if n.state == "answered":
+			done += 1
+	return [done, of]
+
+
 func follow(id: String) -> void:
 	main.player.progress.follow = id
 	main.player.progress.changed.emit()

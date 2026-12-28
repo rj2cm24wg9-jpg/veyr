@@ -61,3 +61,27 @@ func test_the_card_says_what_the_work_pays() -> void:
 	var q := Progress.new()
 	q.from_data(p.to_data())
 	same(QuestBook.card(q, bag, "q_penn"), {}, "through a save and Continue")
+
+
+## The board's tally (web boardTally): Tanic's notice and the notices shown, answered counted once.
+func test_the_board_keeps_the_tally() -> void:
+	var m := await start()
+	var p := m.player.progress
+	same(m.story.tally()[0], 0, "nothing answered yet")
+	p.marks.append("ember")
+	var t := m.story.tally()
+	same(t[0], 1, "Tanic's notice answered")
+	check(t[1] > 1, "and the rest of the board now stands: %s" % [t])
+	check(QuestBook.take_up(p, "q_penn"), "Old Penn's work taken")
+	m.player.bag.add("mat_fibre", 4)
+	same(QuestBook.pass_step(p, m.player.bag, "q_penn", Vector2.ZERO, "penn"), "done", "handed over")
+	same(m.story.tally(), [2, t[1]] as Array[int], "answered once, of the same board")
+	m.coop.visiting = true
+	same(m.story.tally(), [2, t[1]] as Array[int], "a guest's tally is their own progress")
+	m.coop.visiting = false
+	var kept := p.to_data()
+	p.from_data(kept)
+	same(m.story.tally(), [2, t[1]] as Array[int], "through a save and Continue, never double-counted")
+	p.from_data({})
+	same(m.story.tally()[0], 0, "an old save loads with nothing answered")
+	await stop(m)

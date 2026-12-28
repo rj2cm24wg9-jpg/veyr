@@ -681,6 +681,9 @@ func open(which: String) -> void:
 			_title.text = "Hearthfen noticeboard"
 			var bell: Dictionary = FirstLoop.data().BELL
 			var note: Dictionary = GameData.table("loops").first_ten.ORDER[0]
+			if story:
+				var t := story.tally()
+				_text("Every notice here is answered. The road is yours." if t[0] == t[1] else "Work for a newcomer, in the order it is best done. %d of %d done." % t)
 			_text("%s%s" % [bell.name, "   (answered)" if player.progress.marks.has("ember") else ""])
 			if not player.progress.marks.has("ember"):
 				_text("“%s”\n%s. %s." % [note.plea, note.who, note.where])

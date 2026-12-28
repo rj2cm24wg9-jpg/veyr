@@ -1995,6 +1995,59 @@ def cmd_freshness_trend_diff(args):
     return 1 if diff["worsened"] else 0
 
 
+def freshness_diff_history(diffs):
+    """Sequence over diff exports; worsened named with streak."""
+    if len(diffs) < 2:
+        raise ValueError("need at least two diff exports")
+    for d in diffs:
+        errors = validate_freshness_trend_diff(d)
+        if errors:
+            raise ValueError(f"diff rejected: {errors}")
+    stamps = [d["checked_utc"]["new"] for d in diffs]
+    if stamps != sorted(stamps) or len(set(stamps)) != len(stamps):
+        raise ValueError("duplicate/out-of-order diffs refused")
+    for a, b in zip(diffs, diffs[1:]):
+        if b["checked_utc"]["old"] != a["checked_utc"]["new"]:
+            raise ValueError("diff chain broken: old does not follow new")
+    worsened = [d["checked_utc"]["new"] for d in diffs if d["worsened"]]
+    streak = 0
+    for d in reversed(diffs):
+        if not d["worsened"]:
+            break
+        streak += 1
+    return {"schema": "veyrmarch-visual-qc-freeze-freshness-diff-history/1",
+            "points": len(diffs),
+            "verdicts": [diffs[0]["verdict"]["old"]] +
+                        [d["verdict"]["new"] for d in diffs],
+            "ages_hours": [diffs[0]["age_hours"]["old"]] +
+                          [d["age_hours"]["new"] for d in diffs],
+            "worsened_at": worsened, "worsened_streak": streak,
+            "latest_verdict": diffs[-1]["verdict"]["new"],
+            "latest_current": diffs[-1]["current"]["new"],
+            "read_only": True}
+
+
+def cmd_freshness_diff_history(args):
+    try:
+        diffs = [json.loads(Path(p).read_text()) for p in args.exports]
+        history = freshness_diff_history(diffs)
+    except (ValueError, json.JSONDecodeError, KeyError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(history, indent=1,
+                                             sort_keys=True) + "\n")
+    if args.json:
+        print(json.dumps(history, indent=1, sort_keys=True))
+    else:
+        print(f"diff history {history['points']} diffs, verdicts "
+              f"{' -> '.join(history['verdicts'])}, ages "
+              f"{history['ages_hours']}h, worsened at "
+              f"{history['worsened_at'] or 'none'}, streak "
+              f"{history['worsened_streak']}")
+    return 1 if history["worsened_streak"] else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -2193,6 +2246,13 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the diff JSON here")
     p.set_defaults(fn=cmd_freshness_trend_diff)
+
+    p = sub.add_parser("freshness-diff-history",
+                       help="sequence over trend-diff exports")
+    p.add_argument("exports", nargs="+")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the history JSON here")
+    p.set_defaults(fn=cmd_freshness_diff_history)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

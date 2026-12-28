@@ -500,6 +500,14 @@ class ManifestCompareFindings(unittest.TestCase):
         self.assertEqual(qc.validate_freshness_trend_diff(diff), [])
         improved = dict(diff, worsened=False)
         self.assertTrue(qc.validate_freshness_trend_diff(improved))
+        later_check = qc.freshness_trend_check(
+            trend, qc._parse_utc("2027-01-02T05:00:00Z"))
+        diff2 = qc.freshness_trend_check_diff(stale_trend, later_check)
+        history = qc.freshness_diff_history([diff, diff2])
+        self.assertEqual(history["points"], 2)
+        self.assertEqual(history["worsened_streak"], 2)
+        with self.assertRaises(ValueError):
+            qc.freshness_diff_history([diff2, diff])
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

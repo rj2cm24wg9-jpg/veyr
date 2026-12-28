@@ -678,7 +678,8 @@ def baseline_index(run_folder, name, gate_pct):
         "preset": manifest.get("preset", ""), "gate_pct": gate_pct,
         "suites": suites,
         "images": {rel: {k: v[k] for k in
-                         ("width", "height", "sha256", "mean_rgb", "black_pct")
+                         ("width", "height", "sha256", "mean_rgb", "black_pct",
+                          "lum_std")
                          if k in v}
                    for rel, v in manifest.get("images", {}).items()},
     }
@@ -821,6 +822,67 @@ def cmd_validate_recordings(args):
     return 1 if problems else 0
 
 
+def validate_index(index, run_dir=None):
+    """Check a baseline index for internal honesty, and against its run.
+
+    Problems fail: suite picture counts disagreeing with the image list,
+    missing/changed picture files. Flags stay visible: failed suites
+    (recorded, never hidden), near-black or near-uniform pictures, and
+    indexes made before lum_std existed.
+    """
+    problems, flags = [], []
+    images = index.get("images", {})
+    for suite, info in index.get("suites", {}).items():
+        listed = [k for k in images if k.startswith(suite + "/")]
+        if info.get("exit") is None:
+            flags.append(f"{suite}: exit not recorded (index predates "
+                         f"per-suite exit); pictures {info.get('pictures')}")
+        elif info.get("exit") != 0:
+            flags.append(f"{suite}: FAILED exit {info.get('exit')!r} "
+                         f"errors {info.get('errors', [])} (recorded, not hidden)")
+            continue
+        if info.get("pictures") != len(listed):
+            problems.append(f"{suite}: suite says {info.get('pictures')} pictures, "
+                            f"index lists {len(listed)}")
+        if info.get("errors"):
+            problems.append(f"{suite}: exit 0 but errors {info['errors']}")
+    no_lum = 0
+    for name, stats in images.items():
+        if stats.get("black_pct", 0) > 98:
+            flags.append(f"{name}: near-black {stats['black_pct']}%")
+        if "lum_std" not in stats:
+            no_lum += 1
+        elif stats["lum_std"] < 12:
+            flags.append(f"{name}: near-uniform lum_std {stats['lum_std']} "
+                         f"(possible waiting/loading frame)")
+    if no_lum:
+        flags.append(f"{no_lum} pictures predate lum_std: uniform/waiting "
+                     f"frames not measured in this index")
+    if run_dir:
+        run = Path(run_dir)
+        for name, stats in images.items():
+            path = run / name
+            if not path.exists():
+                problems.append(f"{name}: missing from run {run}")
+            elif hashlib.sha256(path.read_bytes()).hexdigest() != stats.get("sha256"):
+                problems.append(f"{name}: sha256 differs from index")
+    return problems, flags
+
+
+def cmd_validate_index(args):
+    index = json.loads(Path(args.index).read_text())
+    problems, flags = validate_index(index, args.run)
+    for f in flags:
+        print(f"FLAG {f}")
+    for p in problems:
+        print(f"PROBLEM {p}")
+    ok = sum(1 for s in index.get("suites", {}).values() if s.get("exit") == 0)
+    print(f"{index.get('name')}: {ok}/{len(index.get('suites', {}))} suites ok, "
+          f"{len(index.get('images', {}))} pictures, "
+          f"{len(problems)} problems, {len(flags)} flags")
+    return 1 if problems else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -910,6 +972,12 @@ def main(argv=None):
     p.add_argument("--runs", required=True,
                    help="folder holding record-<name> run folders")
     p.set_defaults(fn=cmd_validate_recordings)
+
+    p = sub.add_parser("validate-index",
+                       help="check a baseline index, optionally against its run")
+    p.add_argument("index")
+    p.add_argument("--run", help="run folder the index was made from")
+    p.set_defaults(fn=cmd_validate_index)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

@@ -264,6 +264,20 @@ class ManifestCompareFindings(unittest.TestCase):
             problems, _ = qc.validate_recordings(index, runs)
             self.assertEqual(len(problems), 1)
 
+    def test_validate_index(self):
+        index = {"name": "demo", "suites": {
+                     "world": {"exit": 0, "pictures": 1, "errors": []},
+                     "loop": {"exit": "timeout", "pictures": 2,
+                              "errors": ["SCRIPT ERROR x"]}},
+                 "images": {"world/a.png": {"sha256": "0" * 64,
+                                            "black_pct": 99.5, "lum_std": 3}}}
+        problems, flags = qc.validate_index(index)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(flags), 3)  # failed suite, near-black, uniform
+        index["suites"]["world"]["pictures"] = 5
+        problems, _ = qc.validate_index(index)
+        self.assertEqual(len(problems), 1)
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

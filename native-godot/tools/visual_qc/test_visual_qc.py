@@ -296,6 +296,26 @@ class ManifestCompareFindings(unittest.TestCase):
             report["flags"] = 0  # averaging flags away must not validate
             self.assertTrue(qc.validate_health(report))
 
+    def test_health_diff(self):
+        def report(flags, problems=()):
+            return {"schema": "veyrmarch-visual-qc-health/1",
+                    "generated_utc": "2026-12-28T00:00:00Z",
+                    "verdict": "problems" if problems else
+                               "flags-only" if flags else "clean",
+                    "sections": [{"file": "a.json", "kind": "stills",
+                                  "count": 1, "problems": list(problems),
+                                  "flags": list(flags)}],
+                    "problems": len(problems), "flags": len(flags)}
+        diff = qc.health_diff(report(["first-loop FAILED", "old flag"]),
+                              report(["first-loop FAILED", "new flag"]))
+        self.assertEqual(diff["flags"]["persistent"],
+                         ["a.json: first-loop FAILED"])
+        self.assertEqual(diff["flags"]["new"], ["a.json: new flag"])
+        self.assertEqual(diff["flags"]["resolved"], ["a.json: old flag"])
+        bad = report([]); bad["schema"] = "other/9"
+        with self.assertRaises(ValueError):
+            qc.health_diff(report([]), bad)
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

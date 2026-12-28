@@ -996,6 +996,59 @@ def cmd_health(args):
     return 1 if report["problems"] else 0
 
 
+def health_diff(old, new):
+    """Trend between two health exports, by exact flag/problem text.
+
+    Schema mismatch is refused (ValueError), never guessed. Problems and
+    flags diff separately; persistent items are named, not summarised.
+    """
+    for label, report in (("old", old), ("new", new)):
+        errors = validate_health(report)
+        if errors:
+            raise ValueError(f"{label} export invalid: {errors}")
+    if old["schema"] != new["schema"]:
+        raise ValueError(f"schema mismatch {old['schema']!r} vs "
+                         f"{new['schema']!r}: refused, not guessed")
+
+    def items(report, key):
+        return {f"{s['file']}: {x}" for s in report["sections"]
+                for x in s[key]}
+
+    out = {"schema": "veyrmarch-visual-qc-health-diff/1",
+           "old_generated_utc": old.get("generated_utc"),
+           "new_generated_utc": new.get("generated_utc"),
+           "verdict": {"old": old["verdict"], "new": new["verdict"]}}
+    for key in ("problems", "flags"):
+        before, after = items(old, key), items(new, key)
+        out[key] = {"new": sorted(after - before),
+                    "resolved": sorted(before - after),
+                    "persistent": sorted(before & after)}
+    return out
+
+
+def cmd_health_diff(args):
+    old = json.loads(Path(args.old).read_text())
+    new = json.loads(Path(args.new).read_text())
+    try:
+        diff = health_diff(old, new)
+    except ValueError as exc:
+        print(f"REFUSED {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(diff, indent=1))
+    else:
+        print(f"verdict {diff['verdict']['old']} -> {diff['verdict']['new']} "
+              f"({diff['old_generated_utc']} -> {diff['new_generated_utc']})")
+        for key in ("problems", "flags"):
+            d = diff[key]
+            print(f"{key}: {len(d['new'])} new, {len(d['resolved'])} resolved, "
+                  f"{len(d['persistent'])} persistent")
+            for label in ("new", "resolved", "persistent"):
+                for item in d[label]:
+                    print(f"  {label.upper()} {item}")
+    return 1 if diff["problems"]["new"] else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -1099,6 +1152,12 @@ def main(argv=None):
     p.add_argument("--json", action="store_true",
                    help="print only the schema-versioned JSON report")
     p.set_defaults(fn=cmd_health)
+
+    p = sub.add_parser("health-diff", help="trend between two health exports")
+    p.add_argument("old")
+    p.add_argument("new")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_health_diff)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

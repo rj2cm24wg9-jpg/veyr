@@ -39,6 +39,21 @@ static func card(p: Progress, bag: Inventory) -> Dictionary:
 	return _card("make", 4, "Make a Stone Knife", "You have everything it takes", needs)
 
 
+## The first-hour shelter card (web shelter-lead.ts, adapted: Godot gives no bedroll ready-made, so the card
+## leads to laying one on the homestead plot). {} before Tanic has seen the knife, past the new levels, or once
+## a bedroll stands / the mark is kept. The plot's centre is the homestead waystone (data/home.json).
+static func shelter_card(p: Progress, bag: Inventory, home: Home) -> Dictionary:
+	if not p.marks.has("ember") or p.marks.has("shelter") or p.level() > int(GameData.table("loops").shelter_lead.SHELTER_LEVEL):
+		return {}
+	for piece: Dictionary in home.plot.pieces:
+		if piece.kind == "bed":
+			return {}
+	var inputs: Array = []
+	for c: Array in Home.pieces().bed.cost:
+		inputs.append({"id": c[0], "n": c[1]})
+	return {"stage": "shelter", "title": "Your shelter", "where": "Lay a bedroll on your homestead plot, south of the village", "needs": needs_of({"inputs": inputs}, bag)}
+
+
 ## Each thing a recipe takes: id, name, how many are carried (never more than it takes), how many it takes.
 static func needs_of(r: Dictionary, bag: Inventory) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

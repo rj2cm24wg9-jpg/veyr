@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Your shelter:** once Tanic has seen your knife, the game leads you to lay a bedroll on your homestead plot — and stops leading once it stands.
+
 - **First fights:** the game names what is happening as it first happens — the red ground, a blow taken, a clean roll, a good hit, a foe down — once each, so the first fight reads without a manual.
 
 - **Playing together:** the title itself offers Play together — open your world or find a friend's before you even step into Hearthfen; B comes back to the title.

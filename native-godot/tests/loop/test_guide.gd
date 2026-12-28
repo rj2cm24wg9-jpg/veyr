@@ -1,0 +1,42 @@
+extends Suite
+## The first-hour shelter card: after Tanic has seen the knife it leads a new hero to lay a bedroll on the
+## homestead plot, clears when one stands, and never comes back. Old saves and guests keep their own state.
+
+
+func test_the_shelter_card_comes_and_goes() -> void:
+	var p := Progress.new()
+	var bag := Inventory.new()
+	var home := Home.new()
+	same(FirstLoop.shelter_card(p, bag, home), {}, "not before Tanic has seen the knife")
+	p.marks.append("ember")
+	var card := FirstLoop.shelter_card(p, bag, home)
+	same(card.title, "Your shelter", "then it leads home")
+	same(card.needs.size(), 2, "and names what a bedroll takes")
+	home.plot.pieces.append(home.snap("bed", 16, -43, 0))
+	same(FirstLoop.shelter_card(p, bag, home), {}, "a bedroll standing clears it")
+	home.plot.pieces.clear()
+	p.marks.append("shelter")
+	same(FirstLoop.shelter_card(p, bag, home), {}, "and the kept mark never lets it repeat")
+	p.marks.erase("shelter")
+	p.xp = 99999
+	same(FirstLoop.shelter_card(p, bag, home), {}, "a veteran is not led by the hand")
+
+
+func test_the_game_shows_it_and_keeps_it() -> void:
+	var m := await start()
+	m.player.progress.marks.append("ember")
+	m._objective()
+	same(m._next().title, "Your shelter", "the card stands once the first loop is done")
+	m._point()
+	check(m.hud._mark.at != null, "with the mark over the homestead plot")
+	m.home.plot.pieces.append(m.home.snap("bed", 16, -43, 0))
+	m.home.changed.emit()
+	check(m.player.progress.marks.has("shelter"), "laying the bedroll is kept")
+	check(m._next().title != "Your shelter", "and the card clears")
+	var kept: Array = m.player.progress.to_data().marks
+	var q := Progress.new()
+	q.from_data({"marks": kept})
+	check(q.marks.has("shelter"), "through a save and Continue")
+	q.from_data({"xp": 10})
+	same(q.marks, [] as Array[String], "an old save without it loads")
+	await stop(m)

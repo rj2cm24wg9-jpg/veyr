@@ -84,7 +84,7 @@
 {"id":"recipe_marrow_pie","name":"Marrow Pie","out":"cons_marrow_pie","station":"cook","inputs":[{"id":"mat_meat","n":1},{"id":"mat_bone","n":1},{"id":"mat_wheat","n":2}]},
 {"id":"recipe_stone_hatchet","name":"Stone Hatchet","out":"wpn_stone_hatchet","station":"bench","inputs":[{"id":"mat_flint","n":2},{"id":"mat_wood","n":2},{"id":"mat_fibre","n":1}]},
 {"id":"recipe_oak_shield","name":"Oak Round Shield","out":"arm_oak_shield","station":"bench","inputs":[{"id":"mat_oak","n":3},{"id":"mat_leather","n":1}]},
-{"id":"recipe_ironwood_spear","name":"Ironwood Spear","out":"wpn_ironwood_spear","station":"blacksmith","inputs":[{"id":"mat_ironwood","n":3},{"id":"mat_iron","n":2}]},
+{"id":"recipe_ironwood_spear","name":"Ironwood Spear","out":"wpn_ironwood_spear","station":"blacksmith","level":7,"inputs":[{"id":"mat_ironwood","n":3},{"id":"mat_iron","n":2}]},
 {"id":"recipe_boar_roast","name":"Herbed Boar Roast","out":"cons_boar_roast","station":"cook","level":5,"inputs":[{"id":"mat_boar_haunch","n":1},{"id":"mat_wheat","n":2},{"id":"herb_marigold","n":2}]},
 {"id":"recipe_silk_hands","name":"Silk-Wrapped Grips","out":"arm_silk_hands","station":"bench","level":3,"inputs":[{"id":"mat_spider_silk","n":4},{"id":"mat_bat_wing","n":2},{"id":"mat_leather","n":1}]},
 {"id":"recipe_steel_pickaxe","name":"Steel Pickaxe","out":"wpn_steel_pickaxe","station":"blacksmith","level":9,"inputs":[{"id":"mat_steel","n":3},{"id":"mat_wood","n":2},{"id":"wpn_iron_pick","n":1}]},

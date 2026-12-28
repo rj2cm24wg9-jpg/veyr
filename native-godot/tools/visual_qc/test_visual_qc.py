@@ -410,6 +410,11 @@ class ManifestCompareFindings(unittest.TestCase):
         self.assertEqual(diff["flags"]["persistent"], ["loop FAILED"])
         with self.assertRaises(ValueError):
             qc.freeze_diff(packet([], []), {"schema": "unknown/9"})
+        self.assertEqual(qc.validate_freeze_diff(diff), [])
+        tampered = dict(diff, verdict={"old": "NOT-READY", "new": "READY"})
+        tampered["reasons"] = {"added": ["x"], "resolved": [],
+                               "persistent": []}
+        self.assertTrue(qc.validate_freeze_diff(tampered))
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

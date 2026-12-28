@@ -1,0 +1,37 @@
+{
+ "commit": {
+  "new": "a21d7fdab26a49efe5f3a5bb4a8e952da26a6ed3",
+  "old": "a21d7fdab26a49efe5f3a5bb4a8e952da26a6ed3"
+ },
+ "flags": {
+  "added": [],
+  "persistent": [
+   "109 pictures predate lum_std: uniform/waiting frames not measured in this index",
+   "first-loop: FAILED exit 'timeout' errors [\"SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19\"] (recorded, not hidden)"
+  ],
+  "resolved": []
+ },
+ "generated_utc": {
+  "new": "2026-12-28T05:13:30Z",
+  "old": "2026-12-28T04:14:12Z"
+ },
+ "index": {
+  "new": "2026-12-27-all-balanced",
+  "old": "2026-12-27-all-balanced"
+ },
+ "read_only": true,
+ "reasons": {
+  "added": [],
+  "persistent": [
+   "capture tree not clean (dirty=True)",
+   "pictures destination approval not given (explicit input required, never assumed)",
+   "pictures destination not named (Drive/CI/workspace)"
+  ],
+  "resolved": []
+ },
+ "schema": "veyrmarch-visual-qc-freeze-diff/1",
+ "verdict": {
+  "new": "NOT-READY",
+  "old": "NOT-READY"
+ }
+}

@@ -1322,6 +1322,39 @@ def freeze_diff(old, new):
     return out
 
 
+def validate_freeze_diff(diff):
+    """Consumer schema (Lane 9): transition present, lists sorted and
+    disjoint, verdicts consistent with reason movement."""
+    errors = []
+    if diff.get("schema") != "veyrmarch-visual-qc-freeze-diff/1":
+        errors.append(f"schema {diff.get('schema')!r}")
+    verdict = diff.get("verdict") or {}
+    if verdict.get("old") not in ("READY", "NOT-READY") or \
+            verdict.get("new") not in ("READY", "NOT-READY"):
+        errors.append(f"verdict transition {verdict!r}")
+    for key in ("reasons", "flags"):
+        section = diff.get(key) or {}
+        seen = set()
+        for label in ("added", "resolved", "persistent"):
+            value = section.get(label)
+            if not isinstance(value, list) or \
+                    not all(isinstance(x, str) for x in value):
+                errors.append(f"{key}.{label} not a list of strings")
+                continue
+            if value != sorted(value):
+                errors.append(f"{key}.{label} not deterministically sorted")
+            if seen & set(value):
+                errors.append(f"{key}.{label} overlaps another list")
+            seen |= set(value)
+    reasons = diff.get("reasons") or {}
+    if verdict.get("new") == "READY" and \
+            (reasons.get("added") or reasons.get("persistent")):
+        errors.append("READY with added/persistent reasons")
+    if diff.get("read_only") is not True:
+        errors.append("read_only must be true")
+    return errors
+
+
 def cmd_freeze_diff(args):
     try:
         old = json.loads(Path(args.old).read_text())
@@ -1330,6 +1363,14 @@ def cmd_freeze_diff(args):
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"REJECTED {exc}", file=sys.stderr)
         return 2
+    errors = validate_freeze_diff(diff)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(diff, indent=1,
+                                             sort_keys=True) + "\n")
     if args.json:
         print(json.dumps(diff, indent=1, sort_keys=True))
     else:
@@ -1487,6 +1528,7 @@ def main(argv=None):
     p.add_argument("old")
     p.add_argument("new")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the diff JSON here")
     p.set_defaults(fn=cmd_freeze_diff)
 
     args = ap.parse_args(argv)

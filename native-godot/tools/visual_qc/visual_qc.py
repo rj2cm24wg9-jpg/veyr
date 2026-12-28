@@ -1925,6 +1925,46 @@ def freshness_trend_check_diff(old, new):
             "worsened": worsened, "read_only": True}
 
 
+def validate_freshness_trend_diff(diff):
+    """Consumer schema: worsened recomputed, cannot read improved."""
+    errors = []
+    if diff.get("schema") != \
+            "veyrmarch-visual-qc-freeze-freshness-trend-diff/1":
+        errors.append(f"schema {diff.get('schema')!r}")
+    try:
+        if diff["checked_utc"]["new"] <= diff["checked_utc"]["old"]:
+            errors.append("checked_utc out of order")
+        for side in ("old", "new"):
+            if diff["verdict"][side] not in ("READY", "NOT-READY"):
+                errors.append(f"verdict {side} invalid")
+        lists = {}
+        for key in ("flags_added", "flags_resolved", "flags_persistent"):
+            value = diff.get(key)
+            if not isinstance(value, list) or value != sorted(value) or \
+                    not all(isinstance(x, str) for x in value):
+                errors.append(f"{key} not a sorted list of strings")
+                value = []
+            lists[key] = set(value)
+        if lists["flags_added"] & lists["flags_resolved"] or \
+                lists["flags_added"] & lists["flags_persistent"] or \
+                lists["flags_resolved"] & lists["flags_persistent"]:
+            errors.append("flag lists overlap")
+        worsened = bool(lists["flags_added"]) or \
+            (diff["current"]["old"] and not diff["current"]["new"]) or \
+            (diff["verdict"]["old"] == "READY" and
+             diff["verdict"]["new"] == "NOT-READY")
+        if diff.get("worsened") is not worsened:
+            errors.append("worsened disagrees with transitions")
+        if not diff["current"]["new"] and not (
+                lists["flags_added"] or lists["flags_persistent"]):
+            errors.append("not current without flags")
+    except (KeyError, TypeError) as exc:
+        errors.append(f"missing field {exc}")
+    if diff.get("read_only") is not True:
+        errors.append("read_only must be true")
+    return errors
+
+
 def cmd_freshness_trend_diff(args):
     try:
         old = json.loads(Path(args.old).read_text())
@@ -1932,6 +1972,11 @@ def cmd_freshness_trend_diff(args):
         diff = freshness_trend_check_diff(old, new)
     except (ValueError, json.JSONDecodeError, KeyError) as exc:
         print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    errors = validate_freshness_trend_diff(diff)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(json.dumps(diff, indent=1,

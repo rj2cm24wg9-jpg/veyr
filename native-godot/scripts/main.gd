@@ -772,10 +772,15 @@ func _has_bed() -> bool:
 	return home.plot.pieces.any(func(piece: Dictionary) -> bool: return piece.kind == "bed")
 
 
+## The shelter guide leads to your own homestead, so it only stands in your own world: a guest is led by the road.
+func _shelter_card() -> Dictionary:
+	return {} if coop.visiting else FirstLoop.shelter_card(player.progress, player.bag, home)
+
+
 ## The card to show: the quest the player follows, else the first loop, else the shelter guide, else the road.
 func _next() -> Dictionary:
 	var next := _road()
-	for card: Dictionary in [FirstLoop.shelter_card(player.progress, player.bag, home), FirstLoop.card(player.progress, player.bag), story.card()]:
+	for card: Dictionary in [_shelter_card(), FirstLoop.card(player.progress, player.bag), story.card()]:
 		if not card.is_empty():
 			next = card
 	# as in the live game, a line under the task while The Second Bell's light stands within a walk
@@ -809,7 +814,7 @@ func _point() -> void:
 	if not story.card().is_empty():
 		hud.mark(story.place())
 		return
-	if not FirstLoop.shelter_card(player.progress, player.bag, home).is_empty() and FirstLoop.card(player.progress, player.bag).is_empty():
+	if not _shelter_card().is_empty() and FirstLoop.card(player.progress, player.bag).is_empty():
 		hud.mark(story.places.ground(Vector2(GameData.table("home").x, GameData.table("home").z)))
 		return
 	var card := FirstLoop.card(player.progress, player.bag)

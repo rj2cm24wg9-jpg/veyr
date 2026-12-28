@@ -75,7 +75,7 @@ func test_penn_from_asking_to_paying() -> void:
 	same(_banner(m).slice(0, 2), ["Smoke and Bees", "Quest complete · 60 XP · 15 crowns"], "as the live game writes it")
 	same([p.bag.count_of("mat_fibre"), p.progress.xp, p.progress.crowns, p.progress.level()], [0, 140, 25, 2], "60 XP and 15 crowns, and level 2")
 	same(_banner(m)[2], "Level 2 · Health 109 · Stamina 103", "the banner says so")
-	same(title(m), "Carry a stone pick to the copper rock by the creek", "and the road is back")
+	same(title(m), "Your shelter", "and the shelter guide stands again")
 	await tap(JOY_BUTTON_X)
 	await hear_out(m)
 	same(p.progress.xp, 140, "paid once")
@@ -193,8 +193,8 @@ func test_the_journal_chooses_what_to_follow() -> void:
 	same([m.hud.screen, title(m)], ["", "Bring Old Penn four fibre"], "Penn's, by D-pad and A")
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await tap(JOY_BUTTON_A)
-	same(title(m), "Carry a stone pick to the copper rock by the creek", "or the road")
-	same(m.hud._mark.at, m.story.places.ground(m.second_bell.copper), "and the mark goes with it")
+	same(title(m), "Your shelter", "or the road, with the shelter guide over it until a bedroll stands")
+	same(m.hud._mark.at, m.story.places.ground(Vector2(GameData.table("home").x, GameData.table("home").z)), "and the mark goes home with it")
 	m.show_screen("board")
 	var says := "\n".join(m.hud._list.get_children().filter(func(c: Node) -> bool: return c is Label).map(func(l: Label) -> String: return l.text))
 	check(says.contains("Smoke and Bees   (taken)") and not says.contains("Smoke on Stilts"), "the live board's list, and no more: " + says)
@@ -237,7 +237,7 @@ func test_a_save_from_elsewhere_does_no_harm() -> void:
 	m.player.progress.quests = {"q_from_later": {"s": 2, "b": 0, "done": false}, "q_mara": {"s": -4, "b": 0, "done": false}}
 	m.story.follow("q_from_later")
 	await frames(40)
-	same(title(m), "Carry a stone pick to the copper rock by the creek", "played, the road is shown instead")
+	same(title(m), "Your shelter", "played, the shelter guide is shown instead")
 	check(m.hud._mark.at != null and m.story.notices().map(func(n: Dictionary) -> String: return n.id) == ["q_mara", "q_penn", "q_bridge_timber"], "with its mark, and the board can be read")
 	await stop(m)
 

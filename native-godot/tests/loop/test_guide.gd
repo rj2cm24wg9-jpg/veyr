@@ -29,6 +29,9 @@ func test_the_game_shows_it_and_keeps_it() -> void:
 	same(m._next().title, "Your shelter", "the card stands once the first loop is done")
 	m._point()
 	check(m.hud._mark.at != null, "with the mark over the homestead plot")
+	m.coop.visiting = true
+	check(m._next().title != "Your shelter", "a guest is not led to a homestead in a friend's world")
+	m.coop.visiting = false
 	m.home.plot.pieces.append(m.home.snap("bed", 16, -43, 0))
 	m.home.changed.emit()
 	check(m.player.progress.marks.has("shelter"), "laying the bedroll is kept")

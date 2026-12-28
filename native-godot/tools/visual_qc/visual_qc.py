@@ -1728,6 +1728,36 @@ def freshness_history_trend(ledger, max_gap_hours=24.0):
             "flags": flags, "read_only": True}
 
 
+def validate_freshness_trend(trend):
+    """Consumer schema: sequences must agree, regressions cannot be
+    edited out, NOT-READY stays NOT-READY."""
+    errors = []
+    if trend.get("schema") != "veyrmarch-visual-qc-freeze-freshness-trend/1":
+        errors.append(f"schema {trend.get('schema')!r}")
+    points = trend.get("points")
+    for key in ("verdicts", "current", "ages_hours"):
+        if not isinstance(trend.get(key), list) or \
+                len(trend[key]) != points:
+            errors.append(f"{key} length disagrees with points")
+    if any(v not in ("READY", "NOT-READY")
+           for v in trend.get("verdicts", [])):
+        errors.append("verdict outside READY/NOT-READY")
+    flags = trend.get("flags")
+    if not isinstance(flags, list) or \
+            not all(isinstance(x, str) for x in flags):
+        errors.append("flags not a list of strings")
+        flags = []
+    current = trend.get("current", [])
+    regressions = sum(1 for a, b in zip(current, current[1:])
+                      if a and not b)
+    if regressions != sum(1 for f in flags
+                          if f.startswith("REGRESSION")):
+        errors.append("regression flags do not match current sequence")
+    if trend.get("read_only") is not True:
+        errors.append("read_only must be true")
+    return errors
+
+
 def cmd_freshness_history(args):
     ledger_path = Path(args.ledger)
     ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() \
@@ -1744,6 +1774,14 @@ def cmd_freshness_history(args):
     except (ValueError, json.JSONDecodeError, KeyError) as exc:
         print(f"REJECTED {exc}", file=sys.stderr)
         return 2
+    errors = validate_freshness_trend(trend)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(trend, indent=1,
+                                             sort_keys=True) + "\n")
     if args.json:
         print(json.dumps(trend, indent=1, sort_keys=True))
     else:
@@ -1933,6 +1971,7 @@ def main(argv=None):
                                "freeze-freshness-history.json"))
     p.add_argument("--max-gap-hours", type=float, default=24.0)
     p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the trend JSON here")
     p.set_defaults(fn=cmd_freshness_history)
 
     args = ap.parse_args(argv)

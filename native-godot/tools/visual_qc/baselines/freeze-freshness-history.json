@@ -21,6 +21,17 @@
    "max_age_hours": 24.0,
    "read_only": true,
    "schema": "veyrmarch-visual-qc-freeze-check-freshness/1"
+  },
+  {
+   "age_hours": 3.004,
+   "checked_utc": "2026-12-28T09:13:27Z",
+   "current": true,
+   "flags": [],
+   "latest": "2026-12-28T06:13:12Z",
+   "latest_verdict": "NOT-READY",
+   "max_age_hours": 24.0,
+   "read_only": true,
+   "schema": "veyrmarch-visual-qc-freeze-check-freshness/1"
   }
  ],
  "read_only": true,

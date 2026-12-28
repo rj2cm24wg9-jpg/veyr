@@ -1,0 +1,21 @@
+{
+ "ages_hours": [
+  1.998,
+  2.494,
+  3.004
+ ],
+ "current": [
+  true,
+  true,
+  true
+ ],
+ "flags": [],
+ "points": 3,
+ "read_only": true,
+ "schema": "veyrmarch-visual-qc-freeze-freshness-trend/1",
+ "verdicts": [
+  "NOT-READY",
+  "NOT-READY",
+  "NOT-READY"
+ ]
+}

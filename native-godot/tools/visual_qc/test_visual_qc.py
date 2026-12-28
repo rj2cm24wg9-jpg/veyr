@@ -476,6 +476,9 @@ class ManifestCompareFindings(unittest.TestCase):
                             for f in trend["flags"]))
         with self.assertRaises(ValueError):
             qc.freshness_history_append(ledger, now_fresh)
+        self.assertEqual(qc.validate_freshness_trend(trend), [])
+        edited = dict(trend, flags=[])
+        self.assertTrue(qc.validate_freshness_trend(edited))
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

@@ -535,7 +535,9 @@ func test_no_button_is_dead() -> void:
 		m.hud.say("", 0.0)
 		var was := words(m)
 		await use(a)
-		if a == "build" and not Main.NOT_YET.has(a): # no page: one builds in the world itself
+		if a == "earth" and not Main.NOT_YET.has(a): # no page: one lays stone in the world itself, and is told why not when one cannot
+			check(news(m, was).to_lower().contains("stone"), "earth lays stone, or says why not: " + news(m, was))
+		elif a == "build" and not Main.NOT_YET.has(a): # no page: one builds in the world itself
 			check(m.player.building and news(m, was).contains("Homestead"), "build begins building, and says so: " + news(m, was))
 			await use(a)
 			check(not m.player.building and m.player.controls, "and the same button ends it")

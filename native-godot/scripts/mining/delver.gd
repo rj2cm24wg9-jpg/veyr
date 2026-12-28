@@ -4,7 +4,7 @@ extends Player
 
 const LAY_OUT := 0.35 ## how far out from the wall a stone's middle is
 
-var deep: DeepSite
+## `deep` is Player's now: the journey and the Delve set it the same way.
 
 
 func _on_action(a: String, down: bool) -> void:

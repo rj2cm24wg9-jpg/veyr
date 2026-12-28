@@ -50,6 +50,11 @@ static var _told := false
 ## File name without .gd -> the system's node. One with a `near(here) -> Dictionary` is asked what X would do there.
 var systems: Dictionary[String, Node] = {}
 var world: Hearthfen
+var deep: DeepSite ## the shaft mine under the hill, joined to the journey
+var _deep_layer := -1
+var _mine_return := Vector3.ZERO
+var _deep_dark: Environment
+var _sun: DirectionalLight3D
 var player: Player
 var hud: Hud
 var boss: SliceFoe
@@ -79,9 +84,14 @@ func _ready() -> void:
 	Settings.apply_sound()
 	world = Hearthfen.new()
 	add_child(world)
+	deep = DeepSite.new()
+	deep.position = Vector3(0, 200, 0) # high up, as in the Delve: nobody falls out of it into the village
+	add_child(deep)
+	Kit.lamp(deep, Vector3(2.0, -7.4, 1.0), 2.6, 12.0) # where the shaft comes down
 	player = (load("res://scenes/player.tscn") as PackedScene).instantiate()
 	add_child(player)
 	player.site = world.site
+	player.deep = deep
 	player.home = world.spawn + Vector3(0, 0.1, 0)
 	player.global_position = player.home
 	player.set_first_person(false)
@@ -168,6 +178,74 @@ static func missing() -> Array[String]:
 	return out
 
 
+## Down the shaft the deep is kept drawn round the hero, who is never let fall through rock that is not there yet,
+## and each layer says its name as it is come into, as in the Delve.
+func _physics_process(_dt: float) -> void:
+	if not player or player.global_position.y <= 100.0:
+		return
+	deep.follow(player.global_position)
+	player.set_physics_process(deep.ready_at(player.global_position))
+	var layer := deep.layer_at(player.global_position)
+	if layer != _deep_layer and player.is_physics_processing():
+		_deep_layer = layer
+		hud.say(DeepRock.LAYERS[layer].name + ".")
+
+
+## The mine mouth, where the design puts it (data/mining_rules.json), standing on the land there.
+func mine_mouth() -> Vector3:
+	var at := GameData.from_web(111.0, 60.0)
+	at.y = world.wilds.shape.height(at.x, at.z)
+	return at
+
+
+func _enter_mine() -> void:
+	_mine_return = player.global_position
+	player.velocity = Vector3.ZERO
+	player.global_position = deep.landing()
+	_deep_layer = -1
+	_deep_light(true)
+	hud.say("Down the shaft. The way back up is where you land.", 6.0)
+
+
+func _leave_mine() -> void:
+	player.velocity = Vector3.ZERO
+	player.global_position = _mine_return if _mine_return != Vector3.ZERO else mine_mouth() + Vector3.UP
+	player.set_physics_process(true)
+	_deep_layer = -1
+	_deep_light(false)
+	hud.say("Back under the sky.", 4.0)
+
+
+## The deep has no sky: the camera's own light goes to the Delve's gloom and the sun is put out, until the hero returns.
+func _deep_light(on: bool) -> void:
+	if on:
+		if _deep_dark == null:
+			_deep_dark = Environment.new()
+			_deep_dark.background_mode = Environment.BG_COLOR
+			_deep_dark.background_color = Color("120e1a")
+			_deep_dark.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			_deep_dark.ambient_light_color = PaintedDusk.SHADE
+			_deep_dark.ambient_light_energy = 0.6
+			_deep_dark.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+			_deep_dark.tonemap_exposure = 1.05 * Settings.part("brightness")
+			_deep_dark.fog_enabled = true
+			_deep_dark.fog_light_color = Color("1c1526")
+			_deep_dark.fog_density = 0.035
+			_deep_dark.glow_enabled = true
+			_deep_dark.glow_intensity = 0.5
+		player.camera.environment = _deep_dark
+		for l: DirectionalLight3D in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+			if l.visible:
+				_sun = l
+				_sun.visible = false
+				break
+	else:
+		player.camera.environment = null
+		if is_instance_valid(_sun):
+			_sun.visible = true
+		_sun = null
+
+
 func _process(dt: float) -> void:
 	_since_save += dt
 	if saving and _since_save > (SAVE_REST if _save_soon else AUTOSAVE) and _may_save():
@@ -227,7 +305,7 @@ func _print() -> int:
 
 
 func snapshot() -> Dictionary:
-	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data()}
+	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data(), "deep": deep.field.to_data()}
 	if player.hp <= 0.0: # kept as if they had woken in the village already
 		d.player.hp = player.progress.max_hp()
 		d.player.pos = [player.home.x, player.home.y, player.home.z]
@@ -236,6 +314,9 @@ func snapshot() -> Dictionary:
 
 func restore(d: Dictionary) -> void:
 	player.from_data(SaveGame.part(d, "player", {}))
+	var deep_field := DeepField.new()
+	if deep_field.from_data(SaveGame.part(d, "deep", {})): # an older save has no deep: the rock stays whole
+		deep.use(deep_field)
 	home.from_data(SaveGame.part(d, "home", {}))
 	if not world.site.load_data(SaveGame.part(d, "dig", {})):
 		# the ground is whole again, so nobody may be left standing inside it
@@ -337,6 +418,11 @@ func _in_reach(here: Vector3) -> Array[Dictionary]:
 			var there: Dictionary = part.call(&"near", here)
 			if not there.is_empty():
 				out.append(there.merged({"at": here + player.forward() * 0.5}))
+	if here.y > 100.0:
+		if here.distance_to(deep.landing()) < 3.5:
+			out.append({"at": deep.landing(), "label": "Climb back up", "act": _leave_mine})
+	elif here.distance_to(mine_mouth()) < 3.5:
+		out.append({"at": mine_mouth(), "label": "Enter the mine", "act": _enter_mine})
 	for n in world.nodes:
 		if n.left > 0 and here.distance_to(n.global_position) < GATHER_REACH:
 			out.append({"at": n.global_position, "tall": 0.65, "wide": 0.48, "label": n.words(), "act": _gather.bind(n)})
@@ -585,6 +671,8 @@ func _begin_again() -> void:
 	player.give_starter(TO_BE_MADE)
 	player.revive()
 	world.site.load_data({})
+	deep.use(DeepField.new(randi())) # a new journey, whole rock
+	_deep_light(false)
 	for n in world.nodes:
 		n.renew()
 	_lines.clear()

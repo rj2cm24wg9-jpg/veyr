@@ -55,6 +55,8 @@ func _free(hero: Player) -> void:
 
 func _physics_process(dt: float) -> void:
 	var hero := main.player
+	if hero.global_position.y > 100.0: # down the shaft: Main keeps the deep drawn and holds the hero there
+		return
 	land.follow(hero.global_position)
 	# nobody is let fall through rock that is not drawn yet
 	var there := land.ready_at(hero.global_position)

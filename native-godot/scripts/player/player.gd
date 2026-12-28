@@ -29,6 +29,7 @@ const FOOT_LIFT := 1.15 ## how high a ledge a run carries you up, so a dug pit i
 var bag := Inventory.new()
 var progress := Progress.new()
 var site: DigSite
+var deep: DeepSite ## the shaft mine, when the journey has joined it (Main)
 var may_dig := true ## false while the rock before us is a friend's and they cannot be reached
 var hp := 100.0
 var stamina := 100.0
@@ -307,6 +308,21 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 	if not may_dig:
 		said.emit("The rock waits for your friend.")
 		return {"removed": 0, "drops": {}}
+	if deep and global_position.y > 100.0: # down the shaft: the deep's rock, as the Delver bites it
+		var deep_tier := int(_weapon().tier)
+		var deep_mat := deep.field.material_near(deep.to_local(where - normal * 0.15))
+		var deep_r := deep.dig_at(where - normal * 0.3, DIG_RADIUS, deep_tier)
+		if DeepRock.bite(deep_mat, deep_tier) <= 0.0:
+			said.emit("The rock here goes no deeper." if deep_mat == DeepRock.BEDROCK else "Your pick skates off the %s. It wants a better one." % DeepRock.ORE[deep_mat])
+		var deep_full := false
+		for id: String in deep_r.drops:
+			var n := int(deep_r.drops[id])
+			var got := bag.add(id, mini(n, QuestBook.owed(progress, bag, id)), true)
+			deep_full = got + bag.add(id, n - got) < n or deep_full
+		if deep_full:
+			said.emit("Your pack is full.")
+		mined.emit(deep_r, where)
+		return deep_r
 	# a little into the rock, so the bite is out of the wall and not out of the air in front
 	var at := where - normal * 0.3
 	var tier := int(_weapon().tier)

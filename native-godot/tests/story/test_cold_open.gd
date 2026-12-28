@@ -50,7 +50,7 @@ func test_never_twice_and_never_for_a_veteran() -> void:
 	n.restore(kept)
 	check(n.player.progress.marks.has("cold_open"), "the mark survives save and Continue")
 	check(n._cold == null, "and no knight stands")
-	same((n.world.get_node("PaintedDusk") as PaintedDusk).hour, -1.0, "Continue opens on the painted dusk: the morning is never stored")
+	near((n.world.get_node("PaintedDusk") as PaintedDusk).hour, 7.5, 0.05, "Continue keeps the world's hour, as the web realm keeps it")
 	await stop(n)
 	await stop(m)
 
@@ -105,31 +105,106 @@ func test_b_on_the_kingsroad_skips_to_waking() -> void:
 	check(m._cold == null, "the scene is skipped")
 	check(m.player.progress.marks.has("cold_open"), "and the waking is the same waking, marked")
 	check(m.player.hp > 0.0, "whole, nothing counted against you")
-	same((m.world.get_node("PaintedDusk") as PaintedDusk).hour, 7.5, "and it is morning, B or no B")
+	near((m.world.get_node("PaintedDusk") as PaintedDusk).hour, 7.5, 0.05, "and it is morning, B or no B")
 	await stop(m)
 
 
 func test_the_road_is_night_and_waking_is_morning() -> void:
 	var m := await start()
 	var light := m.world.get_node("PaintedDusk") as PaintedDusk
-	same(light.hour, -1.0, "the village stands in its painted dusk before the scene")
+	near(light.hour, 6.6, 0.05, "a new game begins at 6.6, as the web game's does")
 	var dusk_sky := light._sky_paint.sky_top_color
 	m.start_cold_open()
 	await frames(3)
-	same(light.hour, 23.5, "the road stands at half past eleven, as the web game cuts its clock")
+	near(light.hour, 23.5, 0.05, "the road stands at half past eleven, as the web game cuts its clock")
 	near(light._sun.light_energy, 0.069, 0.01, "the day keys' faint night sun, eased between 20.6 and 24")
 	check(light._sky_paint.sky_top_color != dusk_sky and light._sky_paint.sky_top_color.get_luminance() < 0.1, "and the sky has gone dark with it")
 	check(m.player.camera.environment == null, "the night road keeps the world's sky, not the deep's gloom")
 	near(light._env.tonemap_exposure, 0.578 * Settings.part("brightness"), 0.01, "the night keys' own exposure")
 	Settings.put("brightness", 150)
 	near(light._env.tonemap_exposure, 0.578 * 1.5, 0.01, "brightness scales the night exposure, not the dusk's")
-	same(light.hour, 23.5, "and the hour itself does not move")
+	near(light.hour, 23.5, 0.05, "and brightness does not move the hour")
 	Settings.put("brightness", 100)
 	m.end_cold_open()
 	await frames(2)
-	same(light.hour, 7.5, "waking cuts the light to half past seven, as the web game does")
+	near(light.hour, 7.5, 0.05, "waking cuts the light to half past seven, as the web game does")
 	check(light._sun.visible, "the sun is up when the eyes open")
 	near(light._sun.light_energy, 2.336, 0.01, "the web day keys' strength at 7.5, eased between 6.2 and 7.6")
 	check(light._sky_paint.sky_top_color != dusk_sky, "and the sky has gone pale with it")
 	check(light._sun.rotation_degrees.x < -10.0 and light._sun.rotation_degrees.x > -20.0, "a morning sun, up but not high")
+	await stop(m)
+
+
+func test_the_clock_runs_at_the_web_pace() -> void:
+	var m := await start()
+	var light := m.world.get_node("PaintedDusk") as PaintedDusk
+	light.set_hour(7.5)
+	m._run_clock(90.0)
+	near(light.hour, 8.5, 0.001, "an hour of the day lasts 90 seconds of play")
+	m._run_clock(90.0 * 16.0)
+	near(light.hour, 0.5, 0.001, "and the day wraps round midnight")
+	check(light._sky_paint.sky_top_color.get_luminance() < 0.1, "the light follows the hour into the night")
+	Settings.put("brightness", 150)
+	near(light._env.tonemap_exposure, 0.56 * 1.5, 0.02, "brightness scales the exposure at every hour")
+	Settings.put("brightness", 100)
+	await stop(m)
+
+
+func test_the_clock_waits_at_the_title() -> void:
+	var m := await start()
+	var light := m.world.get_node("PaintedDusk") as PaintedDusk
+	light.set_hour(12.0)
+	m.show_screen("title")
+	m._run_clock(900.0)
+	same(light.hour, 12.0, "the world's hour waits behind the title")
+	near(light._lit, PaintedDusk.TITLE_HOUR, 0.001, "and the title stands in its own morning light")
+	m.show_screen("")
+	near(light._lit, 12.0, 0.001, "back in the world, its own hour's light returns")
+	m.show_screen("pause")
+	m._run_clock(90.0)
+	near(light.hour, 13.0, 0.001, "with friends in the world the clock runs behind menus; alone the tree itself waits")
+	await stop(m)
+
+
+func test_the_hour_is_kept_and_old_saves_begin_at_dawn() -> void:
+	var m := await start()
+	m.hour = 19.25
+	var kept := m.snapshot()
+	same(kept.hour, 19.25, "the world's hour is kept in the save")
+	var n := await start()
+	n.restore(kept)
+	same(n.hour, 19.25, "and Continue stands at that hour")
+	n.restore({"player": n.player.to_data()})
+	same(n.hour, 6.6, "an older save has no hour and begins at 6.6")
+	n.restore({"player": n.player.to_data(), "hour": "teatime"})
+	same(n.hour, 6.6, "and a broken hour is not believed")
+	await stop(n)
+	await stop(m)
+
+
+func test_the_clock_runs_in_the_deep_without_lighting_it() -> void:
+	var m := await start()
+	var light := m.world.get_node("PaintedDusk") as PaintedDusk
+	m.hour = 12.0
+	m._deep_light(true)
+	m._run_clock(90.0)
+	near(light.hour, 13.0, 0.001, "the clock runs underground, as the web game's does")
+	check(not light._sun.visible, "but the sun stays put out in the deep")
+	m._deep_light(false)
+	m._run_clock(0.0)
+	check(light._sun.visible, "and stands again under the sky")
+	await stop(m)
+
+
+func test_a_guest_keeps_the_hosts_hour() -> void:
+	var m := await start()
+	m.hour = 10.0
+	m.coop.hear_hour(10.05)
+	same(m.hour, 10.0, "a small drift is left alone, as the web heartbeat leaves it")
+	m.coop.hear_hour(22.0)
+	same(m.hour, 22.0, "a real drift is put right by the host's hour")
+	m.coop.hear_hour(0.05)
+	same(m.hour, 0.05, "round midnight too")
+	m.coop.hear_hour("teatime")
+	same(m.hour, 0.05, "and nonsense is not believed")
 	await stop(m)

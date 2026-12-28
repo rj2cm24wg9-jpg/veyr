@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The day turns:** the light now moves with the world's clock — dawn, day, dusk and night at the web game's pace, kept in your save, and friends share the host's hour. The title still stands in its own morning.
+
 - **A new journey opens on the Kingsroad:** the road itself is night now — dark sky over the bridge — before you wake in Hearthfen in the morning.
 
 - **A new journey opens on the Kingsroad:** you wake in Hearthfen in the morning now — sun up, sky pale — however the night road ended.

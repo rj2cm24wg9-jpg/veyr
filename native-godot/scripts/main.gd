@@ -84,6 +84,11 @@ var _cold: SliceFoe ## the deathless knight, while the cold open stands; null th
 var _cold_t := 0.0
 var _cold_from := Vector3.ZERO
 var _fade := Fade.new() ## eyes shut and open again, as the web game's fadeThen; the cold open comes and goes behind it
+## The world's hour (PaintedDusk holds it): 6.6 for a new game, cut to 23.5 and 7.5 by the cold open,
+## kept in the save as the web realm keeps it, and the host's while visiting.
+var hour: float:
+	get: return _dusk_light().hour if _dusk_light() else 6.6
+	set(to): _cold_light(to)
 
 
 func _ready() -> void:
@@ -199,8 +204,7 @@ func start_cold_open() -> void:
 	_cold_t = 0.0
 	_cold_from = at
 	# night on the road, as the web game's startCold cuts its clock to 23.5 behind the black:
-	# the day keys' own dark sky and faint sun, not the deep's gloom. No clock runs here yet,
-	# so the hour holds for the scene and is never stored.
+	# the day keys' own dark sky and faint sun, not the deep's gloom. The clock runs from there.
 	_cold_light(23.5)
 	hud.finished("THE KINGSROAD, AT NIGHT", "Something dead is standing on the bridge.", "", 9.0)
 	_objective()
@@ -227,8 +231,7 @@ func _wake_from_cold(knight: SliceFoe) -> void:
 	knight.remove_from_group("foes")
 	knight.queue_free()
 	# morning, as the web game's endCold cuts the clock to 7.5 behind the black: the sun is up
-	# when the eyes open. The light holds for the sitting and is never stored, so a Continue
-	# (which never sees the scene) opens on the painted dusk as before, and no save is touched.
+	# when the eyes open, and the clock runs on from half past seven.
 	_cold_light(7.5)
 	var bed: Array = GameData.table("hearthfen_anchors").anchors.bed
 	player.velocity = Vector3.ZERO
@@ -246,15 +249,30 @@ func _wake_from_cold(knight: SliceFoe) -> void:
 		save()
 
 
-## The cold open's light at an hour of the web game's day (23.5 on the road, 7.5 on waking).
+## The light that keeps the world's hour.
+func _dusk_light() -> PaintedDusk:
+	return world.get_node_or_null("PaintedDusk") as PaintedDusk if world else null
+
+
+## The clock is cut to an hour of the web game's day (23.5 on the road, 7.5 on waking).
 func _cold_light(h: float) -> void:
-	if world:
-		var light := world.get_node_or_null("PaintedDusk") as PaintedDusk
-		if light:
-			light.set_hour(h)
+	if _dusk_light():
+		_dusk_light().set_hour(h)
+
+
+## The clock runs as the web game's does: alone, only in play (an open screen stops the world, so
+## this is not called then); with friends in the world it keeps running behind menus, but never
+## behind the title or the choosing of a hero. In the deep it runs too: the gloom is the camera's.
+func _run_clock(dt: float) -> void:
+	if hud and hud.screen in ["title", "heroes"]:
+		return
+	if _dusk_light():
+		_dusk_light().advance(dt)
 
 ## The title stands over Hearthfen: continue the kept journey, or choose a hero and begin another.
 func _show_title() -> void:
+	if _dusk_light():
+		_dusk_light().look_at_hour(PaintedDusk.TITLE_HOUR) # the title stands in its own morning, as the web game's does
 	var who := PersonLook.of(player.chosen_look)
 	hud.journey_kept = _kept_journey
 	hud.journey = "%s, the %s — level %d" % [str(who).capitalize(), PersonLook.NAMES[who], player.progress.level()]
@@ -360,6 +378,8 @@ func _leave_mine() -> void:
 
 ## The deep has no sky: the camera's own light goes to the Delve's gloom and the sun is put out, until the hero returns.
 func _deep_light(on: bool) -> void:
+	if _dusk_light():
+		_dusk_light().sun_out = on
 	if on:
 		if _deep_dark == null:
 			_deep_dark = Environment.new()
@@ -389,6 +409,7 @@ func _deep_light(on: bool) -> void:
 
 
 func _process(dt: float) -> void:
+	_run_clock(dt)
 	_coach_clock += dt
 	if _cold:
 		_cold_t += dt
@@ -457,7 +478,7 @@ func _print() -> int:
 
 
 func snapshot() -> Dictionary:
-	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data(), "deep": deep.field.to_data()}
+	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data(), "deep": deep.field.to_data(), "hour": hour}
 	if player.hp <= 0.0: # kept as if they had woken in the village already
 		d.player.hp = player.progress.max_hp()
 		d.player.pos = [player.home.x, player.home.y, player.home.z]
@@ -465,6 +486,9 @@ func snapshot() -> Dictionary:
 
 
 func restore(d: Dictionary) -> void:
+	# the world's hour, as the web realm keeps it; an older save has none and begins at 6.6
+	var kept_hour: Variant = d.get("hour")
+	hour = float(kept_hour) if (kept_hour is float or kept_hour is int) and is_finite(float(kept_hour)) else 6.6
 	player.from_data(SaveGame.part(d, "player", {}))
 	var deep_field := DeepField.new()
 	if deep_field.from_data(SaveGame.part(d, "deep", {})): # an older save has no deep: the rock stays whole
@@ -477,6 +501,10 @@ func restore(d: Dictionary) -> void:
 
 
 func show_screen(which: String) -> void:
+	if which == "" and _dusk_light():
+		_dusk_light().set_hour(hour) # back in the world: its own hour's light, not the title's
+	elif which in ["title", "heroes"] and _dusk_light():
+		_dusk_light().look_at_hour(PaintedDusk.TITLE_HOUR)
 	hud.open(which)
 	hold()
 	if which:
@@ -850,6 +878,7 @@ func _begin_again(look := {}) -> void:
 	world.site.load_data({})
 	deep.use(DeepField.new(randi())) # a new journey, whole rock
 	_deep_light(false)
+	hour = 6.6 # a new game begins at 6.6, as the web game's does; the cold open cuts it from there
 	for n in world.nodes:
 		n.renew()
 	_lines.clear()

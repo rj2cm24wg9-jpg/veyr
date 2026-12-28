@@ -11,11 +11,15 @@ const SUN := Color("ffb066")
 var _env: Environment
 var _sun: DirectionalLight3D
 var _sky_paint: ProceduralSkyMaterial
-## The hour the light stands at, once something sets it (the cold open sets 23.5 on the Kingsroad
-## and 7.5 on waking, as the web game's cutClock does); -1 is the painted dusk the game otherwise
-## keeps. No clock runs here yet: the hour holds for the sitting and is never stored, so Continue
-## opens on the dusk as before.
-var hour := -1.0
+## The world's hour, as the web game keeps it (Game.ts): a new game begins at 6.6, an hour lasts
+## 90 seconds of play and a day 36 minutes. The cold open cuts it to 23.5 on the Kingsroad and
+## 7.5 on waking, as cutClock does. Main decides when it runs; the hour is kept in the save, as
+## the web realm keeps its world's hour.
+const HOUR_SECONDS := 90.0
+const TITLE_HOUR := 8.2 ## the light the title stands in, whatever the world's hour (updateLighting)
+var hour := 6.6
+var _lit := -1.0 ## the hour the light is showing: the title's, while the title stands
+var sun_out := false ## the deep puts the sun out; the clock running must not light it again
 
 
 func _init() -> void:
@@ -65,10 +69,28 @@ func _init() -> void:
 	_sky_paint = sky_paint
 
 
+## The clock runs: dt seconds of play move the hour on, round the day, and the light follows.
+## The sky is repainted only when the hour has moved a hundredth (about a second of play):
+## repainting it every frame is the dearest thing in the light, and nobody sees a hundredth.
+func advance(dt: float) -> void:
+	hour = fposmod(hour + dt / HOUR_SECONDS, 24.0)
+	if absf(fposmod(hour - _lit + 12.0, 24.0) - 12.0) >= 0.01:
+		_look(hour)
+
+
 ## The light at an hour of the web game's day (data/day_keys.json, its TIME_KEYS), eased between the
-## two keys either side as updateLighting does. Only the cold open calls this: 23.5 for the night
-## road, its dark sky and faint sun below the horizon, then 7.5 for morning in Hearthfen.
+## two keys either side as updateLighting does, and the clock stands at that hour.
 func set_hour(h: float) -> void:
+	hour = fposmod(h, 24.0)
+	_look(hour)
+
+
+## The light at an hour, without moving the clock: the title stands in its own morning.
+func look_at_hour(h: float) -> void:
+	_look(h)
+
+
+func _look(h: float) -> void:
 	var keys: Array = GameData.rows("day_keys")
 	var i := 0
 	while i < keys.size() - 2 and float(keys[i + 1].h) <= h:
@@ -76,7 +98,7 @@ func set_hour(h: float) -> void:
 	var a: Dictionary = keys[i]
 	var b: Dictionary = keys[i + 1]
 	var t := clampf((h - float(a.h)) / (float(b.h) - float(a.h)), 0.0, 1.0)
-	hour = h
+	_lit = h
 	_sun.light_color = _key_colour(a, b, "sun", t)
 	_sun.light_energy = lerpf(float(a.si), float(b.si), t)
 	_env.ambient_light_color = _key_colour(a, b, "hs", t)
@@ -90,7 +112,7 @@ func set_hour(h: float) -> void:
 	var el := deg_to_rad(lerpf(float(a.el), float(b.el), t))
 	var azi := ((h - 6.0) / 14.0) * PI
 	var toward_sun := Vector3(cos(azi) * cos(el), sin(el), -sin(azi) * cos(el) - 0.25).normalized()
-	_sun.visible = true
+	_sun.visible = not sun_out
 	if is_inside_tree():
 		_sun.look_at_from_position(Vector3.ZERO, -toward_sun)
 
@@ -104,6 +126,7 @@ func _rgb(v: int) -> Color:
 
 
 func _ready() -> void:
+	set_hour(hour)
 	_apply()
 	Settings.changed.connect(func(id: String) -> void:
 		if id in ["preset", "brightness"]:
@@ -113,9 +136,7 @@ func _ready() -> void:
 func _apply() -> void:
 	var p := Settings.preset()
 	_env.ssao_enabled = p.ssao
-	if hour >= 0.0:
-		set_hour(hour) # brightness moved: this hour's own exposure, scaled, not the dusk's
-	else:
-		_env.tonemap_exposure = 1.05 * Settings.part("brightness")
+	if _lit >= 0.0:
+		_look(_lit) # brightness moved: this hour's own exposure, scaled
 	_sun.directional_shadow_max_distance = p.shadow_far
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if p.shadow_splits == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

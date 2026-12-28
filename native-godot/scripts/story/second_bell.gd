@@ -373,7 +373,7 @@ func _process(dt: float) -> void:
 	var at := p.global_position
 	var eye := p.camera.global_position
 	var said := words
-	step(dt, {"x": -at.x, "z": -at.z, "cam_x": -eye.x, "cam_z": -eye.z, "hour": Game.hour, "quiet": main.hud.quiet(),
+	step(dt, {"x": -at.x, "z": -at.z, "cam_x": -eye.x, "cam_z": -eye.z, "hour": main.hour, "quiet": main.hud.quiet(),
 		"playing": main._lines.is_empty() and main.hud.screen == "" and p.hp > 0.0, "cookie": p.progress.flags.has("cookie")})
 	if words != said:
 		main._objective()

@@ -1803,7 +1803,8 @@ def freshness_trend_check(trend, now, max_age_hours=24.0,
     stamps = [_parse_utc(s) for s in trend["checked_utc"]]
     if stamps != sorted(stamps) or len(set(stamps)) != len(stamps):
         raise ValueError("trend duplicate/out-of-order refused")
-    flags = list(trend["flags"])
+    # GAP flags are recomputed below; carry regressions only, no doubles.
+    flags = [f for f in trend["flags"] if not f.startswith("GAP")]
     age_h = (now - stamps[-1]).total_seconds() / 3600
     latest = trend["verdicts"][-1]
     if age_h < 0:

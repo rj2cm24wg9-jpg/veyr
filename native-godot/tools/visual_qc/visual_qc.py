@@ -1523,6 +1523,7 @@ def freeze_trend_check(trend, now, max_age_hours=24.0, max_gap_hours=24.0):
                          f"{b.strftime('%Y-%m-%dT%H:%M:%SZ')} is {gap_h:.2f}h "
                          f"(threshold {max_gap_hours}h)")
     return {"schema": "veyrmarch-visual-qc-freeze-trend-check/1",
+            "checked_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "points": trend["points"], "latest": trend["to"],
             "age_hours": round(age_h, 3), "gaps_hours": gaps,
             "max_age_hours": max_age_hours, "max_gap_hours": max_gap_hours,
@@ -1587,6 +1588,61 @@ def cmd_freeze_trend_check(args):
         print(f"freeze trend {result['points']} packets, latest "
               f"{result['latest']} age {result['age_hours']}h, gaps "
               f"{result['gaps_hours']}h, verdict {result['latest_verdict']} "
+              f"({'current' if result['current'] else 'NOT current'})")
+        for f in result["flags"]:
+            print(f"  FLAG {f}")
+    return 1 if result["flags"] else 0
+
+
+def freeze_check_freshness(export, now, max_age_hours=24.0):
+    """Is a committed trend-check export itself still current?
+
+    Recomputes age from the newest packet; a stale NOT-READY is labelled
+    historical, never current. Future-dated/malformed rejected.
+    """
+    errors = validate_freeze_trend_check(export)
+    if errors:
+        raise ValueError(f"export rejected: {errors}")
+    latest = _parse_utc(export.get("latest"))
+    checked = _parse_utc(export.get("checked_utc"))
+    if checked < latest:
+        raise ValueError("checked_utc before latest packet: rejected")
+    age_h = (now - latest).total_seconds() / 3600
+    flags = []
+    if age_h < 0:
+        flags.append(f"newest packet {export['latest']} is in the future "
+                     f"({-age_h:.2f}h): clock skew, not freshness")
+    elif age_h > max_age_hours:
+        flags.append(f"STALE export: newest packet {export['latest']} is "
+                     f"{age_h:.2f}h old (threshold {max_age_hours}h); "
+                     f"verdict {export['latest_verdict']} is historical, "
+                     f"not current")
+    if not export["current"]:
+        flags.append("export itself was already not current when checked: "
+                     + "; ".join(export["flags"]))
+    return {"schema": "veyrmarch-visual-qc-freeze-check-freshness/1",
+            "latest": export["latest"], "checked_utc": export["checked_utc"],
+            "age_hours": round(age_h, 3), "max_age_hours": max_age_hours,
+            "latest_verdict": export["latest_verdict"],
+            "current": not flags, "flags": flags, "read_only": True}
+
+
+def cmd_freeze_check_freshness(args):
+    try:
+        export = json.loads(Path(args.export).read_text())
+        now = _parse_utc(args.now) if args.now else datetime.now(timezone.utc)
+        result = freeze_check_freshness(export, now, args.max_age_hours)
+    except (ValueError, json.JSONDecodeError, KeyError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(result, indent=1,
+                                             sort_keys=True) + "\n")
+    if args.json:
+        print(json.dumps(result, indent=1, sort_keys=True))
+    else:
+        print(f"export latest {result['latest']} age {result['age_hours']}h, "
+              f"verdict {result['latest_verdict']} "
               f"({'current' if result['current'] else 'NOT current'})")
         for f in result["flags"]:
             print(f"  FLAG {f}")
@@ -1752,6 +1808,15 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the check JSON here")
     p.set_defaults(fn=cmd_freeze_trend_check)
+
+    p = sub.add_parser("freeze-check-freshness",
+                       help="is a trend-check export itself still current")
+    p.add_argument("export")
+    p.add_argument("--max-age-hours", type=float, default=24.0)
+    p.add_argument("--now", help="ISO UTC override (tests/replay)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the freshness JSON here")
+    p.set_defaults(fn=cmd_freeze_check_freshness)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

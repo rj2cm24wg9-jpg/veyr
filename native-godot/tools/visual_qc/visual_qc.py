@@ -24,6 +24,7 @@ save_png and --write-movie produce.
 """
 import argparse
 import hashlib
+from datetime import datetime, timezone
 import html
 import json
 import os
@@ -895,6 +896,8 @@ def health_report(baselines_dir, runs_dir=None):
     """
     sections = []
     for path in sorted(Path(baselines_dir).glob("*.json")):
+        if path.name.startswith("health"):
+            continue  # our own export, not an index
         data = json.loads(path.read_text())
         if "recordings" in data:
             if runs_dir:
@@ -923,13 +926,61 @@ def health_report(baselines_dir, runs_dir=None):
                              "suites_ok": f"{ok}/{len(data.get('suites', {}))}",
                              "run_checked": bool(run),
                              "problems": problems, "flags": flags})
-    return {"sections": sections,
-            "problems": sum(len(s["problems"]) for s in sections),
-            "flags": sum(len(s["flags"]) for s in sections)}
+    problems = sum(len(s["problems"]) for s in sections)
+    flags = sum(len(s["flags"]) for s in sections)
+    return {"schema": "veyrmarch-visual-qc-health/1",
+            "generated_utc": datetime.now(timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"),
+            "verdict": "problems" if problems else
+                       "flags-only" if flags else "clean",
+            "sections": sections, "problems": problems, "flags": flags}
+
+
+def validate_health(report):
+    """Schema check for consumers (Lane 9 feed, Lane 3 dashboard).
+
+    Counts must match the sections, verdict must match counts, and
+    problems/flags must be separate lists of strings in every section:
+    a failed suite or blocked recording can never be averaged into a
+    single score or dropped.
+    """
+    errors = []
+    if report.get("schema") != "veyrmarch-visual-qc-health/1":
+        errors.append(f"schema {report.get('schema')!r}")
+    sections = report.get("sections")
+    if not isinstance(sections, list) or not sections:
+        return errors + ["sections missing or empty"]
+    for s in sections:
+        for key in ("file", "kind", "count", "problems", "flags"):
+            if key not in s:
+                errors.append(f"{s.get('file')}: missing {key}")
+        for key in ("problems", "flags"):
+            if not isinstance(s.get(key), list) or \
+                    not all(isinstance(x, str) for x in s[key]):
+                errors.append(f"{s.get('file')}: {key} not a list of strings")
+    if report.get("problems") != sum(len(s.get("problems", [])) for s in sections):
+        errors.append("problems total does not match sections")
+    if report.get("flags") != sum(len(s.get("flags", [])) for s in sections):
+        errors.append("flags total does not match sections")
+    expected = "problems" if report.get("problems") else \
+        "flags-only" if report.get("flags") else "clean"
+    if report.get("verdict") != expected:
+        errors.append(f"verdict {report.get('verdict')!r}, expected {expected!r}")
+    return errors
 
 
 def cmd_health(args):
     report = health_report(args.baselines, args.runs)
+    errors = validate_health(report)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, indent=1))
+        if args.out:
+            Path(args.out).write_text(json.dumps(report, indent=1) + "\n")
+        return 1 if report["problems"] else 0
     for s in report["sections"]:
         extra = f" suites {s['suites_ok']}" if s["kind"] == "stills" else ""
         print(f"{s['file']} ({s['kind']}, {s['count']}{extra}): "
@@ -1045,6 +1096,8 @@ def main(argv=None):
     p.add_argument("--baselines", default=str(HERE / "baselines"))
     p.add_argument("--runs", help="folder holding record-* and all-balanced runs")
     p.add_argument("--out", help="also write the report as JSON")
+    p.add_argument("--json", action="store_true",
+                   help="print only the schema-versioned JSON report")
     p.set_defaults(fn=cmd_health)
 
     args = ap.parse_args(argv)

@@ -290,6 +290,11 @@ class ManifestCompareFindings(unittest.TestCase):
             report = qc.health_report(base)
             self.assertEqual(report["problems"], 0)
             self.assertEqual(report["flags"], 3)  # failed, unchecked, blocked
+            self.assertEqual(report["schema"], "veyrmarch-visual-qc-health/1")
+            self.assertEqual(report["verdict"], "flags-only")
+            self.assertEqual(qc.validate_health(report), [])
+            report["flags"] = 0  # averaging flags away must not validate
+            self.assertTrue(qc.validate_health(report))
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

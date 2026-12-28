@@ -1421,12 +1421,59 @@ def freeze_trend(packets):
             "steps": steps, "ages": ages, "read_only": True}
 
 
+def validate_freeze_trend(trend):
+    """Consumer schema (Lane 9/dashboard): sequence, steps and ages must
+    agree; tampering with any one is rejected, never repaired."""
+    errors = []
+    if trend.get("schema") != "veyrmarch-visual-qc-freeze-trend/1":
+        errors.append(f"schema {trend.get('schema')!r}")
+    points = trend.get("points")
+    verdicts = trend.get("verdicts")
+    steps = trend.get("steps")
+    if not isinstance(points, int) or points < 2:
+        errors.append(f"points {points!r}")
+        return errors
+    if not isinstance(verdicts, list) or len(verdicts) != points or \
+            any(v not in ("READY", "NOT-READY") for v in verdicts):
+        errors.append("verdict sequence does not match points")
+    if not isinstance(steps, list) or len(steps) != points - 1:
+        errors.append("steps do not match points")
+    else:
+        for i, step in enumerate(steps):
+            errors += [f"step {i}: {e}" for e in validate_freeze_diff(step)]
+            if isinstance(verdicts, list) and len(verdicts) == points and \
+                    step.get("verdict") != {"old": verdicts[i],
+                                            "new": verdicts[i + 1]}:
+                errors.append(f"step {i} verdict disagrees with sequence")
+    ages = trend.get("ages") or {}
+    for key in ("reasons", "flags"):
+        for item, age in (ages.get(key) or {}).items():
+            if age.get("age_exports") != points - age.get("first_seen_export", -1):
+                errors.append(f"{key} age wrong for {item!r}")
+            if age.get("still_present") is not \
+                    (age.get("last_seen_export") == points - 1):
+                errors.append(f"{key} still_present wrong for {item!r}")
+            if not (1 <= age.get("exports_present", 0) <= points):
+                errors.append(f"{key} exports_present wrong for {item!r}")
+    if verdicts and verdicts[-1] == "READY" and \
+            any(a.get("still_present") for a in (ages.get("reasons") or {}).values()):
+        errors.append("READY with still-present reasons")
+    if trend.get("read_only") is not True:
+        errors.append("read_only must be true")
+    return errors
+
+
 def cmd_freeze_trend(args):
     try:
         packets = [json.loads(Path(p).read_text()) for p in args.packets]
         trend = freeze_trend(packets)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    errors = validate_freeze_trend(trend)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(json.dumps(trend, indent=1,

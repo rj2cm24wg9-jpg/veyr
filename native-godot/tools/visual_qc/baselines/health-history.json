@@ -1,0 +1,179 @@
+{
+ "entries": [
+  {
+   "schema": "veyrmarch-visual-qc-health/1",
+   "generated_utc": "2026-12-28T01:13:25Z",
+   "verdict": "flags-only",
+   "sections": [
+    {
+     "file": "2026-12-27-all-balanced.json",
+     "kind": "stills",
+     "count": 109,
+     "suites_ok": "11/12",
+     "run_checked": true,
+     "problems": [],
+     "flags": [
+      "first-loop: FAILED exit 'timeout' errors [\"SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19\"] (recorded, not hidden)",
+      "109 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "2026-12-27-hero-balanced.json",
+     "kind": "stills",
+     "count": 6,
+     "suites_ok": "0/1",
+     "run_checked": false,
+     "problems": [],
+     "flags": [
+      "hero: exit not recorded (index predates per-suite exit); pictures None",
+      "hero: picture count not recorded (index lists 6)",
+      "6 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "2026-12-27-stage-balanced.json",
+     "kind": "stills",
+     "count": 10,
+     "suites_ok": "0/1",
+     "run_checked": false,
+     "problems": [],
+     "flags": [
+      "stage: exit not recorded (index predates per-suite exit); pictures None",
+      "stage: picture count not recorded (index lists 10)",
+      "10 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "recordings-2026-12-27.json",
+     "kind": "recordings",
+     "count": 5,
+     "problems": [],
+     "flags": [
+      "cookie-fight: uniform/waiting share not measured (recorded before lum_std); sampled frames may include grey waiting frames",
+      "mining-caves: uniform/waiting sampled frames 12.5% (grey void while the shot scene waits, not gameplay)",
+      "mining-loop: BLOCKED - loop_shots.gd:19 script error finding, owning lane"
+     ]
+    }
+   ],
+   "problems": 0,
+   "flags": 11
+  },
+  {
+   "schema": "veyrmarch-visual-qc-health/1",
+   "generated_utc": "2026-12-28T01:44:04Z",
+   "verdict": "flags-only",
+   "sections": [
+    {
+     "file": "2026-12-27-all-balanced.json",
+     "kind": "stills",
+     "count": 109,
+     "suites_ok": "11/12",
+     "run_checked": true,
+     "problems": [],
+     "flags": [
+      "first-loop: FAILED exit 'timeout' errors [\"SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19\"] (recorded, not hidden)",
+      "109 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "2026-12-27-hero-balanced.json",
+     "kind": "stills",
+     "count": 6,
+     "suites_ok": "0/1",
+     "run_checked": false,
+     "problems": [],
+     "flags": [
+      "hero: exit not recorded (index predates per-suite exit); pictures None",
+      "hero: picture count not recorded (index lists 6)",
+      "6 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "2026-12-27-stage-balanced.json",
+     "kind": "stills",
+     "count": 10,
+     "suites_ok": "0/1",
+     "run_checked": false,
+     "problems": [],
+     "flags": [
+      "stage: exit not recorded (index predates per-suite exit); pictures None",
+      "stage: picture count not recorded (index lists 10)",
+      "10 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "recordings-2026-12-27.json",
+     "kind": "recordings",
+     "count": 5,
+     "problems": [],
+     "flags": [
+      "cookie-fight: uniform/waiting share not measured (recorded before lum_std); sampled frames may include grey waiting frames",
+      "mining-caves: uniform/waiting sampled frames 12.5% (grey void while the shot scene waits, not gameplay)",
+      "mining-loop: BLOCKED - loop_shots.gd:19 script error finding, owning lane"
+     ]
+    }
+   ],
+   "problems": 0,
+   "flags": 11
+  },
+  {
+   "schema": "veyrmarch-visual-qc-health/1",
+   "generated_utc": "2026-12-28T02:13:52Z",
+   "verdict": "flags-only",
+   "sections": [
+    {
+     "file": "2026-12-27-all-balanced.json",
+     "kind": "stills",
+     "count": 109,
+     "suites_ok": "11/12",
+     "run_checked": true,
+     "problems": [],
+     "flags": [
+      "first-loop: FAILED exit 'timeout' errors [\"SCRIPT ERROR: Invalid access to property or key 'act' on a base object of type 'Dictionary'. at loop_shots.gd:19\"] (recorded, not hidden)",
+      "109 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "2026-12-27-hero-balanced.json",
+     "kind": "stills",
+     "count": 6,
+     "suites_ok": "0/1",
+     "run_checked": false,
+     "problems": [],
+     "flags": [
+      "hero: exit not recorded (index predates per-suite exit); pictures None",
+      "hero: picture count not recorded (index lists 6)",
+      "6 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "2026-12-27-stage-balanced.json",
+     "kind": "stills",
+     "count": 10,
+     "suites_ok": "0/1",
+     "run_checked": false,
+     "problems": [],
+     "flags": [
+      "stage: exit not recorded (index predates per-suite exit); pictures None",
+      "stage: picture count not recorded (index lists 10)",
+      "10 pictures predate lum_std: uniform/waiting frames not measured in this index"
+     ]
+    },
+    {
+     "file": "recordings-2026-12-27.json",
+     "kind": "recordings",
+     "count": 5,
+     "problems": [],
+     "flags": [
+      "cookie-fight: uniform/waiting share not measured (recorded before lum_std); sampled frames may include grey waiting frames",
+      "mining-caves: uniform/waiting sampled frames 12.5% (grey void while the shot scene waits, not gameplay)",
+      "mining-loop: BLOCKED - loop_shots.gd:19 script error finding, owning lane"
+     ]
+    }
+   ],
+   "problems": 0,
+   "flags": 11
+  }
+ ],
+ "schema": "veyrmarch-visual-qc-health-history/1"
+}

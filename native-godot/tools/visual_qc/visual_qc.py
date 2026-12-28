@@ -1049,6 +1049,87 @@ def cmd_health_diff(args):
     return 1 if diff["problems"]["new"] else 0
 
 
+HISTORY_SCHEMA = "veyrmarch-visual-qc-health-history/1"
+
+
+def history_append(history, report):
+    """Append one validated export; duplicate/out-of-order refused."""
+    errors = validate_health(report)
+    if errors:
+        raise ValueError(f"export invalid: {errors}")
+    if history.get("schema") not in (None, HISTORY_SCHEMA):
+        raise ValueError(f"history schema {history.get('schema')!r}: refused")
+    entries = history.setdefault("entries", [])
+    stamps = [e["generated_utc"] for e in entries]
+    if report["generated_utc"] in stamps:
+        raise ValueError(f"duplicate timestamp {report['generated_utc']}: refused")
+    if stamps and report["generated_utc"] < stamps[-1]:
+        raise ValueError(f"out-of-order {report['generated_utc']} after "
+                         f"{stamps[-1]}: refused, not guessed")
+    history["schema"] = HISTORY_SCHEMA
+    entries.append(report)
+    return history
+
+
+def history_trend(history):
+    """Per-step diffs across every entry, plus whole-span persistent."""
+    if history.get("schema") != HISTORY_SCHEMA:
+        raise ValueError(f"history schema {history.get('schema')!r}: refused")
+    entries = history.get("entries", [])
+    if len(entries) < 2:
+        raise ValueError("trend needs at least 2 entries")
+    steps = [health_diff(a, b) for a, b in zip(entries, entries[1:])]
+    span = health_diff(entries[0], entries[-1])
+    return {"schema": "veyrmarch-visual-qc-health-trend/1",
+            "points": len(entries),
+            "from": entries[0]["generated_utc"],
+            "to": entries[-1]["generated_utc"],
+            "steps": steps,
+            "span_persistent": {k: span[k]["persistent"]
+                                for k in ("problems", "flags")}}
+
+
+def cmd_health_history(args):
+    path = Path(args.history)
+    history = json.loads(path.read_text()) if path.exists() else {}
+    try:
+        if args.action == "append":
+            report = json.loads(Path(args.export).read_text())
+            history_append(history, report)
+            path.write_text(json.dumps(history, indent=1) + "\n")
+            print(f"appended {report['generated_utc']} verdict "
+                  f"{report['verdict']} ({len(history['entries'])} entries)")
+            return 0
+        trend = history_trend(history)
+    except ValueError as exc:
+        print(f"REFUSED {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(trend, indent=1))
+    else:
+        print(f"trend {trend['points']} points {trend['from']} -> {trend['to']}")
+        for step in trend["steps"]:
+            print(f"  {step['old_generated_utc']} -> {step['new_generated_utc']}: "
+                  f"verdict {step['verdict']['old']}->{step['verdict']['new']}, "
+                  f"problems +{len(step['problems']['new'])}"
+                  f"/-{len(step['problems']['resolved'])}"
+                  f"/={len(step['problems']['persistent'])}, "
+                  f"flags +{len(step['flags']['new'])}"
+                  f"/-{len(step['flags']['resolved'])}"
+                  f"/={len(step['flags']['persistent'])}")
+            for key in ("problems", "flags"):
+                for label in ("new", "resolved"):
+                    for item in step[key][label]:
+                        print(f"    {label.upper()} {key[:-1]} {item}")
+        print(f"persistent across span: "
+              f"{len(trend['span_persistent']['problems'])} problems, "
+              f"{len(trend['span_persistent']['flags'])} flags")
+        for key in ("problems", "flags"):
+            for item in trend["span_persistent"][key]:
+                print(f"  PERSISTENT {key[:-1]} {item}")
+    return 1 if any(s["problems"]["new"] for s in trend["steps"]) else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -1158,6 +1239,14 @@ def main(argv=None):
     p.add_argument("new")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_health_diff)
+
+    p = sub.add_parser("health-history", help="append/trend health exports")
+    p.add_argument("action", choices=("append", "trend"))
+    p.add_argument("export", nargs="?", help="export file for append")
+    p.add_argument("--history",
+                   default=str(HERE / "baselines" / "health-history.json"))
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_health_history)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

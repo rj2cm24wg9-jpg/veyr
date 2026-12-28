@@ -316,6 +316,32 @@ class ManifestCompareFindings(unittest.TestCase):
         with self.assertRaises(ValueError):
             qc.health_diff(report([]), bad)
 
+    def test_health_history(self):
+        def report(stamp, flags):
+            return {"schema": "veyrmarch-visual-qc-health/1",
+                    "generated_utc": stamp,
+                    "verdict": "flags-only" if flags else "clean",
+                    "sections": [{"file": "a.json", "kind": "stills",
+                                  "count": 1, "problems": [],
+                                  "flags": list(flags)}],
+                    "problems": 0, "flags": len(flags)}
+        history = {}
+        qc.history_append(history, report("2026-12-28T01:00:00Z", ["loop FAILED"]))
+        qc.history_append(history, report("2026-12-28T02:00:00Z",
+                                          ["loop FAILED", "uniform"]))
+        qc.history_append(history, report("2026-12-28T03:00:00Z", ["loop FAILED"]))
+        with self.assertRaises(ValueError):  # duplicate timestamp
+            qc.history_append(history, report("2026-12-28T03:00:00Z", []))
+        with self.assertRaises(ValueError):  # out of order
+            qc.history_append(history, report("2026-12-28T02:30:00Z", []))
+        trend = qc.history_trend(history)
+        self.assertEqual(trend["points"], 3)
+        self.assertEqual(trend["span_persistent"]["flags"],
+                         ["a.json: loop FAILED"])
+        self.assertEqual(trend["steps"][0]["flags"]["new"], ["a.json: uniform"])
+        self.assertEqual(trend["steps"][1]["flags"]["resolved"],
+                         ["a.json: uniform"])
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

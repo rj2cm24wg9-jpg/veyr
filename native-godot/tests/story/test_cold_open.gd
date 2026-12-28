@@ -61,3 +61,47 @@ func test_an_old_save_loads_unmarked() -> void:
 	check(not m.player.progress.marks.has("cold_open"), "an older journey is untouched")
 	check(m._cold == null, "no scene forced on it")
 	await stop(m)
+
+
+func test_the_fade_shuts_and_opens_at_the_web_pace() -> void:
+	var f := Fade.new()
+	add_child(f)
+	var done := [0]
+	f.then(func() -> void: done[0] += 1)
+	check(f.busy(), "the eyes are shutting")
+	f._process(0.1)
+	near(f._face.color.a, 0.32, 0.001, "a tenth of a second is 3.2 of the fade, as the web game has it")
+	same(done[0], 0, "nothing happens before the black")
+	f._process(1.0)
+	same(done[0], 1, "what was asked for happens behind the black, once")
+	check(f.busy(), "and the eyes are opening again")
+	f._process(1.0)
+	check(not f.busy(), "open, and nothing stands over the game")
+	same(done[0], 1, "and it does not happen twice")
+	f.queue_free()
+
+
+func test_b_opens_the_eyes_at_once() -> void:
+	var f := Fade.new()
+	add_child(f)
+	var done := [0]
+	f.then(func() -> void: done[0] += 1)
+	f._process(0.1)
+	f.finish() # B
+	same(done[0], 1, "what was behind the black still happens")
+	check(not f.busy(), "and the eyes are open now, not in a third of a second")
+	f.finish()
+	same(done[0], 1, "a second B does nothing twice")
+	f.queue_free()
+
+
+func test_b_on_the_kingsroad_skips_to_waking() -> void:
+	var m := await start()
+	m.start_cold_open()
+	await frames(3)
+	m._on_action("dodge", true) # B
+	await frames(2)
+	check(m._cold == null, "the scene is skipped")
+	check(m.player.progress.marks.has("cold_open"), "and the waking is the same waking, marked")
+	check(m.player.hp > 0.0, "whole, nothing counted against you")
+	await stop(m)

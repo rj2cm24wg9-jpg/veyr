@@ -83,6 +83,7 @@ var _kept_journey := false ## a print of the quests, story and bosses behind us:
 var _cold: SliceFoe ## the deathless knight, while the cold open stands; null the rest of the journey
 var _cold_t := 0.0
 var _cold_from := Vector3.ZERO
+var _fade: Fade ## eyes shut and open again, as the web game's fadeThen; the cold open comes and goes behind it
 
 
 func _ready() -> void:
@@ -103,6 +104,8 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.player = player
 	add_child(hud)
+	_fade = Fade.new()
+	add_child(_fade)
 	var kept := SaveGame.read(slot) if saving else {}
 	_kept_journey = not kept.is_empty()
 	if kept.is_empty():
@@ -177,7 +180,7 @@ func _maybe_cold_open() -> bool:
 	var p := player.progress
 	if p.level() > 1 or not p.kills.is_empty() or p.marks.has("talked") or p.marks.has("cold_open"):
 		return false
-	start_cold_open()
+	_fade.then(start_cold_open) # as the web game enters a world: black, then the Kingsroad
 	return true
 
 
@@ -201,14 +204,26 @@ func start_cold_open() -> void:
 	_objective()
 
 
-## However it ends, you wake by the bed in Hearthfen and nothing is counted against you.
+## However it ends, you wake by the bed in Hearthfen and nothing is counted against you. The waking
+## is behind the fade, as the web game's endCold has it; headless, it is at once, so tests and
+## pictures are never held behind black. B finishes the fade, or skips the scene into it.
 func end_cold_open() -> void:
 	if not _cold:
 		return
-	coop.forget(_cold)
-	_cold.remove_from_group("foes")
-	_cold.queue_free()
+	var knight := _cold
 	_cold = null
+	player.hp = maxf(player.hp, 1.0) # web endCold: standing, barely, while the eyes shut
+	player.safe = 5.0
+	if DisplayServer.get_name() == "headless":
+		_wake_from_cold(knight)
+	else:
+		_fade.then(_wake_from_cold.bind(knight))
+
+
+func _wake_from_cold(knight: SliceFoe) -> void:
+	coop.forget(knight)
+	knight.remove_from_group("foes")
+	knight.queue_free()
 	_deep_light(false)
 	var bed: Array = GameData.table("hearthfen_anchors").anchors.bed
 	player.velocity = Vector3.ZERO
@@ -477,6 +492,9 @@ func hold() -> void:
 func _on_action(a: String, down: bool) -> void:
 	if not down:
 		return
+	if a == "dodge" and _fade.busy():
+		_fade.finish() # B opens the eyes at once: the fade never holds anybody
+		return
 	if hud.screen != "":
 		if hud.screen in ["title", "heroes"]:
 			if a == "dodge":
@@ -487,6 +505,8 @@ func _on_action(a: String, down: bool) -> void:
 			show_screen("")
 		elif a in ["hotNext", "hotPrevious"]:
 			hud.turn(1 if a == "hotNext" else -1)
+	elif _cold and a == "dodge": # B on the Kingsroad: skip the scene and wake, as running off would end it
+		end_cold_open()
 	elif a == "pause" and not Net.asking.is_empty(): # somebody waits at the door
 		show_screen("together")
 	elif systems.has("builder") and (systems["builder"] as Builder).takes(a):

@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **A new journey opens on the Kingsroad:** the eyes shut and open again around it, as they should — and B skips straight to waking if you have seen it before.
+
 - **Earthworks:** digging soil banks it in hand, and the earthworks panel puts it back where you dug — or lays stone against the rock ahead. Friends see it stand; protected places refuse it.
 
 - **A new journey opens on the Kingsroad at night:** something dead is standing on the bridge, and however it ends you wake in Hearthfen marked — nothing counted against you.

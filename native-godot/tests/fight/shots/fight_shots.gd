@@ -16,7 +16,8 @@ func _ready() -> void:
 	m.hud.hush(true)
 	var p := m.player
 	var r: FightReads = m.systems.fight_reads
-	var f := m._spawn("goblin", p.global_position + p.forward() * 1.8 + Vector3(0.7, 0, 0))
+	# far enough and off to the side that the foe is not hidden behind the hero in the pictures
+	var f := m._spawn("goblin", p.global_position + p.forward() * 2.6 + Vector3(1.2, 0, 0))
 	p.face(f.global_position - p.global_position)
 	if OS.get_cmdline_user_args().has("cookie"):
 		f.take_hit(999, p.global_position)

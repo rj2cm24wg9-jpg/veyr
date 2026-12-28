@@ -135,15 +135,16 @@ func _cookie(dt: float, mouth: Vector3) -> void:
 	if move != _move and foe.state == SliceFoe.TELL:
 		match move:
 			"call": Sound.bell(0.35, 880.0, mouth) # he rings for his toys
-			"slide": Sound.play(&"squeak", mouth, 0.7, 0.8)
+			# tin and springs only: the beak squeaks on the strike, and a toy has no arm to swing
+			"slide": Sound.play(&"clack", mouth, 0.7, 0.8)
 			"spin": Sound.play(&"clack", mouth, 0.6, 1.2)
 			"beam": Sound.bell(0.15, 880.0, mouth)
-			"slam": Sound.play(&"squeak", mouth, 0.8, 1.3)
+			"slam": Sound.play(&"clack", mouth, 0.8, 0.65)
 	if foe.state == SliceFoe.STRIKE and move == "spin":
 		_spin_s -= dt
 		if _spin_s <= 0.0:
 			_spin_s += 0.45 # the move's own every
-			Sound.swing(false, mouth)
+			Sound.play(&"clack", mouth, 0.6, 1.2)
 	else:
 		_spin_s = 0.0
 	if foe.state != _state:
@@ -152,10 +153,10 @@ func _cookie(dt: float, mouth: Vector3) -> void:
 		elif foe.state == SliceFoe.STRIKE:
 			match move:
 				"slide":
-					Sound.swing(true, mouth)
+					Sound.play(&"thud", mouth, 0.7, 0.9)
 					Sound.play(&"clack", mouth, 0.7, 0.7)
 				"beam": Sound.play(&"burn", mouth, 0.8, 1.0)
-				"slam": Sound.swing(true, mouth)
+				"slam": Sound.play(&"thud", mouth, 0.9, 0.8)
 				_: Sound.play(&"squeak", mouth)
 		elif foe.state == SliceFoe.DEAD:
 			Sound.play(&"squeak", mouth, 0.9, 0.6)

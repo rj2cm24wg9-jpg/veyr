@@ -1833,6 +1833,40 @@ def freshness_trend_check(trend, now, max_age_hours=24.0,
             "flags": flags, "read_only": True}
 
 
+def validate_freshness_trend_check(result):
+    """Consumer schema: stale cannot read current, flags match numbers."""
+    errors = []
+    if result.get("schema") != \
+            "veyrmarch-visual-qc-freeze-freshness-trend-check/1":
+        errors.append(f"schema {result.get('schema')!r}")
+    flags = result.get("flags")
+    if not isinstance(flags, list) or \
+            not all(isinstance(x, str) for x in flags):
+        errors.append("flags not a list of strings")
+        flags = []
+    if result.get("current") is not (not flags):
+        errors.append("current disagrees with flags")
+    age, max_age = result.get("age_hours"), result.get("max_age_hours")
+    if isinstance(age, (int, float)) and isinstance(max_age, (int, float)):
+        if age > max_age and not any(f.startswith("STALE") for f in flags):
+            errors.append("age over threshold without STALE flag")
+        if age < 0 and not any("future" in f for f in flags):
+            errors.append("future latest without clock-skew flag")
+    gaps, max_gap = result.get("gaps_hours"), result.get("max_gap_hours")
+    if isinstance(gaps, list) and isinstance(max_gap, (int, float)):
+        if sum(1 for g in gaps if g > max_gap) != \
+                sum(1 for f in flags if f.startswith("GAP")):
+            errors.append("gap flags do not match gaps over threshold")
+        if isinstance(result.get("points"), int) and \
+                len(gaps) != result["points"] - 1:
+            errors.append("gaps do not match points")
+    if result.get("latest_verdict") not in ("READY", "NOT-READY"):
+        errors.append(f"latest_verdict {result.get('latest_verdict')!r}")
+    if result.get("read_only") is not True:
+        errors.append("read_only must be true")
+    return errors
+
+
 def cmd_freshness_trend_check(args):
     try:
         trend = json.loads(Path(args.export).read_text())
@@ -1841,6 +1875,11 @@ def cmd_freshness_trend_check(args):
                                        args.max_gap_hours)
     except (ValueError, json.JSONDecodeError, KeyError) as exc:
         print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    errors = validate_freshness_trend_check(result)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(json.dumps(result, indent=1,

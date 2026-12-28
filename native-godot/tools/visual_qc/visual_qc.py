@@ -1725,6 +1725,7 @@ def freshness_history_trend(ledger, max_gap_hours=24.0):
             "verdicts": [e["latest_verdict"] for e in entries],
             "current": [e["current"] for e in entries],
             "ages_hours": [e["age_hours"] for e in entries],
+            "checked_utc": [e["checked_utc"] for e in entries],
             "flags": flags, "read_only": True}
 
 
@@ -1735,7 +1736,7 @@ def validate_freshness_trend(trend):
     if trend.get("schema") != "veyrmarch-visual-qc-freeze-freshness-trend/1":
         errors.append(f"schema {trend.get('schema')!r}")
     points = trend.get("points")
-    for key in ("verdicts", "current", "ages_hours"):
+    for key in ("verdicts", "current", "ages_hours", "checked_utc"):
         if not isinstance(trend.get(key), list) or \
                 len(trend[key]) != points:
             errors.append(f"{key} length disagrees with points")
@@ -1791,6 +1792,69 @@ def cmd_freshness_history(args):
         for f in trend["flags"]:
             print(f"  FLAG {f}")
     return 1 if trend["flags"] else 0
+
+
+def freshness_trend_check(trend, now, max_age_hours=24.0,
+                          max_gap_hours=24.0):
+    """Staleness/gaps over a freshness trend; stale never reads current."""
+    errors = validate_freshness_trend(trend)
+    if errors:
+        raise ValueError(f"trend rejected: {errors}")
+    stamps = [_parse_utc(s) for s in trend["checked_utc"]]
+    if stamps != sorted(stamps) or len(set(stamps)) != len(stamps):
+        raise ValueError("trend duplicate/out-of-order refused")
+    flags = list(trend["flags"])
+    age_h = (now - stamps[-1]).total_seconds() / 3600
+    latest = trend["verdicts"][-1]
+    if age_h < 0:
+        flags.append(f"latest check {trend['checked_utc'][-1]} is in the "
+                     f"future ({-age_h:.2f}h): clock skew, not freshness")
+    elif age_h > max_age_hours:
+        flags.append(f"STALE trend: latest check "
+                     f"{trend['checked_utc'][-1]} is {age_h:.2f}h old "
+                     f"(threshold {max_age_hours}h); verdict {latest} is "
+                     f"historical, not current")
+    gaps = []
+    for a, b in zip(stamps, stamps[1:]):
+        gap_h = (b - a).total_seconds() / 3600
+        gaps.append(round(gap_h, 3))
+        if gap_h > max_gap_hours:
+            flags.append(f"GAP {a.strftime('%Y-%m-%dT%H:%M:%SZ')} -> "
+                         f"{b.strftime('%Y-%m-%dT%H:%M:%SZ')} is "
+                         f"{gap_h:.2f}h (threshold {max_gap_hours}h)")
+    if not trend["current"][-1]:
+        flags.append("latest entry itself not current")
+    return {"schema": "veyrmarch-visual-qc-freeze-freshness-trend-check/1",
+            "checked_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "points": trend["points"], "latest": trend["checked_utc"][-1],
+            "age_hours": round(age_h, 3), "gaps_hours": gaps,
+            "max_age_hours": max_age_hours, "max_gap_hours": max_gap_hours,
+            "latest_verdict": latest, "current": not flags,
+            "flags": flags, "read_only": True}
+
+
+def cmd_freshness_trend_check(args):
+    try:
+        trend = json.loads(Path(args.export).read_text())
+        now = _parse_utc(args.now) if args.now else datetime.now(timezone.utc)
+        result = freshness_trend_check(trend, now, args.max_age_hours,
+                                       args.max_gap_hours)
+    except (ValueError, json.JSONDecodeError, KeyError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        Path(args.out).write_text(json.dumps(result, indent=1,
+                                             sort_keys=True) + "\n")
+    if args.json:
+        print(json.dumps(result, indent=1, sort_keys=True))
+    else:
+        print(f"freshness trend {result['points']} points, latest age "
+              f"{result['age_hours']}h, gaps {result['gaps_hours']}h, "
+              f"verdict {result['latest_verdict']} "
+              f"({'current' if result['current'] else 'NOT current'})")
+        for f in result["flags"]:
+            print(f"  FLAG {f}")
+    return 1 if result["flags"] else 0
 
 
 def cmd_counts(args):
@@ -1973,6 +2037,16 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the trend JSON here")
     p.set_defaults(fn=cmd_freshness_history)
+
+    p = sub.add_parser("freshness-trend-check",
+                       help="staleness/gap check over a freshness trend")
+    p.add_argument("export")
+    p.add_argument("--max-age-hours", type=float, default=24.0)
+    p.add_argument("--max-gap-hours", type=float, default=24.0)
+    p.add_argument("--now", help="ISO UTC override (tests/replay)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--out", help="write the check JSON here")
+    p.set_defaults(fn=cmd_freshness_trend_check)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

@@ -4,6 +4,7 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The HUD** keeps inside the television's safe area at every text size.
 - **Playing together:** friends dig the same deep rock: a swing down the shaft is the host's to judge, and the deep you arrive in is theirs.
 - **The mine:** the shaft under the hill can be entered from Hearthfen, dug for ore layer by layer, and kept in your save. The way back up is where you land.
 - **Sound:** Cookie is heard move by move: the ring for his toys, the slide, the spin, the burning look, the throw from the music box, and his springs running down when he is dizzy.

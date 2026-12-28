@@ -19,7 +19,7 @@ func _ready() -> void:
 			DirAccess.remove_absolute(Game.path(n) + tail)
 	ok("four empty places", Game.journeys().all(func(c: Dictionary) -> bool: return c.is_empty()))
 	ok("a name is needed", Game.begin(0, "", {}) != "" and not Game.playing())
-	ok("begins", Game.begin(0, "Wren", {}) == "" and Game.playing())
+	ok("begins", Game.begin(0, "Wren", PersonLook.CAST[&"isolde"].duplicate()) == "" and Game.playing())
 	ok("knows the hero", Game.sheet.get("name", "") == "Wren" and Game.hp > 0.0)
 	ok("has things in the bag", not Game.bag.is_empty())
 	ok("a full place is not written over", Game.begin(0, "Other", {}) != "")
@@ -38,6 +38,7 @@ func _ready() -> void:
 	ok("written", FileAccess.file_exists(Game.path(0)))
 	var card: Dictionary = Game.journeys()[0]
 	ok("shown on the title", card.get("name", "") == "Wren" and int(card.level) == 1)
+	ok("the title shows the chosen hero", PersonLook.of(card.get("look", {})) == &"isolde")
 	var items := Game.bag.size()
 	Game.place = Vector3(5, 0, 11)
 	await Game.beat()
@@ -49,6 +50,7 @@ func _ready() -> void:
 	ok("opens again", Game.open(0) == "" and Game.sheet.get("name", "") == "Wren")
 	ok("same things", Game.bag.size() == items)
 	ok("same place", Game.place.distance_to(Vector3(5, 0, 11)) < 0.1)
+	ok("the same hero comes back", PersonLook.of(Game.sheet.get("look", {})) == &"isolde" and PersonLook.choice(Game.sheet.get("look", {})) == Vector3i(0, 4, 3))
 	Game.leave()
 
 	# the file is cut off half way, as a pulled plug would leave it

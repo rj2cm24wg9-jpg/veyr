@@ -1199,6 +1199,69 @@ def history_check(history, now, max_age_hours, max_gap_hours):
             "latest_flags": latest["flags"], "flags": flags}
 
 
+def freeze_check(index, run_dir, history, now, max_age_hours=24.0,
+                 max_gap_hours=24.0, pictures_approved=False,
+                 pictures_destination=None):
+    """Read-only freeze gate from BASELINES.md. Never freezes anything.
+
+    Approvals are explicit inputs, never assumed: without
+    pictures_approved and a named destination the verdict is NOT-READY.
+    """
+    reasons, flags = [], []
+    git = index.get("git") or {}
+    if not git.get("commit"):
+        reasons.append("index names no commit")
+    if git.get("dirty") is not False:
+        reasons.append(f"capture tree not clean (dirty={git.get('dirty')!r})")
+    problems, index_flags = validate_index(index, run_dir)
+    reasons += [f"validator problem: {p}" for p in problems]
+    flags += index_flags
+    try:
+        check = history_check(history, now, max_age_hours, max_gap_hours)
+        flags += check["flags"]
+        if check["flags"]:
+            reasons.append("health ledger stale/gapped at stated thresholds")
+        if check["latest_problems"]:
+            reasons.append(f"latest health export has "
+                           f"{check['latest_problems']} problems")
+    except ValueError as exc:
+        reasons.append(f"health ledger refused: {exc}")
+        check = None
+    if not pictures_approved:
+        reasons.append("pictures destination approval not given "
+                       "(explicit input required, never assumed)")
+    if not pictures_destination:
+        reasons.append("pictures destination not named (Drive/CI/workspace)")
+    return {"schema": "veyrmarch-visual-qc-freeze-check/1",
+            "index": index.get("name"), "commit": git.get("commit"),
+            "verdict": "READY" if not reasons else "NOT-READY",
+            "reasons": reasons, "flags": flags,
+            "pictures_destination": pictures_destination,
+            "pictures_approved": bool(pictures_approved),
+            "health": check}
+
+
+def cmd_freeze_check(args):
+    index = json.loads(Path(args.index).read_text())
+    history = json.loads(Path(args.history).read_text()) \
+        if Path(args.history).exists() else {}
+    now = _parse_utc(args.now) if args.now else datetime.now(timezone.utc)
+    result = freeze_check(index, args.run, history, now,
+                          args.max_age_hours, args.max_gap_hours,
+                          args.pictures_approved, args.pictures_destination)
+    if args.json:
+        print(json.dumps(result, indent=1))
+    else:
+        print(f"freeze-check {result['index']} @ {result['commit']}: "
+              f"{result['verdict']}")
+        for r in result["reasons"]:
+            print(f"  NOT-READY {r}")
+        for f in result["flags"]:
+            print(f"  FLAG {f}")
+        print("read-only: nothing was frozen, uploaded or committed")
+    return 0 if result["verdict"] == "READY" else 1
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -1319,6 +1382,21 @@ def main(argv=None):
                    default=str(HERE / "baselines" / "health-history.json"))
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_health_history)
+
+    p = sub.add_parser("freeze-check", help="read-only freeze readiness gate")
+    p.add_argument("index")
+    p.add_argument("--run", help="run folder to verify pictures against")
+    p.add_argument("--history",
+                   default=str(HERE / "baselines" / "health-history.json"))
+    p.add_argument("--max-age-hours", type=float, default=24.0)
+    p.add_argument("--max-gap-hours", type=float, default=24.0)
+    p.add_argument("--now", help="ISO UTC override (tests/replay)")
+    p.add_argument("--pictures-destination",
+                   help="named destination, e.g. drive/ci/workspace")
+    p.add_argument("--pictures-approved", action="store_true",
+                   help="explicit approval for that destination")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_freeze_check)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

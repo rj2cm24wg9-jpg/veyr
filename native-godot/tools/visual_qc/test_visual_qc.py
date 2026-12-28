@@ -366,6 +366,30 @@ class ManifestCompareFindings(unittest.TestCase):
         with self.assertRaises(ValueError):
             qc.history_check(bad, now, 24, 24)
 
+    def test_freeze_check(self):
+        index = {"name": "demo", "git": {"commit": "abc", "dirty": False},
+                 "suites": {"world": {"exit": 0, "pictures": 0, "errors": []}},
+                 "images": {}}
+        entry = {"schema": "veyrmarch-visual-qc-health/1",
+                 "generated_utc": "2026-12-28T01:00:00Z",
+                 "verdict": "flags-only",
+                 "sections": [{"file": "a.json", "kind": "stills", "count": 1,
+                               "problems": [], "flags": ["loop FAILED"]}],
+                 "problems": 0, "flags": 1}
+        history = {"schema": qc.HISTORY_SCHEMA, "entries": [entry]}
+        now = qc._parse_utc("2026-12-28T02:00:00Z")
+        ready = qc.freeze_check(index, None, history, now,
+                                pictures_approved=True,
+                                pictures_destination="workspace")
+        self.assertEqual(ready["verdict"], "READY")
+        unapproved = qc.freeze_check(index, None, history, now)
+        self.assertEqual(unapproved["verdict"], "NOT-READY")
+        self.assertEqual(len(unapproved["reasons"]), 2)
+        dirty = dict(index, git={"commit": "abc", "dirty": True})
+        self.assertEqual(qc.freeze_check(
+            dirty, None, history, now, pictures_approved=True,
+            pictures_destination="workspace")["verdict"], "NOT-READY")
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

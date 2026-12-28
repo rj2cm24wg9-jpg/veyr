@@ -508,6 +508,9 @@ class ManifestCompareFindings(unittest.TestCase):
         self.assertEqual(history["worsened_streak"], 2)
         with self.assertRaises(ValueError):
             qc.freshness_diff_history([diff2, diff])
+        self.assertEqual(qc.validate_freshness_diff_history(history), [])
+        improved = dict(history, worsened_streak=0, worsened_at=[])
+        self.assertTrue(qc.validate_freshness_diff_history(improved))
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

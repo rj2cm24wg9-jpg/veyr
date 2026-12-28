@@ -2021,10 +2021,50 @@ def freshness_diff_history(diffs):
                         [d["verdict"]["new"] for d in diffs],
             "ages_hours": [diffs[0]["age_hours"]["old"]] +
                           [d["age_hours"]["new"] for d in diffs],
+            "worsened": [d["worsened"] for d in diffs],
+            "checked_utc": stamps,
             "worsened_at": worsened, "worsened_streak": streak,
             "latest_verdict": diffs[-1]["verdict"]["new"],
             "latest_current": diffs[-1]["current"]["new"],
             "read_only": True}
+
+
+def validate_freshness_diff_history(history):
+    """Consumer schema: streak/worsened recomputed, cannot read improved."""
+    errors = []
+    if history.get("schema") != \
+            "veyrmarch-visual-qc-freeze-freshness-diff-history/1":
+        errors.append(f"schema {history.get('schema')!r}")
+    points = history.get("points")
+    for key, want in (("verdicts", (points or 0) + 1),
+                      ("ages_hours", (points or 0) + 1),
+                      ("worsened", points), ("checked_utc", points)):
+        if not isinstance(history.get(key), list) or \
+                len(history[key]) != want:
+            errors.append(f"{key} length disagrees with points")
+    if any(v not in ("READY", "NOT-READY")
+           for v in history.get("verdicts", [])):
+        errors.append("verdict outside READY/NOT-READY")
+    worsened = history.get("worsened", [])
+    stamps = history.get("checked_utc", [])
+    if stamps != sorted(stamps) or len(set(stamps)) != len(stamps):
+        errors.append("checked_utc duplicate/out-of-order")
+    if history.get("worsened_at") != \
+            [s for s, w in zip(stamps, worsened) if w]:
+        errors.append("worsened_at disagrees with worsened sequence")
+    streak = 0
+    for w in reversed(worsened):
+        if not w:
+            break
+        streak += 1
+    if history.get("worsened_streak") != streak:
+        errors.append("worsened_streak disagrees with sequence")
+    if history.get("latest_verdict") != \
+            (history.get("verdicts") or [None])[-1]:
+        errors.append("latest_verdict disagrees with sequence")
+    if history.get("read_only") is not True:
+        errors.append("read_only must be true")
+    return errors
 
 
 def cmd_freshness_diff_history(args):
@@ -2033,6 +2073,11 @@ def cmd_freshness_diff_history(args):
         history = freshness_diff_history(diffs)
     except (ValueError, json.JSONDecodeError, KeyError) as exc:
         print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    errors = validate_freshness_diff_history(history)
+    if errors:
+        for e in errors:
+            print(f"SCHEMA ERROR {e}", file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(json.dumps(history, indent=1,

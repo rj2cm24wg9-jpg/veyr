@@ -50,6 +50,7 @@ func test_never_twice_and_never_for_a_veteran() -> void:
 	n.restore(kept)
 	check(n.player.progress.marks.has("cold_open"), "the mark survives save and Continue")
 	check(n._cold == null, "and no knight stands")
+	same((n.world.get_node("PaintedDusk") as PaintedDusk).hour, -1.0, "Continue opens on the painted dusk: the morning is never stored")
 	await stop(n)
 	await stop(m)
 
@@ -104,4 +105,23 @@ func test_b_on_the_kingsroad_skips_to_waking() -> void:
 	check(m._cold == null, "the scene is skipped")
 	check(m.player.progress.marks.has("cold_open"), "and the waking is the same waking, marked")
 	check(m.player.hp > 0.0, "whole, nothing counted against you")
+	same((m.world.get_node("PaintedDusk") as PaintedDusk).hour, 7.5, "and it is morning, B or no B")
+	await stop(m)
+
+
+func test_waking_is_morning() -> void:
+	var m := await start()
+	var light := m.world.get_node("PaintedDusk") as PaintedDusk
+	same(light.hour, -1.0, "the village stands in its painted dusk before the scene")
+	var dusk_sky := light._sky_paint.sky_top_color
+	m.start_cold_open()
+	await frames(3)
+	check(not light._sun.visible, "night on the road: the sun is put out")
+	m.end_cold_open()
+	await frames(2)
+	same(light.hour, 7.5, "waking cuts the light to half past seven, as the web game does")
+	check(light._sun.visible, "the sun is up when the eyes open")
+	near(light._sun.light_energy, 2.336, 0.01, "the web day keys' strength at 7.5, eased between 6.2 and 7.6")
+	check(light._sky_paint.sky_top_color != dusk_sky, "and the sky has gone pale with it")
+	check(light._sun.rotation_degrees.x < -10.0 and light._sun.rotation_degrees.x > -20.0, "a morning sun, up but not high")
 	await stop(m)

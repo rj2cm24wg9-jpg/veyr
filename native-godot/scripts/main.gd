@@ -224,6 +224,13 @@ func _wake_from_cold(knight: SliceFoe) -> void:
 	knight.remove_from_group("foes")
 	knight.queue_free()
 	_deep_light(false)
+	# morning, as the web game's endCold cuts the clock to 7.5 behind the black: the sun is up
+	# when the eyes open. The light holds for the sitting and is never stored, so a Continue
+	# (which never sees the scene) opens on the painted dusk as before, and no save is touched.
+	if world:
+		var light := world.get_node_or_null("PaintedDusk") as PaintedDusk
+		if light:
+			light.set_hour(7.5)
 	var bed: Array = GameData.table("hearthfen_anchors").anchors.bed
 	player.velocity = Vector3.ZERO
 	player.global_position = Vector3(bed[0], bed[1] + 0.1, bed[2] + 0.6)

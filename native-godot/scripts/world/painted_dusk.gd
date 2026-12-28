@@ -10,6 +10,11 @@ const SUN := Color("ffb066")
 
 var _env: Environment
 var _sun: DirectionalLight3D
+var _sky_paint: ProceduralSkyMaterial
+## The hour the light stands at, once something sets it (the cold open's waking sets 7.5, as the web
+## game's cutClock does); -1 is the painted dusk the game otherwise keeps. No clock runs here yet:
+## the hour holds for the sitting and is never stored, so Continue opens on the dusk as before.
+var hour := -1.0
 
 
 func _init() -> void:
@@ -56,6 +61,45 @@ func _init() -> void:
 	add_child(sun)
 	_env = env
 	_sun = sun
+	_sky_paint = sky_paint
+
+
+## The light at an hour of the web game's day (data/day_keys.json, its TIME_KEYS), eased between the
+## two keys either side as updateLighting does. Only the waking calls this, at 7.5: morning in
+## Hearthfen, the sun up in the east and the sky gone pale, where the night road was gloom.
+func set_hour(h: float) -> void:
+	var keys: Array = GameData.rows("day_keys")
+	var i := 0
+	while i < keys.size() - 2 and float(keys[i + 1].h) <= h:
+		i += 1
+	var a: Dictionary = keys[i]
+	var b: Dictionary = keys[i + 1]
+	var t := clampf((h - float(a.h)) / (float(b.h) - float(a.h)), 0.0, 1.0)
+	hour = h
+	_sun.light_color = _key_colour(a, b, "sun", t)
+	_sun.light_energy = lerpf(float(a.si), float(b.si), t)
+	_env.ambient_light_color = _key_colour(a, b, "hs", t)
+	_env.ambient_light_energy = lerpf(float(a.hi), float(b.hi), t)
+	_sky_paint.sky_top_color = _key_colour(a, b, "zen", t)
+	_sky_paint.sky_horizon_color = _key_colour(a, b, "hor", t)
+	_sky_paint.ground_horizon_color = _key_colour(a, b, "hor", t)
+	_env.fog_light_color = _key_colour(a, b, "fog", t)
+	_env.tonemap_exposure = lerpf(float(a.ex), float(b.ex), t) * Settings.part("brightness")
+	# where the web sun stands at this hour: azimuth round the day, elevation from the keys
+	var el := deg_to_rad(lerpf(float(a.el), float(b.el), t))
+	var azi := ((h - 6.0) / 14.0) * PI
+	var toward_sun := Vector3(cos(azi) * cos(el), sin(el), -sin(azi) * cos(el) - 0.25).normalized()
+	_sun.visible = true
+	if is_inside_tree():
+		_sun.look_at_from_position(Vector3.ZERO, -toward_sun)
+
+
+func _key_colour(a: Dictionary, b: Dictionary, field: String, t: float) -> Color:
+	return _rgb(int(a[field])).lerp(_rgb(int(b[field])), t)
+
+
+func _rgb(v: int) -> Color:
+	return Color8((v >> 16) & 255, (v >> 8) & 255, v & 255)
 
 
 func _ready() -> void:
@@ -68,6 +112,9 @@ func _ready() -> void:
 func _apply() -> void:
 	var p := Settings.preset()
 	_env.ssao_enabled = p.ssao
-	_env.tonemap_exposure = 1.05 * Settings.part("brightness")
+	if hour >= 0.0:
+		set_hour(hour) # brightness moved: the morning's own exposure, scaled, not the dusk's
+	else:
+		_env.tonemap_exposure = 1.05 * Settings.part("brightness")
 	_sun.directional_shadow_max_distance = p.shadow_far
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if p.shadow_splits == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

@@ -72,3 +72,44 @@ user arg (e.g. `--freeze <seconds>`) that, after settling, sets
 `Engine.time_scale = 0`, pauses animation players, and turns `show_speed`
 off before each picture. No game code changes; shot scenes only. Until
 then the 5% world gate and heatmap reading are the honest method.
+
+## Freeze policy (proposal, 28 Dec 2026 — owning lanes decide)
+
+Two different "freezes", kept apart:
+
+1. **Freeze-time shots** (above): a shot-scene option that stops the world
+   clock so pictures repeat. Owning lanes implement; this lane only
+   measures the noise floor before/after and re-states gates from evidence.
+2. **Frozen baselines**: a baseline index plus its pictures treated as the
+   reference state. A baseline is frozen when all of these hold:
+   - captured from a named commit on a clean tree, manifest complete
+     (renderer, preset, resolution, per-suite exit/counts recorded);
+   - `validate-index` / `validate-recordings` report **0 problems**;
+     flags are allowed but named in the freeze commit — a FAILED suite
+     (today: first-loop, `loop_shots.gd:19`), a BLOCKED recording (today:
+     mining-loop), uniform/waiting frames (today: caves 12.5%, cookie
+     unmeasured) and near-black pictures stay visible in the index and
+     health ledger, never edited out to make a freeze look clean;
+   - a fresh `health --json` export is appended to
+     `baselines/health-history.json` in the same commit, and
+     `health-history check` passes at the stated thresholds (default
+     24h age/gap) — a stale ledger blocks a freeze claim, because the
+     verdict it rests on may no longer hold;
+   - pictures are stored where the index says (CI artifact or Drive)
+     **only with the usual approvals**; no baseline pictures go to Drive
+     or CI artifacts without them, and Drive-complete is never claimed
+     from a local count.
+
+**Re-freeze** (new baseline superseding an old one) is owned by the lane
+whose change the new baseline absorbs, with this lane verifying: capture,
+compare old vs new with per-suite gates, findings filed for every coherent
+changed region, new index under a new name, health export appended,
+freeze commit naming findings absorbed and flags carried forward. The old
+index stays; `health-diff` between the two freeze exports is the trend
+record. Nobody re-freezes to silence a gate failure — an intended visual
+change is verified first (findings closed by re-capture), then frozen.
+
+**Expiry:** a frozen baseline older than the health ledger's stated
+thresholds, or captured on a renderer/preset no longer in use, is
+historical evidence, not a gate. Say so; capture a new one instead of
+comparing against it.

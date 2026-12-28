@@ -198,3 +198,34 @@ func test_a_friends_soil_is_judged_and_refunded() -> void:
 	same(m.player.progress.soil, soil + 1, "a refused soil comes back as soil")
 	same(m.player.bag.count_of("mat_stone"), stones, "and not as stone")
 	await alone_again(m)
+
+
+## The panel previews before anything is spent: what one unit would set and its price, or why
+## none — counted from the same points lay() takes, and the preview itself lays and pays nothing.
+func test_the_panel_previews_before_spending() -> void:
+	var m := await start()
+	var site := m.world.site as DigLand
+	var at := Vector3(-100, site.land.land.height(-100, -20) + 0.5, -20)
+	for i in 6:
+		site.dig_at(at, Player.DIG_RADIUS, 9)
+	m.player.global_position = at + Vector3(3, 1, 0)
+	m.player.progress.soil = 2
+	var before := JSON.stringify(site.field.to_data())
+	var word: String = m.player.earth_preview_at(at, "soil")
+	check(word.begins_with("Backfill would set"), "the preview promises the backfill: " + word)
+	check(word.ends_with("for 1 soil."), "and names its price")
+	same(JSON.stringify(site.field.to_data()), before, "the preview lays nothing")
+	same(m.player.progress.soil, 2, "and spends nothing")
+	check(m.player.earth_preview_at(at + Vector3(0, 6, 0), "soil") == "Aim at an excavated cell.", "undug air previews its refusal")
+	var ring := m.world.ring + Vector3(0, 1, 0)
+	m.player.global_position = ring + Vector3(3, 0, 0)
+	check(m.player.earth_preview_at(ring, "stone") != "No room for a stone there.", "protected ground previews why, not room")
+	# and the panel itself carries the preview words
+	m.player.global_position = at + Vector3(3, 1, 0)
+	m.show_screen("earth")
+	var said := ""
+	for n in m.hud._list.get_children():
+		if n is Label:
+			said += (n as Label).text + "\n"
+	check(said.contains("would set") or said.contains("Nothing ahead"), "the earthworks panel shows the preview")
+	await stop(m)

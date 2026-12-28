@@ -101,6 +101,11 @@ func lay_at(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dict
 	return r
 
 
+## Points one unit of fill would set here, for the panel's preview. Nothing is laid.
+func preview_at(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> int:
+	return field.preview_lay(to_local(where), AABB(to_local(body.position), body.size) if body.has_volume() else AABB(), material)
+
+
 ## A friend's stone down the shaft: it stands in our rock too, and is not told on as ours.
 func lay_for_friend(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
 	var r := field.lay(to_local(where), AABB(to_local(body.position), body.size) if body.has_volume() else AABB(), material)

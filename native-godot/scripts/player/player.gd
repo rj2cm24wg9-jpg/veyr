@@ -400,6 +400,33 @@ func lay_earth_at(where: Vector3, fill: String) -> bool:
 	return true
 
 
+## What the panel promises before anything is spent, in words: the points one unit would set
+## against the rock ahead and its price, or why it would set none. Nothing is laid or paid.
+func earth_preview(fill: String) -> String:
+	var hit := rock_ahead()
+	if hit.is_empty():
+		return "Nothing ahead to set %s against." % fill
+	return earth_preview_at(hit.position + hit.normal * LAY_OUT, fill)
+
+
+func earth_preview_at(where: Vector3, fill: String) -> String:
+	var material := DeepRock.SOIL if fill == "soil" else DeepRock.RUBBLE
+	var body_box := AABB(global_position - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
+	var points := 0
+	if global_position.y > 100.0:
+		points = deep.preview_at(where, body_box, material) if deep else 0
+	else:
+		var seen: Dictionary = (site as DigLand).preview_at(where, body_box, material)
+		if seen.why:
+			return str(seen.why)
+		points = int(seen.points)
+	if points == 0:
+		return "Aim at an excavated cell." if fill == "soil" else "No room for a stone there."
+	var have := progress.soil if fill == "soil" else bag.count_of("mat_stone")
+	var word := "%s would set %d point%s for 1 %s." % ["Backfill" if fill == "soil" else "Lay", points, "" if points == 1 else "s", fill]
+	return word if have >= 1 else word + " No %s in hand." % fill
+
+
 ## A blow coming in, and whose. Returns "dodge", "parry", "block" or "hit".
 func take_hit(damage: int, from: Vector3, whose := "") -> String:
 	if hp <= 0.0 or dodging() or safe > 0.0:

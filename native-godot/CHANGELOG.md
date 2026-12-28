@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Earthworks:** the panel now previews before you spend — what backfill or stone would set against the rock ahead, what it costs, or why it would set none.
+
 - **A new journey opens on the Kingsroad:** the eyes shut and open again around it, as they should — and B skips straight to waking if you have seen it before.
 
 - **Earthworks:** digging soil banks it in hand, and the earthworks panel puts it back where you dug — or lays stone against the rock ahead. Friends see it stand; protected places refuse it.

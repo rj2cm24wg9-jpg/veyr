@@ -12,6 +12,12 @@ var _to := 0.0
 var _then := Callable()
 
 
+func _init() -> void:
+	# clear from birth: the Delve never adds its fade, and a ColorRect left white would read as busy
+	_face.color = Color(0, 0, 0, 0)
+	visible = false
+
+
 func _ready() -> void:
 	name = "Fade"
 	process_mode = Node.PROCESS_MODE_ALWAYS

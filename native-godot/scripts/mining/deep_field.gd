@@ -119,17 +119,28 @@ func dig(local: Vector3, radius: float, pick_tier: int) -> Dictionary:
 ## stands: nothing is laid there.
 func lay(local: Vector3, clear := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
 	var out := {"changed": false, "cells": {}}
-	var left := PER_STONE
+	for p in _lay_points(local, clear, material):
+		_edit(p, 255, material, out)
+	return out
+
+
+## What one unit of fill would set here, counted and not laid: the panel's preview, from the
+## same points lay() itself would take, so the word and the deed cannot part.
+func preview_lay(local: Vector3, clear := AABB(), material := DeepRock.RUBBLE) -> int:
+	return _lay_points(local, clear, material).size()
+
+
+func _lay_points(local: Vector3, clear: AABB, material: int) -> Array[Vector3i]:
+	var points: Array[Vector3i] = []
 	for p in _ball(local, LAY_RADIUS):
-		if left == 0:
+		if points.size() >= PER_STONE:
 			break
 		if density_at(p) >= DeepRock.SURFACE or source.is_held(p) or (clear.has_volume() and clear.has_point(Vector3(p) * DeepRock.CELL)):
 			continue
 		if material == DeepRock.SOIL and not edits.get(DeepRock.chunk_of(p), {}).has(DeepRock.index_of(p)):
 			continue # backfill only: aim at an excavated cell, as the web panel says
-		_edit(p, 255, material, out)
-		left -= 1
-	return out
+		points.append(p)
+	return points
 
 
 ## Another player's digging, or a save's: {chunk: {point index: density | material << 8}}. False if any of it is nonsense,

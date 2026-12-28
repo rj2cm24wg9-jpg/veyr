@@ -83,7 +83,7 @@ var _kept_journey := false ## a print of the quests, story and bosses behind us:
 var _cold: SliceFoe ## the deathless knight, while the cold open stands; null the rest of the journey
 var _cold_t := 0.0
 var _cold_from := Vector3.ZERO
-var _fade: Fade ## eyes shut and open again, as the web game's fadeThen; the cold open comes and goes behind it
+var _fade := Fade.new() ## eyes shut and open again, as the web game's fadeThen; the cold open comes and goes behind it
 
 
 func _ready() -> void:
@@ -104,7 +104,6 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.player = player
 	add_child(hud)
-	_fade = Fade.new()
 	add_child(_fade)
 	var kept := SaveGame.read(slot) if saving else {}
 	_kept_journey = not kept.is_empty()

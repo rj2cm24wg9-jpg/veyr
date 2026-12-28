@@ -122,6 +122,14 @@ func lay_at(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dict
 	return r
 
 
+## The panel's preview on the surface: {points, why} — protected ground says why and counts none.
+func preview_at(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
+	var why := _lay_refusal(where)
+	if why or land == null:
+		return {"points": 0, "why": why}
+	return {"points": land.preview_at(where, body, material), "why": ""}
+
+
 ## A friend's stone on the surface, judged the same way; not told on as ours.
 func lay_for_friend(where: Vector3, body := AABB(), material := DeepRock.RUBBLE) -> Dictionary:
 	if _lay_refusal(where) or land == null:

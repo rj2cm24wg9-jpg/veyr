@@ -737,6 +737,8 @@ func open(which: String) -> void:
 			_title.text = "Earthworks"
 			_text("%d soil · %d stone" % [player.progress.soil, player.bag.count_of("mat_stone")])
 			_text("Digging soil banks it. Backfill puts it back where you dug; stone builds against the rock ahead.")
+			_text(player.earth_preview("soil"))
+			_text(player.earth_preview("stone"))
 			_button("Backfill · Soil (%d)" % player.progress.soil, func() -> void:
 				resumed.emit()
 				player.lay_earth("soil"))

@@ -125,7 +125,7 @@ func _on_died() -> void:
 	player.revive()
 
 
-func _begin_again() -> void:
+func _begin_again(_look := {}) -> void:
 	show_screen("")
 	if saving and (not SaveGame.is_shut(SLOT) and save() != OK or SaveGame.set_aside(SLOT) != OK):
 		hud.say("The last delve could not be set aside, so nothing was changed.")

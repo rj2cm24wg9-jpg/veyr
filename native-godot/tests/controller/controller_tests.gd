@@ -432,7 +432,7 @@ func _every_screen_by_controller() -> void:
 	var m := await _start()
 	await press(JOY_BUTTON_START)
 	var names: Array = MenuFocus.buttons(m.hud._list).map(func(b: Button) -> String: return b.text)
-	same(names, ["Return", "Save", "Settings", "Controls", "Play together", "Credits", "Start again"], "the pause menu")
+	same(names, ["Return", "Save", "Settings", "Controls", "Play together", "Credits", "Start again", "Leave to title"], "the pause menu")
 	for leads: Array in [[2, "options"], [3, "controls"], [4, "together"], [5, "credits"], [6, "again"]]:
 		for i: int in leads[0]:
 			await press(JOY_BUTTON_DPAD_DOWN)
@@ -467,6 +467,7 @@ func _every_screen_by_controller() -> void:
 	# starting over asks first, and the safe answer is the one lit
 	m.player.bag.add("mat_copper", 5)
 	await press(JOY_BUTTON_START)
+	await press(JOY_BUTTON_DPAD_UP)
 	await press(JOY_BUTTON_DPAD_UP)
 	await press(JOY_BUTTON_A)
 	same([m.hud.screen, (lit() as Button).text], ["again", "Keep this journey"], "Start again asks")

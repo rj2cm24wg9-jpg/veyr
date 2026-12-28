@@ -4,6 +4,7 @@ extends Node3D
 ## in the tree each physics frame. This node's origin is the shaft head.
 
 signal swung(where: Vector3, radius: float, pick_tier: int)
+signal laid(where: Vector3) ## our own stone set in the deep, for friends to be told
 
 const SPAN := DeepRock.SPAN
 ## How far rock is drawn, in chunks of 8 m (sideways, up and down), and how many jobs may be out at once, for each preset.
@@ -94,6 +95,15 @@ func dig_for_friend(where: Vector3, radius: float, pick_tier: int) -> void:
 ## `body` is a box in the world that must stay clear.
 func lay_at(where: Vector3, body := AABB()) -> Dictionary:
 	var r := field.lay(to_local(where), AABB(to_local(body.position), body.size))
+	_touched(r.cells)
+	if r.changed:
+		laid.emit(where)
+	return r
+
+
+## A friend's stone down the shaft: it stands in our rock too, and is not told on as ours.
+func lay_for_friend(where: Vector3, body := AABB()) -> Dictionary:
+	var r := field.lay(to_local(where), AABB(to_local(body.position), body.size) if body.has_volume() else AABB())
 	_touched(r.cells)
 	return r
 

@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The mine:** stone can be laid back in the deep — a step, a wall, a bridge begun — and friends see it stand; it stays in your save.
+
 - **Dust:** toys and goblins land in a puff of dust.
 - **Menus:** every menu can be driven start to finish with a controller alone; a row is always lit and the ends meet.
 - **The HUD** keeps inside the television's safe area at every text size.

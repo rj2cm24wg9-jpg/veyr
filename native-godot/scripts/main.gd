@@ -373,6 +373,8 @@ func _on_action(a: String, down: bool) -> void:
 		var near := _near()
 		if not near.is_empty():
 			near.act.call()
+	elif a == "earth" and player.global_position.y > 100.0:
+		pass # down the shaft the hero lays stone himself (Player.lay_stone); only the surface waits
 	elif NOT_YET.has(a):
 		hud.say(NOT_YET[a].says + " is not in the native prototype yet.")
 

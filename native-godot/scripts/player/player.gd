@@ -13,6 +13,7 @@ const GRAVITY := 22.0
 const LOOK_SPEED := 2.9 ## radians a second with the stick at its rim
 const MOUSE := 0.0024
 const DIG_RADIUS := 0.95
+const LAY_OUT := 0.35 ## how far out from the wall a laid stone's middle is, as the Delver lays it
 const DODGE_COST := 12.0
 const DODGE_TIME := 0.42
 const DODGE_SAFE := 0.3
@@ -170,6 +171,7 @@ func _on_action(a: String, down: bool) -> void:
 		"perspective": set_first_person(not first_person)
 		"hotNext": step_hotbar(1)
 		"hotPrevious": step_hotbar(-1)
+		"earth": lay_stone()
 
 
 func _physics_process(dt: float) -> void:
@@ -340,6 +342,39 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 		said.emit("Your pack is full.")
 	mined.emit(r, where)
 	return r
+
+
+## Earthworks in the deep (GB-GODOT-40): a stone from the bag set against the rock ahead — a step, a wall,
+## a bridge begun. On the surface it is not built yet, and Main says so; here it simply does nothing.
+func lay_stone() -> bool:
+	if not deep or global_position.y <= 100.0:
+		return false
+	var hit := rock_ahead()
+	if hit.is_empty():
+		said.emit("Nothing to set a stone against.")
+		return false
+	return lay_stone_at(hit.position + hit.normal * LAY_OUT)
+
+
+## The stone itself, at a place already chosen: judged by the bag, the body and the rock, as the Delver's is.
+func lay_stone_at(where: Vector3) -> bool:
+	if _swing > 0.0 or not deep or global_position.y <= 100.0:
+		return false
+	if not may_dig:
+		said.emit("The rock waits for your friend.")
+		return false
+	if bag.count_of("mat_stone") < 1:
+		said.emit("No stone to lay.")
+		return false
+	var body_box := AABB(global_position - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
+	if not deep.lay_at(where, body_box).changed:
+		said.emit("No room for a stone there.")
+		return false
+	bag.take("mat_stone", 1)
+	_swing = SWING_TIME
+	_landed = true
+	figure.play_for(&"mine", SWING_TIME, HIT_AT)
+	return true
 
 
 ## A blow coming in, and whose. Returns "dodge", "parry", "block" or "hit".

@@ -2,8 +2,6 @@ class_name Delver
 extends Player
 ## The hero in the deep: the pick bites the deep's rock, and a stone from the bag can be set in the world.
 
-const LAY_OUT := 0.35 ## how far out from the wall a stone's middle is
-
 ## `deep` is Player's now: the journey and the Delve set it the same way.
 
 

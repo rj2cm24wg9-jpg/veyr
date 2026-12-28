@@ -61,6 +61,7 @@ func _ready() -> void:
 	Net.got.connect(_on_got)
 	main.world.site.swung.connect(_on_swung)
 	main.deep.swung.connect(_on_deep_swung)
+	main.deep.laid.connect(_on_deep_laid)
 	main.player.bag.changed.connect(_show_ourselves)
 	main.child_entered_tree.connect(func(n: Node) -> void:
 		if n is EmberBolt and not n is FriendBolt:
@@ -437,6 +438,13 @@ func _on_deep_swung(where: Vector3, radius: float, tier: int) -> void:
 	Net.send(&"deepdig", [where, radius, tier])
 
 
+## Our own stone set in the deep: the host judges a guest's, and tells the rest of a host's.
+func _on_deep_laid(where: Vector3) -> void:
+	_dug_at = Time.get_ticks_msec()
+	stand_here()
+	Net.send(&"deeplay", [where])
+
+
 # ------------------------------------------------------------------ hearing
 
 func _on_got(from: int, what: StringName, data: Variant) -> void:
@@ -481,6 +489,9 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 		&"deepdig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				_deepdig(f, data)
+		&"deeplay":
+			if _list(data, [TYPE_VECTOR3]):
+				_deeplay(f, data)
 		&"ground":
 			_mend(f.id)
 		&"aid":
@@ -577,6 +588,26 @@ func _deepdig(f: Friend, d: Array) -> void:
 			Net.send(&"deepdig", d, other)
 
 
+## A friend's stone down the shaft, judged as their swing is: the purse and the reach, and down the shaft only.
+## Their bag paid for it on their console; a refusal gives them our deep again, whole.
+func _deeplay(f: Friend, d: Array) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var p: Dictionary = _purse.get_or_add(f.id, {"left": DIGS, "at": now})
+	p.left = minf(DIGS, p.left + (now - p.at) * DIGS_A_SECOND)
+	p.at = now
+	var where: Vector3 = d[0]
+	if p.left < 1.0 or not where.is_finite() or where.y <= 100.0 or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK:
+		Net.note("a stone of %s's in the deep was refused" % f.who)
+		Net.send(&"deepground", main.deep.field.to_data(), f.id)
+		return
+	p.left -= 1.0
+	var body := AABB(f.trail.last - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
+	main.deep.lay_for_friend(where, body)
+	for other: int in friends:
+		if other != f.id:
+			Net.send(&"deeplay", d, other)
+
+
 ## Gives a guest our rock again, but not more often than it is worth.
 func _mend(id: int) -> void:
 	var now := Time.get_ticks_msec()
@@ -654,6 +685,9 @@ func _from_host(what: StringName, data: Variant) -> void:
 		&"deepdig":
 			if _list(data, [TYPE_VECTOR3, TYPE_FLOAT, TYPE_INT]):
 				main.deep.dig_for_friend(data[0], data[1], data[2])
+		&"deeplay":
+			if _list(data, [TYPE_VECTOR3]):
+				main.deep.lay_for_friend(data[0])
 		&"deepground":
 			if data is Dictionary:
 				var host_deep := DeepField.new()

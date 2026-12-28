@@ -1,0 +1,55 @@
+extends Hosted
+## Stone laid back in the deep (GB-GODOT-40): solo it costs a stone and stays in the save; a friend's
+## stone is judged by the host as their swing is, and far-off or surface stones are refused.
+
+
+func test_a_stone_laid_in_the_deep_stays_laid() -> void:
+	var m := await start()
+	m.player.global_position = m.deep.landing()
+	await frames(5)
+	# open a pocket in the chamber wall, then set a stone back into it
+	var at := m.deep.landing() + Vector3(5.0, 1.0, 0.0)
+	for i in 6:
+		m.deep.dig_at(at, Player.DIG_RADIUS, 9)
+	m.player.bag.add("mat_stone", 2)
+	var stones := m.player.bag.count_of("mat_stone")
+	check(m.player.lay_stone_at(at), "a stone is laid in the deep")
+	same(m.player.bag.count_of("mat_stone"), stones - 1, "and the bag paid one stone for it")
+	var d := m.snapshot()
+	check(d.has("deep"), "the save keeps the deep")
+	var laid := JSON.stringify(d.deep)
+	await stop(m)
+	m = await start()
+	m.restore(d)
+	same(JSON.stringify(m.deep.field.to_data()), laid, "the laid stone is there after reloading")
+	# an older save, with no deep in it, still loads
+	var old := d.duplicate(true)
+	old.erase("deep")
+	old.player.pos = [m.player.home.x, m.player.home.y, m.player.home.z]
+	m.restore(old)
+	check(m.deep.field != null, "an older save loads, the deep whole")
+	# on the surface, earth lays nothing yet
+	m.player.global_position = m.player.home
+	m.player._swing = 0.0
+	check(not m.player.lay_stone_at(m.player.home + Vector3(2, 1, 0)), "no stone is laid on the surface")
+	await stop(m)
+
+
+func test_a_friends_stone_in_the_deep_is_judged() -> void:
+	var m := await together()
+	var bea: Friend = m.coop.friends[BEA]
+	var at := m.deep.landing() + Vector3(5, 1, 0)
+	for i in 6:
+		m.deep.dig_at(at, Player.DIG_RADIUS, 9)
+	tell(m, m.deep.landing() + Vector3(3, 0, 0))
+	var before := JSON.stringify(m.deep.field.to_data())
+	m.coop._deeplay(bea, [at])
+	check(JSON.stringify(m.deep.field.to_data()) != before, "a friend's stone stands in the host's deep")
+	var after := JSON.stringify(m.deep.field.to_data())
+	tell(m, Vector3.ZERO)
+	m.coop._deeplay(bea, [at + Vector3(0, 2, 0)])
+	same(JSON.stringify(m.deep.field.to_data()), after, "a far-off stone in the deep is refused")
+	tell(m, m.deep.landing())
+	m.coop._deeplay(bea, [Vector3(0, 1, 0)])
+	same(JSON.stringify(m.deep.field.to_data()), after, "a surface stone does not touch the deep")
+	await alone_again(m)

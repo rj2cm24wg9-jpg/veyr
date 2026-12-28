@@ -141,6 +141,12 @@ func _ready() -> void:
 	player.progress.changed.connect(_objective)
 	player.progress.changed.connect(_note_step)
 	player.bag.changed.connect(_objective)
+	home.changed.connect(func() -> void:
+		if _has_bed():
+			player.progress.mark("shelter")
+		_objective())
+	if _has_bed():
+		player.progress.mark("shelter")
 	hud.saved.connect(func() -> void:
 		show_screen("")
 		hud.say("Saved." if save() == OK else "That save belongs to a newer version of the game, or could not be written. Nothing was changed."))
@@ -679,6 +685,8 @@ func _call_foes() -> void:
 
 ## A first-fight lesson, said once on the HUD line (Progress.note_coach decides whether).
 func _coach(event: String) -> void:
+	if not hud.quiet():
+		return # a lesson never talks over what the game is already saying; it waits for its next moment
 	var line := player.progress.note_coach(event, _coach_clock)
 	if line:
 		hud.say(line, 6.0)
@@ -760,10 +768,14 @@ func _objective() -> void:
 	hud.step(_next())
 
 
-## The card to show: the quest the player follows, else the first loop, else the road.
+func _has_bed() -> bool:
+	return home.plot.pieces.any(func(piece: Dictionary) -> bool: return piece.kind == "bed")
+
+
+## The card to show: the quest the player follows, else the first loop, else the shelter guide, else the road.
 func _next() -> Dictionary:
 	var next := _road()
-	for card: Dictionary in [FirstLoop.card(player.progress, player.bag), story.card()]:
+	for card: Dictionary in [FirstLoop.shelter_card(player.progress, player.bag, home), FirstLoop.card(player.progress, player.bag), story.card()]:
 		if not card.is_empty():
 			next = card
 	# as in the live game, a line under the task while The Second Bell's light stands within a walk
@@ -796,6 +808,9 @@ func _road() -> Dictionary:
 func _point() -> void:
 	if not story.card().is_empty():
 		hud.mark(story.place())
+		return
+	if not FirstLoop.shelter_card(player.progress, player.bag, home).is_empty() and FirstLoop.card(player.progress, player.bag).is_empty():
+		hud.mark(story.places.ground(Vector2(GameData.table("home").x, GameData.table("home").z)))
 		return
 	var card := FirstLoop.card(player.progress, player.bag)
 	var at: Variant = null

@@ -31,7 +31,12 @@ func test_the_game_feeds_the_coach() -> void:
 	m._coach_clock = 100.0
 	m.player.hurt.emit(5, "hit")
 	same(m.hud._line.text, GameData.table("combat").coach.COACH_LINES.hurt, "taking a blow is named on the HUD")
+	m.hud.say("Your hands are knocked from them.", 6.0)
 	m._coach_clock += 10.0
+	m.player.dodged.emit()
+	same(m.hud._line.text, "Your hands are knocked from them.", "a lesson never talks over the game")
+	same(m.player.progress.coach, ["hurt"] as Array[String], "and is not spent while it waits")
+	m.hud.hush()
 	m.player.dodged.emit()
 	same(m.player.progress.coach, ["hurt", "dodged"] as Array[String], "a clean roll is noted")
 	await stop(m)

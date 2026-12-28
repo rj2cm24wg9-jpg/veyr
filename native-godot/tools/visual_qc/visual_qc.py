@@ -1301,6 +1301,51 @@ def cmd_freeze_check(args):
     return 0 if result["verdict"] == "READY" else 1
 
 
+def freeze_diff(old, new):
+    """Packet-to-packet trend; malformed packets rejected, not repaired."""
+    for label, packet in (("old", old), ("new", new)):
+        errors = validate_freeze_packet(packet)
+        if errors:
+            raise ValueError(f"{label} packet rejected: {errors}")
+    out = {"schema": "veyrmarch-visual-qc-freeze-diff/1",
+           "index": {"old": old.get("index"), "new": new.get("index")},
+           "commit": {"old": old.get("commit"), "new": new.get("commit")},
+           "generated_utc": {"old": old.get("generated_utc"),
+                             "new": new.get("generated_utc")},
+           "verdict": {"old": old["verdict"], "new": new["verdict"]},
+           "read_only": True}
+    for key in ("reasons", "flags"):
+        before, after = set(old[key]), set(new[key])
+        out[key] = {"added": sorted(after - before),
+                    "resolved": sorted(before - after),
+                    "persistent": sorted(before & after)}
+    return out
+
+
+def cmd_freeze_diff(args):
+    try:
+        old = json.loads(Path(args.old).read_text())
+        new = json.loads(Path(args.new).read_text())
+        diff = freeze_diff(old, new)
+    except (ValueError, json.JSONDecodeError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(diff, indent=1, sort_keys=True))
+    else:
+        print(f"verdict {diff['verdict']['old']} -> {diff['verdict']['new']} "
+              f"({diff['generated_utc']['old']} -> "
+              f"{diff['generated_utc']['new']})")
+        for key in ("reasons", "flags"):
+            d = diff[key]
+            print(f"{key}: {len(d['added'])} added, {len(d['resolved'])} "
+                  f"resolved, {len(d['persistent'])} persistent")
+            for label in ("added", "resolved", "persistent"):
+                for item in d[label]:
+                    print(f"  {label.upper()} {item}")
+    return 1 if diff["reasons"]["added"] else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -1437,6 +1482,12 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the evidence packet JSON here")
     p.set_defaults(fn=cmd_freeze_check)
+
+    p = sub.add_parser("freeze-diff", help="trend two freeze packets")
+    p.add_argument("old")
+    p.add_argument("new")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_freeze_diff)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

@@ -394,6 +394,23 @@ class ManifestCompareFindings(unittest.TestCase):
             dirty, None, history, now, pictures_approved=True,
             pictures_destination="workspace")["verdict"], "NOT-READY")
 
+    def test_freeze_diff(self):
+        def packet(reasons, flags):
+            return {"schema": "veyrmarch-visual-qc-freeze-check/1",
+                    "generated_utc": "2026-12-28T01:00:00Z", "index": "demo",
+                    "commit": "abc",
+                    "verdict": "READY" if not reasons else "NOT-READY",
+                    "reasons": sorted(reasons), "flags": sorted(flags),
+                    "inputs": {"pictures_approved": False},
+                    "pictures_approved": False, "read_only": True}
+        diff = qc.freeze_diff(packet(["dirty"], ["loop FAILED"]),
+                              packet([], ["loop FAILED"]))
+        self.assertEqual(diff["verdict"], {"old": "NOT-READY", "new": "READY"})
+        self.assertEqual(diff["reasons"]["resolved"], ["dirty"])
+        self.assertEqual(diff["flags"]["persistent"], ["loop FAILED"])
+        with self.assertRaises(ValueError):
+            qc.freeze_diff(packet([], []), {"schema": "unknown/9"})
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

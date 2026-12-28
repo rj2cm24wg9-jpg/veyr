@@ -841,7 +841,10 @@ def validate_index(index, run_dir=None):
             flags.append(f"{suite}: FAILED exit {info.get('exit')!r} "
                          f"errors {info.get('errors', [])} (recorded, not hidden)")
             continue
-        if info.get("pictures") != len(listed):
+        if info.get("pictures") is None:
+            flags.append(f"{suite}: picture count not recorded "
+                         f"(index lists {len(listed)})")
+        elif info.get("pictures") != len(listed):
             problems.append(f"{suite}: suite says {info.get('pictures')} pictures, "
                             f"index lists {len(listed)}")
         if info.get("errors"):
@@ -881,6 +884,65 @@ def cmd_validate_index(args):
           f"{len(index.get('images', {}))} pictures, "
           f"{len(problems)} problems, {len(flags)} flags")
     return 1 if problems else 0
+
+
+def health_report(baselines_dir, runs_dir=None):
+    """One honest summary over every committed index.
+
+    Problems (index disagrees with reality) and flags (failed suites,
+    blocked recordings, uniform/black frames, unmeasured caveats) stay
+    distinct; nothing is averaged away.
+    """
+    sections = []
+    for path in sorted(Path(baselines_dir).glob("*.json")):
+        data = json.loads(path.read_text())
+        if "recordings" in data:
+            if runs_dir:
+                problems, flags = validate_recordings(data, runs_dir)
+            else:
+                problems, flags = [], ["run folders not checked (no --runs)"]
+                for name, e in data["recordings"].items():
+                    if e.get("status") == "blocked":
+                        flags.append(f"{name}: BLOCKED - {e.get('reason', '')}")
+                    elif e.get("uniform_sampled_pct"):
+                        flags.append(f"{name}: uniform/waiting "
+                                     f"{e['uniform_sampled_pct']}%")
+            sections.append({"file": path.name, "kind": "recordings",
+                             "count": len(data["recordings"]),
+                             "problems": problems, "flags": flags})
+        elif "images" in data:
+            run = None
+            if runs_dir and "all" in path.name:
+                candidate = Path(runs_dir) / "all-balanced"
+                run = candidate if candidate.exists() else None
+            problems, flags = validate_index(data, run)
+            ok = sum(1 for s in data.get("suites", {}).values()
+                     if s.get("exit") == 0)
+            sections.append({"file": path.name, "kind": "stills",
+                             "count": len(data["images"]),
+                             "suites_ok": f"{ok}/{len(data.get('suites', {}))}",
+                             "run_checked": bool(run),
+                             "problems": problems, "flags": flags})
+    return {"sections": sections,
+            "problems": sum(len(s["problems"]) for s in sections),
+            "flags": sum(len(s["flags"]) for s in sections)}
+
+
+def cmd_health(args):
+    report = health_report(args.baselines, args.runs)
+    for s in report["sections"]:
+        extra = f" suites {s['suites_ok']}" if s["kind"] == "stills" else ""
+        print(f"{s['file']} ({s['kind']}, {s['count']}{extra}): "
+              f"{len(s['problems'])} problems, {len(s['flags'])} flags")
+        for f in s["flags"]:
+            print(f"  FLAG {f}")
+        for p in s["problems"]:
+            print(f"  PROBLEM {p}")
+    print(f"health: {report['problems']} problems, {report['flags']} flags "
+          f"across {len(report['sections'])} indexes")
+    if args.out:
+        Path(args.out).write_text(json.dumps(report, indent=1) + "\n")
+    return 1 if report["problems"] else 0
 
 
 def cmd_counts(args):
@@ -978,6 +1040,12 @@ def main(argv=None):
     p.add_argument("index")
     p.add_argument("--run", help="run folder the index was made from")
     p.set_defaults(fn=cmd_validate_index)
+
+    p = sub.add_parser("health", help="one summary over every committed index")
+    p.add_argument("--baselines", default=str(HERE / "baselines"))
+    p.add_argument("--runs", help="folder holding record-* and all-balanced runs")
+    p.add_argument("--out", help="also write the report as JSON")
+    p.set_defaults(fn=cmd_health)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

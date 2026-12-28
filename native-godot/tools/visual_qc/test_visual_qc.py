@@ -278,6 +278,19 @@ class ManifestCompareFindings(unittest.TestCase):
         problems, _ = qc.validate_index(index)
         self.assertEqual(len(problems), 1)
 
+    def test_health_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "a.json").write_text(json.dumps({
+                "name": "a", "suites": {"loop": {"exit": "timeout",
+                                                 "errors": ["x"]}},
+                "images": {}}))
+            (base / "r.json").write_text(json.dumps({"recordings": {
+                "loop": {"status": "blocked", "reason": "script error"}}}))
+            report = qc.health_report(base)
+            self.assertEqual(report["problems"], 0)
+            self.assertEqual(report["flags"], 3)  # failed, unchecked, blocked
+
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "
                "shadows 96 draw calls 210000 triangles, HUD 14 draw calls, nodes 3210")

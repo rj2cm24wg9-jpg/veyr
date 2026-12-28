@@ -346,10 +346,10 @@ func mine(where: Vector3, normal: Vector3) -> Dictionary:
 	return r
 
 
-## Earthworks in the deep (GB-GODOT-40): a stone from the bag set against the rock ahead — a step, a wall,
-## a bridge begun. On the surface it is not built yet, and Main says so; here it simply does nothing.
+## Earthworks (GB-GODOT-40): a stone from the bag set against the rock ahead — a step, a wall, a bridge
+## begun. Down the shaft it is the deep's rock; on the surface, the land's (DigLand refuses protected places).
 func lay_stone() -> bool:
-	if not deep or global_position.y <= 100.0:
+	if global_position.y > 100.0 and not deep:
 		return false
 	var hit := rock_ahead()
 	if hit.is_empty():
@@ -360,7 +360,7 @@ func lay_stone() -> bool:
 
 ## The stone itself, at a place already chosen: judged by the bag, the body and the rock, as the Delver's is.
 func lay_stone_at(where: Vector3) -> bool:
-	if _swing > 0.0 or not deep or global_position.y <= 100.0:
+	if _swing > 0.0 or (global_position.y > 100.0 and not deep):
 		return false
 	if not may_dig:
 		said.emit("The rock waits for your friend.")
@@ -369,8 +369,9 @@ func lay_stone_at(where: Vector3) -> bool:
 		said.emit("No stone to lay.")
 		return false
 	var body_box := AABB(global_position - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
-	if not deep.lay_at(where, body_box).changed:
-		said.emit("No room for a stone there.")
+	var r: Dictionary = deep.lay_at(where, body_box) if global_position.y > 100.0 else (site as DigLand).lay_at(where, body_box)
+	if not r.changed:
+		said.emit(str(r.get("why", "")) if r.get("why", "") else "No room for a stone there.")
 		return false
 	bag.take("mat_stone", 1)
 	_swing = SWING_TIME

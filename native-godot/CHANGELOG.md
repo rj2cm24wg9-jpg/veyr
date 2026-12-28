@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Earthworks:** stone can be laid on the surface too, not only in the deep — a step, a wall, a bridge begun — and friends see it stand; protected places refuse it, and it stays in your save.
+
 - **The title:** the game opens on Veyrmarch over Hearthfen — Continue your journey, or start a new one and choose your hero from the five. Pause can leave to the title; a new journey sets the old one aside, never destroys it.
 
 - **Playing together:** a stone the host refuses in the deep comes back to your bag; it is not lost.

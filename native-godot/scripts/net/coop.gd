@@ -44,7 +44,7 @@ var _parries: Dictionary = {} ## host: id -> msec of a friend's last parry, whic
 var _embers := {} ## friend -> when they last threw one
 var _lit := {} ## friend -> when the ember was thrown that has struck nothing yet
 var _mended: Dictionary = {} ## host: id -> msec
-var _stones_awaiting := 0 ## guest: stones we laid in the host's deep whose verdict is still owed
+var _stones_awaiting := 0 ## guest: stones we laid in the host's world whose verdict is still owed
 var _worn: Array = [] ## what we last told of who we are and what we wear
 var _struck: Dictionary = {} ## host: number of a boss -> the names of the friends who struck him
 var _left: Dictionary = {} ## host: name -> [msec when they went, whether that was from the arena of a boss who stood]
@@ -63,6 +63,7 @@ func _ready() -> void:
 	main.world.site.swung.connect(_on_swung)
 	main.deep.swung.connect(_on_deep_swung)
 	main.deep.laid.connect(_on_deep_laid)
+	(main.world.site as DigLand).laid.connect(_on_laid)
 	main.player.bag.changed.connect(_show_ourselves)
 	main.child_entered_tree.connect(func(n: Node) -> void:
 		if n is EmberBolt and not n is FriendBolt:
@@ -449,6 +450,15 @@ func _on_deep_laid(where: Vector3) -> void:
 	Net.send(&"deeplay", [where])
 
 
+## Our own stone on the surface: the host judges a guest's, and tells the rest of a host's, as in the deep.
+func _on_laid(where: Vector3) -> void:
+	_dug_at = Time.get_ticks_msec()
+	stand_here()
+	if visiting and not Net.is_host():
+		_stones_awaiting += 1
+	Net.send(&"lay", [where])
+
+
 # ------------------------------------------------------------------ hearing
 
 func _on_got(from: int, what: StringName, data: Variant) -> void:
@@ -496,6 +506,9 @@ func _from_guest(f: Friend, what: StringName, data: Variant) -> void:
 		&"deeplay":
 			if _list(data, [TYPE_VECTOR3]):
 				_deeplay(f, data)
+		&"lay":
+			if _list(data, [TYPE_VECTOR3]):
+				_lay_stone(f, data)
 		&"ground":
 			_mend(f.id)
 		&"aid":
@@ -615,6 +628,28 @@ func _deeplay(f: Friend, d: Array) -> void:
 			Net.send(&"deeplay", d, other)
 
 
+## A friend's stone on the surface, judged as their swing is: the purse and the reach, on the surface only,
+## and never in a protected place (DigLand refuses). Every stone gets a verdict, as in the deep.
+func _lay_stone(f: Friend, d: Array) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var p: Dictionary = _purse.get_or_add(f.id, {"left": DIGS, "at": now})
+	p.left = minf(DIGS, p.left + (now - p.at) * DIGS_A_SECOND)
+	p.at = now
+	var where: Vector3 = d[0]
+	var body := AABB(f.trail.last - Vector3(0.6, 0.05, 0.6), Vector3(1.2, 2.0, 1.2))
+	if p.left < 1.0 or not where.is_finite() or where.y > 100.0 or where.distance_to(f.trail.last) > GameData.reach + DIG_SLACK \
+			or not (main.world.site as DigLand).lay_for_friend(where, body).changed:
+		Net.note("a stone of %s's on the surface was refused" % f.who)
+		_mend(f.id)
+		Net.send(&"stone", false, f.id)
+		return
+	p.left -= 1.0
+	Net.send(&"stone", true, f.id)
+	for other: int in friends:
+		if other != f.id:
+			Net.send(&"lay", d, other)
+
+
 ## Gives a guest our rock again, but not more often than it is worth.
 func _mend(id: int) -> void:
 	var now := Time.get_ticks_msec()
@@ -695,6 +730,14 @@ func _from_host(what: StringName, data: Variant) -> void:
 		&"deeplay":
 			if _list(data, [TYPE_VECTOR3]):
 				main.deep.lay_for_friend(data[0])
+		&"lay":
+			if _list(data, [TYPE_VECTOR3]):
+				(main.world.site as DigLand).lay_for_friend(data[0])
+		&"stone": # the host's verdict on a surface stone of ours, as deepstone is in the deep
+			if data is bool and _stones_awaiting > 0:
+				_stones_awaiting -= 1
+				if not data:
+					main.player.bag.add("mat_stone", 1, true)
 		&"deepground":
 			if data is Dictionary:
 				var host_deep := DeepField.new()

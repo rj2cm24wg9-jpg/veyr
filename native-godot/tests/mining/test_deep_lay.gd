@@ -28,11 +28,56 @@ func test_a_stone_laid_in_the_deep_stays_laid() -> void:
 	old.player.pos = [m.player.home.x, m.player.home.y, m.player.home.z]
 	m.restore(old)
 	check(m.deep.field != null, "an older save loads, the deep whole")
-	# on the surface, earth lays nothing yet
-	m.player.global_position = m.player.home
-	m.player._swing = 0.0
-	check(not m.player.lay_stone_at(m.player.home + Vector3(2, 1, 0)), "no stone is laid on the surface")
 	await stop(m)
+
+
+## On the surface a stone is laid in the land itself, kept in the save, and refused in a protected place.
+func test_a_stone_laid_on_the_surface_stays_laid() -> void:
+	var m := await start()
+	var site := m.world.site as DigLand
+	var at := Vector3(-100, site.land.land.height(-100, -20) + 0.5, -20)
+	for i in 6:
+		site.dig_at(at, Player.DIG_RADIUS, 9)
+	m.player.global_position = at + Vector3(3, 1, 0)
+	m.player.bag.add("mat_stone", 2)
+	var stones := m.player.bag.count_of("mat_stone")
+	check(m.player.lay_stone_at(at), "a stone is laid on the surface")
+	same(m.player.bag.count_of("mat_stone"), stones - 1, "and the bag paid one stone for it")
+	var d := m.snapshot()
+	var laid := JSON.stringify(d.dig)
+	await stop(m)
+	m = await start()
+	m.restore(d)
+	same(JSON.stringify(m.world.site.field.to_data()), laid, "the surface stone is there after reloading")
+	var ring := m.world.ring + Vector3(0, 1, 0)
+	m.player.global_position = ring + Vector3(3, 0, 0)
+	m.player._swing = 0.0
+	stones = m.player.bag.count_of("mat_stone")
+	check(not m.player.lay_stone_at(ring), "no stone is laid in a protected place")
+	same(m.player.bag.count_of("mat_stone"), stones, "and a refused stone costs nothing")
+	await stop(m)
+
+
+## A friend's surface stone is judged by the host as their swing is; far-off and deep stones are refused.
+func test_a_friends_stone_on_the_surface_is_judged() -> void:
+	var m := await together()
+	var bea: Friend = m.coop.friends[BEA]
+	var site := m.world.site as DigLand
+	var at := Vector3(-100, site.land.land.height(-100, -20) + 0.5, -20)
+	for i in 6:
+		site.dig_at(at, Player.DIG_RADIUS, 9)
+	tell(m, at + Vector3(3, 0, 0))
+	var before := JSON.stringify(site.field.to_data())
+	m.coop._lay_stone(bea, [at])
+	check(JSON.stringify(site.field.to_data()) != before, "a friend's stone stands in the host's land")
+	var after := JSON.stringify(site.field.to_data())
+	tell(m, Vector3.ZERO)
+	m.coop._lay_stone(bea, [at + Vector3(0, 2, 0)])
+	same(JSON.stringify(site.field.to_data()), after, "a far-off stone on the surface is refused")
+	tell(m, at + Vector3(3, 0, 0))
+	m.coop._lay_stone(bea, [m.deep.landing() + Vector3(5, 1, 0)])
+	same(JSON.stringify(site.field.to_data()), after, "a deep stone does not touch the surface")
+	await alone_again(m)
 
 
 func test_a_friends_stone_in_the_deep_is_judged() -> void:

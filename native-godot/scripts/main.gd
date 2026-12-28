@@ -15,7 +15,6 @@ const SYSTEMS: Array[String] = [
 ## to a player who presses the button it is named after; `until` is what does the work meanwhile. The game starts without them and
 ## the log says so once. When a script comes, its row leaves this table: tests/core/test_systems.gd holds both lists to that.
 const NOT_YET := {
-	"earth": {"says": "Earthworks", "path": "res://scripts/dig/earthworks.gd", "ticket": "GB-GODOT-40", "lane": 3},
 	"steed": {"says": "The steed", "path": "res://scripts/hero/steed.gd", "ticket": "GB-GODOT-46", "lane": 2, "until": "hero/hero.gd holds a first one"},
 	"ember magic": {"path": "res://scripts/hero/ember.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd throws it"},
 	"techniques": {"path": "res://scripts/hero/techniques.gd", "ticket": "GB-GODOT-45", "lane": 2, "until": "hero/hero.gd holds the first ones"},
@@ -418,8 +417,8 @@ func _on_action(a: String, down: bool) -> void:
 		var near := _near()
 		if not near.is_empty():
 			near.act.call()
-	elif a == "earth" and player.global_position.y > 100.0:
-		pass # down the shaft the hero lays stone himself (Player.lay_stone); only the surface waits
+	elif a == "earth":
+		pass # the hero lays stone himself, in the deep and on the surface (Player.lay_stone)
 	elif NOT_YET.has(a):
 		hud.say(NOT_YET[a].says + " is not in the native prototype yet.")
 

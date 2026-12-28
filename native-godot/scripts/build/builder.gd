@@ -442,7 +442,7 @@ func _blocked() -> bool:
 
 
 ## Roads, arenas, quest places and where people arrive stay clear, except on the old homestead ground (build-site.ts siteIssue).
-func protected(web: Vector2) -> String:
+static func protected(web: Vector2) -> String:
 	var plot: Dictionary = HomeView.numbers().PLOT
 	if Rect2(plot.x, plot.z, plot.cells * plot.step, plot.cells * plot.step).has_point(web):
 		return ""

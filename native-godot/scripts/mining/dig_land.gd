@@ -11,6 +11,8 @@ var land: LandSite
 var seams: Array[OreSeam] = [] ## the ore that stands on the land. Each hero works their own, as in the web game
 var keep := Callable() ## (place) -> why its ground must stay, or "": what the hero has built stands on it (Builder)
 
+signal laid(where: Vector3) ## our own stone set on the surface, for friends to be told
+
 
 func _init() -> void:
 	super()
@@ -105,6 +107,31 @@ func dig_for_friend(where: Vector3, radius: float, pick_tier: int) -> void:
 	land.field.spare = field.spare
 	if r.changed:
 		dug.emit(r, where)
+
+
+## A stone laid on the surface (GB-GODOT-40): the land's own rock takes it, as the deep's does, but never
+## where the hero's pieces stand, and never in a protected place (Builder.protected: roads, arenas, quest
+## places; the homestead plot itself is the hero's to work). `body` must stay clear.
+func lay_at(where: Vector3, body := AABB()) -> Dictionary:
+	var why := _lay_refusal(where)
+	if why or land == null:
+		return {"changed": false, "cells": {}, "why": why}
+	var r := land.lay_at(where, body)
+	if r.changed:
+		laid.emit(where)
+	return r
+
+
+## A friend's stone on the surface, judged the same way; not told on as ours.
+func lay_for_friend(where: Vector3, body := AABB()) -> Dictionary:
+	if _lay_refusal(where) or land == null:
+		return {"changed": false, "cells": {}}
+	return land.lay_for_friend(where, body)
+
+
+func _lay_refusal(where: Vector3) -> String:
+	var kept: String = keep.call(where) if keep.is_valid() else ""
+	return kept if kept else Builder.protected(Vector2(-where.x, -where.z))
 
 
 ## An ore wall is no rock: it falls at the first blow of a pick that is good enough, and no other leaves a mark on it.

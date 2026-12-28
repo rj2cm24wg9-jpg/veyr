@@ -440,6 +440,16 @@ class ManifestCompareFindings(unittest.TestCase):
         tampered = json.loads(json.dumps(trend))
         tampered["verdicts"][-1] = "NOT-READY"
         self.assertTrue(qc.validate_freeze_trend(tampered))
+        fresh = qc.freeze_trend_check(
+            trend, qc._parse_utc("2026-12-28T04:00:00Z"), 24.0, 24.0)
+        self.assertTrue(fresh["current"])
+        stale = qc.freeze_trend_check(
+            trend, qc._parse_utc("2026-12-30T04:00:00Z"), 24.0, 24.0)
+        self.assertFalse(stale["current"])
+        self.assertIn("historical, not current", stale["flags"][0])
+        with self.assertRaises(ValueError):
+            qc.freeze_trend_check({"schema": "x"},
+                                  qc._parse_utc("2026-12-28T04:00:00Z"))
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

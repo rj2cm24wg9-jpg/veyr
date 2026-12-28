@@ -1491,6 +1491,66 @@ def cmd_freeze_trend(args):
     return 1 if trend["verdicts"][-1] == "NOT-READY" else 0
 
 
+def freeze_trend_check(trend, now, max_age_hours=24.0, max_gap_hours=24.0):
+    """Staleness/gaps over a trend export; malformed rejected.
+
+    A stale verdict is labelled stale, never presented as current.
+    """
+    errors = validate_freeze_trend(trend)
+    if errors:
+        raise ValueError(f"trend rejected: {errors}")
+    stamps = [_parse_utc(trend["steps"][0]["generated_utc"]["old"])] + \
+        [_parse_utc(s["generated_utc"]["new"]) for s in trend["steps"]]
+    if stamps[0].strftime("%Y-%m-%dT%H:%M:%SZ") != trend["from"] or \
+            stamps[-1].strftime("%Y-%m-%dT%H:%M:%SZ") != trend["to"]:
+        raise ValueError("trend from/to disagree with steps: rejected")
+    flags = []
+    age_h = (now - stamps[-1]).total_seconds() / 3600
+    latest = trend["verdicts"][-1]
+    if age_h < 0:
+        flags.append(f"newest packet {trend['to']} is in the future "
+                     f"({-age_h:.2f}h): clock skew, not freshness")
+    elif age_h > max_age_hours:
+        flags.append(f"STALE newest packet {trend['to']} is {age_h:.2f}h old "
+                     f"(threshold {max_age_hours}h); verdict {latest} is "
+                     f"historical, not current")
+    gaps = []
+    for a, b in zip(stamps, stamps[1:]):
+        gap_h = (b - a).total_seconds() / 3600
+        gaps.append(round(gap_h, 3))
+        if gap_h > max_gap_hours:
+            flags.append(f"GAP {a.strftime('%Y-%m-%dT%H:%M:%SZ')} -> "
+                         f"{b.strftime('%Y-%m-%dT%H:%M:%SZ')} is {gap_h:.2f}h "
+                         f"(threshold {max_gap_hours}h)")
+    return {"schema": "veyrmarch-visual-qc-freeze-trend-check/1",
+            "points": trend["points"], "latest": trend["to"],
+            "age_hours": round(age_h, 3), "gaps_hours": gaps,
+            "max_age_hours": max_age_hours, "max_gap_hours": max_gap_hours,
+            "latest_verdict": latest,
+            "current": not flags, "flags": flags, "read_only": True}
+
+
+def cmd_freeze_trend_check(args):
+    try:
+        trend = json.loads(Path(args.export).read_text())
+        now = _parse_utc(args.now) if args.now else datetime.now(timezone.utc)
+        result = freeze_trend_check(trend, now, args.max_age_hours,
+                                    args.max_gap_hours)
+    except (ValueError, json.JSONDecodeError, KeyError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result, indent=1, sort_keys=True))
+    else:
+        print(f"freeze trend {result['points']} packets, latest "
+              f"{result['latest']} age {result['age_hours']}h, gaps "
+              f"{result['gaps_hours']}h, verdict {result['latest_verdict']} "
+              f"({'current' if result['current'] else 'NOT current'})")
+        for f in result["flags"]:
+            print(f"  FLAG {f}")
+    return 1 if result["flags"] else 0
+
+
 def cmd_counts(args):
     result = count_rows(args.old, args.new)
     print(f"counts {result['old_preset']} -> {result['new_preset']} "
@@ -1640,6 +1700,15 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the trend JSON here")
     p.set_defaults(fn=cmd_freeze_trend)
+
+    p = sub.add_parser("freeze-trend-check",
+                       help="staleness/gap check over a trend export")
+    p.add_argument("export")
+    p.add_argument("--max-age-hours", type=float, default=24.0)
+    p.add_argument("--max-gap-hours", type=float, default=24.0)
+    p.add_argument("--now", help="ISO UTC override (tests/replay)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_freeze_trend_check)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

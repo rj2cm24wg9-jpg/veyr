@@ -468,6 +468,14 @@ class ManifestCompareFindings(unittest.TestCase):
         self.assertEqual(qc.validate_freeze_freshness(later), [])
         relabelled = dict(later, current=True, flags=[])
         self.assertTrue(qc.validate_freeze_freshness(relabelled))
+        ledger = qc.freshness_history_append(None, now_fresh)
+        ledger = qc.freshness_history_append(ledger, later)
+        trend = qc.freshness_history_trend(ledger)
+        self.assertEqual(trend["points"], 2)
+        self.assertTrue(any(f.startswith("REGRESSION")
+                            for f in trend["flags"]))
+        with self.assertRaises(ValueError):
+            qc.freshness_history_append(ledger, now_fresh)
 
     def test_parse_counts(self):
         log = ("1_hearthfen, balanced: seen 412 draw calls 890123 triangles, "

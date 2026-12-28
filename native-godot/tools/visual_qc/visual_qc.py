@@ -1621,7 +1621,8 @@ def freeze_check_freshness(export, now, max_age_hours=24.0):
         flags.append("export itself was already not current when checked: "
                      + "; ".join(export["flags"]))
     return {"schema": "veyrmarch-visual-qc-freeze-check-freshness/1",
-            "latest": export["latest"], "checked_utc": export["checked_utc"],
+            "latest": export["latest"],
+            "checked_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "age_hours": round(age_h, 3), "max_age_hours": max_age_hours,
             "latest_verdict": export["latest_verdict"],
             "current": not flags, "flags": flags, "read_only": True}
@@ -1683,6 +1684,75 @@ def cmd_freeze_check_freshness(args):
         for f in result["flags"]:
             print(f"  FLAG {f}")
     return 1 if result["flags"] else 0
+
+
+def freshness_history_append(ledger, export):
+    """Append-only: validated exports, checked_utc strictly increasing."""
+    errors = validate_freeze_freshness(export)
+    if errors:
+        raise ValueError(f"export rejected: {errors}")
+    entries = ledger.get("entries", []) if ledger else []
+    if entries and export["checked_utc"] <= entries[-1]["checked_utc"]:
+        raise ValueError("duplicate/out-of-order checked_utc refused")
+    return {"schema": "veyrmarch-visual-qc-freeze-freshness-history/1",
+            "entries": entries + [export], "read_only": True}
+
+
+def freshness_history_trend(ledger, max_gap_hours=24.0):
+    entries = (ledger or {}).get("entries", [])
+    if ledger.get("schema") != \
+            "veyrmarch-visual-qc-freeze-freshness-history/1" or not entries:
+        raise ValueError("ledger rejected: schema/entries")
+    for e in entries:
+        errors = validate_freeze_freshness(e)
+        if errors:
+            raise ValueError(f"entry rejected: {errors}")
+    stamps = [_parse_utc(e["checked_utc"]) for e in entries]
+    if stamps != sorted(stamps) or len(set(stamps)) != len(stamps):
+        raise ValueError("ledger duplicate/out-of-order refused")
+    flags = []
+    for a, b in zip(entries, entries[1:]):
+        gap_h = (_parse_utc(b["checked_utc"]) -
+                 _parse_utc(a["checked_utc"])).total_seconds() / 3600
+        if gap_h > max_gap_hours:
+            flags.append(f"GAP {a['checked_utc']} -> {b['checked_utc']} "
+                         f"is {gap_h:.2f}h (threshold {max_gap_hours}h)")
+        if a["current"] and not b["current"]:
+            flags.append(f"REGRESSION current -> not current at "
+                         f"{b['checked_utc']}: {'; '.join(b['flags'])}")
+    return {"schema": "veyrmarch-visual-qc-freeze-freshness-trend/1",
+            "points": len(entries),
+            "verdicts": [e["latest_verdict"] for e in entries],
+            "current": [e["current"] for e in entries],
+            "ages_hours": [e["age_hours"] for e in entries],
+            "flags": flags, "read_only": True}
+
+
+def cmd_freshness_history(args):
+    ledger_path = Path(args.ledger)
+    ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() \
+        else None
+    try:
+        if args.action == "append":
+            export = json.loads(Path(args.export).read_text())
+            ledger = freshness_history_append(ledger, export)
+            ledger_path.write_text(json.dumps(ledger, indent=1,
+                                              sort_keys=True) + "\n")
+            print(f"appended; {len(ledger['entries'])} entries")
+            return 0
+        trend = freshness_history_trend(ledger, args.max_gap_hours)
+    except (ValueError, json.JSONDecodeError, KeyError) as exc:
+        print(f"REJECTED {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(trend, indent=1, sort_keys=True))
+    else:
+        print(f"freshness history {trend['points']} points, verdicts "
+              f"{' -> '.join(trend['verdicts'])}, current "
+              f"{trend['current']}, ages {trend['ages_hours']}h")
+        for f in trend["flags"]:
+            print(f"  FLAG {f}")
+    return 1 if trend["flags"] else 0
 
 
 def cmd_counts(args):
@@ -1853,6 +1923,17 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--out", help="write the freshness JSON here")
     p.set_defaults(fn=cmd_freeze_check_freshness)
+
+    p = sub.add_parser("freshness-history",
+                       help="append/trend freshness exports")
+    p.add_argument("action", choices=["append", "trend"])
+    p.add_argument("export", nargs="?")
+    p.add_argument("--ledger",
+                   default=str(HERE / "baselines" /
+                               "freeze-freshness-history.json"))
+    p.add_argument("--max-gap-hours", type=float, default=24.0)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_freshness_history)
 
     args = ap.parse_args(argv)
     if args.cmd == "list":

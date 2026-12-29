@@ -19,6 +19,10 @@ var _sky_paint: ProceduralSkyMaterial
 ## count was kept: it is never shown and never guessed at.
 const HOUR_SECONDS := 90.0
 const TITLE_HOUR := 8.2 ## the light the title stands in, whatever the world's hour (updateLighting)
+const MOON_MONTH := 8 ## nights from one full moon to the next (web engine/sky-phase.ts)
+## Where the moon's key light hangs (web look/daylight.ts MOON_KEY, the drawn moon's bearing but
+## higher, over the trees), turned half round with the village as every web position here is.
+const MOON_KEY := Vector3(-0.166, 0.67, -0.735)
 var hour := 6.6
 var day := 1 ## the world's day, as the web realm keeps it; 0 where an older journey never kept one
 var _lit := -1.0 ## the hour the light is showing: the title's, while the title stands
@@ -105,22 +109,61 @@ func _look(h: float) -> void:
 	var b: Dictionary = keys[i + 1]
 	var t := clampf((h - float(a.h)) / (float(b.h) - float(a.h)), 0.0, 1.0)
 	_lit = h
+	# After dark the key light is the moon (web look/daylight.ts keyShare, engine/sky-phase.ts
+	# moonPhase/moonlight): the sun's share dies as it sets, the moon's comes once that is gone, so
+	# the change of hands happens while neither shines and nothing pops. The phase follows the
+	# world's day — a new world's first night is full, an older journey with no day kept reads as
+	# the web solo game reads its missing day, 0 — and a new moon leaves the lamps to do the work
+	# while a full one is a little brighter than the old fixed night. By day both factors are 1.
+	var el_deg := lerpf(float(a.el), float(b.el), t)
+	var share := key_share(el_deg)
+	var moon := moonlight(moon_phase(day, h).lit, 1.0 - clampf((el_deg + 4.0) / 14.0, 0.0, 1.0))
 	_sun.light_color = _key_colour(a, b, "sun", t)
-	_sun.light_energy = lerpf(float(a.si), float(b.si), t)
+	_sun.light_energy = lerpf(float(a.si), float(b.si), t) * share.k * moon.key
 	_env.ambient_light_color = _key_colour(a, b, "hs", t)
-	_env.ambient_light_energy = lerpf(float(a.hi), float(b.hi), t)
+	_env.ambient_light_energy = lerpf(float(a.hi), float(b.hi), t) * moon.fill
 	_sky_paint.sky_top_color = _key_colour(a, b, "zen", t)
 	_sky_paint.sky_horizon_color = _key_colour(a, b, "hor", t)
 	_sky_paint.ground_horizon_color = _key_colour(a, b, "hor", t)
 	_env.fog_light_color = _key_colour(a, b, "fog", t)
 	_env.tonemap_exposure = lerpf(float(a.ex), float(b.ex), t) * Settings.part("brightness")
-	# where the web sun stands at this hour: azimuth round the day, elevation from the keys
-	var el := deg_to_rad(lerpf(float(a.el), float(b.el), t))
+	# where the web sun stands at this hour: azimuth round the day, elevation from the keys; after
+	# dark the same light stands where the moon hangs instead of under the ground, so moonlight
+	# reaches what faces up. In the deep the sun stays put out either way.
+	var el := deg_to_rad(el_deg)
 	var azi := ((h - 6.0) / 14.0) * PI
-	var toward_sun := Vector3(cos(azi) * cos(el), sin(el), -sin(azi) * cos(el) - 0.25).normalized()
+	var toward := MOON_KEY.normalized() if share.moon else Vector3(cos(azi) * cos(el), sin(el), -sin(azi) * cos(el) - 0.25).normalized()
 	_sun.visible = not sun_out
 	if is_inside_tree():
-		_sun.look_at_from_position(Vector3.ZERO, -toward_sun)
+		_sun.look_at_from_position(Vector3.ZERO, -toward)
+
+
+## Shares of the key light at a sun `el` degrees high (web look/daylight.ts keyShare).
+static func key_share(el: float) -> Dictionary:
+	if el > -3.5:
+		return {"moon": false, "k": _ramp(el, -3.5, 1.5)}
+	return {"moon": true, "k": 1.0 - _ramp(el, -9.0, -3.5)}
+
+
+## The moon over a world, from its day count and hour (web engine/sky-phase.ts moonPhase): a night
+## runs noon to noon, so the shape never changes at midnight. `lit` is the share of the face lit.
+static func moon_phase(on_day: int, h: float) -> Dictionary:
+	var night := on_day + (1 if h >= 12.0 else 0)
+	var age := ((night + 2) % MOON_MONTH + MOON_MONTH) % MOON_MONTH
+	var angle := float(age) / MOON_MONTH * TAU
+	return {"angle": angle, "lit": (1.0 - cos(angle)) / 2.0}
+
+
+## What the moon does to the night's own light (web engine/sky-phase.ts moonlight): factors for the
+## key light and the sky fill, both 1 by day.
+static func moonlight(lit: float, night: float) -> Dictionary:
+	var k := _ramp(night, 0.6, 1.0)
+	return {"key": 1.0 + k * (0.45 + 0.8 * lit - 1.0), "fill": 1.0 + k * (0.8 + 0.25 * lit - 1.0)}
+
+
+static func _ramp(x: float, a: float, b: float) -> float:
+	var t := clampf((x - a) / (b - a), 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
 
 
 func _key_colour(a: Dictionary, b: Dictionary, field: String, t: float) -> Color:

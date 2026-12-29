@@ -117,7 +117,7 @@ func test_the_road_is_night_and_waking_is_morning() -> void:
 	m.start_cold_open()
 	await frames(3)
 	near(light.hour, 23.5, 0.05, "the road stands at half past eleven, as the web game cuts its clock")
-	near(light._sun.light_energy, 0.069, 0.01, "the day keys' faint night sun, eased between 20.6 and 24")
+	near(light._sun.light_energy, 0.069 * 1.25, 0.01, "the first night's full moon on the day keys' faint night light, eased between 20.6 and 24")
 	check(light._sky_paint.sky_top_color != dusk_sky and light._sky_paint.sky_top_color.get_luminance() < 0.1, "and the sky has gone dark with it")
 	check(m.player.camera.environment == null, "the night road keeps the world's sky, not the deep's gloom")
 	near(light._env.tonemap_exposure, 0.578 * Settings.part("brightness"), 0.01, "the night keys' own exposure")
@@ -132,6 +132,50 @@ func test_the_road_is_night_and_waking_is_morning() -> void:
 	near(light._sun.light_energy, 2.336, 0.01, "the web day keys' strength at 7.5, eased between 6.2 and 7.6")
 	check(light._sky_paint.sky_top_color != dusk_sky, "and the sky has gone pale with it")
 	check(light._sun.rotation_degrees.x < -10.0 and light._sun.rotation_degrees.x > -20.0, "a morning sun, up but not high")
+	await stop(m)
+
+
+func test_after_dark_the_key_light_is_the_moon() -> void:
+	# the web rule whole (look/daylight.ts keyShare, engine/sky-phase.ts moonPhase/moonlight)
+	same(PaintedDusk.key_share(20.0), {"moon": false, "k": 1.0}, "by day the key light is the sun's")
+	same(PaintedDusk.key_share(-20.0), {"moon": true, "k": 1.0}, "after dark it is the moon's")
+	var was := PaintedDusk.key_share(-4.0)
+	for i in 81:
+		var now := PaintedDusk.key_share(-4.0 + i * 0.1)
+		if now.moon != was.moon:
+			check(now.k < 0.01 and was.k < 0.01, "the change of hands happens while neither shines")
+		was = now
+	near(PaintedDusk.moon_phase(1, 20.0).lit, 1.0, 0.001, "a new world's first night is full")
+	same(PaintedDusk.moon_phase(1, 23.9), PaintedDusk.moon_phase(2, 0.1), "and the shape holds through midnight")
+	var month: Array = []
+	for i in PaintedDusk.MOON_MONTH:
+		month.append(PaintedDusk.moon_phase(1 + i, 20.0).lit)
+	check(month[1] < month[0] and month[-1] > month[-2], "it wanes after full and waxes back")
+	same(PaintedDusk.moon_phase(1 + PaintedDusk.MOON_MONTH, 20.0), PaintedDusk.moon_phase(1, 20.0), "and the month comes round")
+	same(PaintedDusk.moonlight(0.0, 0.0), {"key": 1.0, "fill": 1.0}, "by day the moon leaves the light alone")
+	var dark := PaintedDusk.moonlight(0.0, 1.0)
+	var full := PaintedDusk.moonlight(1.0, 1.0)
+	check(dark.key < 1.0 and full.key > 1.0 and dark.fill < full.fill, "a new moon dims the night, a full one lifts it")
+	# and in the running game: midnight on the first night, the light stands over the trees
+	var m := await start()
+	var light := m.world.get_node("PaintedDusk") as PaintedDusk
+	light.day = 2 # midnight after the first evening: still the first night, still full
+	light.set_hour(0.0)
+	near(light._sun.light_energy, 0.06 * 1.25, 0.005, "full moon at midnight on the plain night key")
+	near(light._env.ambient_light_energy, 0.16 * 1.05, 0.005, "and the sky fill lifted with it")
+	check(light._sun.global_transform.basis.z.y > 0.4, "the moonlight comes from above, not under the ground")
+	light.day = 6 # the new moon's midnight
+	light.set_hour(0.0)
+	near(light._sun.light_energy, 0.06 * 0.45, 0.005, "a new moon leaves the lamps to do the work")
+	light.day = 0 # an older journey, no day kept: the web solo game reads its missing day as 0
+	light.set_hour(0.0)
+	near(light._sun.light_energy, 0.06 * 0.85, 0.005, "and no day is guessed at for it")
+	light.set_hour(12.5)
+	near(light._sun.light_energy, 2.6, 0.01, "by day the sun keeps its plain key, moon or none")
+	m._deep_light(true)
+	light.set_hour(0.0)
+	check(not light._sun.visible, "in the deep the moon is put out with the sun")
+	m._deep_light(false)
 	await stop(m)
 
 

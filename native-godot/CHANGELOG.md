@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The moon:** after dark the light over the land is the moon's now — full on a new world's first night, waning and waxing over eight nights, a new moon leaving the lamps to do the work, as the web game keeps it.
+
 - **The night roads:** after dark they are not empty — a warg in the glade, spiders in the deep wood, bats, the dead at the old shrine, some nights a wraith; dawn takes them back, and the bear stands at any hour, as the web game has it.
 
 - **The minimap and the place:** top right in play, a round map that turns with the camera — folk, foes, shrines, friends and your goal within reach — with where you are named under it, over the clock, as the web game keeps them.

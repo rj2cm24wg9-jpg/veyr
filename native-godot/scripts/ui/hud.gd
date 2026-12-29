@@ -48,6 +48,9 @@ var home: Home
 var world_hour := Callable()
 ## The shared world's day (Main.day, only while shared), for the clock's Day N. Unset or 0: time alone.
 var world_day := Callable()
+## What stands round the hero (Main.radar): {place, yaw, pts} for the minimap and the place name under it.
+## Unset: neither is shown, and the clock stands alone as it did.
+var radar := Callable()
 ## The journey the title offers to continue, in words; empty where there is none kept yet.
 var journey := ""
 var journey_kept := false
@@ -115,6 +118,10 @@ var _clock := Label.new()
 var _clock_plate := PanelContainer.new()
 var _clock_minute := -1 ## the minute last written, so the words are not remade every frame
 var _clock_day := -1 ## and the day last written with it
+var _corner := VBoxContainer.new() ## minimap, place and clock, top right as the web game stacks them
+var _minimap := Minimap.new()
+var _place := Label.new()
+var _radar_left := 0.0 ## seconds until the minimap is asked again: four times a second is plenty for blips
 
 
 func _ready() -> void:
@@ -165,16 +172,24 @@ func _ready() -> void:
 	_card.add_theme_stylebox_override("panel", _box(0.5, 0.0, 0, PLATE_SIDE, 3))
 	left.add_child(_card)
 	left.add_child(_worth)
-	# the world clock where the web game keeps it, under its minimap: top right, inside the safe area.
-	# Godot has no minimap yet, so the clock stands there alone; no day count is kept, so none is shown.
+	# the minimap, the place under it and the world clock under that, top right inside the safe area,
+	# as the web game stacks them in its one button
 	_clock.add_theme_font_override("font", Ui.SERIF)
 	_clock.add_theme_font_size_override("font_size", Ui.HUD)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_plate(_clock_plate, _clock)
-	_clock_plate.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_clock_plate.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_clock_plate.visible = false
-	page.add_child(_clock_plate)
+	_place.add_theme_font_override("font", Ui.SERIF)
+	_place.add_theme_font_size_override("font_size", Ui.SMALL)
+	_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_minimap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_corner.add_theme_constant_override("separation", 2)
+	_corner.add_child(_minimap)
+	_corner.add_child(_place)
+	_corner.add_child(_clock_plate)
+	_corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_corner.visible = false
+	page.add_child(_corner)
 	var top := _stack(page, Control.PRESET_CENTER_TOP)
 	for l: Label in [_boss_name, _who]:
 		l.add_theme_font_override("font", Ui.SERIF)
@@ -286,7 +301,7 @@ func _ready() -> void:
 
 
 func _process(dt: float) -> void:
-	_draw_clock()
+	_draw_clock(dt)
 	_mana.visible = player.progress.max_mana() > 0
 	_mana.max_value = maxi(1, player.progress.max_mana())
 	_mana.value = player.mana
@@ -345,12 +360,13 @@ static func clock_label(hour: float, day: float = 0.0) -> String:
 	return "Day %d – %s" % [whole_day, time] if whole_day > 0 else time
 
 
-## The running hour, not the title's morning light: hidden with the rest of the page behind any screen,
-## title and heroes included, and shown in the deep as on the surface, as the web HUD shows it in play.
-func _draw_clock() -> void:
+## The running hour, not the title's morning light, with the minimap and place over it: hidden with the rest
+## of the page behind any screen, title and heroes included, and while a boss's bar stands, as the web game
+## puts its minimap button away then. Shown in the deep as on the surface, as the web HUD shows it in play.
+func _draw_clock(dt: float) -> void:
 	if not world_hour.is_valid():
-		if _clock_plate.visible:
-			_clock_plate.visible = false
+		if _corner.visible:
+			_corner.visible = false
 		return
 	var hour := float(world_hour.call())
 	var day := int(world_day.call()) if world_day.is_valid() else 0
@@ -359,9 +375,19 @@ func _draw_clock() -> void:
 		_clock_minute = minutes
 		_clock_day = day
 		_clock.text = clock_label(hour, day)
-	var shown := screen == ""
-	if _clock_plate.visible != shown: # assigning every frame redraws the plate and its words
-		_clock_plate.visible = shown
+	var shown := screen == "" and not _boss.visible
+	_radar_left -= dt
+	if shown and radar.is_valid() and _radar_left <= 0.0:
+		_radar_left = 0.25
+		var now: Dictionary = radar.call()
+		_minimap.show_radar(now.pts, float(now.yaw))
+		if _place.text != str(now.place): # the words are remade only when the place changes
+			_place.text = str(now.place)
+	if _minimap.visible != radar.is_valid():
+		_minimap.visible = radar.is_valid()
+		_place.visible = radar.is_valid()
+	if _corner.visible != shown: # assigning every frame redraws the plate and its words
+		_corner.visible = shown
 
 
 func _exit_tree() -> void:

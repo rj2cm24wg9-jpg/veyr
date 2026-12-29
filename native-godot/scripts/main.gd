@@ -158,6 +158,7 @@ func _ready() -> void:
 	hud.story = story
 	hud.home = home
 	hud.chart = chart
+	hud.radar = radar
 	player.progress.changed.connect(_objective)
 	player.progress.changed.connect(_note_step)
 	player.bag.changed.connect(_objective)
@@ -1080,6 +1081,83 @@ func chart() -> Dictionary:
 		if f.live():
 			put.call("ally", f.who, f.global_position)
 	return {"zone": ZONE, "survey": p.survey.get(ZONE, ""), "marks": marks}
+
+
+## The minimap's blips and the place under it (web Game.ts radar + regionAt): what stands within 46 m of the
+## hero, in metres right and ahead turned with the camera — shrines, folk, foes, the boss, friends, and the
+## goal clamped to the rim however far it lies. Only what this game truly carries: no portals or glints here yet.
+## In the deep the place is the layer's own name, and only what stands at the hero's own depth is drawn.
+func radar() -> Dictionary:
+	var here := player.global_position
+	var eye := -player.camera.global_basis.z
+	var yaw := atan2(-eye.x, -eye.z) # the camera's bearing in the web game's coordinates, mirrored as chart's are
+	var pts: Array = []
+	var add := func(at: Vector3, kind: String, clamp_rim := false) -> void:
+		if absf(at.y - here.y) > 50.0:
+			return # another depth of the world: the deep under the village, or the village over the deep
+		var dx := -(at.x - here.x)
+		var dz := -(at.z - here.z)
+		var d := Vector2(dx, dz).length()
+		if d > Minimap.RANGE:
+			if not clamp_rim:
+				return
+			d = Minimap.RANGE
+		var rel := atan2(dx, dz) - yaw
+		pts.append([snappedf(sin(rel) * d, 0.1), snappedf(cos(rel) * d, 0.1), kind])
+	if here.y <= 100.0:
+		for sh: Dictionary in GameData.rows("shrines"):
+			if sh.zone == ZONE:
+				add.call(GameData.from_web(float(sh.x), float(sh.z)), "s")
+	var folk: Array = [world.tanic, world.wife]
+	for v: Villager in story.people.values():
+		folk.append(v.global_position)
+	for at: Vector3 in folk:
+		add.call(at, "n")
+	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		if f.alive() and f != boss:
+			var def: Dictionary = GameData.table("foes").get(f.kind, {})
+			add.call(f.global_position, "a" if def.get("flees", false) else "e" if f.kind in ELITES else "m")
+	if is_instance_valid(boss) and boss.alive():
+		add.call(boss.global_position, "b")
+	for f: Friend in coop.friends.values():
+		if f.live():
+			add.call(f.global_position, "f")
+	_point()
+	if hud.goal() != null:
+		add.call(hud.goal(), "o", true)
+	return {"place": place_name(), "yaw": yaw, "pts": pts}
+
+
+## The web game's elite kinds, drawn larger and orange on the radar (Game.ts ELITES).
+const ELITES: Array[String] = ["kennelmaster", "horse", "standard_bearer", "grave_confessor", "witch"]
+
+
+## Where the hero stands, in the web game's words: the region's title from the exported layout, or the deep
+## layer's name down the shaft. Nothing is named that the web game does not name.
+func place_name() -> String:
+	var here := player.global_position
+	if here.y > 100.0:
+		return DeepRock.LAYERS[deep.layer_at(here)].name
+	return region_title(-here.x, -here.z)
+
+
+## The web game's regionAt and REGION_TITLE (world/layout.ts), on the exported layout's own numbers.
+static func region_title(x: float, z: float) -> String:
+	var layout: Dictionary = GameData.table("layout").layout
+	var reg := "forest"
+	if x > float(layout.DUN_X) - 100.0:
+		reg = "nursery" if z > float(layout.DUN.galleryZ1) else "dungeon"
+	elif x > float(layout.GATE.x) + 2.0:
+		reg = "kingdom"
+	elif x > float(layout.RIVER_X) - 10.0:
+		reg = "gate" if x > float(layout.GATE.x) - 14.0 else "bridge"
+	elif Vector2(x - float(layout.VILLAGE.x), z - float(layout.VILLAGE.z)).length() < float(layout.VILLAGE.r) + 4.0:
+		reg = "hearthfen"
+	elif z > 150.0:
+		reg = "castle"
+	elif x > 40.0 and z < 30.0:
+		reg = "bridge"
+	return str(layout.REGION_TITLE[reg][0])
 
 
 ## Which way the arrow points on a map with the web game's east on the right.

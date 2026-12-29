@@ -694,3 +694,31 @@ func test_the_clock_tells_the_worlds_hour() -> void:
 	await frames(3)
 	check(words(m).contains("23:59"), "and back in play")
 	await stop(m)
+
+func test_the_minimap_and_the_place_stand_over_the_clock() -> void:
+	# the web regionAt and REGION_TITLE, on the exported layout: no place named that the web game does not name
+	same(Main.region_title(0.0, 0.0), "Hearthfen", "the village is Hearthfen")
+	same(Main.region_title(0.0, 80.0), "The Giant Forest", "north past the clearing is the Giant Forest")
+	same(Main.region_title(0.0, 160.0), "Cookie's Hill", "the hill is Cookie's")
+	same(Main.region_title(82.0, 0.0), "Broken Kingsbridge", "the river crossing is the Kingsbridge")
+	same(Main.region_title(100.0, 0.0), "The Green Gate", "before the gate is the Green Gate")
+	same(Main.region_title(120.0, 0.0), "The Medieval Kingdom", "past the gate is the kingdom")
+	var m := await start()
+	await frames(20) # the minimap is asked four times a second
+	check(words(m).contains("Hearthfen"), "the place stands under the minimap in play: " + words(m))
+	var now: Dictionary = m.radar()
+	check(now.pts.any(func(p: Array) -> bool: return p[2] == "n"), "folk within 46 m are blips: %s" % [now.pts])
+	check(now.pts.any(func(p: Array) -> bool: return p[2] == "s"), "the Hearthfen shrine is a blip")
+	check(now.pts.all(func(p: Array) -> bool: return Vector2(p[0], p[1]).length() <= Minimap.RANGE + 0.1),
+		"nothing stands past the radar's 46 m rim")
+	m.player.global_position = Vector3(0, m.player.global_position.y, -80) # web (0, 80), mirrored as the chart's are
+	await frames(20)
+	check(words(m).contains("The Giant Forest"), "the place follows the hero: " + words(m))
+	check(not words(m).contains("Hearthfen"), "and the old place is put away")
+	m.show_screen("pause")
+	await frames(3)
+	check(not words(m).contains("The Giant Forest"), "put away behind a screen, with the clock")
+	m.show_screen("")
+	await frames(20)
+	check(words(m).contains("The Giant Forest"), "and back in play")
+	await stop(m)

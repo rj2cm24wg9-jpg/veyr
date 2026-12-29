@@ -37,6 +37,7 @@ var trail := NetTrail.new()
 
 var _def: Dictionary
 var _hit: Dictionary
+var _base_hit: Dictionary ## the one honest blow, restored after a spat web
 var _clock := 0.0
 var _cool := 0.0
 ## Seconds of notice display left (the howl stood still for), and of a howl's frenzy.
@@ -78,6 +79,7 @@ static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") ->
 func _ready() -> void:
 	_def = GameData.foes[kind]
 	_hit = _def.attack
+	_base_hit = _hit
 	max_hp = CombatRules.boss_hp(GameData.bosses[boss_id], 1) if boss_id else int(_def.hp)
 	hp = max_hp
 	radius = _def.radius
@@ -108,7 +110,7 @@ func _ready() -> void:
 	_mark.visible = false
 	add_child(_mark)
 	# a shot blow flies as a thin shaft from the hand to the aimed spot, as the web beam draws it
-	if _hit.get("target", false):
+	if _hit.get("target", false) or not (_def.get("web", {}) as Dictionary).is_empty():
 		_shot = Kit.put(self, Kit.tube(1.0, 1.0, 1.0, 6), Vector3.ZERO, Kit.BONE)
 		_shot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_shot.hide()
@@ -186,6 +188,13 @@ func _physics_process(dt: float) -> void:
 							_strafe *= -1.0
 						go = Vector3(-to.z, 0.0, to.x).normalized() * _strafe \
 							* float(_def.get("speed", _def.run)) * 0.7
+				elif _def.get("trait", "") == "web" and _cool <= 0.0 \
+						and far >= float(_def.web.min) and far <= float(_def.web.range):
+					# it spits web at the spot you stand (web mobs.ts): the tell tracks, then commits,
+					# so stepping off the spot makes it land empty; close in, the bite is its blow
+					_hit = _def.web
+					_enter(TELL)
+					_aim = _aimed()
 				elif far > float(_hit.range) * 0.85:
 					go = _look * float(_def.run) * (1.25 if frenzy_left > 0.0 else 1.0)
 				elif _cool <= 0.0:
@@ -217,7 +226,10 @@ func _physics_process(dt: float) -> void:
 						_strike(hero)
 				if _hit.get("target", false):
 					Fx.ring(_aim, float(_hit.size), Color("c8a0ff"), 0.4)
-					Fx.burst(12, _aim + Vector3.UP * 0.2, 3.0, Color("4a3a5a"), 0.6, 0.3, 1.0)
+					if _hit.name == "web": # pale strands where it lands, as the web game bursts it
+						Fx.burst(10, _aim + Vector3.UP * 0.3, 1.4, Color("e8e8f0"), 0.8, 0.2, 1.0)
+					else:
+						Fx.burst(12, _aim + Vector3.UP * 0.2, 3.0, Color("4a3a5a"), 0.6, 0.3, 1.0)
 			elif _clock >= float(_hit.active):
 				_enter(RECOVER)
 		RECOVER:
@@ -297,8 +309,9 @@ func _pose() -> void:
 		if _shot.visible:
 			var from := Vector3(0.0, float(_def.height) * 0.7, 0.0)
 			var way := to_local(_aim + Vector3.UP * 0.3) - from
+			var thick := 0.08 if _hit.name == "web" else 0.03 # web beam widths, as shipped
 			_shot.transform = Transform3D(
-				Basis(Quaternion(Vector3.UP, way.normalized())).scaled_local(Vector3(0.03, way.length(), 0.03)),
+				Basis(Quaternion(Vector3.UP, way.normalized())).scaled_local(Vector3(thick, way.length(), thick)),
 				from + way * 0.5)
 	_body.rotation.x = 0.35 * minf(1.0, _clock / float(_hit.tell)) if state == TELL else (-0.5 if state == STRIKE else (-0.3 if notice_left > 0.0 else 0.0))
 
@@ -434,6 +447,8 @@ func _enter(s: int) -> void:
 	if s in [IDLE, CHASE]: # a fresh approach may blink again, and no tell is come to by blinking yet
 		blinked = false
 		_blink_rolled = false
+		if not _base_hit.is_empty():
+			_hit = _base_hit
 
 
 func _build() -> void:

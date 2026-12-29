@@ -177,6 +177,10 @@ func _plain() -> void:
 	t.add(1.2, Vector3(50, 0, 0), 0.0)
 	same(t.where(1.21).pos, Vector3(50, 0, 0), "a revival is not a slide across the map")
 	ok(not Coop._floats(PackedFloat32Array([NAN, 0]), 2) and not Coop._floats([0.0, 0.0], 2) and Coop._floats(PackedFloat32Array([1, 2]), 2), "reports are looked at")
+	ok(Coop._foe_report(PackedFloat32Array([0, 0, 0, 0, 0, 0, 1, 1]))
+		and Coop._foe_report(PackedFloat32Array([0, 0, 0, 0, 0, 0, 1, 1, 1]))
+		and not Coop._foe_report(PackedFloat32Array([0, 0, 0, 0, 0, 0, 1])),
+		"a foe's word is heard with or without the blink number")
 
 
 func _play() -> void:

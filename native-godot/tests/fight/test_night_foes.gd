@@ -337,3 +337,47 @@ func test_the_wraith_blinks_to_your_flank() -> void:
 	check("wail" not in heard, "and no wail for this blow: %s" % [heard])
 	Sound.heard.disconnect(listen)
 	await stop(m)
+
+
+func test_the_spider_spits_web_at_the_spot() -> void:
+	var m := await start()
+	var heard: Array[String] = []
+	var listen := func(cue: StringName, _at: Variant) -> void: heard.append(String(cue))
+	Sound.heard.connect(listen)
+	var at: Vector3 = m.player.global_position
+	# within the web attack's shipped reach, it spits instead of closing to bite
+	var spider := m._spawn("spider", at + Vector3(6, 0, 0))
+	spider._cool = 5.0
+	await frames(2) # its sound is joined to it, and it has seen the hero
+	spider.state = SliceFoe.CHASE
+	spider._cool = 0.0
+	heard.clear()
+	await frames(5)
+	same(spider.state, SliceFoe.TELL, "the spider winds up its web at range")
+	same(spider._hit.name, "web", "the web blow itself, from the shipped table")
+	check("chitter" in heard, "and chitters its warning: %s" % [heard])
+	check(Vector2(spider._aim.x - at.x, spider._aim.z - at.z).length() < 1.6,
+		"aimed at the spot the hero stands: %s" % spider._aim)
+	# step aside once the aim has let go, and the web lands empty
+	await frames(20)
+	m.player.global_position = at + Vector3(0, 0, 7)
+	var hp: float = m.player.hp
+	await frames(140)
+	same(m.player.hp, hp, "stepping off the spot, the web misses")
+	same(spider._hit.name, "bite", "and its honest blow is the bite again after")
+	# stand in the spot and it lands for the shipped damage, less whatever armour keeps
+	m.player.global_position = at
+	spider.global_position = at + Vector3(6, 0, 0)
+	spider.state = SliceFoe.CHASE
+	spider._cool = 0.0
+	await frames(90)
+	check(m.player.hp < hp, "standing in the spot, the web lands: %s" % m.player.hp)
+	# close in, there is no web: it bites as any foe does
+	spider.global_position = m.player.global_position + Vector3(2, 0, 0)
+	spider._enter(SliceFoe.CHASE)
+	spider._cool = 0.0
+	await frames(3)
+	same(spider.state, SliceFoe.TELL, "close in, the spider tells its bite")
+	same(spider._hit.name, "bite", "with no web in it")
+	Sound.heard.disconnect(listen)
+	await stop(m)

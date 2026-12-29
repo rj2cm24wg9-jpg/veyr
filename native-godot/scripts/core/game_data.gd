@@ -51,17 +51,17 @@ func _init() -> void:
 		var shipped: Dictionary = table("foes")[slot.kind]
 		var blow: Dictionary = shipped.attacks[0]
 		var reach := 0.0 # the furthest any of its blows can be chosen from (web pickAttack eligibility)
+		var web: Dictionary = {}
 		for a: Dictionary in shipped.attacks:
 			reach = maxf(reach, float(a.range))
+			if a.name == "web":
+				web = _fold_attack(a)
 		foes[slot.kind] = {
 			"hp": shipped.hp, "speed": shipped.speed, "run": shipped.run, "aggro": shipped.aggro,
 			"leash": shipped.leash, "keep": shipped.get("keep", 0), "reach": reach,
 			"radius": shipped.radius, "height": shipped.height, "xp": shipped.xp,
 			"family": shipped.get("family", ""), "trait": shipped.get("trait", ""),
-			"attack": {"name": blow.name, "range": blow.range, "min": blow.get("min", 0),
-				"tell": blow.tell, "active": blow.active, "target": blow.get("target", false),
-				"recover": blow.recover, "half": blow.half, "size": blow.size, "dmg": blow.dmg,
-				"cooldown": blow.cooldown},
+			"attack": _fold_attack(blow), "web": web,
 		}
 	story = table("second_bell")
 	# the shipping buttons, and those only this game has
@@ -77,6 +77,14 @@ func _init() -> void:
 	load_limit = int(rules.rules.LOAD_LIMIT)
 	heal_cap = int(rules.rules.HEAL_CAP)
 	reach = table("world_rules").mining.SEAM_REACH
+
+
+## One shipped blow in the shape SliceFoe fights with, numbers as exported.
+static func _fold_attack(blow: Dictionary) -> Dictionary:
+	return {"name": blow.name, "range": blow.range, "min": blow.get("min", 0),
+		"tell": blow.tell, "active": blow.active, "target": blow.get("target", false),
+		"recover": blow.recover, "half": blow.half, "size": blow.size, "dmg": blow.dmg,
+		"cooldown": blow.cooldown}
 
 
 ## A table keyed by id (or by name). Shared, so read it, never write into it.

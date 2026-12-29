@@ -8,7 +8,7 @@ extends Node
 const HERO_EVERY := 1.0 / 15.0
 const FOES_EVERY := 0.1
 const SUM_EVERY := 5.0
-const FOE_REPORT := 8
+const FOE_REPORT := 9 ## the ninth number is the wraith's blink; an older host's eight are still heard
 ## Slack for what a guest saw a moment late.
 const HIT_SLACK := 3.0
 const DIG_SLACK := 5.0
@@ -682,9 +682,10 @@ func _from_host(what: StringName, data: Variant) -> void:
 				if friends.has(id):
 					(friends[id] as Friend).hear(data[id])
 		&"foes":
-			for n: Variant in _reports(data, FOE_REPORT):
-				if foes.has(n):
-					(foes[n] as SliceFoe).hear(data[n])
+			if data is Dictionary:
+				for n: Variant in data:
+					if foes.has(n) and _foe_report(data[n]):
+						(foes[n] as SliceFoe).hear(data[n])
 		&"look":
 			if _list(data, [TYPE_INT, TYPE_ARRAY]) and friends.has(data[0]) and Friend.can_wear(data[1]):
 				(friends[data[0]] as Friend).wear(data[1])
@@ -868,8 +869,12 @@ static func _list(data: Variant, types: Array) -> bool:
 	return true
 
 
+static func _foe_report(data: Variant) -> bool:
+	return _floats(data, FOE_REPORT) or _floats(data, FOE_REPORT - 1)
+
+
 static func _is_paper(data: Variant) -> bool:
-	return _list(data, [TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_PACKED_FLOAT32_ARRAY]) and _floats(data[3], FOE_REPORT)
+	return _list(data, [TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_PACKED_FLOAT32_ARRAY]) and _foe_report(data[3])
 
 
 ## Downed.lying, from another console.

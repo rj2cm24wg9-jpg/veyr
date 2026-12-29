@@ -277,6 +277,20 @@ func _build() -> void:
 			_mouse()
 		"undead_knight":
 			_knight()
+		"warg", "gravewolf":
+			_hound()
+		"spider", "broodmother":
+			_spider()
+		"bat":
+			_bat()
+		"bear":
+			_bear()
+		"ooze":
+			_ooze()
+		"skel_archer":
+			_archer()
+		"wraith":
+			_wraith()
 		_:
 			_goblin()
 
@@ -289,6 +303,87 @@ func _goblin() -> void:
 		Kit.put(_body, Kit.tube(0.0, 0.07, 0.3, 5), Vector3(s * 0.27, 1.16, 0), skin, Vector3(0, 0, -s * 1.3))
 		Kit.put(_body, Kit.ball(0.035), Vector3(s * 0.08, 1.13, -0.2), Kit.AMBER, Vector3.ZERO, 3.0)
 	Kit.put(_body, Kit.box(Vector3(0.04, 0.06, 0.45)), Vector3(0.3, 0.72, -0.3), Kit.BONE)
+
+
+## The night director's creatures, Kit-built like the other SliceFoes: their web models live only in the
+## web tree, unproven for Godot import/licence, so no coded skin pretends to be them — shape and colour
+## say what stands there, and the tell/strike/recover pose moves it. A warg is the bigger, browner hound;
+## a gravewolf the leaner grey one.
+func _hound() -> void:
+	var coat := Color("5a4632") if kind == "warg" else Color("6e6a72")
+	var big := 1.15 if kind == "warg" else 0.95
+	Kit.put(_body, Kit.ball(0.42 * big), Vector3(0, 0.72 * big, 0.05), coat)
+	Kit.put(_body, Kit.ball(0.24 * big), Vector3(0, 0.92 * big, -0.52 * big), coat)
+	Kit.put(_body, Kit.box(Vector3(0.2, 0.16, 0.34) * big), Vector3(0, 0.84 * big, -0.78 * big), coat)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.tube(0.0, 0.07, 0.24, 5), Vector3(s * 0.13 * big, 1.18 * big, -0.48 * big), coat, Vector3(0, 0, -s * 0.3))
+		Kit.put(_body, Kit.ball(0.035), Vector3(s * 0.1 * big, 0.98 * big, -0.72 * big), Kit.AMBER, Vector3.ZERO, 3.0)
+		for z: float in [-0.32, 0.38]:
+			Kit.put(_body, Kit.tube(0.06, 0.05, 0.62 * big, 6), Vector3(s * 0.2 * big, 0.31 * big, z * big), coat)
+	Kit.put(_body, Kit.tube(0.02, 0.06, 0.55 * big, 5), Vector3(0, 0.78 * big, 0.62 * big), coat, Vector3(1.1, 0, 0))
+
+
+func _spider() -> void:
+	var big := 1.9 if kind == "broodmother" else 1.0
+	var shell := Color("3a2f3f")
+	Kit.put(_body, Kit.ball(0.42 * big), Vector3(0, 0.5 * big, 0.12 * big), shell)
+	Kit.put(_body, Kit.ball(0.26 * big), Vector3(0, 0.44 * big, -0.38 * big), shell)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.ball(0.04 * big), Vector3(s * 0.1 * big, 0.52 * big, -0.6 * big), Kit.AMBER, Vector3.ZERO, 3.0)
+		for i in 4:
+			var z := (-0.42 + i * 0.28) * big
+			Kit.put(_body, Kit.tube(0.015, 0.035, 0.95 * big, 5), Vector3(s * 0.55 * big, 0.34 * big, z), shell,
+				Vector3(0, s * (0.5 - i * 0.33), s * 1.05))
+
+
+func _bat() -> void:
+	var coat := Color("4a3a4a")
+	Kit.put(_body, Kit.ball(0.26), Vector3(0, 1.25, 0), coat)
+	Kit.put(_body, Kit.ball(0.17), Vector3(0, 1.48, -0.18), coat)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.tube(0.0, 0.06, 0.3, 5), Vector3(s * 0.1, 1.72, -0.16), coat, Vector3(0, 0, -s * 0.35))
+		Kit.put(_body, Kit.ball(0.03), Vector3(s * 0.07, 1.52, -0.33), Kit.AMBER, Vector3.ZERO, 3.0)
+		Kit.put(_body, Kit.box(Vector3(0.85, 0.03, 0.42)), Vector3(s * 0.62, 1.38, 0.05), coat, Vector3(0, s * 0.25, s * 0.3))
+
+
+func _bear() -> void:
+	var coat := Color("4f3b2a")
+	Kit.put(_body, Kit.ball(0.72), Vector3(0, 0.95, 0.08), coat)
+	Kit.put(_body, Kit.ball(0.36), Vector3(0, 1.28, -0.72), coat)
+	Kit.put(_body, Kit.box(Vector3(0.34, 0.26, 0.36)), Vector3(0, 1.16, -1.02), coat)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.ball(0.11), Vector3(s * 0.24, 1.6, -0.66), coat)
+		Kit.put(_body, Kit.ball(0.04), Vector3(s * 0.14, 1.36, -1.02), Kit.AMBER, Vector3.ZERO, 3.0)
+		for z: float in [-0.42, 0.52]:
+			Kit.put(_body, Kit.tube(0.13, 0.11, 0.78, 7), Vector3(s * 0.36, 0.39, z), coat)
+
+
+func _ooze() -> void:
+	var jelly := Color("5d7a4e")
+	Kit.put(_body, Kit.ball(0.62), Vector3(0, 0.52, 0), jelly)
+	Kit.put(_body, Kit.ball(0.4), Vector3(0.18, 0.95, -0.1), jelly)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.ball(0.05), Vector3(s * 0.16, 0.72, -0.55), Kit.AMBER, Vector3.ZERO, 3.0)
+
+
+## The dead archer of the old shrine: bone under a soot hood, a bow in hand.
+func _archer() -> void:
+	Kit.put(_body, Kit.tube(0.2, 0.34, 0.95, 8), Vector3(0, 0.72, 0), Kit.SOOT)
+	Kit.put(_body, Kit.ball(0.19), Vector3(0, 1.42, 0), Kit.BONE)
+	Kit.put(_body, Kit.tube(0.05, 0.3, 0.42, 8), Vector3(0, 1.62, 0.04), Kit.SOOT)
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.tube(0.06, 0.05, 0.66, 6), Vector3(s * 0.3, 1.05, -0.12), Kit.BONE, Vector3(0.7, 0, s * 0.4))
+		Kit.put(_body, Kit.ball(0.035), Vector3(s * 0.07, 1.46, -0.17), Kit.AMBER, Vector3.ZERO, 3.0)
+	Kit.put(_body, Kit.tube(0.02, 0.02, 1.05, 5), Vector3(0.42, 1.05, -0.3), Kit.TIMBER, Vector3(0, 0, 0.25))
+
+
+## A wraith: a tattered soot shroud with no feet under it, and a pale face.
+func _wraith() -> void:
+	Kit.put(_body, Kit.tube(0.24, 0.52, 1.55, 9), Vector3(0, 0.95, 0), Kit.SOOT)
+	Kit.put(_body, Kit.ball(0.2), Vector3(0, 1.78, -0.04), Color("cfc8d8"))
+	for s: float in [-1.0, 1.0]:
+		Kit.put(_body, Kit.tube(0.05, 0.1, 0.85, 6), Vector3(s * 0.42, 1.15, -0.18), Kit.SOOT, Vector3(0.6, 0, s * 0.55))
+		Kit.put(_body, Kit.ball(0.04), Vector3(s * 0.08, 1.82, -0.22), Kit.AMBER, Vector3.ZERO, 4.0)
 
 
 ## The deathless knight of the cold open: tall, soot armour, bone helm, a great blade. Kit-built like the

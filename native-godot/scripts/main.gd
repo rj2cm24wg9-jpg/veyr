@@ -82,6 +82,11 @@ var _coach_clock := 0.0 ## seconds this sitting, for the first-fight coach's gap
 var _kept_journey := false ## a print of the quests, story and bosses behind us: when it changes there is something new to keep
 var _cold: SliceFoe ## the deathless knight, while the cold open stands; null the rest of the journey
 var _cold_t := 0.0
+## The night director's foes standing now, by slot key (data/night_spawns.json), and when each slot's
+## foe last died: a killed slot rests before it wakes again, as the web director has it.
+var _night_foes: Dictionary = {}
+var _night_died: Dictionary = {}
+var _night_t := 0.0 ## seconds until the director is asked again: once a second, as the web game asks
 var _cold_from := Vector3.ZERO
 var _fade := Fade.new() ## eyes shut and open again, as the web game's fadeThen; the cold open comes and goes behind it
 ## The world's hour (PaintedDusk holds it): 6.6 for a new game, cut to 23.5 and 7.5 by the cold open,
@@ -491,6 +496,7 @@ func _deep_light(on: bool) -> void:
 
 func _process(dt: float) -> void:
 	_run_clock(dt)
+	_tend_night(dt)
 	_coach_clock += dt
 	if _cold:
 		_cold_t += dt
@@ -888,6 +894,8 @@ func _call_boss() -> void:
 
 ## Everyone who can be fought, in their places.
 func _call_foes() -> void:
+	_night_foes.clear() # the director wakes its own again from the hour and the hero's place
+	_night_died.clear()
 	for f: SliceFoe in get_tree().get_nodes_in_group("foes"):
 		coop.forget(f)
 		f.remove_from_group("foes")
@@ -895,6 +903,54 @@ func _call_foes() -> void:
 	for at in world.foe_spots:
 		_spawn("goblin", at)
 	_call_boss()
+
+
+## The night director (ticket 42): after dusk the roads of Hearthfen's land are not empty — a warg in the
+## glade, spiders in the deep wood, bats, the dead at the old shrine, some nights a wraith; the bear
+## stands at any hour. Asked once a second, as the web game asks its director; only the land that stands
+## here is tended (the other lands' slots wait for their lands, as the web game waits for a built zone).
+## Whoever's world it is runs it: a guest sees them as the host's foes, judged and told like the goblins —
+## Godot has no realm seed to wait for, so the web game's shared-realm hold does not apply here.
+func _tend_night(dt: float) -> void:
+	if coop.visiting or _cold or hud.screen in ["title", "heroes"] or player.global_position.y > 100.0:
+		return # a guest's host tends it; the title, the Kingsroad and the deep are not the night roads
+	_night_t -= dt
+	if _night_t > 0.0:
+		return
+	_night_t = 1.0
+	var now := Time.get_ticks_msec() / 1000.0
+	for key: String in _night_foes.keys():
+		if not is_instance_valid(_night_foes[key]):
+			_night_foes.erase(key)
+	var active := {}
+	var lost_at := float(GameData.table("night").director.LOST_AT)
+	for key: String in _night_foes:
+		var f: SliceFoe = _night_foes[key]
+		if f.alive():
+			active[key] = f.state != SliceFoe.IDLE \
+				and f.global_position.distance_to(player.global_position) < lost_at
+	var here := player.global_position
+	var night := NightDirector.night_of(day, hour)
+	var plan := NightDirector.plan(GameData.rows("night_spawns"), hour, ZONE,
+		Vector2(-here.x, -here.z), now, active, _night_died,
+		func(group: String) -> float: return NightDirector.roll(night, group))
+	for key: String in plan.rest:
+		_rest_night(key)
+	for slot: Dictionary in plan.wake:
+		if not _night_foes.has(slot.key):
+			var at := GameData.from_web(slot.x, slot.z)
+			at.y = maxf(0.0, world.wilds.shape.height(at.x, at.z))
+			world.wilds.make_solid(at) # the ground is there when it stands, however far from the hero
+			_night_foes[slot.key] = _spawn(slot.kind, at)
+
+
+## A night foe taken back: dawn, or the hero gone far. Nobody is paid for it, and friends are told it
+## is gone, as with any foe taken away.
+func _rest_night(key: String) -> void:
+	var f: SliceFoe = _night_foes.get(key)
+	_night_foes.erase(key)
+	if is_instance_valid(f):
+		_send_away(f)
 
 
 ## A first-fight lesson, said once on the HUD line (Progress.note_coach decides whether).
@@ -907,6 +963,11 @@ func _coach(event: String) -> void:
 
 
 func _on_fell(f: SliceFoe) -> void:
+	for key: String in _night_foes:
+		if _night_foes[key] == f: # a night slot remembers when its foe died, and rests before it wakes again
+			_night_died[key] = Time.get_ticks_msec() / 1000.0
+			_night_foes.erase(key)
+			break
 	if f.boss_id == "" and f.kind == "called":
 		return
 	_coach("kill")

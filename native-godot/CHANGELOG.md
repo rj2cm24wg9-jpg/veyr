@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The night roads:** after dark they are not empty — a warg in the glade, spiders in the deep wood, bats, the dead at the old shrine, some nights a wraith; dawn takes them back, and the bear stands at any hour, as the web game has it.
+
 - **The minimap and the place:** top right in play, a round map that turns with the camera — folk, foes, shrines, friends and your goal within reach — with where you are named under it, over the clock, as the web game keeps them.
 
 - **The days are counted:** the world's day turns with its clock — counted at midnight and at an evening slept through, kept in your save, and shown on the clock when friends share the world, as the web game shows it.

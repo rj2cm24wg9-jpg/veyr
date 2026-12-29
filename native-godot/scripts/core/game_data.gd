@@ -42,6 +42,21 @@ func _init() -> void:
 	# a boss's own goblins: the same foe, and nobody is paid for them (web/src/game/play/mobs.ts summoned)
 	foes.called = (foes.goblin as Dictionary).duplicate()
 	foes.called.xp = 0
+	# the night director's kinds (data/night_spawns.json), folded from the web foe table itself so their
+	# numbers cannot drift: hp, run, aggro, leash, radius, height and xp as shipped, and the first of
+	# their blows as the one honest blow SliceFoe fights with (the rest of their moves are foe_tricks')
+	for slot: Dictionary in rows("night_spawns"):
+		if foes.has(slot.kind):
+			continue
+		var shipped: Dictionary = table("foes")[slot.kind]
+		var blow: Dictionary = shipped.attacks[0]
+		foes[slot.kind] = {
+			"hp": shipped.hp, "run": shipped.run, "aggro": shipped.aggro, "leash": shipped.leash,
+			"radius": shipped.radius, "height": shipped.height, "xp": shipped.xp,
+			"attack": {"name": blow.name, "range": blow.range, "tell": blow.tell, "active": blow.active,
+				"recover": blow.recover, "half": blow.half, "size": blow.size, "dmg": blow.dmg,
+				"cooldown": blow.cooldown},
+		}
 	story = table("second_bell")
 	# the shipping buttons, and those only this game has
 	pad = table("pad_actions").duplicate()

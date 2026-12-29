@@ -14,6 +14,11 @@ enum { IDLE, CHASE, TELL, STRIKE, RECOVER, DEAD }
 const NOTICE_T := 1.1
 const HOWL_RANGE := 20.0
 const FRENZY_T := 8.0
+## The wraith's blink (web mobs.ts NIGHT-01): chosen for a blow from beyond this, it may fade out and
+## come back at your flank this far off, and the tell still runs in full after it.
+const BLINK_FAR := 2.5
+const BLINK_CHANCE := 0.6
+const BLINK_AT := 2.6
 
 var kind := "goblin"
 var boss_id := ""
@@ -37,6 +42,10 @@ var _cool := 0.0
 ## Seconds of notice display left (the howl stood still for), and of a howl's frenzy.
 var notice_left := 0.0
 var frenzy_left := 0.0
+## This tell was come to by blinking: the wail is FoeSound's, and the host tells a guest so its
+## puppet snaps to the flank and wails there too, never sliding across the ground between.
+var blinked := false
+var _blink_rolled := false
 var _landed := false
 var _post := Vector3.ZERO
 var _look := Vector3.FORWARD
@@ -151,7 +160,18 @@ func _physics_process(dt: float) -> void:
 			else:
 				_look = to.normalized() if far > 0.05 else _look
 				var keep := float(_def.get("keep", 0.0))
-				if keep > 0.0:
+				if _def.get("trait", "") == "blink" and not _blink_rolled and _cool <= 0.0 \
+						and far > BLINK_FAR and far <= float(_def.get("reach", 0.0)):
+					# chosen for a blow from beyond arm's length (web mobs.ts): once a blow cycle it
+					# may blink to your flank instead of closing, and the tell runs in full after it
+					_blink_rolled = true
+					if randf() < BLINK_CHANCE:
+						_blink()
+						_enter(TELL)
+						_aim = _aimed()
+					else:
+						go = _look * float(_def.run)
+				elif keep > 0.0:
 					# a keeper holds its range (web mobs.ts): the archer looses from where it stands,
 					# the bat circles at its distance; pressed, either steps back, and far off it closes
 					if _cool <= 0.0 and far <= float(_hit.range) and far >= float(_hit.get("min", 0.0)):
@@ -229,6 +249,24 @@ func _notice() -> void:
 		if o.state == IDLE:
 			o._enter(CHASE)
 			o._cool = 0.6 + randf() * 0.8
+
+
+## Fade out and come back at the target's flank (web mobs.ts blink): a turn of the compass to one
+## side or the other of where it stood, at BLINK_AT, facing the target, dust where it left and where
+## it lands. The web game asks whether the landing is blocked; no such asking stands here, so it
+## lands at the target's own height beside them. The wail is FoeSound's, from `blinked`.
+func _blink() -> void:
+	Fx.burst(18, global_position + Vector3.UP, 2.0, Color("5a6890"), 0.9, 0.25, 1.0)
+	var side := -1.0 if randf() < 0.5 else 1.0
+	var from := global_position - target.global_position
+	var a := atan2(from.x, from.z) + side * (1.2 + randf() * 0.6)
+	var at := target.global_position + Vector3(sin(a), 0.0, cos(a)) * BLINK_AT
+	at.y = target.global_position.y
+	global_position = at
+	_look = (target.global_position - at).normalized()
+	rotation.y = atan2(-_look.x, -_look.z)
+	blinked = true
+	Fx.burst(18, at + Vector3.UP, 2.0, Color("9fb8ff"), 0.9, 0.25, 1.0)
 
 
 ## The spot a shot blow is aimed at: where the target stands, never beyond the blow's reach.
@@ -325,6 +363,12 @@ func meet(heroes: Array[Node3D]) -> void:
 func hear(r: PackedFloat32Array) -> void:
 	if state == DEAD:
 		return
+	# an older host tells no blink, and is still heard; a told blink snaps, never slides
+	var told_blink: bool = r.size() > 8 and r[8] > 0.5
+	if told_blink and not blinked:
+		trail.clear()
+		global_position = Vector3(r[0], r[1], r[2])
+	blinked = told_blink
 	if trail.is_empty():
 		global_position = Vector3(r[0], r[1], r[2])
 	trail.add(Time.get_ticks_msec() / 1000.0, Vector3(r[0], r[1], r[2]), r[3])
@@ -336,7 +380,8 @@ func hear(r: PackedFloat32Array) -> void:
 
 func report() -> PackedFloat32Array:
 	var at := global_position
-	return PackedFloat32Array([at.x, at.y, at.z, rotation.y, state, _clock, hp, max_hp])
+	return PackedFloat32Array([at.x, at.y, at.z, rotation.y, state, _clock, hp, max_hp,
+		1.0 if blinked else 0.0])
 
 
 func _follow() -> void:
@@ -386,6 +431,9 @@ func _enter(s: int) -> void:
 	state = s
 	_clock = 0.0
 	_landed = false
+	if s in [IDLE, CHASE]: # a fresh approach may blink again, and no tell is come to by blinking yet
+		blinked = false
+		_blink_rolled = false
 
 
 func _build() -> void:

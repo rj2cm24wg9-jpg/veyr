@@ -119,8 +119,8 @@ func _goblin(at: Vector3, mouth: Vector3) -> void:
 ## A night kind in its own voice (web mobs.ts): it cries what its kind carries when it sees somebody — the warg's
 ## howl is named over it, as the web game names it — and before a blow only where the web game warns: spider and
 ## bat and ooze in their cry, the archer's bowstring drawn, a hound's growl. The bear's one blow here is its swipe,
-## which the web game does not roar for; the wraith wails only when it comes and when it blinks, and blinking is a
-## trick it has not got yet. The archer's arrow twangs; a hound yelps as it falls; the rest fall silent, as there.
+## which the web game does not roar for; the wraith wails only when it comes and when it blinks to your
+## flank. The archer's arrow twangs; a hound yelps as it falls; the rest fall silent, as there.
 func _night(at: Vector3, mouth: Vector3) -> void:
 	var cry: String = GameData.foe(foe.kind).get("cry", "")
 	match foe.state:
@@ -134,6 +134,8 @@ func _night(at: Vector3, mouth: Vector3) -> void:
 				Sound.play(&"draw", mouth)
 			elif foe.kind in ["warg", "gravewolf"]:
 				Sound.play(&"growl", mouth)
+			elif foe.kind == "wraith" and foe.blinked:
+				Sound.cry(cry, mouth) # it blinked to your flank: the wail is the warning
 			elif cry in ["chitter", "screech", "gurgle"]:
 				Sound.cry(cry, mouth)
 		SliceFoe.STRIKE:

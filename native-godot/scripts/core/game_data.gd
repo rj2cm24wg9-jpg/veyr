@@ -50,9 +50,12 @@ func _init() -> void:
 			continue
 		var shipped: Dictionary = table("foes")[slot.kind]
 		var blow: Dictionary = shipped.attacks[0]
+		var reach := 0.0 # the furthest any of its blows can be chosen from (web pickAttack eligibility)
+		for a: Dictionary in shipped.attacks:
+			reach = maxf(reach, float(a.range))
 		foes[slot.kind] = {
 			"hp": shipped.hp, "speed": shipped.speed, "run": shipped.run, "aggro": shipped.aggro,
-			"leash": shipped.leash, "keep": shipped.get("keep", 0),
+			"leash": shipped.leash, "keep": shipped.get("keep", 0), "reach": reach,
 			"radius": shipped.radius, "height": shipped.height, "xp": shipped.xp,
 			"family": shipped.get("family", ""), "trait": shipped.get("trait", ""),
 			"attack": {"name": blow.name, "range": blow.range, "min": blow.get("min", 0),

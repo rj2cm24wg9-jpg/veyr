@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The wraith's blink:** press it from beyond arm's length and it may fade out and come back at your flank, wailing — the tell still runs in full after it, so turn and strike. As the web game has it.
+
 - **The dead archer's volley:** it keeps its range now, steps back when you press it, and looses at the spot you stand — the ground ringed where the arrow will land, so step off it. The bat likewise holds its distance and circles, as the web game has them.
 
 - **The warg's howl:** when it sees you it stands and howls, and every hound within earshot joins the hunt running hot — faster, and quicker to strike — as the web game has it. That stand is your moment to strike first.

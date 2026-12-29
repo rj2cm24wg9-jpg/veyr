@@ -285,3 +285,55 @@ func test_the_archer_keeps_its_range_and_looses_at_the_spot() -> void:
 	var bat_far := bat.global_position.distance_to(m.player.global_position)
 	check(bat_far > 3.0 and bat_far < 6.5, "the bat holds its distance: %s" % bat_far)
 	await stop(m)
+
+
+func test_the_wraith_blinks_to_your_flank() -> void:
+	var m := await start()
+	var heard: Array[String] = []
+	var listen := func(cue: StringName, _at: Variant) -> void: heard.append(String(cue))
+	Sound.heard.connect(listen)
+	# beyond arm's length but within its furthest blow's reach, it may blink instead of closing
+	var wraith := m._spawn("wraith", m.player.global_position + Vector3(10, 0, 0))
+	await frames(2) # its sound is joined to it; too far to blink yet
+	wraith.global_position = m.player.global_position + Vector3(3, 0, 0)
+	wraith.state = SliceFoe.CHASE
+	wraith._cool = 0.0
+	heard.clear()
+	seed(7)
+	await frames(3)
+	same(wraith.state, SliceFoe.TELL, "the wraith blinks straight into its tell, as in the web game")
+	check(wraith.blinked, "and this tell was come to by blinking")
+	var flank := wraith.global_position.distance_to(m.player.global_position)
+	check(flank > 2.2 and flank < 3.0, "landing at your flank, 2.6 m off: %s" % flank)
+	check("wail" in heard, "and wails as it comes: %s" % [heard])
+	# a guest's puppet is told the blink: it snaps to the flank and wails there too, never sliding
+	var puppet := m._spawn("wraith", m.player.global_position + Vector3(10, 0, 0))
+	puppet.puppet = true
+	await frames(2)
+	heard.clear()
+	puppet.hear(wraith.report())
+	check(puppet.blinked, "the host tells a guest the blink")
+	check(puppet.global_position.distance_to(m.player.global_position) < 3.0,
+		"and the puppet stands at the flank at once: %s" % puppet.global_position)
+	await frames(3)
+	check("wail" in heard, "a friend's wraith wails here too: %s" % [heard])
+	puppet.queue_free()
+	# an older host tells no blink, and is still heard
+	var old := wraith.report()
+	old.resize(8)
+	puppet = m._spawn("wraith", m.player.global_position + Vector3(10, 0, 0))
+	puppet.puppet = true
+	puppet.hear(old)
+	check(not puppet.blinked, "an older host's word carries no blink and does not break")
+	puppet.queue_free()
+	# already close, there is no blink: it simply tells, and does not wail for the blow
+	wraith.global_position = m.player.global_position + Vector3(2, 0, 0)
+	wraith._enter(SliceFoe.CHASE)
+	wraith._cool = 0.0
+	heard.clear()
+	await frames(3)
+	same(wraith.state, SliceFoe.TELL, "close in, the wraith tells as any foe does")
+	check(not wraith.blinked, "with no blink in it")
+	check("wail" not in heard, "and no wail for this blow: %s" % [heard])
+	Sound.heard.disconnect(listen)
+	await stop(m)

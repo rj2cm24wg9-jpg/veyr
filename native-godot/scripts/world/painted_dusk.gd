@@ -23,6 +23,8 @@ const MOON_MONTH := 8 ## nights from one full moon to the next (web engine/sky-p
 ## Where the moon's key light hangs (web look/daylight.ts MOON_KEY, the drawn moon's bearing but
 ## higher, over the trees), turned half round with the village as every web position here is.
 const MOON_KEY := Vector3(-0.166, 0.67, -0.735)
+## The fill at blue 1: what the sky's light does to a colour (web look/daylight.ts SKY_FILL).
+const SKY_FILL := Vector3(0.86, 0.97, 1.2)
 var hour := 6.6
 var day := 1 ## the world's day, as the web realm keeps it; 0 where an older journey never kept one
 var _lit := -1.0 ## the hour the light is showing: the title's, while the title stands
@@ -118,15 +120,25 @@ func _look(h: float) -> void:
 	var el_deg := lerpf(float(a.el), float(b.el), t)
 	var share := key_share(el_deg)
 	var moon := moonlight(moon_phase(day, h).lit, 1.0 - clampf((el_deg + 4.0) / 14.0, 0.0, 1.0))
+	# On Balanced and above the sun is given its lead back over the shade and the lens opens to
+	# suit (web look/daylight.ts, quality above Low; Performance is this game's Low, and the deep
+	# keeps its own gloom as a roofed place does). The env share and the violet shade fill have no
+	# counterpart here — the ambient is a colour, not a sky capture, and there is no shade shader —
+	# so those two stay recorded missing rather than folded into the ambient twice.
+	var d := daylight(h) if Settings.preset_name() != "performance" and not sun_out else {"sun": 1.0, "hemi": 1.0, "ev": 0.0, "blue": 0.0}
 	_sun.light_color = _key_colour(a, b, "sun", t)
-	_sun.light_energy = lerpf(float(a.si), float(b.si), t) * share.k * moon.key
-	_env.ambient_light_color = _key_colour(a, b, "hs", t)
-	_env.ambient_light_energy = lerpf(float(a.hi), float(b.hi), t) * moon.fill
+	_sun.light_energy = lerpf(float(a.si), float(b.si), t) * share.k * float(d.sun) * moon.key
+	var fill := _key_colour(a, b, "hs", t)
+	_env.ambient_light_color = fill.lerp(Color(fill.r * SKY_FILL.x, fill.g * SKY_FILL.y, fill.b * SKY_FILL.z), float(d.blue))
+	_env.ambient_light_energy = lerpf(float(a.hi), float(b.hi), t) * float(d.hemi) * moon.fill
 	_sky_paint.sky_top_color = _key_colour(a, b, "zen", t)
 	_sky_paint.sky_horizon_color = _key_colour(a, b, "hor", t)
 	_sky_paint.ground_horizon_color = _key_colour(a, b, "hor", t)
-	_env.fog_light_color = _key_colour(a, b, "fog", t)
-	_env.tonemap_exposure = lerpf(float(a.ex), float(b.ex), t) * Settings.part("brightness")
+	# the haze keeps most of its place in the picture when the lens opens
+	var fog := _key_colour(a, b, "fog", t)
+	var fog_k := pow(2.0, float(d.ev) * -0.35)
+	_env.fog_light_color = Color(fog.r * fog_k, fog.g * fog_k, fog.b * fog_k)
+	_env.tonemap_exposure = lerpf(float(a.ex), float(b.ex), t) * pow(2.0, float(d.ev)) * Settings.part("brightness")
 	# where the web sun stands at this hour: azimuth round the day, elevation from the keys; after
 	# dark the same light stands where the moon hangs instead of under the ground, so moonlight
 	# reaches what faces up. In the deep the sun stays put out either way.
@@ -136,6 +148,23 @@ func _look(h: float) -> void:
 	_sun.visible = not sun_out
 	if is_inside_tree():
 		_sun.look_at_from_position(Vector3.ZERO, -toward)
+
+
+## The Medium-and-above shares at hour `h` (web look/daylight.ts daylight, exported in
+## data/world.json): shares of the plain sun and hemisphere light, stops of exposure over the
+## plain keys, and how much of the sky's blue the fill takes on, eased between the keys.
+static func daylight(h: float) -> Dictionary:
+	var keys: Array = GameData.table("world").daylight
+	var i := 0
+	while i < keys.size() - 2 and float(keys[i + 1].h) <= h:
+		i += 1
+	var a: Dictionary = keys[i]
+	var b: Dictionary = keys[i + 1]
+	var t := clampf((h - float(a.h)) / (float(b.h) - float(a.h)), 0.0, 1.0)
+	var out := {}
+	for k in ["sun", "hemi", "env", "ev", "blue", "fill"]:
+		out[k] = lerpf(float(a[k]), float(b[k]), t)
+	return out
 
 
 ## Shares of the key light at a sun `el` degrees high (web look/daylight.ts keyShare).

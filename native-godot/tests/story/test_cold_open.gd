@@ -110,6 +110,7 @@ func test_b_on_the_kingsroad_skips_to_waking() -> void:
 
 
 func test_the_road_is_night_and_waking_is_morning() -> void:
+	Settings.put("preset", "performance") # the plain keys are Low's, as the web game draws them
 	var m := await start()
 	var light := m.world.get_node("PaintedDusk") as PaintedDusk
 	near(light.hour, 6.6, 0.05, "a new game begins at 6.6, as the web game's does")
@@ -133,6 +134,7 @@ func test_the_road_is_night_and_waking_is_morning() -> void:
 	check(light._sky_paint.sky_top_color != dusk_sky, "and the sky has gone pale with it")
 	check(light._sun.rotation_degrees.x < -10.0 and light._sun.rotation_degrees.x > -20.0, "a morning sun, up but not high")
 	await stop(m)
+	Settings.reset("Picture")
 
 
 func test_after_dark_the_key_light_is_the_moon() -> void:
@@ -157,6 +159,7 @@ func test_after_dark_the_key_light_is_the_moon() -> void:
 	var full := PaintedDusk.moonlight(1.0, 1.0)
 	check(dark.key < 1.0 and full.key > 1.0 and dark.fill < full.fill, "a new moon dims the night, a full one lifts it")
 	# and in the running game: midnight on the first night, the light stands over the trees
+	Settings.put("preset", "performance") # the plain keys are Low's, as the web game draws them
 	var m := await start()
 	var light := m.world.get_node("PaintedDusk") as PaintedDusk
 	light.day = 2 # midnight after the first evening: still the first night, still full
@@ -177,6 +180,39 @@ func test_after_dark_the_key_light_is_the_moon() -> void:
 	check(not light._sun.visible, "in the deep the moon is put out with the sun")
 	m._deep_light(false)
 	await stop(m)
+	Settings.reset("Picture")
+
+
+func test_balanced_and_above_the_sun_keeps_its_lead() -> void:
+	# the web rule whole (look/daylight.ts daylight + SKY_FILL, Game.ts updateLighting above Low)
+	var noon := PaintedDusk.daylight(12.5)
+	near(noon.sun, 1.2, 0.001, "at noon the sun's share is 1.2 of the plain key")
+	near(noon.hemi, 0.4, 0.001, "and the shade is turned down to 0.4")
+	near(noon.ev, 0.75, 0.001, "and the lens opens three quarters of a stop")
+	near(PaintedDusk.daylight(0.0).sun, 30.0, 0.001, "at midnight the moon's key is thirty of the faint night key")
+	near(PaintedDusk.daylight(9.0).ev, 0.75, 0.001, "and the shares ease between the keys, never pop")
+	var m := await start()
+	var light := m.world.get_node("PaintedDusk") as PaintedDusk
+	Settings.put("preset", "performance") # Low: the plain keys whole
+	light.set_hour(12.5)
+	near(light._sun.light_energy, 2.6, 0.01, "on Performance the noon sun is the plain key")
+	near(light._env.tonemap_exposure, 0.97 * Settings.part("brightness"), 0.01, "and the lens stays shut")
+	var plain_fill := light._env.ambient_light_color
+	Settings.put("preset", "balanced")
+	near(light._sun.light_energy, 2.6 * 1.2, 0.01, "on Balanced the sun is given its lead back")
+	near(light._env.ambient_light_energy, 0.85 * 0.4, 0.01, "and the shade is turned down under it")
+	near(light._env.tonemap_exposure, 0.97 * pow(2.0, 0.75) * Settings.part("brightness"), 0.01, "and the lens opens to suit")
+	check(light._env.ambient_light_color.b > plain_fill.b and light._env.ambient_light_color.r < plain_fill.r, "and the fill is taken from the blue of the sky")
+	light.day = 2
+	light.set_hour(0.0)
+	near(light._sun.light_energy, 0.06 * 30.0 * 1.25, 0.01, "after dark the full moon carries the key at its share")
+	near(light._env.ambient_light_energy, 0.16 * 2.4 * 1.05, 0.01, "and the night fill with it")
+	m._deep_light(true)
+	light.set_hour(12.5)
+	near(light._env.tonemap_exposure, 0.97 * Settings.part("brightness"), 0.01, "in the deep the lens stays shut: its own gloom, as a roofed place")
+	m._deep_light(false)
+	await stop(m)
+	Settings.reset("Picture")
 
 
 func test_the_clock_runs_at_the_web_pace() -> void:

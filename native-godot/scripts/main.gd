@@ -377,6 +377,41 @@ func _leave_mine() -> void:
 	hud.say("Back under the sky.", 4.0)
 
 
+## Your bedroll in Hearthfen, where the cold open wakes you (data/hearthfen_anchors.json).
+func bedroll_at() -> Vector3:
+	var bed: Array = GameData.table("hearthfen_anchors").anchors.bed
+	return Vector3(bed[0], bed[1], bed[2])
+
+
+## Rest at the bedroll, as the web game has it: eyes shut behind the fade (a second tap while they
+## shut does nothing), and headless at once, so tests and pictures are never held behind black.
+func _rest_at_bedroll() -> void:
+	if _fade.busy():
+		return
+	if DisplayServer.get_name() == "headless":
+		_wake_rested()
+	else:
+		_fade.then(_wake_rested)
+
+
+## Mended, whatever the hour. The clock is cut only when nobody else is about — past six in the
+## evening or before six in the morning to 6.6, else two hours on — because with friends it
+## belongs to everyone: a guest keeps the host's hour, and a host with friends about does not
+## move it under them. Alone, the new hour is kept in the save with the mending.
+func _wake_rested() -> void:
+	player.hp = player.progress.max_hp()
+	player.stamina = player.progress.max_stamina()
+	player.mana = player.progress.max_mana()
+	player.figure.renew()
+	hud.say("You rest. Mended.", 5.0)
+	if Net.shared():
+		hud.say("Others are about. The world's clock keeps its own time.", 6.0)
+	else:
+		hour = 6.6 if hour > 18.0 or hour < 6.0 else hour + 2.0
+	if saving:
+		save()
+
+
 ## The deep has no sky: the camera's own light goes to the Delve's gloom and the sun is put out, until the hero returns.
 func _deep_light(on: bool) -> void:
 	if _dusk_light():
@@ -614,6 +649,8 @@ func _in_reach(here: Vector3) -> Array[Dictionary]:
 			out.append({"at": deep.landing(), "label": "Climb back up", "act": _leave_mine})
 	elif here.distance_to(mine_mouth()) < 3.5:
 		out.append({"at": mine_mouth(), "label": "Enter the mine", "act": _enter_mine})
+	if here.y <= 100.0 and here.distance_to(bedroll_at()) < 2.0: # the web game's bedroll reach
+		out.append({"at": bedroll_at(), "tall": 0.4, "wide": 1.0, "label": "Rest (your bedroll)", "act": _rest_at_bedroll})
 	for n in world.nodes:
 		if n.left > 0 and here.distance_to(n.global_position) < GATHER_REACH:
 			out.append({"at": n.global_position, "tall": 0.65, "wide": 0.48, "label": n.words(), "act": _gather.bind(n)})

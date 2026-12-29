@@ -71,6 +71,15 @@ func _ready() -> void:
 	places["bram"] = glade
 	_lookout()
 	Still.join(self)
+	# your bedroll, where the cold open wakes you: the homestead bed's own shape, one draw, and
+	# after the joining — its mesh has no index for Still to read, and its colours are its own
+	var bedroll := MeshInstance3D.new()
+	var bed: Array = GameData.table("hearthfen_anchors").anchors.bed
+	bedroll.mesh = HomeView.mesh_of("bed")
+	bedroll.material_override = Kit.brush()
+	bedroll.position = Vector3(bed[0], bed[1], bed[2])
+	bedroll.rotation.y = PI
+	add_child(bedroll)
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.

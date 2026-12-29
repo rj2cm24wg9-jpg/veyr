@@ -88,7 +88,10 @@ func test_only_what_changes_is_drawn_anew() -> void:
 		if c is CanvasItem:
 			c.draw.connect(func() -> void: drawn[c] = drawn.get(c, 0) + 1)
 	await frames(60)
-	same(drawn.size(), 0, "a hero who stands still: nothing")
+	# the one thing that changes while a hero stands still is the clock's minute turning:
+	# its plate and words drawn anew (the words twice: set, then laid out), and nothing else at all
+	check(drawn.keys().all(func(c: CanvasItem) -> bool: return c in [m.hud._clock_plate, m.hud._clock] and drawn[c] <= 2),
+		"a hero who stands still: only the clock's minute, once: %s" % [drawn])
 	var places := {}
 	for i in 60:
 		m.player.face(Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 60.0))

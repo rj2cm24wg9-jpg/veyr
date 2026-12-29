@@ -208,3 +208,67 @@ func test_a_guest_keeps_the_hosts_hour() -> void:
 	m.coop.hear_hour("teatime")
 	same(m.hour, 0.05, "and nonsense is not believed")
 	await stop(m)
+
+
+func test_rest_at_the_bedroll_sleeps_the_night_through() -> void:
+	var m := await start()
+	m.player.global_position = m.bedroll_at() + Vector3(0, 0.1, 1.2)
+	await frames(3)
+	same(m._near().get("label", ""), "Rest (your bedroll)", "X is offered at your bedroll in Hearthfen")
+	m.hour = 23.0
+	m.player.hp = 3.0
+	m.player.stamina = 0.0
+	m.player.mana = 0.0
+	m._near().act.call()
+	near(m.hour, 6.6, 0.001, "past six in the evening, rest sleeps through to 6.6")
+	same(m.player.hp, float(m.player.progress.max_hp()), "mended whole")
+	same(m.player.stamina, float(m.player.progress.max_stamina()), "wind back")
+	same(m.player.mana, float(m.player.progress.max_mana()), "mana back")
+	same(m.hud._line.text, "You rest. Mended.", "and it is said")
+	var light := m.world.get_node("PaintedDusk") as PaintedDusk
+	check(light._sun.visible and light._sky_paint.sky_top_color.get_luminance() > 0.1, "morning light when the eyes open")
+	await frames(3)
+	same(m.hud._clock.text, "06:36", "and the HUD clock tells the new hour")
+	var kept := m.snapshot()
+	var n := await start()
+	n.restore(kept)
+	near(n.hour, 6.6, 0.001, "the slept hour is kept in the save")
+	await stop(n)
+	await stop(m)
+
+
+func test_a_day_rest_is_a_nap_and_early_hours_sleep_to_morning() -> void:
+	var m := await start()
+	m.hour = 10.0
+	m._rest_at_bedroll()
+	near(m.hour, 12.0, 0.001, "by day, rest is two hours on")
+	m.hour = 18.0
+	m._rest_at_bedroll()
+	near(m.hour, 20.0, 0.001, "six in the evening itself is still a nap, as the web rule has it")
+	m.hour = 5.0
+	m._rest_at_bedroll()
+	near(m.hour, 6.6, 0.001, "before six in the morning, rest sleeps to 6.6")
+	await stop(m)
+
+
+func test_rest_with_others_about_mends_but_the_clock_holds() -> void:
+	var m := await start()
+	m.hour = 23.0
+	m.player.hp = 3.0
+	Net.roster = {1: {}, 2: {}} # a friend is in the world with us
+	m._rest_at_bedroll()
+	same(m.player.hp, float(m.player.progress.max_hp()), "still mended whole")
+	near(m.hour, 23.0, 0.001, "but the shared clock is not moved under a friend")
+	same(m.hud._line.text, "Others are about. The world's clock keeps its own time.", "and it is said why")
+	Net.roster = {}
+	await stop(m)
+
+
+func test_a_second_tap_while_the_eyes_shut_does_not_sleep_twice() -> void:
+	var m := await start()
+	m.hour = 23.0
+	m._fade.then(func() -> void: pass) # the eyes are already shutting
+	m._rest_at_bedroll()
+	near(m.hour, 23.0, 0.001, "no second sleep behind the same fade")
+	m._fade.finish()
+	await stop(m)

@@ -343,14 +343,17 @@ static func clock_label(hour: float) -> String:
 ## title and heroes included, and shown in the deep as on the surface, as the web HUD shows it in play.
 func _draw_clock() -> void:
 	if not world_hour.is_valid():
-		_clock_plate.visible = false
+		if _clock_plate.visible:
+			_clock_plate.visible = false
 		return
 	var hour := float(world_hour.call())
 	var minutes := int(floor(fposmod(hour if is_finite(hour) else 0.0, 24.0) * 60.0))
 	if minutes != _clock_minute:
 		_clock_minute = minutes
 		_clock.text = clock_label(hour)
-	_clock_plate.visible = screen == ""
+	var shown := screen == ""
+	if _clock_plate.visible != shown: # assigning every frame redraws the plate and its words
+		_clock_plate.visible = shown
 
 
 func _exit_tree() -> void:

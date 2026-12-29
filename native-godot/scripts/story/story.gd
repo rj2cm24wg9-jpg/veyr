@@ -155,6 +155,13 @@ func place() -> Variant:
 		"kill":
 			return places.ground(QuestPlaces.CAMP)
 		"give":
+			var guide := card() # pickless on Mara's copper: the mark follows the pick card, not the copper
+			if guide.get("stage", "") == "gather":
+				return main.nearest(guide.item)
+			if guide.get("stage", "") == "make":
+				for st: Dictionary in GameData.rows("stations"):
+					if st.zone == "over" and st.kind == "bench":
+						return places.ground(Vector2(st.x, st.z))
 			var n := QuestBook.count(p, main.player.bag, p.follow)
 			if n[0] >= n[1]:
 				return people[s.npc].global_position

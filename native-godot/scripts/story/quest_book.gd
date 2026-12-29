@@ -138,6 +138,24 @@ static func card(p: Progress, bag: Inventory, id: String) -> Dictionary:
 	if s.is_empty():
 		return {}
 	var at := _s(p, id)
+	# Mara's copper taken with no pick to break it (web lost-path.ts copperLine + copper-loop.ts): the card
+	# leads to a stone pick first — gather what it takes, then the bench — and only then to the copper.
+	if id == "q_mara" and s.k == "give" and bag.count_of(s.item) < int(s.n) and not GameData.table("loops").lost_path.PICKS.any(func(pick: String) -> bool: return bag.count_of(pick) > 0):
+		var loop: Dictionary = GameData.table("loops").copper_loop
+		var needs: Array[Dictionary] = []
+		var miss := {}
+		for i: Dictionary in loop.PICK.inputs:
+			var need := {"id": i.id, "name": GameData.item(i.id).name, "have": mini(int(i.n), bag.count_of(i.id)), "n": int(i.n)}
+			needs.append(need)
+			if miss.is_empty() and need.have < need.n:
+				miss = need
+		var pick := {"name": def(id).name, "needs": needs, "of": int(loop.COPPER_STEPS)}
+		if miss.is_empty():
+			pick.merge({"stage": "make", "step": 2, "title": "Make a " + str(loop.NAME), "where": str(loop.PICK_BENCH)})
+		else:
+			pick.merge({"stage": "gather", "step": 1, "item": miss.id, "title": "Gather " + str(miss.name).to_lower(), "where": str(loop.FROM[miss.id])})
+		pick.where += "\nPays " + pay_words(id)
+		return pick
 	var where: Array = WHERE.get(id, [])
 	var out := {"name": def(id).name, "title": s.text, "where": where[at] if at < where.size() else s.sub, "step": at + 1, "of": def(id).steps.size()}
 	var n := count(p, bag, id)

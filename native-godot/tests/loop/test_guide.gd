@@ -217,3 +217,47 @@ func test_an_errand_is_picked_off_the_board() -> void:
 	p.from_data({})
 	same(m.story.picked(), "", "an old save loads with nothing picked")
 	await stop(m)
+
+
+## Mara's copper taken with no pick (web lost-path.ts copperLine, copper-loop.ts): the card leads to a
+## stone pick first, and only to the copper once a pick is carried or the copper is already in hand.
+func test_maras_copper_leads_to_a_pick_first() -> void:
+	var m := await start()
+	var p := m.player.progress
+	var bag := m.player.bag
+	p.marks.append("ember")
+	p.xp = 100 # level 2, so Mara will ask
+	check(QuestBook.take_up(p, "q_mara"), "Mara's work taken")
+	same(m.story.card().title, "Bring Mara four copper", "with the starter pick carried, the copper itself leads")
+	bag.take("wpn_stone_pick", 1)
+	var card := m.story.card()
+	same(card.title, "Gather flint", "pickless, the card leads to the pick's making")
+	same(card.where.get_slice("\n", 0), "On the creek banks, north of the palisade", "where the flint lies")
+	same(card.needs.map(func(n: Dictionary) -> Array: return [n.have, n.n]), [[0, 3], [0, 2], [0, 1]], "and what a stone pick takes")
+	check(card.where.ends_with("Pays 110 XP · 30 crowns · 2 × Bandage"), "still saying what the work pays")
+	m._point()
+	check(m.hud._mark.at != null, "with the mark over the nearest flint")
+	bag.add("mat_flint", 3)
+	same(m.story.card().title, "Gather wood", "then the next thing short")
+	bag.add("mat_wood", 2)
+	bag.add("mat_fibre", 1)
+	card = m.story.card()
+	same(card.title, "Make a Stone Pick", "with it all in hand, to the bench")
+	same(card.where.get_slice("\n", 0), "At the workbench, north of Mara's forge", "where the bench stands")
+	m._point()
+	check(m.hud._mark.at != null, "with the mark over the bench")
+	bag.add("wpn_stone_pick", 1)
+	same(m.story.card().title, "Bring Mara four copper", "a pick carried, the copper leads again")
+	bag.take("wpn_stone_pick", 1)
+	bag.add("mat_copper", 4)
+	same(m.story.card().title, "Bring Mara four copper", "copper already in hand needs no pick")
+	same(m.story.card().where.get_slice("\n", 0), "Take it to Mara", "and is taken to her")
+	m.coop.visiting = true
+	same(m.story.card().title, "Bring Mara four copper", "a guest's card is their own progress")
+	m.coop.visiting = false
+	var kept := p.to_data()
+	p.from_data(kept)
+	same(m.story.card().title, "Bring Mara four copper", "through a save and Continue, nothing stuck")
+	p.from_data({})
+	same(QuestBook.card(p, bag, "q_mara"), {}, "an old save loads with no card standing")
+	await stop(m)

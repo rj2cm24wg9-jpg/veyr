@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Mara's copper:** taken with no pick to break it, the card leads you to a stone pick first — gather what it takes, then the bench — and only then to the copper, as the web game guides it.
+
 - **The moon:** after dark the light over the land is the moon's now — full on a new world's first night, waning and waxing over eight nights, a new moon leaving the lamps to do the work, as the web game keeps it.
 
 - **The night roads:** after dark they are not empty — a warg in the glade, spiders in the deep wood, bats, the dead at the old shrine, some nights a wraith; dawn takes them back, and the bear stands at any hour, as the web game has it.

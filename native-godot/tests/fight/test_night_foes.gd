@@ -242,3 +242,46 @@ func test_the_wargs_howl_rouses_the_hounds() -> void:
 	await frames(30)
 	check(warg._cool < 1.4, "the frenzy shortens the wait: %s" % warg._cool)
 	await stop(m)
+
+
+func test_the_archer_keeps_its_range_and_looses_at_the_spot() -> void:
+	var m := await start()
+	var at: Vector3 = m.player.global_position
+	# at its keep distance the dead archer draws on the spot the hero stands (web volley)
+	var archer := m._spawn("skel_archer", at + Vector3(11, 0, 0))
+	for i in 30:
+		await frames(1)
+		if archer.state == SliceFoe.TELL:
+			break
+	same(archer.state, SliceFoe.TELL, "the archer draws at its range, it does not close to bite")
+	check(Vector2(archer._aim.x - at.x, archer._aim.z - at.z).length() < 1.6,
+		"aimed at the spot the hero stands: %s" % archer._aim)
+	# step aside once the aim has let go (first part of the tell), and the arrow lands empty
+	await frames(20)
+	m.player.global_position = at + Vector3(0, 0, 7)
+	var hp: float = m.player.hp
+	await frames(60)
+	same(m.player.hp, hp, "stepping off the spot, the arrow misses")
+	# stand in the spot and it lands
+	m.player.global_position = at
+	archer.global_position = at + Vector3(11, 0, 0)
+	archer.state = SliceFoe.CHASE
+	archer._cool = 0.0
+	await frames(90)
+	check(m.player.hp < hp, "standing in the spot, the arrow lands: %s" % m.player.hp)
+	# pressed inside its keep, it steps back rather than trading blows
+	archer.global_position = m.player.global_position + Vector3(2, 0, 0)
+	archer.state = SliceFoe.CHASE
+	archer._cool = 5.0
+	await frames(30)
+	check(archer.global_position.distance_to(m.player.global_position) > 3.0,
+		"pressed, the archer gives ground: %s" % archer.global_position.distance_to(m.player.global_position))
+	archer.queue_free()
+	# the bat keeps its own distance too, circling instead of closing to bite (web flyer/keep)
+	var bat := m._spawn("bat", m.player.global_position + Vector3(4, 0, 0))
+	bat.state = SliceFoe.CHASE
+	bat._cool = 5.0
+	await frames(30)
+	var bat_far := bat.global_position.distance_to(m.player.global_position)
+	check(bat_far > 3.0 and bat_far < 6.5, "the bat holds its distance: %s" % bat_far)
+	await stop(m)

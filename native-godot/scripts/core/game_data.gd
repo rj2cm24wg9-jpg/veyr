@@ -51,10 +51,12 @@ func _init() -> void:
 		var shipped: Dictionary = table("foes")[slot.kind]
 		var blow: Dictionary = shipped.attacks[0]
 		foes[slot.kind] = {
-			"hp": shipped.hp, "run": shipped.run, "aggro": shipped.aggro, "leash": shipped.leash,
+			"hp": shipped.hp, "speed": shipped.speed, "run": shipped.run, "aggro": shipped.aggro,
+			"leash": shipped.leash, "keep": shipped.get("keep", 0),
 			"radius": shipped.radius, "height": shipped.height, "xp": shipped.xp,
 			"family": shipped.get("family", ""), "trait": shipped.get("trait", ""),
-			"attack": {"name": blow.name, "range": blow.range, "tell": blow.tell, "active": blow.active,
+			"attack": {"name": blow.name, "range": blow.range, "min": blow.get("min", 0),
+				"tell": blow.tell, "active": blow.active, "target": blow.get("target", false),
 				"recover": blow.recover, "half": blow.half, "size": blow.size, "dmg": blow.dmg,
 				"cooldown": blow.cooldown},
 		}

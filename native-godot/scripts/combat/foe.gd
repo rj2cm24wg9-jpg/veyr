@@ -42,6 +42,12 @@ var _post := Vector3.ZERO
 var _look := Vector3.FORWARD
 var _body: Node3D
 var _mark: MeshInstance3D
+## Where a shot blow is aimed (the archer's arrow, web target attacks): the spot you stand,
+## tracked for the first part of the tell, then committed. And which way a keeper circles.
+var _aim := Vector3.ZERO
+var _strafe := 1.0
+var _shot: MeshInstance3D
+var _aim_mark: MeshInstance3D
 
 
 static func make(p_kind: String, at: Vector3, p_target: Player, p_boss := "") -> SliceFoe:
@@ -92,6 +98,11 @@ func _ready() -> void:
 	_mark.material_override = paint
 	_mark.visible = false
 	add_child(_mark)
+	# a shot blow flies as a thin shaft from the hand to the aimed spot, as the web beam draws it
+	if _hit.get("target", false):
+		_shot = Kit.put(self, Kit.tube(1.0, 1.0, 1.0, 6), Vector3.ZERO, Kit.BONE)
+		_shot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shot.hide()
 
 
 func alive() -> bool:
@@ -139,13 +150,35 @@ func _physics_process(dt: float) -> void:
 				_look = to.normalized() if far > 0.05 else _look
 			else:
 				_look = to.normalized() if far > 0.05 else _look
-				if far > float(_hit.range) * 0.85:
+				var keep := float(_def.get("keep", 0.0))
+				if keep > 0.0:
+					# a keeper holds its range (web mobs.ts): the archer looses from where it stands,
+					# the bat circles at its distance; pressed, either steps back, and far off it closes
+					if _cool <= 0.0 and far <= float(_hit.range) and far >= float(_hit.get("min", 0.0)):
+						_enter(TELL)
+						_aim = _aimed()
+					elif far < keep * 0.6:
+						go = -_look * float(_def.run) * 0.8
+					elif far > keep:
+						go = _look * (float(_def.run) if far > 12.0 else float(_def.get("speed", _def.run)) * 1.2)
+					else:
+						if randf() < dt * 0.3:
+							_strafe *= -1.0
+						go = Vector3(-to.z, 0.0, to.x).normalized() * _strafe \
+							* float(_def.get("speed", _def.run)) * 0.7
+				elif far > float(_hit.range) * 0.85:
 					go = _look * float(_def.run) * (1.25 if frenzy_left > 0.0 else 1.0)
 				elif _cool <= 0.0:
 					_enter(TELL)
+					_aim = _aimed()
 		TELL:
-			# it turns with you for the first half, then it is committed
-			if _clock < float(_hit.tell) * 0.5 and far > 0.05:
+			# it turns with you for the first half, then it is committed; a shot blow tracks the
+			# spot you stand for only the first part of its tell (web target attacks), then lets go
+			if _hit.get("target", false):
+				if _clock < float(_hit.tell) * 0.3 and far > 0.05:
+					_look = to.normalized()
+					_aim = _aimed()
+			elif _clock < float(_hit.tell) * 0.5 and far > 0.05:
 				_look = to.normalized()
 			if _clock >= float(_hit.tell):
 				_enter(STRIKE)
@@ -153,8 +186,18 @@ func _physics_process(dt: float) -> void:
 			if not _landed:
 				_landed = true
 				for hero: Node3D in company if company else [target] as Array[Node3D]:
-					if absf(hero.global_position.y - global_position.y) < 2.0 and CombatRules.in_arc(global_position, _look, hero.global_position, float(_hit.size), float(_hit.half)):
+					if absf(hero.global_position.y - global_position.y) >= 2.0:
+						continue
+					if _hit.get("target", false):
+						# the arrow lands on the aimed spot, whoever still stands there
+						if Vector2(hero.global_position.x - _aim.x, hero.global_position.z - _aim.z).length() \
+								< float(_hit.size) + 0.3:
+							_strike(hero)
+					elif CombatRules.in_arc(global_position, _look, hero.global_position, float(_hit.size), float(_hit.half)):
 						_strike(hero)
+				if _hit.get("target", false):
+					Fx.ring(_aim, float(_hit.size), Color("c8a0ff"), 0.4)
+					Fx.burst(12, _aim + Vector3.UP * 0.2, 3.0, Color("4a3a5a"), 0.6, 0.3, 1.0)
 			elif _clock >= float(_hit.active):
 				_enter(RECOVER)
 		RECOVER:
@@ -188,9 +231,44 @@ func _notice() -> void:
 			o._cool = 0.6 + randf() * 0.8
 
 
+## The spot a shot blow is aimed at: where the target stands, never beyond the blow's reach.
+func _aimed() -> Vector3:
+	var at := target.global_position
+	var d := at - global_position
+	d.y = 0.0
+	if d.length() > float(_hit.range):
+		at = global_position + d.normalized() * float(_hit.range)
+		at.y = target.global_position.y
+	return at
+
+
 func _pose() -> void:
-	_mark.visible = state == TELL
+	var shot_blow: bool = _hit.get("target", false)
+	_mark.visible = state == TELL and not shot_blow
+	# the aimed spot is ringed on the ground while the bow is drawn, filling as the tell runs;
+	# a guest's puppet is not told the aim, so it shows no false spot (draw and twang still carry)
+	if state == TELL and shot_blow and not puppet:
+		if _aim_mark == null:
+			_aim_mark = Fx.mark()
+		Fx.show_mark(_aim_mark, 0, _aim, 0.0, float(_hit.size), PI, minf(1.0, _clock / float(_hit.tell)))
+	elif _aim_mark:
+		Fx.free_mark(_aim_mark)
+		_aim_mark = null
+	if _shot:
+		_shot.visible = state == STRIKE and not puppet
+		if _shot.visible:
+			var from := Vector3(0.0, float(_def.height) * 0.7, 0.0)
+			var way := to_local(_aim + Vector3.UP * 0.3) - from
+			_shot.transform = Transform3D(
+				Basis(Quaternion(Vector3.UP, way.normalized())).scaled_local(Vector3(0.03, way.length(), 0.03)),
+				from + way * 0.5)
 	_body.rotation.x = 0.35 * minf(1.0, _clock / float(_hit.tell)) if state == TELL else (-0.5 if state == STRIKE else (-0.3 if notice_left > 0.0 else 0.0))
+
+
+func _exit_tree() -> void:
+	if _aim_mark:
+		Fx.free_mark(_aim_mark)
+		_aim_mark = null
 
 
 func _strike(hero: Node3D) -> void:
@@ -290,6 +368,11 @@ func fall() -> void:
 	remove_from_group("foes")
 	collision_layer = 0
 	_mark.visible = false
+	if _shot:
+		_shot.hide()
+	if _aim_mark:
+		Fx.free_mark(_aim_mark)
+		_aim_mark = null
 	# It lands in its own dust: moss for a goblin, bone for one of Cookie's toys.
 	Fx.burst(18, global_position + Vector3(0, 0.5, 0), 1.6, Color("7c8a4e") if kind == "goblin" else Color("d8c8b0"), 0.8, 0.2, 0.5, 2.5)
 	fell.emit(self)

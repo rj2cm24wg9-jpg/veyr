@@ -13,11 +13,14 @@ var _sun: DirectionalLight3D
 var _sky_paint: ProceduralSkyMaterial
 ## The world's hour, as the web game keeps it (Game.ts): a new game begins at 6.6, an hour lasts
 ## 90 seconds of play and a day 36 minutes. The cold open cuts it to 23.5 on the Kingsroad and
-## 7.5 on waking, as cutClock does. Main decides when it runs; the hour is kept in the save, as
-## the web realm keeps its world's hour.
+## 7.5 on waking, as cutClock does. Main decides when it runs; the hour and the day are kept in
+## the save, as the web realm keeps its world's (vm_worlds: day begins at 1, vm_tick counts
+## midnights, vm_rest counts an evening slept through). A day of 0 is a journey from before the
+## count was kept: it is never shown and never guessed at.
 const HOUR_SECONDS := 90.0
 const TITLE_HOUR := 8.2 ## the light the title stands in, whatever the world's hour (updateLighting)
 var hour := 6.6
+var day := 1 ## the world's day, as the web realm keeps it; 0 where an older journey never kept one
 var _lit := -1.0 ## the hour the light is showing: the title's, while the title stands
 var sun_out := false ## the deep puts the sun out; the clock running must not light it again
 
@@ -73,7 +76,10 @@ func _init() -> void:
 ## The sky is repainted only when the hour has moved a hundredth (about a second of play):
 ## repainting it every frame is the dearest thing in the light, and nobody sees a hundredth.
 func advance(dt: float) -> void:
-	hour = fposmod(hour + dt / HOUR_SECONDS, 24.0)
+	var moved := hour + dt / HOUR_SECONDS
+	if day > 0:
+		day += int(floorf(moved / 24.0)) # midnights passed, as vm_tick counts them
+	hour = fposmod(moved, 24.0)
 	if absf(fposmod(hour - _lit + 12.0, 24.0) - 12.0) >= 0.01:
 		_look(hour)
 

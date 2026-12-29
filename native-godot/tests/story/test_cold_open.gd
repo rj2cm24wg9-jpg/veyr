@@ -207,6 +207,36 @@ func test_a_guest_keeps_the_hosts_hour() -> void:
 	same(m.hour, 0.05, "round midnight too")
 	m.coop.hear_hour("teatime")
 	same(m.hour, 0.05, "and nonsense is not believed")
+	m.coop.hear_hour([22.0, 4])
+	same(m.hour, 22.0, "the host tells the day with the hour")
+	same(m.day, 4, "and the guest keeps the host's day outright")
+	m.coop.hear_hour([22.02, 4])
+	same(m.day, 4, "a midnight counted at home is never counted twice by the telling")
+	await stop(m)
+
+
+func test_the_day_is_counted_at_midnight_and_kept() -> void:
+	var m := await start()
+	same(m.day, 1, "a new game begins on its first day, as a new web world does")
+	m.hour = 23.9
+	m._run_clock(18.0) # a fifth of an hour: past midnight
+	near(m.hour, 0.1, 0.001, "the hour wraps")
+	same(m.day, 2, "and the day is counted, as vm_tick counts it")
+	m._rest_at_bedroll()
+	near(m.hour, 6.6, 0.001, "the small hours sleep to morning")
+	same(m.day, 2, "of the same day already: rest does not count it twice")
+	var kept := m.snapshot()
+	same(kept.day, 2, "the day is kept in the save")
+	var n := await start()
+	n.restore(kept)
+	same(n.day, 2, "and Continue stands on that day")
+	n.restore({"player": n.player.to_data(), "hour": 23.9})
+	same(n.day, 0, "an older save kept no day, and none is guessed for it")
+	n._run_clock(18.0)
+	same(n.day, 0, "nor does a midnight invent one")
+	n.restore({"player": n.player.to_data(), "hour": 12.0, "day": "teatime"})
+	same(n.day, 0, "and a broken day is not believed")
+	await stop(n)
 	await stop(m)
 
 
@@ -242,12 +272,19 @@ func test_a_day_rest_is_a_nap_and_early_hours_sleep_to_morning() -> void:
 	m.hour = 10.0
 	m._rest_at_bedroll()
 	near(m.hour, 12.0, 0.001, "by day, rest is two hours on")
+	same(m.day, 1, "and the day does not move")
 	m.hour = 18.0
 	m._rest_at_bedroll()
 	near(m.hour, 20.0, 0.001, "six in the evening itself is still a nap, as the web rule has it")
+	same(m.day, 1, "still the same day")
+	m.hour = 19.0
+	m._rest_at_bedroll()
+	near(m.hour, 6.6, 0.001, "past six, rest sleeps through to morning")
+	same(m.day, 2, "and it is a new day, as vm_rest counts it")
 	m.hour = 5.0
 	m._rest_at_bedroll()
 	near(m.hour, 6.6, 0.001, "before six in the morning, rest sleeps to 6.6")
+	same(m.day, 2, "of the day already begun")
 	await stop(m)
 
 

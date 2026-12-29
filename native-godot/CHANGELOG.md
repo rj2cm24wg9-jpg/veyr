@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The days are counted:** the world's day turns with its clock — counted at midnight and at an evening slept through, kept in your save, and shown on the clock when friends share the world, as the web game shows it.
+
 - **Your first chest:** it stands by your bedroll in Hearthfen — open it once for two bandages, two fibre and a piece of wood. It stays shut until the bandages fit in your pack.
 
 - **Rest:** your bedroll stands in Hearthfen — rest there to mend whole and sleep the night through to morning (a nap by day). With friends about, you still mend, but the shared clock keeps its own time.

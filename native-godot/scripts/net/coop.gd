@@ -90,6 +90,7 @@ func own(d: Dictionary) -> Dictionary:
 		d.dig = _own.dig
 		d.deep = _own.deep
 		d.hour = _own.hour # our own world's hour, not our friend's
+		d.day = _own.day # and its day
 	return d
 
 
@@ -120,7 +121,7 @@ func _on_entered() -> void:
 		if Main.saving and main.player.hp > 0.0:
 			main.save()
 		var p := main.player.to_data()
-		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data(), "deep": main.deep.field.to_data(), "hour": main.hour}
+		_own = {"pos": p.pos if main.player.hp > 0.0 else [main.player.home.x, main.player.home.y, main.player.home.z], "yaw": p.yaw, "dig": main.world.site.field.to_data(), "deep": main.deep.field.to_data(), "hour": main.hour, "day": main.day}
 		visiting = true
 		arrived = false
 	for id: int in Net.roster:
@@ -212,6 +213,7 @@ func _go_home() -> void:
 		main.deep.use(own_deep)
 	main._deep_light(false)
 	main.hour = float(_own.get("hour", 6.6)) # home again: our own world's hour, where we left it
+	main.day = int(_own.get("day", 0)) # and its day
 	main.break_off()
 	if main.player.hp <= 0.0:
 		main.player.revive()
@@ -382,7 +384,7 @@ func _process(dt: float) -> void:
 	if _sum_wait <= 0.0:
 		_sum_wait = SUM_EVERY
 		Net.send(&"sum", hash(main.world.site.field.density))
-		Net.send(&"hour", main.hour) # the host's hour, as the web realm's heartbeat tells it
+		Net.send(&"hour", [main.hour, main.day]) # the host's hour and day, as the web realm's heartbeat tells them
 
 
 ## The friends beside us, under the name and the code of the world we share (the web game's party list, App.tsx).
@@ -426,7 +428,7 @@ func _on_thrown(b: EmberBolt) -> void:
 
 func _give_world(id: int) -> void:
 	var papers: Array = foes.values().map(_paper)
-	Net.send(&"world", {"dig": main.world.site.field.to_data(), "deep": main.deep.field.to_data(), "foes": papers, "hour": main.hour}, id)
+	Net.send(&"world", {"dig": main.world.site.field.to_data(), "deep": main.deep.field.to_data(), "foes": papers, "hour": main.hour, "day": main.day}, id)
 	Net.note("gave %s the world: %d foes, %d places dug" % [Net.name_of(id), papers.size(), main.world.site.field.edits.size()])
 
 
@@ -780,19 +782,30 @@ func _from_host(what: StringName, data: Variant) -> void:
 				ground = "mended"
 
 
-## The host's hour, told on joining and every few seconds after: ours is put right only when it has
-## drifted, as the web game's heartbeat does (a jump of more than 0.08 of an hour, round the day).
+## The host's hour and day, told on joining and every few seconds after: the hour is put right
+## only when it has drifted, as the web game's heartbeat does (a jump of more than 0.08 of an
+## hour, round the day), and the day is the host's outright, as the heartbeat's is — so a
+## midnight we counted ourselves is never counted twice. An older host tells the hour alone.
 func hear_hour(data: Variant) -> void:
-	if not (data is float or data is int) or not is_finite(float(data)):
+	var told_hour: Variant = data
+	var told_day: Variant = null
+	if data is Array and data.size() >= 2:
+		told_hour = data[0]
+		told_day = data[1]
+	if not (told_hour is float or told_hour is int) or not is_finite(float(told_hour)):
 		return
-	var dh := fposmod(float(data) - main.hour + 12.0, 24.0) - 12.0
+	var dh := fposmod(float(told_hour) - main.hour + 12.0, 24.0) - 12.0
 	if absf(dh) > 0.08:
-		main.hour = float(data)
+		main.hour = float(told_hour)
+	if (told_day is float or told_day is int) and is_finite(float(told_day)) and float(told_day) >= 0.0:
+		main.day = int(told_day)
 
 
 func _arrive(d: Dictionary) -> void:
 	if d.get("hour") is float or d.get("hour") is int:
 		main.hour = float(d.hour) # the host's world keeps the host's hour
+	if d.get("day") is float or d.get("day") is int:
+		main.day = int(d.day) # and its day
 	_stones_awaiting.clear() # the host's deep as it stands replaces any verdict we never heard
 	_clear_foes()
 	if d.get("deep") is Dictionary:

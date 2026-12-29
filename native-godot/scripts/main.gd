@@ -89,6 +89,14 @@ var _fade := Fade.new() ## eyes shut and open again, as the web game's fadeThen;
 var hour: float:
 	get: return _dusk_light().hour if _dusk_light() else 6.6
 	set(to): _cold_light(to)
+## The world's day (PaintedDusk holds it): 1 for a new game, as the web realm's world begins,
+## counted at midnight and at an evening slept through, kept in the save, the host's while
+## visiting. 0 is a journey from before the count was kept, and is never shown.
+var day: int:
+	get: return _dusk_light().day if _dusk_light() else 0
+	set(to):
+		if _dusk_light():
+			_dusk_light().day = maxi(to, 0)
 
 
 func _ready() -> void:
@@ -109,6 +117,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.player = player
 	hud.world_hour = func() -> float: return hour
+	hud.world_day = func() -> int: return day if Net.shared() else 0 # Day N is the shared world's, as in the web HUD
 	add_child(hud)
 	add_child(_fade)
 	var kept := SaveGame.read(slot) if saving else {}
@@ -428,7 +437,9 @@ func _rest_at_bedroll() -> void:
 ## Mended, whatever the hour. The clock is cut only when nobody else is about — past six in the
 ## evening or before six in the morning to 6.6, else two hours on — because with friends it
 ## belongs to everyone: a guest keeps the host's hour, and a host with friends about does not
-## move it under them. Alone, the new hour is kept in the save with the mending.
+## move it under them. An evening slept through is a new day, as vm_rest counts it; the small
+## hours slept to morning are the same day already. Alone, the new hour and day are kept in the
+## save with the mending.
 func _wake_rested() -> void:
 	player.hp = player.progress.max_hp()
 	player.stamina = player.progress.max_stamina()
@@ -438,6 +449,8 @@ func _wake_rested() -> void:
 	if Net.shared():
 		hud.say("Others are about. The world's clock keeps its own time.", 6.0)
 	else:
+		if hour > 18.0 and day > 0:
+			day += 1
 		hour = 6.6 if hour > 18.0 or hour < 6.0 else hour + 2.0
 	if saving:
 		save()
@@ -545,7 +558,7 @@ func _print() -> int:
 
 
 func snapshot() -> Dictionary:
-	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data(), "deep": deep.field.to_data(), "hour": hour}
+	var d := {"player": player.to_data(), "dig": world.site.field.to_data(), "home": home.to_data(), "deep": deep.field.to_data(), "hour": hour, "day": day}
 	if player.hp <= 0.0: # kept as if they had woken in the village already
 		d.player.hp = player.progress.max_hp()
 		d.player.pos = [player.home.x, player.home.y, player.home.z]
@@ -553,9 +566,12 @@ func snapshot() -> Dictionary:
 
 
 func restore(d: Dictionary) -> void:
-	# the world's hour, as the web realm keeps it; an older save has none and begins at 6.6
+	# the world's hour and day, as the web realm keeps them; an older save has no hour and begins
+	# at 6.6, and no day is ever guessed for it — the count stands at 0, unshown, until a new journey
 	var kept_hour: Variant = d.get("hour")
 	hour = float(kept_hour) if (kept_hour is float or kept_hour is int) and is_finite(float(kept_hour)) else 6.6
+	var kept_day: Variant = d.get("day")
+	day = int(kept_day) if (kept_day is float or kept_day is int) and is_finite(float(kept_day)) and float(kept_day) >= 1.0 else 0
 	player.from_data(SaveGame.part(d, "player", {}))
 	var deep_field := DeepField.new()
 	if deep_field.from_data(SaveGame.part(d, "deep", {})): # an older save has no deep: the rock stays whole
@@ -950,6 +966,7 @@ func _begin_again(look := {}) -> void:
 	deep.use(DeepField.new(randi())) # a new journey, whole rock
 	_deep_light(false)
 	hour = 6.6 # a new game begins at 6.6, as the web game's does; the cold open cuts it from there
+	day = 1 # and on its first day, as a new web world does
 	for n in world.nodes:
 		n.renew()
 	_lines.clear()

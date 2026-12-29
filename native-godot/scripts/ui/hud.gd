@@ -46,6 +46,8 @@ var places := Callable()
 var home: Home
 ## The world's running hour (Main.hour), for the clock at the top right. Unset: no clock is shown.
 var world_hour := Callable()
+## The shared world's day (Main.day, only while shared), for the clock's Day N. Unset or 0: time alone.
+var world_day := Callable()
 ## The journey the title offers to continue, in words; empty where there is none kept yet.
 var journey := ""
 var journey_kept := false
@@ -112,6 +114,7 @@ var _chat := ChatLog.new()
 var _clock := Label.new()
 var _clock_plate := PanelContainer.new()
 var _clock_minute := -1 ## the minute last written, so the words are not remade every frame
+var _clock_day := -1 ## and the day last written with it
 
 
 func _ready() -> void:
@@ -332,11 +335,14 @@ func _process(dt: float) -> void:
 			_scroll.scroll_vertical += roundi(push * READ_ON * dt)
 
 
-## The web game's clockLabel (ui/hudClock.ts): HH:MM alone, the day only where a real count is kept.
-static func clock_label(hour: float) -> String:
+## The web game's clockLabel (ui/hudClock.ts), word for word: HH:MM alone, and Day N only
+## where a real count is kept — the shared world's, never a solo game's.
+static func clock_label(hour: float, day: float = 0.0) -> String:
 	var safe := hour if is_finite(hour) else 0.0
 	var minutes := int(floor(fposmod(safe, 24.0) * 60.0))
-	return "%02d:%02d" % [minutes / 60, minutes % 60]
+	var time := "%02d:%02d" % [minutes / 60, minutes % 60]
+	var whole_day := int(floor(day)) if is_finite(day) else 0
+	return "Day %d – %s" % [whole_day, time] if whole_day > 0 else time
 
 
 ## The running hour, not the title's morning light: hidden with the rest of the page behind any screen,
@@ -347,10 +353,12 @@ func _draw_clock() -> void:
 			_clock_plate.visible = false
 		return
 	var hour := float(world_hour.call())
+	var day := int(world_day.call()) if world_day.is_valid() else 0
 	var minutes := int(floor(fposmod(hour if is_finite(hour) else 0.0, 24.0) * 60.0))
-	if minutes != _clock_minute:
+	if minutes != _clock_minute or day != _clock_day:
 		_clock_minute = minutes
-		_clock.text = clock_label(hour)
+		_clock_day = day
+		_clock.text = clock_label(hour, day)
 	var shown := screen == ""
 	if _clock_plate.visible != shown: # assigning every frame redraws the plate and its words
 		_clock_plate.visible = shown

@@ -669,11 +669,21 @@ func test_the_clock_tells_the_worlds_hour() -> void:
 	same(Hud.clock_label(24.25), "00:15", "round midnight")
 	same(Hud.clock_label(-1.0), "23:00", "before midnight")
 	same(Hud.clock_label(NAN), "00:00", "a broken hour never reads NaN")
+	same(Hud.clock_label(17.7, 3), "Day 3 – 17:42", "the shared world's day stands with the time")
+	same(Hud.clock_label(6.5, 0), "06:30", "no count kept, no day shown")
+	same(Hud.clock_label(8.0, 2.5), "Day 2 – 08:00", "the day is a whole number")
 	var m := await start()
 	m.hour = 17.7
 	await frames(3)
 	check(words(m).contains("17:42"), "the clock stands in play: " + words(m))
-	check(not words(m).contains("Day"), "no day count is kept, so none is shown")
+	check(not words(m).contains("Day"), "alone, the time stands alone, as solo web has it")
+	m.day = 3
+	Net.roster = {1: {}, 2: {}} # a friend is in the world with us
+	await frames(3)
+	check(words(m).contains("Day 3 – 17:42"), "shared, the world's day stands with the time: " + words(m))
+	Net.roster = {}
+	await frames(3)
+	check(not words(m).contains("Day"), "and alone again, it is put away")
 	m.hour = 23.99
 	await frames(3)
 	check(words(m).contains("23:59"), "it follows the running hour")

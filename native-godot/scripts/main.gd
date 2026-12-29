@@ -976,6 +976,8 @@ func _on_fell(f: SliceFoe) -> void:
 		story.fell(f)
 		if int(GameData.foes[f.kind].xp) > 0: # a boss's toys pay nothing
 			Fx.number("+%d XP" % int(GameData.foes[f.kind].xp), f.global_position + Vector3(0, 1.8, 0), "xp")
+		if f.kind in NightDirector.KINDS:
+			_night_loot(f)
 		return
 	for r: Array in player.progress.defeat(f.boss_id):
 		player.progress.owe(r[0], int(r[1]))
@@ -986,6 +988,33 @@ func _on_fell(f: SliceFoe) -> void:
 	if not coop.visiting: # there the host calls the next
 		_call_boss()
 	_objective()
+
+
+## What a night foe leaves (web Game.ts onMobHit/loot): each row of its loot table is rolled once, what fits
+## goes in the pack and is named over the body, crowns go to the purse as cave crowns do, and what will not
+## fit is left behind and said so. Each hero rolls their own, as each already gains the foe's XP whole here;
+## the web realm's split among those who fought it is not built in this co-op yet. Nothing is stored: the
+## pack and purse are already kept in the save, and an old journey simply has none of it yet.
+func _night_loot(f: SliceFoe) -> void:
+	var left := 0
+	var row := 0
+	for drop: Array in GameData.foe(f.kind).get("loot", []):
+		if randf() >= float(drop[2]):
+			continue
+		var id: String = drop[0]
+		var n := int(drop[1])
+		var got := n
+		if id == "coin_crown":
+			player.progress.crowns += n
+		else:
+			got = player.bag.add(id, n)
+			left += n - got
+		if got > 0:
+			Fx.number("+%d %s" % [got, GameData.item(id).name],
+				f.global_position + Vector3(0, 1.8 + 0.32 * row, 0), "heal")
+			row += 1
+	if left > 0:
+		hud.say("Your pack is full. %d left behind." % left, 5.0)
 
 
 func _on_died() -> void:

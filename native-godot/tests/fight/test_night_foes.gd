@@ -113,3 +113,99 @@ func test_no_night_foes_behind_the_title_or_in_the_deep() -> void:
 	m._tend_night(0.1)
 	check(m._night_foes.is_empty(), "nor while the hero is in the deep")
 	await stop(m)
+
+
+func test_night_kinds_cry_in_their_own_voices() -> void:
+	var m := await start()
+	var heard: Array[String] = []
+	var listen := func(cue: StringName, _at: Variant) -> void: heard.append(String(cue))
+	Sound.heard.connect(listen)
+	# kind, the cry it makes when it sees somebody, what warns before its blow (web mobs.ts)
+	var voices := [["warg", "howl", "growl"], ["spider", "chitter", "chitter"], ["bat", "screech", "screech"],
+		["skel_archer", "clack", "draw"], ["wraith", "wail", ""], ["bear", "roar", ""]]
+	for voice: Array in voices:
+		# a puppet, so its state is moved here as the host's word moves a guest's; FoeSound reads it the
+		# same way on either console, and the host's own foe reaches these states through its fight
+		var f := m._spawn(voice[0], m.player.global_position + Vector3(10, 0, 0))
+		f.puppet = true
+		await frames(2) # its sound is joined to it
+		heard.clear()
+		f.state = SliceFoe.CHASE
+		await frames(3)
+		check(voice[1] in heard, "the %s is heard as itself: %s" % [voice[0], heard])
+		check("shriek" not in heard, "and never as a goblin")
+		heard.clear()
+		f.state = SliceFoe.TELL
+		await frames(3)
+		if voice[2] != "":
+			check(voice[2] in heard, "the %s warns before its blow: %s" % [voice[0], heard])
+		else:
+			check(voice[1] not in heard, "the %s does not cry again for this blow: %s" % [voice[0], heard])
+		heard.clear()
+		f.state = SliceFoe.STRIKE
+		await frames(3)
+		if voice[0] == "skel_archer":
+			check("twang" in heard, "the archer's arrow twangs: %s" % [heard])
+		else:
+			check(heard.any(func(c: String) -> bool: return c.begins_with("swing")),
+				"the %s's blow swings: %s" % [voice[0], heard])
+		heard.clear()
+		f.fall()
+		await frames(3)
+		if voice[0] == "warg":
+			check("yelp" in heard, "the warg yelps as it falls: %s" % [heard])
+		else:
+			check("yelp" not in heard and "shriek" not in heard,
+				"the %s falls without a last cry, as in the web game: %s" % [voice[0], heard])
+		f.queue_free()
+		await frames(2)
+	# a guest's puppet is heard the same way on the guest's console: the host's word moves its state
+	var puppet := m._spawn("warg", m.player.global_position + Vector3(10, 0, 0))
+	puppet.puppet = true
+	await frames(2)
+	heard.clear()
+	puppet.state = SliceFoe.CHASE
+	await frames(3)
+	check("howl" in heard, "a friend's warg howls here too: %s" % [heard])
+	Sound.heard.disconnect(listen)
+	await stop(m)
+
+
+func test_a_fallen_night_foe_leaves_its_loot() -> void:
+	var m := await start()
+	var bag := m.player.bag
+	var pelt: int = bag.count_of("mat_bear_pelt")
+	var meat: int = bag.count_of("mat_meat")
+	var xp: int = m.player.progress.xp
+	var bear := m._spawn("bear", m.player.global_position + Vector3(6, 0, 0))
+	bear.take_hit(9999, m.player.global_position)
+	await frames(3)
+	same(bag.count_of("mat_bear_pelt"), pelt + 1, "the bear leaves its pelt, every time (web loot table)")
+	same(bag.count_of("mat_meat"), meat + 3, "and its meat")
+	same(m.player.progress.xp, xp + 110, "and pays its web xp")
+	# a guest whose puppet falls is paid the same way, as with the xp
+	var puppet := m._spawn("bear", m.player.global_position + Vector3(6, 0, 0))
+	puppet.puppet = true
+	puppet.fall()
+	await frames(3)
+	same(bag.count_of("mat_bear_pelt"), pelt + 2, "a friend's fallen bear leaves its pelt here too")
+	# crowns go to the purse, not the pack: the archer's table, rolled in order
+	var archer := m._spawn("skel_archer", m.player.global_position + Vector3(6, 0, 0))
+	seed(99)
+	var rolls := [randf(), randf(), randf(), randf()]
+	var crowns: int = m.player.progress.crowns
+	seed(99)
+	m._night_loot(archer)
+	same(m.player.progress.crowns, crowns + (14 if rolls[1] < 0.6 else 0),
+		"the archer's crowns land in the purse when the roll says so")
+	same(bag.count_of("coin_crown"), 0, "and never in the pack")
+	archer.queue_free()
+	# a full pack leaves the rest behind, and says so
+	bag.add("mat_stone", 999)
+	same(bag.room_for("mat_bear_pelt"), 0, "the pack is full of stone")
+	var second := m._spawn("bear", m.player.global_position + Vector3(6, 0, 0))
+	second.take_hit(9999, m.player.global_position)
+	await frames(3)
+	same(bag.count_of("mat_bear_pelt"), pelt + 2, "what will not fit is left behind")
+	check(m.hud._line.text.contains("left behind"), "and said so: " + m.hud._line.text)
+	await stop(m)

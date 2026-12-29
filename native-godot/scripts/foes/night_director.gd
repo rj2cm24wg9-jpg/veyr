@@ -8,6 +8,11 @@ extends RefCounted
 ## groups first; a chance group rolls once a night; a killed slot rests 180 s; a fighting foe is never
 ## pulled away, an idle one is put to rest at dawn or past 105 m.
 
+## Every kind a night slot can wake (data/night_spawns.json), in every land: their cries and loot
+## are the web foe table's own (data/foes.json), read where they are used.
+const KINDS: Array[String] = ["warg", "gravewolf", "spider", "broodmother", "bat", "skel_archer",
+	"wraith", "bear", "ooze"]
+
 
 ## Night in Veyrmarch: the same hours the web world's own night check uses (encounters.ts isNightHour).
 static func is_night(hour: float) -> bool:

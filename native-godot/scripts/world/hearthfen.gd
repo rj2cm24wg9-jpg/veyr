@@ -80,6 +80,14 @@ func _ready() -> void:
 	bedroll.position = Vector3(bed[0], bed[1], bed[2])
 	bedroll.rotation.y = PI
 	add_child(bedroll)
+	# your first chest beside it, the homestead chest's own shape, one draw, after the joining likewise
+	var chest := MeshInstance3D.new()
+	var at: Array = GameData.table("hearthfen_anchors").anchors.chest
+	chest.mesh = HomeView.mesh_of("chest")
+	chest.material_override = Kit.brush()
+	chest.position = Vector3(at[0], at[1], at[2])
+	chest.rotation.y = PI / 2 # as the web game turns it
+	add_child(chest)
 
 
 ## The ground is four slabs round the dig site, so there is a real hole there to dig down into.

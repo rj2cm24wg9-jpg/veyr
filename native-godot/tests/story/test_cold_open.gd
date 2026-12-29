@@ -272,3 +272,46 @@ func test_a_second_tap_while_the_eyes_shut_does_not_sleep_twice() -> void:
 	near(m.hour, 23.0, 0.001, "no second sleep behind the same fade")
 	m._fade.finish()
 	await stop(m)
+
+
+func test_your_first_chest_opens_once() -> void:
+	var m := await start()
+	m.player.global_position = m.chest_at() + Vector3(0, 0.1, 1.2)
+	await frames(3)
+	same(m._near().get("label", ""), "Open your chest", "X is offered at your chest by the bedroll")
+	var bandages := m.player.bag.count_of("cons_bandage")
+	var fibre := m.player.bag.count_of("mat_fibre")
+	var wood := m.player.bag.count_of("mat_wood")
+	m._near().act.call()
+	same(m.player.bag.count_of("cons_bandage"), bandages + 2, "two bandages, as the web chest keeps")
+	same(m.player.bag.count_of("mat_fibre"), fibre + 2, "two fibre")
+	same(m.player.bag.count_of("mat_wood"), wood + 1, "one wood")
+	check(m.player.progress.marks.has("chest"), "and it is spent for this hero")
+	m._open_first_chest()
+	same(m.player.bag.count_of("cons_bandage"), bandages + 2, "never a second chest")
+	check(m._near().get("label", "") != "Open your chest", "and it is not offered again")
+	var kept := m.snapshot()
+	var n := await start()
+	n.restore(kept)
+	check(n.player.progress.marks.has("chest"), "the opened chest is kept in the save")
+	await stop(n)
+	await stop(m)
+
+
+func test_the_chest_stays_shut_until_the_bandages_fit() -> void:
+	var m := await start()
+	m.player.bag.add("cons_bandage", 4) # up to the healing cap, whatever the starter kit held
+	same(m.player.bag.room_for("cons_bandage"), 0, "no room for another bandage")
+	m._open_first_chest()
+	check(not m.player.progress.marks.has("chest"), "the chest is not spent while it stays shut")
+	same(m.hud._line.text, "You can carry only 4 healing items.", "and it says why, as the web game does")
+	await stop(m)
+
+
+func test_a_guest_opens_their_own_chest() -> void:
+	var m := await start()
+	m.coop.visiting = true # in a friend's world: the flag is this hero's own, as the web member flag is
+	m._open_first_chest()
+	check(m.player.progress.marks.has("chest"), "a guest's chest is their own to open, once")
+	m.coop.visiting = false
+	await stop(m)

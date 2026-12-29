@@ -383,6 +383,37 @@ func bedroll_at() -> Vector3:
 	return Vector3(bed[0], bed[1], bed[2])
 
 
+## Your first chest beside the bedroll (data/hearthfen_anchors.json, the web game's own place).
+func chest_at() -> Vector3:
+	var at: Array = GameData.table("hearthfen_anchors").anchors.chest
+	return Vector3(at[0], at[1], at[2])
+
+
+## Open it once, as the web game has it: two bandages, two fibre, one wood, and it stays shut
+## until the bandages fit under the healing cap — then it is spent for this hero, in their own
+## progress, so a guest opens their own chest and never takes the host's. What will not fit of
+## the rest is left behind, and said so, as the web loot says it.
+func _open_first_chest() -> void:
+	if player.progress.marks.has("chest"):
+		return
+	if player.bag.room_for("cons_bandage") < 2:
+		hud.say("You can carry only %d healing items." % GameData.heal_cap, 5.0)
+		Sound.play(&"deny")
+		return
+	player.progress.mark("chest")
+	var left := 0
+	for got: Array in [["cons_bandage", 2], ["mat_fibre", 2], ["mat_wood", 1]]:
+		var took := player.bag.add(got[0], int(got[1]))
+		left += int(got[1]) - took
+		if took > 0:
+			Fx.number("+%d %s" % [took, GameData.item(got[0]).name], chest_at() + Vector3(0, 1.3, 0), "xp")
+	if left > 0:
+		hud.say("You can carry only %d healing items. %d left behind." % [GameData.heal_cap, left], 5.0)
+	Sound.play(&"reward")
+	if saving:
+		save()
+
+
 ## Rest at the bedroll, as the web game has it: eyes shut behind the fade (a second tap while they
 ## shut does nothing), and headless at once, so tests and pictures are never held behind black.
 func _rest_at_bedroll() -> void:
@@ -651,6 +682,8 @@ func _in_reach(here: Vector3) -> Array[Dictionary]:
 		out.append({"at": mine_mouth(), "label": "Enter the mine", "act": _enter_mine})
 	if here.y <= 100.0 and here.distance_to(bedroll_at()) < 2.0: # the web game's bedroll reach
 		out.append({"at": bedroll_at(), "tall": 0.4, "wide": 1.0, "label": "Rest (your bedroll)", "act": _rest_at_bedroll})
+	if here.y <= 100.0 and not player.progress.marks.has("chest") and here.distance_to(chest_at()) < 1.8: # the web game's chest reach, once
+		out.append({"at": chest_at(), "tall": 0.6, "wide": 0.9, "label": "Open your chest", "act": _open_first_chest})
 	for n in world.nodes:
 		if n.left > 0 and here.distance_to(n.global_position) < GATHER_REACH:
 			out.append({"at": n.global_position, "tall": 0.65, "wide": 0.48, "label": n.words(), "act": _gather.bind(n)})

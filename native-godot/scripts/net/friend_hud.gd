@@ -96,6 +96,8 @@ func _process(_dt: float) -> void:
 
 
 func reads() -> String:
+	if _card.visible and rescue.down:
+		_tell_card() # the card tells what is true now, not last frame's helper
 	return "%s %s" % [_time.text, _who.text] if _card.visible else _help_says.text if _help.visible else ""
 
 

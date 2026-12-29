@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **Your first chest:** it stands by your bedroll in Hearthfen — open it once for two bandages, two fibre and a piece of wood. It stays shut until the bandages fit in your pack.
+
 - **Rest:** your bedroll stands in Hearthfen — rest there to mend whole and sleep the night through to morning (a nap by day). With friends about, you still mend, but the shared clock keeps its own time.
 
 - **The clock is on the HUD:** the world's hour stands at the top right in play, as the web game keeps it under its minimap — time alone, since no day count is kept yet.

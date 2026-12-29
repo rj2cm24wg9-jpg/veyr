@@ -4,6 +4,8 @@ Newest first. Each lane adds its own lines under **Next** in plain words, as a p
 
 ## Next
 
+- **The warg's howl:** when it sees you it stands and howls, and every hound within earshot joins the hunt running hot — faster, and quicker to strike — as the web game has it. That stand is your moment to strike first.
+
 - **The night kinds:** a warg howls, spiders chitter, bats screech, the dead archer's bowstring draws and twangs, a wraith wails, a bear roars — each in its own voice, as the web game has them — and what falls leaves its loot: pelts, silk, wings, crowns to your purse.
 
 - **Daylight:** on Balanced and Quality graphics the sun keeps its lead over the shade and the lens opens to suit, by the hour, as the web game lights its open lands above Low. Performance keeps the plain light whole.

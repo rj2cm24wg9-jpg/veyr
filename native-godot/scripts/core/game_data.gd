@@ -53,6 +53,7 @@ func _init() -> void:
 		foes[slot.kind] = {
 			"hp": shipped.hp, "run": shipped.run, "aggro": shipped.aggro, "leash": shipped.leash,
 			"radius": shipped.radius, "height": shipped.height, "xp": shipped.xp,
+			"family": shipped.get("family", ""), "trait": shipped.get("trait", ""),
 			"attack": {"name": blow.name, "range": blow.range, "tell": blow.tell, "active": blow.active,
 				"recover": blow.recover, "half": blow.half, "size": blow.size, "dmg": blow.dmg,
 				"cooldown": blow.cooldown},

@@ -209,3 +209,36 @@ func test_a_fallen_night_foe_leaves_its_loot() -> void:
 	same(bag.count_of("mat_bear_pelt"), pelt + 2, "what will not fit is left behind")
 	check(m.hud._line.text.contains("left behind"), "and said so: " + m.hud._line.text)
 	await stop(m)
+
+
+func test_the_wargs_howl_rouses_the_hounds() -> void:
+	var m := await start()
+	var at: Vector3 = m.player.global_position
+	var warg := m._spawn("warg", at + Vector3(10, 0, 0))
+	var mate := m._spawn("warg", at + Vector3(28, 0, 0)) # 18 m off: within earshot, beyond its own sight
+	var spider := m._spawn("spider", at + Vector3(10, 0, 15)) # within earshot, but no hound
+	var far := m._spawn("warg", at + Vector3(45, 0, 0)) # beyond the howl's 20 m
+	await frames(5)
+	same(warg.state, SliceFoe.CHASE, "the warg notices the hero")
+	check(warg.notice_left > 0.0, "and stands for its howl (web NOTICE_T)")
+	check(warg.frenzy_left > 7.0, "running hot from its own howl")
+	same(mate.state, SliceFoe.CHASE, "the hound within earshot joins the hunt")
+	check(mate.frenzy_left > 7.0, "and runs hot too (web FRENZY_T)")
+	same(spider.state, SliceFoe.IDLE, "the spider does not answer a hound's howl")
+	same(far.state, SliceFoe.IDLE, "nor does a hound beyond earshot")
+	var stood: Vector3 = warg.global_position
+	await frames(20)
+	check(warg.global_position.distance_to(stood) < 0.5, "the howl is stood still for: strike first")
+	# once the notice is over the frenzy runs it a quarter faster than its web run
+	await frames(80)
+	check(warg.notice_left <= 0.0, "the notice ends")
+	warg.global_position = m.player.global_position + Vector3(12, 0, 0)
+	warg.state = SliceFoe.CHASE
+	await frames(3)
+	check(Vector2(warg.velocity.x, warg.velocity.z).length() > 7.5,
+		"and it comes on faster than its run: %s" % warg.velocity)
+	# and the wait between blows shortens while the frenzy lasts
+	warg._cool = 2.0
+	await frames(30)
+	check(warg._cool < 1.4, "the frenzy shortens the wait: %s" % warg._cool)
+	await stop(m)

@@ -9,6 +9,12 @@ signal asked(foe: SliceFoe, damage: int, from: Vector3)
 
 enum { IDLE, CHASE, TELL, STRIKE, RECOVER, DEAD }
 
+## The warg's howl (web mobs.ts NIGHT-01): it stands still for the notice, every hound within earshot
+## joins the hunt, and the frenzy runs the pack a quarter faster with shorter waits between blows.
+const NOTICE_T := 1.1
+const HOWL_RANGE := 20.0
+const FRENZY_T := 8.0
+
 var kind := "goblin"
 var boss_id := ""
 var state := IDLE
@@ -28,6 +34,9 @@ var _def: Dictionary
 var _hit: Dictionary
 var _clock := 0.0
 var _cool := 0.0
+## Seconds of notice display left (the howl stood still for), and of a howl's frenzy.
+var notice_left := 0.0
+var frenzy_left := 0.0
 var _landed := false
 var _post := Vector3.ZERO
 var _look := Vector3.FORWARD
@@ -97,6 +106,10 @@ func _physics_process(dt: float) -> void:
 		_follow()
 		return
 	_cool = maxf(0.0, _cool - dt)
+	if frenzy_left > 0.0:
+		frenzy_left = maxf(0.0, frenzy_left - dt)
+		if state == CHASE:
+			_cool = maxf(0.0, _cool - dt * 0.35) # a frenzy shortens the wait, as in the web game
 	if state in [IDLE, CHASE]:
 		_choose()
 	var to := target.global_position - global_position
@@ -110,18 +123,24 @@ func _physics_process(dt: float) -> void:
 			back.y = 0.0
 			if target.hp > 0.0 and far < float(_def.aggro) and not astray:
 				_enter(CHASE)
+				_notice()
 			elif back.length() > 1.0:
 				go = back.normalized() * float(_def.run) * 0.6
 				_look = back.normalized()
 			else:
 				hp = max_hp # it has settled: a fight left is a fight started over
 		CHASE:
-			if target.hp <= 0.0 or astray or far > float(_def.aggro) * 1.8:
+			# a hound roused by a howl keeps coming from beyond its own sight while the frenzy lasts;
+			# its leash from home still calls it back, as in the web game
+			if target.hp <= 0.0 or astray or (far > float(_def.aggro) * 1.8 and frenzy_left <= 0.0):
 				_enter(IDLE)
+			elif notice_left > 0.0:
+				notice_left = maxf(0.0, notice_left - dt) # the howl is stood still for: strike first
+				_look = to.normalized() if far > 0.05 else _look
 			else:
 				_look = to.normalized() if far > 0.05 else _look
 				if far > float(_hit.range) * 0.85:
-					go = _look * float(_def.run)
+					go = _look * float(_def.run) * (1.25 if frenzy_left > 0.0 else 1.0)
 				elif _cool <= 0.0:
 					_enter(TELL)
 		TELL:
@@ -150,9 +169,28 @@ func _physics_process(dt: float) -> void:
 	_pose()
 
 
+## The moment it notices somebody (web mobs.ts onNotice): a howling kind stands for its notice and
+## every hound-family foe within earshot answers — it joins the hunt and runs hot. The cry itself and
+## the "Howl" over it are FoeSound's, heard the same on a guest's console from the state change.
+func _notice() -> void:
+	if _def.get("trait", "") != "howl":
+		return
+	notice_left = NOTICE_T
+	frenzy_left = FRENZY_T
+	for o: SliceFoe in get_tree().get_nodes_in_group("foes"):
+		if o == self or not o.alive() or o.puppet or o._def.get("family", "") != "hound":
+			continue
+		if global_position.distance_to(o.global_position) > HOWL_RANGE:
+			continue
+		o.frenzy_left = FRENZY_T
+		if o.state == IDLE:
+			o._enter(CHASE)
+			o._cool = 0.6 + randf() * 0.8
+
+
 func _pose() -> void:
 	_mark.visible = state == TELL
-	_body.rotation.x = 0.35 * minf(1.0, _clock / float(_hit.tell)) if state == TELL else (-0.5 if state == STRIKE else 0.0)
+	_body.rotation.x = 0.35 * minf(1.0, _clock / float(_hit.tell)) if state == TELL else (-0.5 if state == STRIKE else (-0.3 if notice_left > 0.0 else 0.0))
 
 
 func _strike(hero: Node3D) -> void:

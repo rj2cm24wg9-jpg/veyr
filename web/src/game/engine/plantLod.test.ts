@@ -178,6 +178,26 @@ test("Low asks a chunk's own trees whether it is in view, so a wood behind the c
   }
 });
 
+test("Low asks the wood again only when the view or the choice of plants has changed", () => {
+  setLowTierModels(() => true);
+  const { batch, root } = woodland(), camera = new THREE.PerspectiveCamera(70, 1, 0.1, 400), m = chunks(root)[0] as THREE.Mesh;
+  camera.position.set(4, 2, 30);
+  camera.updateMatrixWorld();
+  let asked = 0;
+  const lod = (batch as unknown as { meshes: { lod: { inView(v: THREE.Frustum): boolean } }[] }).meshes[0]!.lod, inView = lod.inView.bind(lod);
+  lod.inView = (v) => (asked++, inView(v));
+  const look = () => ((root.children[0] as THREE.LOD).update(camera), [asked, m.visible]);
+  batch.cull(4, 4);
+  assert.deepEqual([look(), look()], [[1, true], [1, true]]);
+  batch.cull(4, 4);
+  assert.deepEqual(look(), [2, true]);
+  camera.rotation.y = Math.PI;
+  camera.updateMatrixWorld();
+  assert.deepEqual([look(), look()], [[3, false], [3, false]]);
+  batch.cull(4, 4);
+  assert.deepEqual(look(), [4, false], "in range again, and still behind the camera");
+});
+
 test("Low: ferns sown along a road join the wood's one draw and show the whole way out", () => {
   const at = (x: number) => new THREE.Matrix4().makeTranslation(x, 0, 0);
   const g = new Gathered({ geo: fernGeo(), mat }, [at(1), at(2)]);

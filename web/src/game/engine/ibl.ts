@@ -55,6 +55,15 @@ export async function installIbl(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   return env;
 }
 
+/** No light at all, in the shape of a real environment: what stands in until that has arrived. */
+export function blackEnv(renderer: THREE.WebGLRenderer) {
+  const gen = new THREE.PMREMGenerator(renderer), empty = new THREE.Scene();
+  empty.background = new THREE.Color(0);
+  const rt = gen.fromScene(empty, 0, 0.1, 10, { size: SKY_ENV_SIZE });
+  gen.dispose();
+  return rt;
+}
+
 /** Rec. 709 luminance */
 const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 

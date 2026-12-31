@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { WornMark } from "./WornMark";
 import { lineCount } from "./trackerCount";
 import { NEWS_MS } from "./useFold";
@@ -25,7 +25,7 @@ export function Portrait() {
 }
 
 /** Hammer and pick, for the crafting button. */
-export function CraftGlyph({ size = 24 }: { size?: number }) {
+export const CraftGlyph = memo(function CraftGlyph({ size = 24 }: { size?: number }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
       <g {...stroke}>
@@ -36,14 +36,14 @@ export function CraftGlyph({ size = 24 }: { size?: number }) {
       </g>
     </svg>
   );
-}
+});
 
 const TRACKER_KEY = "veyrmarch.quest.open";
 /** Landscape phones start with the title alone (a tap opens the rest), so the middle of the screen stays clear. */
 export const SHORT_PHONE = "(orientation: landscape) and (max-height: 460px) and (pointer: coarse)";
 
 /** The quest tracker: the current objective's title, its description, and a toggle that folds it to the title alone. The choice is kept on this device. */
-export function QuestTracker({ title, sub }: { title: string; sub: string }) {
+export const QuestTracker = memo(function QuestTracker({ title, sub }: { title: string; sub: string }) {
   const [open, setOpen] = useState(() => {
     try {
       const kept = localStorage.getItem(TRACKER_KEY);
@@ -99,4 +99,4 @@ export function QuestTracker({ title, sub }: { title: string; sub: string }) {
       {open && sub && <span id="vm-tracker-details">{sub}</span>}
     </div>
   );
-}
+});

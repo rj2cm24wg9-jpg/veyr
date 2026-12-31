@@ -618,7 +618,7 @@ class Boe implements Boss {
     this.rig.bones.jaw.add(this.mouthStick);
     const rg = new THREE.RingGeometry(0.9, 1.0, 64);
     rg.rotateX(-Math.PI / 2);
-    this.ringMat = new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.ringMat = new THREE.MeshBasicMaterial({ color: 0xff3a1a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     this.ring = new THREE.Mesh(rg, this.ringMat);
     this.ring.renderOrder = 7;
     this.ring.frustumCulled = false;

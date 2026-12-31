@@ -25,6 +25,8 @@ const AWAY = 20;
 
 /** objects looked at in one draw: a whole land is a couple of thousand, and a phone should not pay for them in one frame */
 const LOOKED = 120;
+/** draws to wait before it looks through a land again that had nothing new in it */
+const REST = 40;
 
 /**
  * How much of a thing there is to see: its width in pixels, less what the haze takes. `density` is FogExp2's and `above`
@@ -49,6 +51,9 @@ export class FarSmall extends THREE.Object3D {
   /** the walk through the land under way: what is still to look at, and what it has found so far */
   private ahead: THREE.Object3D[] = [];
   private found: Small[] = [];
+  private rest = 0;
+  /** how much stood straight in the land when it was last gone through: more or less of it ends the wait */
+  private stood = 0;
   private asked = new WeakSet<THREE.Mesh>();
   /** heavy things found and not yet given their far shapes */
   private heavy: THREE.Mesh[] = [];
@@ -99,9 +104,12 @@ export class FarSmall extends THREE.Object3D {
     }
   }
 
-  /** walks on through the land, a little each draw, and begins again when it has seen it all */
+  /** walks on through the land, a little each draw, and begins again when it has seen it all: at once if it found more or less than before */
   private look(most = LOOKED, thin = true) {
-    if (!this.ahead.length) this.ahead.push(this.land);
+    if (!this.ahead.length) {
+      if (this.rest > 0 && this.land.children.length === this.stood) return void this.rest--;
+      this.ahead.push(this.land);
+    }
     for (let n = 0; n < most && this.ahead.length; n++) {
       const o = this.ahead.pop()!;
       if ((!o.visible && o !== this.land) || (o as THREE.LOD).isLOD) continue;
@@ -121,6 +129,8 @@ export class FarSmall extends THREE.Object3D {
       for (const c of o.children) this.ahead.push(c);
     }
     if (this.ahead.length) return;
+    this.rest = this.found.length === this.things.length ? REST : 0;
+    this.stood = this.land.children.length;
     this.things = this.found;
     this.found = [];
     const kept = new Set(this.things.map((t) => t.mesh));
@@ -162,6 +172,7 @@ export class FarSmall extends THREE.Object3D {
     this.calls = 0;
     this.ahead = [];
     this.found = [];
+    this.rest = 0;
   }
 }
 

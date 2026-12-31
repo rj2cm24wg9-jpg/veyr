@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect } from "react";
 import type { Hud } from "../game/Game";
 import { guardLine, heroGuard, lightFor, noteBounty, noteHealth, noteSpoil, spoilsLine } from "../game/combat/hero-guard";
 import { guardFillMeter } from "./guardFill";
+import { boxWatch } from "./boxWatch";
 import { type Box, keepClear } from "../game/systems/combat/struck";
 import { RIPOSTE_WINDOW } from "../game/systems/combat/riposte";
 import "./guard-read.css";
@@ -24,19 +25,26 @@ function plaqueLane(): Box | null {
   probe.remove();
   return lane.box;
 }
-function keepHud() {
-  const boxes: Box[] = [];
-  for (const e of document.querySelectorAll(KEEP)) {
-    const r = e.getBoundingClientRect();
-    // a little air: a word swells by a tenth as it lands, and a blow you took is in larger type
-    if (r.width && getComputedStyle(e).visibility !== "hidden") boxes.push(boxOf(r));
+let due = boxWatch();
+function keepHud(fight: boolean, prompt: string) {
+  const shown = [...document.querySelectorAll(KEEP)], called = heroGuard.clock - heroGuard.call.at < 0.3;
+  if (due(performance.now(), fight || called || !!document.querySelector(".vm-float"), `${innerWidth}x${innerHeight} ${prompt}`, shown)) {
+    const boxes: Box[] = [];
+    for (const e of shown) {
+      const r = e.getBoundingClientRect();
+      // a little air: a word swells by a tenth as it lands, and a blow you took is in larger type
+      if (r.width && getComputedStyle(e).visibility !== "hidden") boxes.push(boxOf(r));
+    }
+    // a blow is in the air: the plaque opens as it lands, so its first word starts clear of there
+    if (called && !document.querySelector(".vm-guard-read")) {
+      const box = plaqueLane();
+      if (box) boxes.push(box);
+    }
+    keepClear(boxes);
   }
-  // a blow is in the air: the plaque opens as it lands, so its first word starts clear of there
-  if (heroGuard.clock - heroGuard.call.at < 0.3 && !document.querySelector(".vm-guard-read")) {
-    const box = plaqueLane();
-    if (box) boxes.push(box);
-  }
-  keepClear(boxes);
+  countWords();
+}
+function countWords() {
   // what was won, or a quest's count, and found no room over the fight: the plaque says it instead
   for (const e of document.querySelectorAll<HTMLElement>(".vm-float-info, .vm-float-heal")) {
     if (e.style.visibility || !/^\+\d+ \S| \d+\/\d+$/.test(e.textContent ?? "")) continue;
@@ -96,8 +104,11 @@ export function GuardRead({ hud }: { hud: Hud }) {
   heroGuard.stamina = hud.stam / (hud.maxStam || 1);
   noteHealth(hud.hp);
   noteBounty(hud.banner);
-  useLayoutEffect(keepHud); // ten times a second, with the HUD's own snapshot
-  useEffect(() => () => keepClear([]), []);
+  useLayoutEffect(() => keepHud(hud.combat || !!hud.boss, hud.prompt)); // ten times a second, with the HUD's own snapshot
+  useEffect(() => () => {
+    keepClear([]);
+    due = boxWatch();
+  }, []);
   const line = guardLine(heroGuard, RIPOSTE_WINDOW);
   const spoils = URGENT.has(line?.tone ?? "") ? null : spoilsLine();
   if (spoils) waiting.length = 0; // it says them all

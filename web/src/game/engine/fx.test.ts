@@ -18,3 +18,17 @@ test("flashes fade from their own starting opacity (arc 0.7, ring 0.8)", () => {
   flashes.update(0.08); // half the arc's 0.16s life
   assert.ok(Math.abs(opacity(parent, 0) - 0.35) < 1e-9, `arc half-life opacity ${opacity(parent, 0)}`);
 });
+
+test("the first blow makes nothing new: its meshes were there, hidden, when the game loaded", () => {
+  const parent = new THREE.Group();
+  const flashes = new Flashes(parent);
+  const made = [...parent.children] as THREE.Mesh[];
+  assert.ok(made.length >= 3 && made.every((m) => !m.visible));
+  flashes.arc(0, 1, 0, 0, 2, false);
+  flashes.cut(0, 1, 0, 1, 0);
+  flashes.ring(0, 0, 0, 2);
+  assert.deepEqual(parent.children, made);
+  assert.ok(made.every((m) => m.visible && (m.material as THREE.Material).forceSinglePass));
+  flashes.arc(0, 1, 0, 0, 2, false);
+  assert.equal(parent.children.length, made.length + 1, "and more when more are wanted");
+});

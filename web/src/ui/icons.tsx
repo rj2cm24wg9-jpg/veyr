@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { PLAY_ITEMS as ITEMS, type Rarity } from "../game/data/items";
 import { ThornMaulArt } from "./ThornMaulIcon";
 import { HeartwoodHatchetArt } from "./HeartwoodHatchetIcon";
@@ -54,7 +55,8 @@ export function IconDefs() {
   );
 }
 
-export function ItemIcon({ id, size = 44 }: { id: string; size?: number }) {
+// memo: the HUD is drawn anew ten times a second, and its icons hardly ever change
+export const ItemIcon = memo(function ItemIcon({ id, size = 44 }: { id: string; size?: number }) {
   const rar = ITEMS[id]?.rarity;
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden>
@@ -62,7 +64,7 @@ export function ItemIcon({ id, size = 44 }: { id: string; size?: number }) {
       <g filter="url(#vm-paint)">{art(id)}</g>
     </svg>
   );
-}
+});
 
 function art(id: string) {
   if (id === "wpn_bram_maul") return <ThornMaulArt />;
@@ -797,7 +799,7 @@ function generic(id: string) {
 export const GLYPH_NAMES = ["sword", "dodge", "shield", "flame", "hand", "bag", "menu", "heal", "close", "speak", "gather", "door", "book", "target", "map", "steed"] as const;
 export type GlyphName = (typeof GLYPH_NAMES)[number];
 
-export function Glyph({ name, size = 26 }: { name: GlyphName; size?: number }) {
+export const Glyph = memo(function Glyph({ name, size = 26 }: { name: GlyphName; size?: number }) {
   const p = { fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden>
@@ -870,4 +872,4 @@ export function Glyph({ name, size = 26 }: { name: GlyphName; size?: number }) {
       )}
     </svg>
   );
-}
+});

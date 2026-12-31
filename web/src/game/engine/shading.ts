@@ -5,6 +5,7 @@ import * as THREE from "three";
  *
  *  - air: aerial perspective on every tier. Mist pools in hollows, haze reddens and brightens toward the sun.
  *  - image-based specular: how strongly the HDR environment shows in reflections.
+ *  - point lights that give nothing are skipped.
  *  - contact shadows and screen-space reflections (High): short marches through last frame's resolved picture,
  *    whose alpha channel holds its depth. Both are skipped, by a uniform, whenever there is no such picture.
  *
@@ -96,9 +97,10 @@ ${AIR_DECL}
 	uniform vec4 vkView[ 6 ];
 	uniform sampler2D vkCloudMap;
 	uniform vec4 vkCloud[ 2 ];
+	// lit: what the shadow maps leave of the sun. Where that is nothing, neither of the two below is worked out
 	// the shade of the clouds: the point is followed along the sun's rays to the height they float at
-	float vkCloudShade( vec3 vp ) {
-		if ( vkCloud[ 0 ].w <= 0.0 ) return 1.0;
+	float vkCloudShade( vec3 vp, float lit ) {
+		if ( lit <= 0.0 || vkCloud[ 0 ].w <= 0.0 ) return 1.0;
 		vec3 w = cameraPosition + vp * mat3( viewMatrix );
 		vec2 q = w.xz + vkAir[ 0 ].xz * ( ( vkCloud[ 1 ].z - w.y ) / max( vkAir[ 0 ].y, 0.1 ) );
 		float n = textureLod( vkCloudMap, q * vkCloud[ 0 ].z + vkCloud[ 0 ].xy, 2.0 ).r;
@@ -117,10 +119,10 @@ ${AIR_DECL}
 		return any( lessThan( uv, vec2( 0.0 ) ) ) || any( greaterThanEqual( uv, vec2( 1.0 ) ) );
 	}
 	// the last centimetres between a thing and the ground, which a shadow map is too coarse to hold
-	float vkContact( vec3 vp, vec3 n, vec3 l ) {
+	float vkContact( vec3 vp, vec3 n, vec3 l, float lit ) {
 		float z = - vp.z;
 		float slope = fwidth( z );
-		if ( vkView[ 4 ].x <= 0.0 || z > 36.0 || dot( n, l ) <= 0.02 ) return 1.0;
+		if ( lit <= 0.0 || vkView[ 4 ].x <= 0.0 || z > 36.0 || dot( n, l ) <= 0.02 ) return 1.0;
 		float bias = 0.006 + 0.003 * z;
 		// a point well behind what last frame drew there has moved away since (a runner's own back): that picture would
 		// shade it with itself, so it goes without. The slope allows for ground seen at a glancing angle
@@ -186,7 +188,10 @@ ${AIR_DECL}
  */
 const SUN_SHADOW = "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;";
 const CONTACT = `#if UNROLLED_LOOP_INDEX == 0
-		if ( receiveShadow && max( directLight.color.r, directLight.color.b ) > 0.001 ) directLight.color *= vkSunShadow() * vkCloudShade( geometryPosition ) * vkContact( geometryPosition, geometryNormal, directLight.direction );
+		if ( receiveShadow && max( directLight.color.r, directLight.color.b ) > 0.001 ) {
+			float vkLit = vkSunShadow();
+			directLight.color *= vkLit * vkContact( geometryPosition, geometryNormal, directLight.direction, vkLit ) * vkCloudShade( geometryPosition, vkLit );
+		}
 		#elif UNROLLED_LOOP_INDEX > 2 || ( UNROLLED_LOOP_INDEX == 2 && NUM_DIR_LIGHT_SHADOWS < 3 )
 		${SUN_SHADOW}
 		#endif`;
@@ -195,6 +200,18 @@ const ADD_LIGHT = "RE_Direct( directLight, geometryPosition, geometryNormal, geo
 const ADD_SUN = `#if ! ( defined( USE_SHADOWMAP ) && UNROLLED_LOOP_INDEX > 0 && UNROLLED_LOOP_INDEX < 3 && NUM_DIR_LIGHT_SHADOWS > UNROLLED_LOOP_INDEX )
 		${ADD_LIGHT}
 		#endif`;
+/**
+ * The game keeps its number of point lights fixed (fires, lamps, the lantern, a boss's key light) because a change would
+ * recompile every material, so by day a dozen or more stand dark. three runs the whole surface response for each of them
+ * in every lit pixel all the same. A light that gives a pixel nothing is now left out: the sum is the same without it.
+ */
+const POINT_INFO = "getPointLightInfo( pointLight, geometryPosition, directLight );";
+function skipDarkLights(chunk: string) {
+  const from = chunk.indexOf(POINT_INFO), add = chunk.indexOf(ADD_LIGHT, from);
+  if (from < 0 || add < 0) throw new Error("shading: three's point light loop has changed");
+  return chunk.slice(0, from) + "if ( pointLight.color != vec3( 0.0 ) ) {\n\t\t" + chunk.slice(from, add) +
+    `if ( directLight.visible ) { ${ADD_LIGHT} }\n\t\t}` + chunk.slice(add + ADD_LIGHT.length);
+}
 const SUN_MAPS = `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 	float vkEdge( vec4 c ) {
@@ -305,7 +322,7 @@ export function installShading() {
   C.fog_fragment = FOG_FRAGMENT;
   C.lights_pars_begin += SCREEN_PARS;
   const [lightsBefore, sunOn] = patch(C.lights_fragment_begin, DIR_LOOP, "\u0000" + DIR_LOOP).split("\u0000");
-  C.lights_fragment_begin = lightsBefore + patch(patch(sunOn, SUN_SHADOW, CONTACT), ADD_LIGHT, ADD_SUN);
+  C.lights_fragment_begin = skipDarkLights(lightsBefore) + patch(patch(sunOn, SUN_SHADOW, CONTACT), ADD_LIGHT, ADD_SUN);
   if (!TAPS.test(C.shadowmap_pars_fragment)) throw new Error("shading: three's shadow filter has changed");
   C.shadowmap_pars_fragment = patch(C.shadowmap_pars_fragment.replace(TAPS, MORE_TAPS), PHI, "interleavedGradientNoise( gl_FragCoord.xy + 5.588238 * vkView[ 4 ].z ) * PI2;") + SUN_MAPS;
   C.lights_fragment_maps = patch(C.lights_fragment_maps, ENV_ADD, REFLECT);

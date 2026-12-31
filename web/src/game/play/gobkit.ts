@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import type { ModelTemplate } from "../engine/models";
+import { warmModel, type ModelTemplate } from "../engine/models";
 import { lightByTheWorld } from "../look/selflit.ts";
 import { again } from "../engine/again.ts";
 import { decoderReady } from "../engine/ktx2.ts";
@@ -80,8 +80,8 @@ export function loadGobkit(url: string): Promise<ModelTemplate> {
         m.frustumCulled = false;
       });
       const t = { scene: g.scene, clips: new Map(g.animations.map((c) => [c.name, c])) };
-      cache.set(url, t);
-      return t;
+      const ready = () => (cache.set(url, t), t);
+      return warmModel(g.scene)?.then(ready) ?? ready(); // its shaders are built before anyone wears it
     });
   pending.set(url, p);
   p.catch(() => pending.delete(url));

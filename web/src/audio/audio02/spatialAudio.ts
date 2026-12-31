@@ -110,6 +110,11 @@ const setParam = (p: ParamLike | undefined, v: number, t: number) => {
   p.setValueAtTime(v, t);
 };
 
+/** What each context's listener was last told: position, forward, up. Two SpatialAudio on one context share its ears. */
+const told = new WeakMap<object, Vec3[]>();
+/** A centimetre, or a tenth of a degree: nobody hears less. */
+const STEP = [0.01, 0.002, 0.002];
+
 class VoiceImpl implements Voice {
   ended = false;
   readonly key: string;
@@ -206,19 +211,33 @@ export class SpatialAudio {
     this.listenerPos = { ...pos };
     const l = this.ctx.listener;
     const t = this.ctx.currentTime;
+    const was = told.get(l) ?? [];
+    told.set(l, was);
+    // this runs every frame, and writing nine audio parameters costs far more than comparing them
+    const [moved, turned, tipped] = [pos, forward, up].map((v, i) => {
+      if (was[i] && distance(v, was[i]) < STEP[i]) return false;
+      was[i] = { x: v.x, y: v.y, z: v.z };
+      return true;
+    });
     if (l.positionX) {
-      setParam(l.positionX, pos.x, t);
-      setParam(l.positionY, pos.y, t);
-      setParam(l.positionZ, pos.z, t);
-      setParam(l.forwardX, forward.x, t);
-      setParam(l.forwardY, forward.y, t);
-      setParam(l.forwardZ, forward.z, t);
-      setParam(l.upX, up.x, t);
-      setParam(l.upY, up.y, t);
-      setParam(l.upZ, up.z, t);
+      if (moved) {
+        setParam(l.positionX, pos.x, t);
+        setParam(l.positionY, pos.y, t);
+        setParam(l.positionZ, pos.z, t);
+      }
+      if (turned) {
+        setParam(l.forwardX, forward.x, t);
+        setParam(l.forwardY, forward.y, t);
+        setParam(l.forwardZ, forward.z, t);
+      }
+      if (tipped) {
+        setParam(l.upX, up.x, t);
+        setParam(l.upY, up.y, t);
+        setParam(l.upZ, up.z, t);
+      }
     } else {
-      l.setPosition?.(pos.x, pos.y, pos.z);
-      l.setOrientation?.(forward.x, forward.y, forward.z, up.x, up.y, up.z);
+      if (moved) l.setPosition?.(pos.x, pos.y, pos.z);
+      if (turned || tipped) l.setOrientation?.(forward.x, forward.y, forward.z, up.x, up.y, up.z);
     }
   }
 

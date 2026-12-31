@@ -63,6 +63,13 @@ export class Sway {
   }
 }
 
+/** Has it moved by a third of a millimetre (or of a milliradian) since it was last written? If so, `was` takes it down. */
+export function stirred(was: number[], now: readonly number[]) {
+  if (now.every((v, i) => Math.abs(v - was[i]) < 3e-4)) return false;
+  was.splice(0, was.length, ...now);
+  return true;
+}
+
 /** `uv` is a plain white spot on the signs' sheet, for the pieces that are painted by their corners. */
 export function buildSway(hung: readonly Hung[], uv: readonly [number, number], sway: Sway) {
   const flat = hung.map((h) => h.geos.map((g) => (g.index ? g.toNonIndexed() : g)));
@@ -76,11 +83,17 @@ export function buildSway(hung: readonly Hung[], uv: readonly [number, number], 
   geo.setAttribute("uv", new Float32BufferAttribute(all("uv", (n) => Array.from({ length: n }, () => uv).flat()), 2));
   geo.setAttribute("color", new Float32BufferAttribute(all("color", (n) => Array(n * 3).fill(1)), 3));
   const m = new Matrix4(), q = new Matrix4(), p = new Vector3();
-  /** Writes everything as it hangs now into `at` and `nor`, from corner `first` on. */
+  const was = hung.map((): number[] => []);
+  let into: BufferAttribute | null = null, from = 0;
+  /** Writes everything that hangs otherwise than last time into `at` and `nor`, from corner `first` on. */
   const pose = (at: BufferAttribute, nor: BufferAttribute, first: number) => {
-    let i = 0;
+    if (at !== into || first !== from) for (const w of was) w.length = 0;
+    into = at; from = first;
+    let i = 0, lo = corners, hi = 0;
     hung.forEach((h, k) => {
       const { x, z, up } = sway.now[k];
+      if (!stirred(was[k], [x, z, up])) return void (i += counts[k]);
+      lo = Math.min(lo, i); hi = i + counts[k];
       m.copy(h.on);
       if (!h.lift) m.multiply(q.makeRotationX(-x)).multiply(q.makeRotationZ(z));
       for (const end = i + counts[k]; i < end; i++) {
@@ -92,7 +105,7 @@ export function buildSway(hung: readonly Hung[], uv: readonly [number, number], 
         nor.setXYZ(first + i, p.x, p.y, p.z);
       }
     });
-    for (const a of [at, nor]) { a.addUpdateRange(first * 3, corners * 3); a.needsUpdate = true; }
+    if (hi > lo) for (const a of [at, nor]) { a.addUpdateRange((first + lo) * 3, (hi - lo) * 3); a.needsUpdate = true; }
   };
   pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
   return { geo, corners, pose };

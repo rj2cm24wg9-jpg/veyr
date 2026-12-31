@@ -21,6 +21,8 @@ export function buildSky(): Sky {
   physical.scale.setScalar(450);
   physical.name = "physical-sky";
   physical.frustumCulled = false;
+  // it stands at the far plane (z = w) and writes no depth: drawn after everything solid, only the sky that shows is shaded
+  physical.renderOrder = 1000;
   const dome = buildDome();
   const nightStars = buildStars();
   const group = tag(new THREE.Group(), "sky", "shared");

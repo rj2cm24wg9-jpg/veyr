@@ -988,24 +988,41 @@ input {
   }
 }
 .vm-vignette {
+  --edge: radial-gradient(ellipse at center, transparent 55%, rgba(10, 6, 4, 0.45) 100%);
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 3;
-  background: radial-gradient(ellipse at center, transparent 55%, rgba(10, 6, 4, 0.45) 100%);
+  background: var(--edge);
   transition: background var(--t-slow);
 }
 .vm-vignette.hurt {
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(140, 20, 10, 0.55) 100%);
+  --edge: radial-gradient(ellipse at center, transparent 40%, rgba(140, 20, 10, 0.55) 100%);
   transition: none;
 }
-.vm-vignette.low {
-  animation: vm-pulse 1.2s infinite;
+/* Low health: the edge and a red one take turns, 0.6 s each. Browsers never blend one gradient into another, they swap them half
+   way through the easing, so the turns are steps. Two layers that only change opacity: the whole screen is not painted again. */
+.vm-vignette.low { background: none; transition: none; }
+.vm-vignette.low::before,
+.vm-vignette.low::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--edge);
+  animation: vm-pulse-edge 1.2s step-end infinite;
+}
+.vm-vignette.low::after {
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 20, 10, 0.4) 100%);
+  opacity: 0;
+  animation-name: vm-pulse;
 }
 @keyframes vm-pulse {
-  50% {
-    background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 20, 10, 0.4) 100%);
-  }
+  0%, 64.67% { opacity: 0; }
+  14.67% { opacity: 1; }
+}
+@keyframes vm-pulse-edge {
+  0%, 64.67% { opacity: 1; }
+  14.67% { opacity: 0; }
 }
 
 /* floating numbers and enemy bars */
@@ -3220,12 +3237,12 @@ input {
 }
 /* a full bar is calmer, never faint: it must read at arm's length. Its number steps back with a mouse, out of a fight;
    phones always show health, and a fight shows everything at full strength */
-.vm-vitals .vm-vbar:has(> i[style*="width: 100%"]) { opacity: 0.86; transition: opacity 0.6s 1.4s; }
+.vm-vitals .vm-vbar:has(> i.is-full) { opacity: 0.86; transition: opacity 0.6s 1.4s; }
 .vm-vitals .vm-vbar-num { transition: opacity var(--t-base); }
-.vm-vitals .vm-vbar:has(> i[style*="width: 100%"]) .vm-vbar-num { opacity: 0; transition: opacity 0.6s 1.4s; }
+.vm-vitals .vm-vbar:has(> i.is-full) .vm-vbar-num { opacity: 0; transition: opacity 0.6s 1.4s; }
 .vm-vitals.is-fight .vm-vbar.vm-vbar, .vm-vitals.is-fight .vm-vbar.vm-vbar .vm-vbar-num { opacity: 1; transition-delay: 0s; }
 @media (pointer: coarse) { .vm-vitals .vm-vbar.hp:has(> i) { opacity: 1; } .vm-vitals .vm-vbar.hp:has(> i) .vm-vbar-num { opacity: 1; } }
-@media (hover: hover) { .vm-vitals .vm-vbar:has(> i[style*="width: 100%"]):hover, .vm-vitals .vm-vbar:has(> i[style*="width: 100%"]):hover .vm-vbar-num { opacity: 1; transition-delay: 0s; } }
+@media (hover: hover) { .vm-vitals .vm-vbar:has(> i.is-full):hover, .vm-vitals .vm-vbar:has(> i.is-full):hover .vm-vbar-num { opacity: 1; transition-delay: 0s; } }
 /* SURVIVAL-01: hunger, green when fed, amber when hungry, a slow red pulse when starving */
 .vm-vbar.food i {
   background: #6f8a40;

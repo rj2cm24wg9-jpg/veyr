@@ -55,7 +55,8 @@ export function dodge(x: number, y: number, w: number, h: number, boxes: Box[], 
   return null;
 }
 
-type Plate = { el: HTMLElement; say: HTMLElement; picked: boolean; hidden: boolean; checked: number; a: number; w: number; h: number };
+type Plate = { el: HTMLElement; say: HTMLElement; picked: boolean; hidden: boolean; checked: number; a: number; w: number; h: number; /** as last written */ opacity: string; transform: string };
+type Placed = { p: Plate; at: { x: number; y: number }; y: number | null; far: number };
 
 export class NpcPlates {
   private plates = new Map<string, Plate>();
@@ -63,6 +64,7 @@ export class NpcPlates {
   private root: HTMLElement;
   private boxes: Box[] = [];
   private measured = -1;
+  private placed: Placed[] = [];
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -96,7 +98,7 @@ export class NpcPlates {
         role.textContent = l.role;
         el.append(say, name, role);
         this.root.appendChild(el);
-        p = { el, say, picked: true, hidden: false, checked: -1, a: 0, w: 0, h: 0 };
+        p = { el, say, picked: true, hidden: false, checked: -1, a: 0, w: 0, h: 0, opacity: "", transform: "" };
         this.plates.set(l.id, p);
       }
       if (this.t - p.checked > 0.25) {
@@ -112,11 +114,16 @@ export class NpcPlates {
       const y = dodge(at.x, at.y, p.w, p.h, taken);
       // the next one along keeps clear of this one too
       if (y !== null && !p.hidden) taken.push({ l: at.x - p.w / 2, t: y - p.h, r: at.x + p.w / 2, b: y });
-      const far = l.say ? 1 : Math.min(1, (NEAR - d) / 2);
-      p.a += ((p.hidden || y === null ? 0 : far) - p.a) * Math.min(1, dt * 8);
-      p.el.style.opacity = p.a.toFixed(2);
-      p.el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${(y ?? at.y).toFixed(1)}px, 0) translate(-50%, -100%)`;
+      this.placed.push({ p, at, y, far: l.say ? 1 : Math.min(1, (NEAR - d) / 2) });
     }
+    // written once all are placed: a size asked for after a style was set makes the browser lay the page out there and then
+    for (const { p, at, y, far } of this.placed) {
+      p.a += ((p.hidden || y === null ? 0 : far) - p.a) * Math.min(1, dt * 8);
+      const opacity = p.a.toFixed(2), transform = `translate3d(${at.x.toFixed(1)}px, ${(y ?? at.y).toFixed(1)}px, 0) translate(-50%, -100%)`;
+      if (opacity !== p.opacity) p.el.style.opacity = p.opacity = opacity;
+      if (transform !== p.transform) p.el.style.transform = p.transform = transform;
+    }
+    this.placed.length = 0;
     for (const [id, p] of this.plates) {
       if (p.picked) continue;
       p.el.remove();

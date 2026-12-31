@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Matrix4, Vector3 } from "three";
 import { lowTier } from "../engine/lowTier.ts";
 import { DOVE_MESH, WING_MESH } from "./hearthfen-doves-meshes.ts";
+import { stirred } from "./hearthfen-sway.ts";
 
 /**
  * The market's doves. By day they feed on the old paving; walk in among them and they burst up, one after another, to
@@ -127,9 +128,16 @@ export function buildDoves(unpack: (mesh: string) => BufferGeometry, uv: readonl
   geo.setAttribute("uv", new Float32BufferAttribute(Array.from({ length: n * each }, () => uv).flat(), 2));
   geo.setAttribute("color", new Float32BufferAttribute(flock.birds.flatMap((_, i) => Array.from(shape.col, (c) => Math.min(1, c * tint[i % tint.length]))), 3));
   const m = new Matrix4(), q = new Matrix4(), w = new Matrix4(), p = new Vector3();
-  /** Writes every bird as it stands now into `at` and `nor`, from corner `first` on. */
+  const was = flock.birds.map((): number[] => []);
+  let into: BufferAttribute | null = null, from = 0;
+  /** Writes every bird that has stirred since last time into `at` and `nor`, from corner `first` on. */
   const pose = (at: BufferAttribute, nor: BufferAttribute, first: number) => {
+    if (at !== into || first !== from) for (const w of was) w.length = 0;
+    into = at; from = first;
+    let lo = n, hi = 0;
     flock.birds.forEach((b, i) => {
+      if (!stirred(was[i], [b.x, b.y, b.z, b.yaw, b.pitch, b.open, b.beat])) return;
+      lo = Math.min(lo, i); hi = i + 1;
       // it dips and rears about its feet
       m.makeRotationY(b.yaw).setPosition(b.x, b.y, b.z).multiply(q.makeRotationX(b.pitch)).multiply(q.makeScale(SIZE, SIZE, SIZE));
       for (let k = 0; k < each; k++) {
@@ -150,7 +158,7 @@ export function buildDoves(unpack: (mesh: string) => BufferGeometry, uv: readonl
         nor.setXYZ(to, p.x, p.y, p.z);
       }
     });
-    for (const a of [at, nor]) { a.addUpdateRange(first * 3, n * each * 3); a.needsUpdate = true; }
+    if (hi > lo) for (const a of [at, nor]) { a.addUpdateRange((first + lo * each) * 3, (hi - lo) * each * 3); a.needsUpdate = true; }
   };
   pose(geo.getAttribute("position") as BufferAttribute, geo.getAttribute("normal") as BufferAttribute, 0);
   return { geo, corners: n * each, pose };

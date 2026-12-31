@@ -190,6 +190,8 @@ vec3 gfPos; vec3 objectNormal;
     vec2 q = root - uPress[k].xy; q = vec2(q.x * uPressTurn[k].x - q.y * uPressTurn[k].y, q.x * uPressTurn[k].y + q.y * uPressTurn[k].x) / uPress[k].zw;
     up *= 1.0 - uPressTurn[k].z * (1.0 - smoothstep(0.92, 1.12, mix(length(q), max(abs(q.x), abs(q.y)), uPressTurn[k].w)));
   }
+  // nothing left of it (most blades, far out): every corner in one place draws nothing, and the rest need not be worked out
+  if (up <= 0.0) { gfPos = foot; objectNormal = soil.n; vBladeCol = vec3(0.0); vBlade = vec2(0.0); } else {
   tall *= up;
   // where it leans: out of its tussock, each tussock with a mind of its own, then the wind and whoever wades through
   float turn = ra.x * 41.0, spin = clump.y * 6.2832;
@@ -264,7 +266,7 @@ vec3 gfPos; vec3 objectNormal;
   col = mix(col, vec3(0.56, 0.6, 0.73) * (0.75 + 0.3 * t), smoothstep(0.0, 0.7, uGrSnow) * (0.35 + 0.45 * t) * (0.7 + 0.3 * ra.y));
   vBladeCol = col;
   vBlade = vec2(thin, melt);
-  if (up <= 0.0) gfPos = foot; // nothing left of it: every corner in one place draws nothing
+  }
 }`;
 
 /** Light through a thin blade: full in the face of a low sun, a little from behind at any hour. Shadows are already in directLight. */

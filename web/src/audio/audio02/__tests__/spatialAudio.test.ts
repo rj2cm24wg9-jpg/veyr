@@ -73,6 +73,22 @@ describe('SpatialAudio playback', () => {
     assert.deepEqual(s.getListenerPosition(), { x: 1, y: 2, z: 3 });
   });
 
+  it('two on one context tell its ears once, and only what has changed', () => {
+    const { ctx, s } = setup();
+    const other = new SpatialAudio(ctx, new FakeNode('amb'));
+    const sets = (p: unknown) => (p as FakeParam).calls.filter((c) => c[0] === 'set').length;
+    const both = (x: number, fx = 0) => { for (const a of [s, other]) a.setListener({ x, y: 0, z: 0 }, { x: fx, y: 0, z: -1 }); };
+    for (let i = 0; i < 10; i++) both(5);
+    assert.deepEqual([sets(ctx.listener.positionX), sets(ctx.listener.forwardX), sets(ctx.listener.upX)], [1, 1, 1]);
+    both(6);
+    assert.deepEqual([sets(ctx.listener.positionX), sets(ctx.listener.forwardX)], [2, 1]);
+    both(6, 0.1);
+    assert.deepEqual([sets(ctx.listener.positionX), sets(ctx.listener.forwardX)], [2, 2]);
+    both(6.004, 0.1);
+    assert.equal((ctx.listener.positionX as FakeParam).value, 6);
+    assert.equal(other.getListenerPosition().x, 6.004, 'what is too far off is still judged from the exact place');
+  });
+
   it('falls back to legacy listener API', () => {
     const ctx = new FakeContext();
     const calls: number[][] = [];

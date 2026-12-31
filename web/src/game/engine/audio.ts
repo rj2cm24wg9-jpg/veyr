@@ -860,6 +860,16 @@ export class Audio {
     }
   }
 
+  /** what tick last aimed each gain at */
+  private aimed = new Map<AudioParam, number>();
+  /** A gain already on its way there gets there by itself: tick runs every frame, and each call to the audio thread costs. */
+  private aim(p: AudioParam, to: number, t: number, ease: number) {
+    const was = this.aimed.get(p) ?? NaN;
+    if (to === was || (to !== 0 && Math.abs(to - was) < 0.001)) return;
+    this.aimed.set(p, to);
+    p.setTargetAtTime(to, t, ease);
+  }
+
   /**
    * Per-frame ambience: wind, water, birds by day, crickets by night, Cookie's music box near the castle, and the music for the place or fight.
    */
@@ -882,19 +892,19 @@ export class Audio {
     const skyWind = Math.min(1, Math.max(0, o.sky?.wind ?? 0)) * (o.indoor ? 0.25 : 1);
     const rain = Math.max(storm ? 1 : 0, skyRain);
     const wind = (o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust)) + skyWind * 0.3 * (0.6 + this.gust);
-    this.windGain.gain.setTargetAtTime(wind * (recWind ? 0.25 : 1), t, 0.8);
-    this.bed.wind.gain.setTargetAtTime(wind * 0.9 * recWind, t, 0.8);
-    this.leafGain.gain.setTargetAtTime(!o.indoor && o.forest > 0.5 && !recForest ? 0.035 * Math.max(0, this.gust - 0.3) * 2 : 0, t, 0.6);
-    this.moanGain.gain.setTargetAtTime(grave ? 0.5 * this.gust * (recCrypt ? 0.3 : 1) : 0, t, 1.2);
-    this.bed.crypt.gain.setTargetAtTime(grave || o.theme === "kennel" ? 0.55 * recCrypt : 0, t, 1.5);
-    this.rainGain.gain.setTargetAtTime(0.16 * rain * (recRain ? 0 : 1), t, 1.5);
-    this.bed.rain.gain.setTargetAtTime(0.6 * rain * recRain, t, 1.5);
+    this.aim(this.windGain.gain, wind * (recWind ? 0.25 : 1), t, 0.8);
+    this.aim(this.bed.wind.gain, wind * 0.9 * recWind, t, 0.8);
+    this.aim(this.leafGain.gain, !o.indoor && o.forest > 0.5 && !recForest ? 0.035 * Math.max(0, this.gust - 0.3) * 2 : 0, t, 0.6);
+    this.aim(this.moanGain.gain, grave ? 0.5 * this.gust * (recCrypt ? 0.3 : 1) : 0, t, 1.2);
+    this.aim(this.bed.crypt.gain, grave || o.theme === "kennel" ? 0.55 * recCrypt : 0, t, 1.5);
+    this.aim(this.rainGain.gain, 0.16 * rain * (recRain ? 0 : 1), t, 1.5);
+    this.aim(this.bed.rain.gain, 0.6 * rain * recRain, t, 1.5);
     const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
     // birdsong comes and goes in long, uneven swells (periods near 40 s and 70 s), so the 15 s loop
     // never sounds like one flock that never pauses for breath
     const chorus = Math.max(0.3, Math.min(1, 0.62 + 0.28 * Math.sin(t * 0.157 + 0.7) + 0.16 * Math.sin(t * 0.09 + 2.1)));
-    this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.07 + 0.2 * o.forest) * chorus * daylight * recForest * (1 - 0.85 * skyRain) : 0, t, 1.5);
-    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.3 * (1 - daylight) * recNight * (1 - 0.7 * skyRain) : 0, t, 1.2);
+    this.aim(this.bed.forest.gain, !o.indoor && !grave ? (0.07 + 0.2 * o.forest) * chorus * daylight * recForest * (1 - 0.85 * skyRain) : 0, t, 1.5);
+    this.aim(this.bed.night.gain, !o.indoor && !grave ? 0.3 * (1 - daylight) * recNight * (1 - 0.7 * skyRain) : 0, t, 1.2);
     // the world steps back while there is fighting, so the blows read clearly
     const duck = Math.min(1, Math.max(0, o.intensity)) * 0.4;
     if (Math.abs(duck - this.duck) > 0.01) {
@@ -902,7 +912,7 @@ export class Audio {
       this.amb.gain.setTargetAtTime(this.ambLevel * (1 - duck), t, 0.8);
     }
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
-    this.wet.gain.setTargetAtTime(hall, t, 0.8);
+    this.aim(this.wet.gain, hall, t, 0.8);
     if (storm && !o.sky && t > this.thunderNext) {
       this.thunderNext = t + 14 + Math.random() * 22;
       this.thunder();
@@ -931,9 +941,9 @@ export class Audio {
           for (const [d, l] of [[0, 0.22], [0.42, 0.12], [0.62, 0.4]] as const) this.tone(392, l, "sine", 0.03, { to: 340, attack: 0.04, delay: d, dest: this.amb, pan });
       }
     }
-    this.waterGain.gain.setTargetAtTime(o.water * 0.35 * (recWater ? 0 : 1), t, 0.3);
-    this.bed.water.gain.setTargetAtTime(o.water * 0.8 * recWater, t, 0.3);
-    this.boxGain.gain.setTargetAtTime(o.box, t, 0.4);
+    this.aim(this.waterGain.gain, o.water * 0.35 * (recWater ? 0 : 1), t, 0.3);
+    this.aim(this.bed.water.gain, o.water * 0.8 * recWater, t, 0.3);
+    this.aim(this.boxGain.gain, o.box, t, 0.4);
     this.boxRate = o.boxRate;
     // stand-in birdsong until the forest bed loads: an occasional short phrase from somewhere off to
     // one side, soft and set back, never a constant twitter

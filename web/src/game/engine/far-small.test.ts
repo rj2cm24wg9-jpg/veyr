@@ -155,6 +155,21 @@ test("a land of thousands is looked through a little at a time", () => {
   assert.ok(all.every((m) => !l.drawn(m)));
 });
 
+test("a land with nothing new in it is not gone through again and again, and what is put into it is found at once", () => {
+  setLowTierModels(() => true);
+  const l = land(), chest = new THREE.Group();
+  l.root.add(chest);
+  l.put(0.8);
+  l.from(230, 3);
+  let looked = 0;
+  Object.defineProperty(chest, "visible", { get: () => (looked++, true) });
+  l.from(230, 60);
+  assert.ok(looked > 0 && looked < 4, `${looked} times in 60 draws`);
+  const late = l.put(0.8);
+  l.from(230, 7);
+  assert.ok(!l.drawn(late));
+});
+
 test("the renderer asks it, once for each draw", () => {
   const far = new FarSmall(new THREE.Group(), () => 390) as unknown as { isLOD: boolean; autoUpdate: boolean };
   assert.ok(far.isLOD && far.autoUpdate);

@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 
 /**
- * `?diag=1` turns the diagnostic overlay on for this device, `?diag=0` off; anything else leaves the stored choice.
+ * `?diag=1` turns the diagnostic overlay on for this visit, `?diag=0` off for this device; anything else leaves the stored choice.
  * `?diag=pin` turns it on too, and for that visit the game does not lower the preset by itself (`diagPin`), so that
  * what is read is what was picked.
  */

@@ -48,7 +48,7 @@ export function createCampMeal(scene: THREE.Object3D, at: THREE.Vector3, ground:
     tongue(0, 0, 0.17, 0.72, 0xc24a10), tongue(-0.2, 0.08, 0.12, 0.46, 0xa83808), tongue(0.21, -0.05, 0.13, 0.54, 0xb84410),
     tongue(0.06, 0.2, 0.1, 0.38, 0xa83808), tongue(-0.08, -0.19, 0.11, 0.42, 0xb84410), tongue(0.02, 0.02, 0.09, 0.42, 0xffb340), tongue(-0.09, 0.04, 0.06, 0.28, 0xffd27a),
   ];
-  const fire = new THREE.Mesh(mergeGeometries(tongues), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const fire = new THREE.Mesh(mergeGeometries(tongues), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   flame.add(fire);
   const sparks = new THREE.Points(
     new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(Array.from({ length: 18 }, (_, i) => [Math.sin(i * 2.4) * 0.22, (i / 18) * 1.6, Math.cos(i * 3.7) * 0.22]).flat(), 3)),

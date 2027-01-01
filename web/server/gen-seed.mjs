@@ -323,6 +323,8 @@ writeFileSync(stevie, [
   "begin;",
   zoneSql([ZONES.burger]),
   upsertSql("vm_item_defs", itemCols, ["id"], BOSSES.stevie.rewards.map(([id]) => itemRow(ITEMS[id]))),
+  // the first road from Hearthfen is gone: left in, it would open the Kingdom round the Green Gate
+  "delete from vm_portals where id in ('over_burger', 'burger_over');",
   portalSql(PORTALS.filter((p) => p.from === "burger" || p.to === "burger")),
   bossSql([BOSSES.stevie]),
   "commit;",

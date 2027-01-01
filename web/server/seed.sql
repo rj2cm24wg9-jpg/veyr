@@ -1482,8 +1482,8 @@ insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
   ('waste_cave_heart', 'waste', 13040, 112, 3, 'cave_heart', 31000, 3, 'grave_king'),
   ('cave_heart_waste', 'cave_heart', 31000, -0.6, 2.2, 'waste', 13040, 107.5, null),
   ('mine_kingdom', 'mine', 17000, 1.5, 2.6, 'kingdom', 3111, 56, null),
-  ('over_burger', 'over', 1.5, -48, 3.2, 'burger', 19000, 5, null),
-  ('burger_over', 'burger', 19000, 1.8, 2.6, 'over', 1.5, -43, null)
+  ('kingdom_burger', 'kingdom', 2870, 65, 3.2, 'burger', 19000, 11.5, null),
+  ('burger_kingdom', 'burger', 19000, 7, 2.6, 'kingdom', 2870, 59, null)
 on conflict (id) do update set from_zone = excluded.from_zone, x = excluded.x, z = excluded.z, r = excluded.r, to_zone = excluded.to_zone, tx = excluded.tx, tz = excluded.tz, flag = excluded.flag;
 
 insert into vm_shrines (id, zone, x, z) values

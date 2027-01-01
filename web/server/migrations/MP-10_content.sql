@@ -17,7 +17,7 @@ language sql stable security definer set search_path = public as $$
           and exists (select 1 from vm_bosses where id = 'grave_king')
           and exists (select 1 from vm_world_flag_rules where flag = 'citadel_gate')
     then case when (select count(*) from vm_zones where id like 'cave\_%') >= 12
-               and (select count(*) from vm_portals where id in ('over_burger', 'burger_over')) = 2
+               and (select count(*) from vm_portals where id in ('kingdom_burger', 'burger_kingdom')) = 2
                and exists (select 1 from vm_bosses where id = 'stevie')
          then 3 else 2 end
     else 1 end)

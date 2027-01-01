@@ -132,18 +132,18 @@ const commonPortals: PortalDef[] = [
   { id: "mine_kingdom", from: "mine", x: 0, z: 1.5, r: 2.6, to: "kingdom", tx: MINE_ENTRANCE.x, tz: MINE_ENTRANCE.z - 4, tyaw: Math.PI, label: "Climb out to the quarry" },
 ];
 
-/** Keep the unpublished realm catalog unchanged until a coordinated STEVIE-01 release. */
+/** STEVIE-01's first road, gone from the game and from the realm: the solo realm and STEVIE-01 delete its rows. */
 export const REALM_BURGER_PORTALS: readonly PortalDef[] = [
   { id: "over_burger", from: "over", x: 1.5, z: -48, r: 3.2, to: "burger", tx: 0, tz: 5, tyaw: 0, label: "Step through to Burger Land" },
   { id: "burger_over", from: "burger", x: 0, z: 1.8, r: 2.6, to: "over", tx: 1.5, tz: -43, tyaw: 0, label: "Back to Hearthfen" },
 ];
-export const REALM_PORTALS = [...commonPortals, ...REALM_BURGER_PORTALS];
-
 export const SOLO_BURGER_PORTALS: readonly PortalDef[] = [
   { id: BURGER_PROTECTION.anchor.portal, from: "kingdom", x: BURGER_GATE.x, z: BURGER_GATE.z, r: BURGER_GATE.portalRadius, to: "burger", tx: BURGER_ARRIVAL.x, tz: BURGER_ARRIVAL.z, tyaw: BURGER_ARRIVAL.yaw, label: "Step through to Burger Land" },
   { id: "burger_kingdom", from: "burger", x: BURGER_EXIT.x, z: BURGER_EXIT.z, r: BURGER_EXIT.portalRadius, to: "kingdom", tx: BURGER_RETURN.x, tz: BURGER_RETURN.z, tyaw: BURGER_RETURN.yaw, label: `Back to ${BURGER_GATE.name}` },
 ];
 export const PORTALS = [...commonPortals, ...SOLO_BURGER_PORTALS];
+/** what the realm checks a zone change against: the roads the game has */
+export const REALM_PORTALS = PORTALS;
 
 export function firstPortalToward(from: ZoneId, to: ZoneId): PortalDef | undefined {
   if (from === to) return;

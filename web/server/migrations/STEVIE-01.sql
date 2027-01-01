@@ -11,9 +11,11 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('cons_greater_draught', 'Greater Draught', 'consumable', 10, 0, 0, 'none', '', 110, false, 0, 'rare', 90, '')
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
+delete from vm_portals where id in ('over_burger', 'burger_over');
+
 insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
-  ('over_burger', 'over', 1.5, -48, 3.2, 'burger', 19000, 5, null),
-  ('burger_over', 'burger', 19000, 1.8, 2.6, 'over', 1.5, -43, null)
+  ('kingdom_burger', 'kingdom', 2870, 65, 3.2, 'burger', 19000, 11.5, null),
+  ('burger_kingdom', 'burger', 19000, 7, 2.6, 'kingdom', 2870, 59, null)
 on conflict (id) do update set from_zone = excluded.from_zone, x = excluded.x, z = excluded.z, r = excluded.r, to_zone = excluded.to_zone, tx = excluded.tx, tz = excluded.tz, flag = excluded.flag;
 
 insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, rewards, flag) values

@@ -224,6 +224,9 @@ export function onCaveMouth(host: string, x: number, z: number, pad = 0): boolea
 export const CAVE_BY_ID = Object.fromEntries(CAVES.map((c) => [c.id, c as CaveDef])) as Record<CaveId, CaveDef>;
 export const isCave = (zone: string): zone is CaveId => zone in CAVE_BY_ID;
 
+/** vm_content() of a realm that carries the caves and Burger Land: below it their roads stay shut in a shared world */
+export const CAVES_CONTENT = 3;
+
 /** Each cave's zone origin: well past the Lanternvein Mine, a kilometre apart. */
 export const CAVE_OX0 = 20000;
 export const caveOx = (i: number) => CAVE_OX0 + i * 1000;

@@ -920,6 +920,7 @@ $$;
 -- and the Citadel, their five roads, the Grave King, the citadel_gate rule); vm_config 'content_version'
 -- overrides it (set it to 1 to shut the Chapter II roads again; no data is removed). The client opens the
 -- chapter's roads and quests in a shared world when this is at least the chapter's number.
+-- MP-11: 3 once the twelve caves and Burger Land with Stevie are there too; the client opens them online at 3.
 create or replace function vm_content() returns int
 language sql stable security definer set search_path = public as $$
   select coalesce((select (value #>> '{}')::int from vm_config where key = 'content_version'),
@@ -927,7 +928,11 @@ language sql stable security definer set search_path = public as $$
           and (select count(*) from vm_portals where id in ('keep_waste', 'waste_keep', 'waste_citadel', 'citadel_waste', 'citadel_waste_back')) = 5
           and exists (select 1 from vm_bosses where id = 'grave_king')
           and exists (select 1 from vm_world_flag_rules where flag = 'citadel_gate')
-    then 2 else 1 end)
+    then case when (select count(*) from vm_zones where id like 'cave\_%') >= 12
+               and (select count(*) from vm_portals where id in ('over_burger', 'burger_over')) = 2
+               and exists (select 1 from vm_bosses where id = 'stevie')
+         then 3 else 2 end
+    else 1 end)
 $$;
 
 -- ------------------------------------------------------------------ client API

@@ -1,0 +1,51 @@
+name: web game (GitHub Pages)
+
+# The Three.js game in web/, served free of charge at https://rj2cm24wg9-jpg.github.io/veyr/ while the Vercel site is paused.
+# Single Player only: the online realm's two values are Vercel settings and are not in this repository.
+# Does nothing until Pages is switched on: repository Settings > Pages > Build and deployment > Source > GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/web-pages.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web
+      - run: npm run build --prefix web -- --base="/${{ github.event.repository.name }}/"
+      - run: node web/scripts/check-sub-folder.mjs web/dist "/${{ github.event.repository.name }}/"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

@@ -4,6 +4,8 @@
 const CACHE = "veyrmarch-v1";
 // Populated at build time by vite.config.ts with built JS/CSS/font chunks for background offline caching.
 const PRECACHE = [];
+// The folder the game is served from. vite.config.ts writes another one in when the game is built for a sub-folder.
+const ROOT = "/";
 
 // The land being loaded comes first: what is only fetched for later waits until nothing has been asked for
 // for QUIET ms, then comes one file at a time with a pause between.
@@ -40,7 +42,7 @@ self.addEventListener("message", (e) => {
   busy = Date.now();
   e.waitUntil(
     caches.open(CACHE).then(async (c) => {
-      for (const url of ["/", ...PRECACHE]) {
+      for (const url of [ROOT, ...PRECACHE]) {
         if (await c.match(url, { ignoreVary: true })) continue;
         // offline or transient failure: chunk will be cached on next online visit
         await later(async () => put(url, await fetch(url)));
@@ -85,18 +87,18 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       fetch(req)
         // the component sheet (`?ui=`) never loads the game's files, so it must not become the kept page
-        .then((res) => (url.searchParams.has("ui") ? res : keep("/", res)))
-        .catch(async () => (await kept("/")) ?? Response.error()),
+        .then((res) => (url.searchParams.has("ui") ? res : keep(ROOT, res)))
+        .catch(async () => (await kept(ROOT)) ?? Response.error()),
     );
     return;
   }
   // built files carry their version in their name and never change: serve the kept copy first
-  if (own && url.pathname.startsWith("/assets/")) {
+  if (own && url.pathname.startsWith(`${ROOT}assets/`)) {
     e.respondWith(kept(req).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
     return;
   }
   // art, models and textures keep their names between releases: show the kept copy now, look for a newer one for next time
-  if (own && /^\/(art|models|textures)\//.test(url.pathname)) {
+  if (own && ["art", "models", "textures"].some((folder) => url.pathname.startsWith(`${ROOT}${folder}/`))) {
     e.respondWith(
       kept(req).then((hit) => {
         if (!hit) return fetch(req).then((res) => keep(req, res));

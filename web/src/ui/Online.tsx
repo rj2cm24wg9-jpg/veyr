@@ -460,7 +460,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
       </>
     );
   else if (phase === "code" && made && char) {
-    const link = `${location.origin}/?join=${made.code}`;
+    const link = `${location.origin}${import.meta.env.BASE_URL}?join=${made.code}`;
     body = (
       <>
         {head(made.name, () => setPhase("worlds"))}

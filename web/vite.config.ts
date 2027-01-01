@@ -31,31 +31,57 @@ function basisTranscoder(): Plugin {
 function swPrecacheManifest(): Plugin {
   let outDir = "dist";
   let precache: string[] = [];
+  let base = "/";
   return {
     name: "veyr-sw-precache",
     configResolved(cfg: ResolvedConfig) {
       outDir = resolve(cfg.root, cfg.build.outDir);
+      base = cfg.base;
     },
     generateBundle(_opts, bundle) {
       const chunks = Object.keys(bundle)
         .filter((f) => f.startsWith("assets/") && /\.(js|css|woff2)$/.test(f))
-        .map((f) => `/${f}`)
+        .map((f) => `${base}${f}`)
         .sort();
       // the decoder first: without it every compressed texture is lost, and on a first visit it loads before the worker is there to keep it
-      precache = [...BASIS.map((n) => `/basis/${n}`), ...chunks];
+      precache = [...BASIS.map((n) => `${base}basis/${n}`), ...chunks];
     },
     closeBundle() {
       const swPath = resolve(outDir, "sw.js");
       if (!existsSync(swPath)) return;
       const src = readFileSync(swPath, "utf8");
-      const next = src.replace("const PRECACHE = [];", `const PRECACHE = ${JSON.stringify(precache)};`);
+      const next = src.replace("const PRECACHE = [];", `const PRECACHE = ${JSON.stringify(precache)};`).replace('const ROOT = "/";', `const ROOT = ${JSON.stringify(base)};`);
       if (next !== src) writeFileSync(swPath, next);
     },
   };
 }
 
+// The code names its art, models, textures and sounds from the site's root ("/models/…"), which is right at veyrmarch.vercel.app. Built for a
+// sub-folder (`vite build --base=/veyr/`, for GitHub Pages), those names and the web app manifest's get the folder in front. At the root it does nothing.
+function subFolder(): Plugin {
+  const named = /(["'`])\/(models|textures|audio|art|basis)(?=\/|\1)/g;
+  let base = "/", outDir = "dist";
+  return {
+    name: "veyr-sub-folder",
+    apply: "build",
+    configResolved(cfg: ResolvedConfig) {
+      base = cfg.base;
+      outDir = resolve(cfg.root, cfg.build.outDir);
+      if (!/^\/([\w.-]+\/)*$/.test(base)) throw new Error(`--base must be a folder of the site, such as /veyr/: ${base}`);
+    },
+    generateBundle(_opts, bundle) {
+      if (base === "/") return;
+      for (const file of Object.values(bundle)) if (file.type === "chunk") file.code = file.code.replace(named, `$1${base}$2`);
+    },
+    closeBundle() {
+      const path = resolve(outDir, "manifest.webmanifest");
+      if (base !== "/" && existsSync(path)) writeFileSync(path, readFileSync(path, "utf8").replace(/"(start_url|src)": "\//g, `"$1": "${base}`));
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest()],
+  plugins: [react(), tailwindcss(), basisTranscoder(), subFolder(), swPrecacheManifest()],
   // procedural-animals uses module workers when vendored; keep this compatible with its Vite entry.
   worker: { format: "es" },
   // single player runs the realm's SQL in the browser (PGlite ships its own wasm and data files)

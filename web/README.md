@@ -13,6 +13,8 @@ npm run build                        # production bundle in web/dist
 
 Vercel builds `web/` using the root `vercel.json`. On an iPhone, open the URL in Safari, rotate to landscape, and use Share → Add to Home Screen for full screen.
 
+`.github/workflows/web-pages.yml` can serve the same game free of charge on GitHub Pages, at https://rj2cm24wg9-jpg.github.io/veyr/ (Single Player only). It does nothing until Pages is on: repository Settings > Pages > Source > GitHub Actions. `npm run build --prefix web -- --base=/veyr/` makes that build; at the site's root nothing changes.
+
 | Path | What |
 | --- | --- |
 | `web/src/game/Game.ts` | Game loop, player, camera, combat, quests, saves |

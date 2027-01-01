@@ -8,7 +8,7 @@ const HOST = "https://game.test";
 const SOURCE = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 
 /** A worker with `kept` already in its cache, and `host` answering for the network. Its waits pass at once, on a clock of their own. */
-function worker(kept: Record<string, string | Response>, host: (path: string) => Response | Promise<Response>, broken: "" | "cache" | "put" = "", precache: string[] = [], registration: unknown = undefined) {
+function worker(kept: Record<string, string | Response>, host: (path: string) => Response | Promise<Response>, broken: "" | "cache" | "put" = "", precache: string[] = [], registration: unknown = undefined, root = "/") {
   const store = new Map(Object.entries(kept).map(([path, body]) => [HOST + path, typeof body === "string" ? new Response(body) : body]));
   const asked: { path: string; at: number }[] = [], puts: string[] = [], held: Promise<unknown>[] = [];
   let now = 1e6;
@@ -23,7 +23,7 @@ function worker(kept: Record<string, string | Response>, host: (path: string) =>
   const fail = async (): Promise<never> => Promise.reject(new DOMException("the cache is damaged", "UnknownError"));
   const stores = broken === "cache" ? { open: fail, match: fail, keys: fail } : { open: async () => (broken === "put" ? { ...cache, put: fail } : cache), match: cache.match, keys: async () => [] };
   const listeners = new Map<string, (e: unknown) => void>();
-  vm.runInNewContext(SOURCE.replace("const PRECACHE = [];", `const PRECACHE = ${JSON.stringify(precache)};`), {
+  vm.runInNewContext(SOURCE.replace("const PRECACHE = [];", `const PRECACHE = ${JSON.stringify(precache)};`).replace('const ROOT = "/";', `const ROOT = ${JSON.stringify(root)};`), {
     URL, Response, Promise,
     Date: { now: () => now },
     setTimeout: (fn: () => void, ms: number) => setTimeout(() => ((now += ms), fn()), 0),
@@ -149,4 +149,15 @@ test("the list is handed to a newer worker that is still waiting its turn", asyn
     assert.equal(told.length, 1);
     assert.equal(await sw.keeps("/assets/old-1.js"), "chunk");
   }
+});
+
+test("built for a sub-folder, it keeps that folder's page, built files and models, and leaves the root's alone", async () => {
+  const sw = worker({ "/veyr/assets/a.js": "kept chunk", "/veyr/models/a.glb": "kept model", "/models/a.glb": "another site's" }, () => new Response("from the host"), "", [], undefined, "/veyr/");
+  assert.equal(await (await sw.ask("/veyr/assets/a.js")).text(), "kept chunk");
+  assert.equal(await (await sw.ask("/veyr/models/a.glb")).text(), "kept model");
+  assert.equal(await (await sw.ask("/models/a.glb")).text(), "from the host");
+  const other = worker({}, () => new Response("page"), "", ["/veyr/assets/a.js"], undefined, "/veyr/");
+  other.precache();
+  await other.settle();
+  assert.deepEqual(other.puts, ["/veyr/", "/veyr/assets/a.js"]);
 });

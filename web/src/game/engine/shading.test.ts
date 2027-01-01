@@ -33,6 +33,18 @@ test("the sun's contact shadow and the reflection march sit behind the shadow-ma
   assert.match(THREE.ShaderChunk.lights_fragment_begin, /UNROLLED_LOOP_INDEX == 0[\s\S]{0,120}receiveShadow[\s\S]{0,160}vkContact/);
 });
 
+test("a dark or out-of-reach point light costs a comparison, not a full surface response", () => {
+  const chunk = THREE.ShaderChunk.lights_fragment_begin;
+  const point = chunk.slice(chunk.indexOf("NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )"), chunk.indexOf("NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )"));
+  assert.match(point, /if \( pointLight\.color != vec3\( 0\.0 \) \) \{\s*getPointLightInfo/);
+  assert.match(point, /if \( directLight\.visible \) \{ RE_Direct\(/);
+  assert.equal(point.match(/RE_Direct\( directLight/g)?.length, 1, "nothing is lit outside the test");
+  // three unrolls the loop with this pattern: the added braces must not end it early
+  const body = /#pragma unroll_loop_start\s+for\s*\([^)]*\)\s*\{([\s\S]+?)\}\s+#pragma unroll_loop_end/.exec(point)?.[1] ?? "";
+  assert.equal(body.split("{").length, body.split("}").length);
+  assert.match(body, /RE_Direct/);
+});
+
 test("nothing is marched until a resolved picture is on the GPU, and never after the main picture", () => {
   const texture = new THREE.Texture();
   const h = { texture, width: 100, height: 50, viewToLast: new THREE.Matrix4(), frame: 3 };

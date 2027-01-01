@@ -4,6 +4,21 @@
 const CACHE = "veyrmarch-v1";
 // Populated at build time by vite.config.ts with built JS/CSS/font chunks for background offline caching.
 const PRECACHE = [];
+// The folder the game is served from. vite.config.ts writes another one in when the game is built for a sub-folder.
+const ROOT = "/";
+
+// The land being loaded comes first: what is only fetched for later waits until nothing has been asked for
+// for QUIET ms, then comes one file at a time with a pause between.
+const QUIET = 3000, GAP = 200;
+let busy = 0, line = Promise.resolve();
+const rest = (ms) => new Promise((done) => setTimeout(done, ms));
+const later = (job) =>
+  (line = line.then(async () => {
+    let ms = GAP;
+    do await rest(ms);
+    while ((ms = busy + QUIET - Date.now()) > 0);
+    await job();
+  }).catch(() => {}));
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
@@ -19,17 +34,18 @@ self.addEventListener("activate", (e) => {
 });
 
 self.addEventListener("message", (e) => {
-  if (e.data?.type !== "PRECACHE" || !PRECACHE.length) return;
+  if (e.data?.type !== "PRECACHE") return;
+  // just after a release a newer worker may still be waiting for this one to finish: the build to keep is on its list
+  const next = !e.data.handed && (self.registration?.installing ?? self.registration?.waiting);
+  if (next) return next.postMessage({ type: "PRECACHE", handed: true });
+  if (!PRECACHE.length) return;
+  busy = Date.now();
   e.waitUntil(
     caches.open(CACHE).then(async (c) => {
-      for (const url of ["/", ...PRECACHE]) {
+      for (const url of [ROOT, ...PRECACHE]) {
         if (await c.match(url, { ignoreVary: true })) continue;
-        try {
-          const res = await fetch(url);
-          if (res && res.ok && res.status === 200) await c.put(url, res);
-        } catch {
-          /* offline or transient failure: chunk will be cached on next online visit */
-        }
+        // offline or transient failure: chunk will be cached on next online visit
+        await later(async () => put(url, await fetch(url)));
       }
     }),
   );
@@ -37,12 +53,26 @@ self.addEventListener("message", (e) => {
 
 // The cache only helps. Damaged (a forced close) or full, it must never cost a file the host is serving.
 const kept = (req) => caches.match(req, { ignoreVary: true }).catch(() => undefined);
+const put = async (req, res) => {
+  if (res && res.ok && res.status === 200) await (await caches.open(CACHE)).put(req, res);
+};
 const keep = async (req, res) => {
-  if (res && res.ok && res.status === 200) {
-    const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-  }
+  if (res && res.ok && res.status === 200) put(req, res.clone()).catch(() => {});
   return res;
+};
+
+/** What the host says this version of a file is, or "" if it does not say. */
+const mark = ({ headers: h }) => h.get("etag")?.replace(/^W\//, "") || (h.has("last-modified") && h.has("content-length") ? `${h.get("last-modified")} ${h.get("content-length")}` : "");
+const looked = new Set();
+/** Look once, for each life of the worker, whether the host has a newer file than the kept one; only a newer one is read and written. */
+const renew = (req, was) => {
+  if (looked.has(req.url)) return;
+  looked.add(req.url);
+  return later(async () => {
+    const res = await fetch(req);
+    if (was && mark(res) === was) await res.body?.cancel();
+    else await put(req, res);
+  });
 };
 
 self.addEventListener("fetch", (e) => {
@@ -51,28 +81,28 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   const own = url.origin === self.location.origin;
   if (!own) return;
+  busy = Date.now();
   // the page itself: newest when online, the last one seen when not
   if (own && req.mode === "navigate") {
     e.respondWith(
       fetch(req)
         // the component sheet (`?ui=`) never loads the game's files, so it must not become the kept page
-        .then((res) => (url.searchParams.has("ui") ? res : keep("/", res)))
-        .catch(async () => (await kept("/")) ?? Response.error()),
+        .then((res) => (url.searchParams.has("ui") ? res : keep(ROOT, res)))
+        .catch(async () => (await kept(ROOT)) ?? Response.error()),
     );
     return;
   }
   // built files carry their version in their name and never change: serve the kept copy first
-  if (own && url.pathname.startsWith("/assets/")) {
+  if (own && url.pathname.startsWith(`${ROOT}assets/`)) {
     e.respondWith(kept(req).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
     return;
   }
-  // art, models and textures keep their names between releases: show the kept copy now, fetch a newer one for next time
-  if (own && /^\/(art|models|textures)\//.test(url.pathname)) {
+  // art, models and textures keep their names between releases: show the kept copy now, look for a newer one for next time
+  if (own && ["art", "models", "textures"].some((folder) => url.pathname.startsWith(`${ROOT}${folder}/`))) {
     e.respondWith(
       kept(req).then((hit) => {
-        const fresh = fetch(req).then((res) => keep(req, res));
-        if (!hit) return fresh;
-        e.waitUntil(fresh.catch(() => undefined));
+        if (!hit) return fetch(req).then((res) => keep(req, res));
+        e.waitUntil(renew(req, mark(hit)));
         return hit;
       }),
     );

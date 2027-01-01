@@ -356,7 +356,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean; starterExc
 
   // honey light shafts
   const shafts: THREE.Mesh[] = [];
-  const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex(), color: 0xffd28a, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex(), color: 0xffd28a, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
   const shaftGeo = new THREE.CylinderGeometry(1.8, 3.2, 22, 12, 1, true);
   shaftGeo.translate(0, 11, 0);
   {

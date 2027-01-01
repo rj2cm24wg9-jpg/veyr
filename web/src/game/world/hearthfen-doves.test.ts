@@ -89,4 +89,18 @@ describe("the market's doves", () => {
     const g = d.geo.clone(); g.computeBoundingBox();
     assert.ok(g.boundingBox!.min.y > 0.05 && g.boundingBox!.max.y < 1);
   });
+  it("write only the birds that have stirred, and nothing while all stand still", () => {
+    const f = make(), d = buildDoves((m) => unpackMarket(m), [0.5, 0.5], f), each = (d.corners / f.birds.length) * 3;
+    const at = d.geo.getAttribute("position") as BufferAttribute, nor = d.geo.getAttribute("normal") as BufferAttribute;
+    const pose = () => { at.clearUpdateRanges(); d.pose(at, nor, 0); return at.updateRanges.map((r) => [r.start / each, r.count / each]); };
+    const version = at.version;
+    assert.deepEqual(pose(), []);
+    assert.equal(at.version, version, "nothing is sent to the graphics chip");
+    f.birds[1].pitch += 0.2; f.birds[3].x += 0.1;
+    assert.deepEqual(pose(), [[1, 3]]);
+    const other = d.geo.clone().getAttribute("position") as BufferAttribute;
+    other.array.fill(0);
+    d.pose(other, nor, 0);
+    assert.deepEqual(other.array, at.array, "another sheet gets all of them");
+  });
 });

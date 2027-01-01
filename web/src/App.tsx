@@ -2,7 +2,7 @@ import { MealCard } from "./ui/MealCard";
 import { Earthworks } from "./ui/Earthworks";
 import { codes, keyLabel } from "./game/bindings";
 import { VIEW_RANGES } from "./game/perspective";
-import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Children, cloneElement, isValidElement, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { STATION_NAMES, type ZoneId } from "./game/data/zones";
 import { ITEMS, RARITY_COLOR, SET_BONUS, type Kind, type Rarity, type Slot } from "./game/data/items";
@@ -710,7 +710,8 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
 
 const HUNGER_LABEL: Record<Hud["hungerState"], string> = { well_fed: "Well fed", satisfied: "Satisfied", hungry: "Hungry", starving: "Starving" };
 
-function Bar({ v, max, kind: kindGiven, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
+// memo: ten HUD snapshots a second, and most leave a bar as it was
+const Bar = memo(function Bar({ v, max, kind: kindGiven, label, aria }: { v: number; max: number; kind: string; label: string; aria?: string }) {
   // Low health (still up, under 30%) reads as low on the HP bar only. Zero health stays a plain empty bar.
   const lowHp = kindGiven === "hp" && healthLow(v, max);
   const kindLow = lowHp ? `${kindGiven} low` : kindGiven;
@@ -723,19 +724,21 @@ function Bar({ v, max, kind: kindGiven, label, aria }: { v: number; max: number;
   const base = `${aria ?? label}${lowHp ? ", low" : ""}${spent ? ", spent" : ""}`;
   const name = winded ? `${base}, spent, winded` : base;
   const shown = Math.ceil(v);
+  const fill = Math.max(0, Math.min(100, (v / max) * 100));
   return (
     <div className={`vm-vbar ${kind}`} role="meter" aria-label={name} aria-valuenow={shown} aria-valuemin={0} aria-valuemax={max} title={name}>
-      <i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%` }} />
+      {/* full from where the browser itself rounds the width to 100% */}
+      <i className={fill >= 99.99995 ? "is-full" : undefined} style={{ width: `${fill}%` }} />
       <span className="vm-vbar-tag">{label}</span>
       <span className="vm-vbar-num">{shown}/{max}</span>
     </div>
   );
-}
+});
 
 // Crown balance readout (HUD, bag, shop): coin icon plus number,
 // announced as crowns. The label is computed once for aria-label
 // and title.
-function Crowns({ n, size = 20, big = false, iconFirst = false }: { n: number; size?: number; big?: boolean; iconFirst?: boolean }) {
+const Crowns = memo(function Crowns({ n, size = 20, big = false, iconFirst = false }: { n: number; size?: number; big?: boolean; iconFirst?: boolean }) {
   const label = countLabel(n, "crown");
   const icon = <ItemIcon id="coin_crown" size={size} />;
   return (
@@ -743,7 +746,7 @@ function Crowns({ n, size = 20, big = false, iconFirst = false }: { n: number; s
       {iconFirst ? <>{icon} {n}</> : <>{n}{icon}</>}
     </span>
   );
-}
+});
 
 export function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const [toast, setToast] = useState("");

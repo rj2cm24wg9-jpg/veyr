@@ -4,6 +4,7 @@ import { Poser, buildHuman, buildRealisticHuman, poseHuman, type HumanAction, ty
 import { weaponModel } from "./weapons";
 import type { ModelActor } from "../engine/models";
 import { dressNpc, dressMeshy, type Dressed, type MeshyClips } from "../engine/npcdress";
+import { PoseClock, sleepWhenHidden } from "../engine/sleepy";
 import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
@@ -196,6 +197,9 @@ export class Npc {
   private undress: ((defer?: DisposeLater) => void) | null = null;
   private pose: ((p: { move: number; action: string; at: number; block: boolean; armed: boolean }, dt: number) => void) | null = null;
   private disposed = false;
+  /** set by the game before update: false while the body, and any shadow it throws, is out of the picture. Only its pose slows down then. */
+  seen = true;
+  private clock = new PoseClock();
   private stuck = 0;
   private lastD = 0;
 
@@ -209,6 +213,7 @@ export class Npc {
   constructor(public def: NpcDef, parent: THREE.Object3D) {
     this.rig = def.realisticBase ? buildRealisticHuman(def.look) : buildHuman(def.look);
     this.poser = new Poser(this.rig);
+    sleepWhenHidden(this.rig.group);
     const held = def.hold ? weaponModel(def.hold) : null;
     if (held) this.rig.sockets.gripR.add(held);
     // a modelled body takes over from the code-built one once it has loaded: its own body, head, stock pieces,
@@ -222,7 +227,7 @@ export class Npc {
           undress();
           return;
         }
-        for (const c of this.rig.group.children) c.visible = false;
+        for (const c of this.rig.group.children) sleepWhenHidden(c).visible = false;
         if (held && a.handR) {
           // the hand sits inside a body scaled by the root's scale; the weapon keeps its own proportions
           const k = a.root.scale;
@@ -366,8 +371,10 @@ export class Npc {
     this.y = groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
     this.rig.group.rotation.y = this.yaw;
+    const due = this.clock.due(dt, this.seen);
+    if (due === null) return;
     const hp = { t: t + this.x, move: this.speed / NPC_PACE_REF, phase: this.phase, action: act, at: 0, block: false, armed: !!def.hold && act === "none" };
-    if (this.actor && this.pose) this.pose(act === "hammer" || act === "gather" ? { ...hp, at: (t * 0.4) % 1 } : hp, dt);
-    else poseHuman(this.poser, hp, dt);
+    if (this.actor && this.pose) this.pose(act === "hammer" || act === "gather" ? { ...hp, at: (t * 0.4) % 1 } : hp, due);
+    else poseHuman(this.poser, hp, due);
   }
 }

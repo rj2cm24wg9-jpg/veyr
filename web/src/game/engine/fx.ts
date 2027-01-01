@@ -141,14 +141,21 @@ export class Flashes {
   /** the camera's own quaternion (live), so that cuts face the eye */
   eye: THREE.Quaternion | null = null;
   private parent: THREE.Object3D;
-  constructor(parent: THREE.Object3D) { this.parent = parent; }
+  constructor(parent: THREE.Object3D) {
+    this.parent = parent;
+    // a few up front, hidden: their shader is built while the game loads, not in the frame of the first blow
+    for (let i = 0; i < 3; i++) this.free.unshift(this.make());
+  }
+  private make() {
+    // its light only adds up, so both sides go in one draw
+    const m = tag(new THREE.Mesh<THREE.BufferGeometry>(this.arcGeo, new THREE.MeshBasicMaterial({ transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })), "fx");
+    m.renderOrder = 7;
+    m.visible = false;
+    this.parent.add(m);
+    return m;
+  }
   private take(geo: THREE.BufferGeometry, color: number, opacity: number) {
-    let m = this.free.pop();
-    if (!m) {
-      m = tag(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })), "fx");
-      m.renderOrder = 7;
-      this.parent.add(m);
-    }
+    const m = this.free.pop() ?? this.make();
     m.geometry = geo;
     const mat = m.material as THREE.MeshBasicMaterial;
     mat.color.setHex(color);

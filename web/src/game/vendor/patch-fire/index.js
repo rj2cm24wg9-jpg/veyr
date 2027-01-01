@@ -86,6 +86,9 @@ const proxyGeometry = new THREE.CylinderGeometry(1.03, 1.03, 1, 32).translate(0,
 
 const fullscreenVertex = /* glsl */ `out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+const viewFrustum = new THREE.Frustum();
+const viewProjection = new THREE.Matrix4();
+
 export class Fire extends THREE.Object3D {
 	constructor(layer, options = {}) {
 		super();
@@ -144,6 +147,8 @@ export class Fire extends THREE.Object3D {
 			this.bursts.push(p);
 		}
 		this.nextBurst = 0;
+		/** PERF (Veyrmarch): round everything it draws (flame, smoke, embers, bursts), with room to spare; set by tick. */
+		this.reach = new THREE.Sphere();
 
 		this.light = null;
 		this.fill = null;
@@ -302,6 +307,10 @@ export class Fire extends THREE.Object3D {
 			proxy.scale.set(R * this.size, (partTop + 0.1) * this.size, R * this.size);
 		}
 		for (let i = count; i < this.parts.length; i++) this.parts[i].proxy.visible = false;
+		const reachUp = 5.2 * H + 0.3;
+		const reachOut = 1.4 * W * Math.max(t.spread, 1) + 0.9 + Math.hypot(halfX / Math.min(W, 1), halfZ) + fuelReach + Math.hypot(wx, wz) * (windBend(reachUp) + 1.3);
+		this.reach.center.copy(at).y += (reachUp / 2) * this.size;
+		this.reach.radius = Math.hypot(reachUp / 2, reachOut) * this.size * 1.3 + 0.5;
 		const u = this.fireUniforms;
 		// the embers and the light belong to the whole fire
 		u.uFlicker.value = fl;
@@ -443,6 +452,8 @@ export class FireLayer {
 			uniform mat4 uProj;
 			float lin(float d) { return uProj[3][2] / (d * 2.0 - 1.0 + uProj[2][2]); }
 			void main() {
+				// textureLod in here: a branch gives no gradients to choose a level by, and there is only the one level
+				vec3 scene = texture(tScene, vUv).rgb;
 				vec4 f;
 				if (uBilateral < 0.5) {
 					// a one pixel tent cancels the step jitter, which is spread over 3x3 pixels
@@ -452,20 +463,25 @@ export class FireLayer {
 					// nine low-res pixels, a soft kernel that also evens out the step jitter
 					vec2 st = vUv * uFireRes - 0.5;
 					vec2 i = floor(st + 0.5);
-					float d0 = lin(texture(tDepth, vUv).r);
+					// PERF (Veyrmarch): four taps where the texels meet blend all nine of them, and the fire is never below
+					// nothing, so a sum of nothing means there is none here and the scene stays as it is (most of the screen)
+					vec4 any = textureLod(tFire, i / uFireRes, 0.0) + textureLod(tFire, (i + vec2(1, 0)) / uFireRes, 0.0)
+						+ textureLod(tFire, (i + vec2(0, 1)) / uFireRes, 0.0) + textureLod(tFire, (i + 1.0) / uFireRes, 0.0);
+					if (any == vec4(0.0)) { outC = vec4(scene, 1.0); return; }
+					float d0 = lin(textureLod(tDepth, vUv, 0.0).r);
 					vec4 sum = vec4(0.0); float W = 0.0;
 					for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
 						vec2 o = i + vec2(x, y);
 						vec2 c = (o + 0.5) / uFireRes;
 						vec2 e = o - st;
 						float bw = exp(-dot(e, e) * 1.6);
-						float dw = exp(-abs(lin(texture(tDepth, c).r) - d0) * 14.0);
+						float dw = exp(-abs(lin(textureLod(tDepth, c, 0.0).r) - d0) * 14.0);
 						float k = bw * dw + 1e-4;
-						sum += texture(tFire, c) * k; W += k;
+						sum += textureLod(tFire, c, 0.0) * k; W += k;
 					}
 					f = sum / W;
 				}
-				outC = vec4(texture(tScene, vUv).rgb * (1.0 - f.a) + f.rgb, 1.0);
+				outC = vec4(scene * (1.0 - f.a) + f.rgb, 1.0);
 			}`,
 			{ tScene: { value: null }, tFire: { value: this.rtFire.texture }, tDepth: this.depthUniform, uFireRes: this.fireRes, uBilateral: { value: 0 }, uProj: this.projUniform },
 		);
@@ -555,6 +571,13 @@ export class FireLayer {
 		for (const fire of this.fires) fire.tick(dt);
 	}
 
+	/** PERF (Veyrmarch): could any fire that burns now be on the screen? If not, there is nothing for drawOver to draw. */
+	inView(camera) {
+		camera.updateMatrixWorld();
+		viewFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+		return this.fires.some((fire) => fire.points.visible && viewFrustum.intersectsSphere(fire.reach));
+	}
+
 	_fit(w, h, camera) {
 		this.projUniform.value.copy(camera.projectionMatrix);
 		this.emberScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
@@ -629,7 +652,10 @@ export class FireLayer {
 		this._fit(this.size_.x, this.size_.y, camera);
 		r.setRenderTarget(this.rtScene);
 		r.render(scene, camera);
-		this.drawOver(this.rtScene.texture, this.rtScene.depthTexture, camera, this.rtComposite);
+		const lit = this.inView(camera);
+		if (lit) this.drawOver(this.rtScene.texture, this.rtScene.depthTexture, camera, this.rtComposite);
+		let src = lit ? this.rtComposite : this.rtScene;
+		this.finalMaterial.uniforms.tHdr.value = src.texture;
 
 		// PERF-04 (Veyrmarch): with bloom at 0 the down/up chain is multiplied away in the final pass, so it is
 		// not drawn at all (about a dozen full-screen and fractional passes a frame on the Low tier that uses this path).
@@ -639,7 +665,6 @@ export class FireLayer {
 			this._pass(this.finalMaterial, null);
 			return;
 		}
-		let src = this.rtComposite;
 		for (let i = 0; i < this.rtDown.length; i++) {
 			const m = i === 0 ? this.bloomFirst : this.bloomDown;
 			m.uniforms.tSrc.value = src.texture;
@@ -663,13 +688,15 @@ export class FireLayer {
 	/** Starts every shader of the layer compiling without blocking. Await it before the first frame the player sees. */
 	async compileAsync(camera) {
 		const r = this.renderer;
-		const mats = [this.compositeMaterial, this.bloomFirst, this.bloomDown, this.bloomUp, this.finalMaterial];
+		// VEYRMARCH PERF: no bloom programs while there is no bloom, and the last pass for the canvas, where it is drawn
+		const mats = [this.compositeMaterial, ...(this.bloom > 0 ? [this.bloomFirst, this.bloomDown, this.bloomUp] : []), this.finalMaterial];
 		const jobs = [];
 		const target = r.getRenderTarget();
 		r.setRenderTarget(this.rtFire);
 		jobs.push(r.compileAsync(this.fireScene, camera), r.compileAsync(this.emberScene, camera));
 		for (const m of mats) {
 			this.fsMesh.material = m;
+			if (m === this.finalMaterial) r.setRenderTarget(null);
 			jobs.push(r.compileAsync(this.fsScene, this.fsCamera));
 		}
 		r.setRenderTarget(target);

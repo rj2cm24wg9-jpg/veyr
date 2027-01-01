@@ -80,6 +80,10 @@ test("the blade shader finds every place in three's own that it writes to", () =
   assert.ok(shader.uniforms.uCover && shader.uniforms.uBrush && shader.uniforms.uWind);
   assert.match(shader.vertexShader, /vBrush\(foot/);
   assert.match(shader.fragmentShader, /#define RE_Direct RE_Direct_Blade/);
+  // a blade thinned away is given up before the costly part, with everything the fragment shader takes written
+  const gone = shader.vertexShader.match(/if \(up <= 0\.0\) \{([^}]*)\} else \{/)!;
+  assert.ok(gone.index! < shader.vertexShader.indexOf("vBrush(foot"));
+  for (const out of ["gfPos", "objectNormal", "vBladeCol", "vBlade"]) assert.match(gone[1]!, new RegExp(`\\b${out} = `));
   for (const m of field.root.children as THREE.Mesh[]) assert.ok(!m.castShadow && !m.frustumCulled);
   field.dispose();
 });

@@ -8,6 +8,7 @@ import {
 import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
 import { lowTier, tierModelUrl } from "../engine/lowTier";
 import { mergeSkinnedParts, paintVertices } from "../engine/partmerge";
+import { PoseClock, sleepWhenHidden } from "../engine/sleepy";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -1201,6 +1202,9 @@ export class Mob {
   puppet = false;
   private net: { x: number; z: number; yaw: number } | null = null;
   private disposed = false;
+  /** set by the game before update: false while the body, and any shadow it throws, is out of the picture. Only a calm pose slows down then. */
+  seen = true;
+  private clock = new PoseClock();
 
   /** The local player is near enough to hear this foe and feel its blows land. */
   get heard() {
@@ -1218,6 +1222,7 @@ export class Mob {
     this.poise = poiseFor(kind);
     const made = makeRig(kind, this.id);
     this.rig = made.rig;
+    sleepWhenHidden(this.rig.group);
     this.mat = made.mat;
     this.mouse = made.mouse;
     if (made.rabbit) this.bunny = this.rig.group.children[0] as THREE.Group;
@@ -1260,7 +1265,7 @@ export class Mob {
     if (this.disposed) return;
     const g = this.rig.group;
     const held = this.rig.sockets.gripR?.children[0];
-    for (const c of g.children) c.visible = false;
+    for (const c of g.children) sleepWhenHidden(c).visible = false;
     // Asset Upgrade 4: the loaded GLB takes the same seeded coat shade as the rig fallback,
     // so a wolf/deer/horse keeps its individual colour once its model loads. Tint only —
     // the model's scale (and the mob's collision radius) never changes.
@@ -2487,6 +2492,11 @@ export class Mob {
       if (key) key.rotation.z += dt * (this.state === "dead" ? 0 : 6);
       return;
     }
+    // a foe at blows is posed on every frame; so is a bandit, whose hands the camp's fire watches to tell if he is at his ease (fire-warmth.ts)
+    const calm = this.kind !== "bandit" && (this.state === "idle" || this.state === "flee" || this.state === "return");
+    const due = this.clock.due(dt, this.seen || !calm);
+    if (due === null) return;
+    dt = due;
     const poser = this.poser!;
     const k = this.atk && this.state === "tell" ? 1 - Math.max(0, this.t) / this.atk.tell : this.atk && this.state === "active" ? 1 - Math.max(0, this.t) / this.atk.active : 0;
     if (this.actor) return this.animateModel(this.actor, dt, k);

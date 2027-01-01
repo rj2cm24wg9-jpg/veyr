@@ -13,7 +13,7 @@ export function KeyQr({ playerKey, close }: { playerKey: string; close: () => vo
     let alive = true;
     void import("qrcode-generator").then(({ default: qrcode }) => {
       const qr = qrcode(0, "M");
-      qr.addData(`${location.origin}/#key=${playerKey}`);
+      qr.addData(`${location.origin}${import.meta.env.BASE_URL}#key=${playerKey}`);
       qr.make();
       const n = qr.getModuleCount();
       let d = "";

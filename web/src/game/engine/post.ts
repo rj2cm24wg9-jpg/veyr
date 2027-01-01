@@ -47,10 +47,8 @@ const GradeShader = {
     uniform float uVignette; uniform float uLift; uniform float uFlash; uniform vec3 uFlashColor; uniform float uTime;
     uniform vec2 uSun; uniform float uRays; uniform vec3 uRayColor; uniform vec2 uPx; uniform float uSharp;
     varying vec2 vUv;
-    vec4 displaySample(vec2 uv) {
-      vec3 rgb = ACESFilmicToneMapping(texture2D(tDiffuse, uv).rgb);
-      return sRGBTransferOETF(vec4(rgb, 1.0));
-    }
+    vec4 shown(vec3 rgb) { return sRGBTransferOETF(vec4(ACESFilmicToneMapping(rgb), 1.0)); }
+    vec4 displaySample(vec2 uv) { return shown(texture2D(tDiffuse, uv).rgb); }
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime) * 43758.5453); }
     void main() {
       vec4 c = displaySample(vUv);
@@ -67,17 +65,18 @@ const GradeShader = {
       // light shafts: march toward the sun, gathering whatever bright sky is not hidden.
       // PERF-01: 16 steps, not 22 — the shafts are soft and wide, so the shorter march reads the
       // same while saving six full-res texture taps per pixel on High (Medium/Lite skips rays).
-      if (uRays > 0.004) {
+      // They fade with the distance from the sun, and past where nothing is left of them the march is not made.
+      float near = 1.0 - smoothstep(0.0, 0.8, length((vUv - uSun) * vec2(1.6, 1.0)));
+      if (uRays > 0.004 && near > 0.0) {
         vec2 stepv = (uSun - vUv) / 16.0;
         vec2 p = vUv + stepv * h(vUv * 331.0);
         float acc = 0.0; float w = 1.0;
         for (int i = 0; i < 16; i++) {
-          vec3 s = displaySample(clamp(p, 0.0, 1.0)).rgb;
+          vec3 s = shown(textureLod(tDiffuse, clamp(p, 0.0, 1.0), 0.0).rgb).rgb;
           // only near-white sky (the sun and its glow) feeds the shafts, not ordinary bright blue
           acc += smoothstep(0.86, 1.0, dot(s, vec3(0.2126, 0.7152, 0.0722))) * w;
           w *= 0.95; p += stepv;
         }
-        float near = 1.0 - smoothstep(0.0, 0.8, length((vUv - uSun) * vec2(1.6, 1.0)));
         c.rgb += uRayColor * min(acc / 16.0, 0.5) * uRays * near;
       }
       vec3 col = c.rgb * uTint;
@@ -144,11 +143,11 @@ export const BLOOM_SOURCE = /* glsl */ `
  * the next frame's materials for contact shadows and reflections (engine/temporal.ts, engine/shading.ts).
  */
 export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
   // the scene is drawn once into its own multisampled target, whose depth feeds the ambient occlusion
   const depth = new THREE.DepthTexture(1, 1);
   const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: POST_TIERS.full.samples, depthTexture: depth });
-  const overlayRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const overlayRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   const input = new ShaderPass(new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: sceneRT.texture } },
     vertexShader: GradeShader.vertexShader,

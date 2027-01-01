@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { decoderReady } from "./ktx2.ts";
-import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models.ts";
+import { ADV, ADV_HEIGHT, ModelActor, dressing, holdModels, loadAdventurer, loadModel, poseAdventurer, repaint, warmModel, type ModelTemplate } from "./models.ts";
 import type { DisposeLater } from "./dispose.ts";
 import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan.ts";
 import { ff } from "../../ui/flags.ts";
@@ -65,6 +65,45 @@ function bodies2(): Promise<GLTFLoader> {
   }));
 }
 const tpl2 = new Map<string, Promise<ModelTemplate>>();
+
+const line: (() => void)[] = [];
+let frame = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * A whole village's bodies land together, and each takes milliseconds to put together: `make` runs when its turn comes, a
+ * few in a frame (dressing.ms). Where there are no frames (tests) nobody waits.
+ */
+export function inTurn<T>(make: () => T): Promise<T> {
+  if (typeof requestAnimationFrame !== "function") return Promise.resolve().then(make);
+  dressing.count++;
+  return new Promise<T>((done, fail) => {
+    line.push(() => {
+      dressing.count--;
+      try {
+        done(make());
+      } catch (e) {
+        fail(e);
+      }
+    });
+    if (line.length === 1) next();
+  });
+}
+/** a tab that is hidden, or has just been, draws no frames: the timer goes on without them */
+function next() {
+  timer = setTimeout(work, document.hidden ? 0 : 250);
+  frame = requestAnimationFrame(work);
+}
+function work() {
+  clearTimeout(timer);
+  cancelAnimationFrame(frame);
+  const end = performance.now() + dressing.ms;
+  do {
+    line[0]!();
+    line.shift();
+  } while (line.length && (document.hidden || performance.now() < end));
+  if (line.length) next();
+}
+
 function body2(url: string) {
   let p = tpl2.get(url);
   if (!p) {
@@ -78,7 +117,15 @@ function body2(url: string) {
           m.receiveShadow = true;
           m.frustumCulled = false;
         });
-        return { scene: g.scene, clips: new Map(g.animations.map((c) => [c.name, c])) };
+        const t = { scene: g.scene, clips: new Map(g.animations.map((c) => [c.name, c])) };
+        // the donors lend their clips and are never drawn
+        const warm = MESHY_DONORS.includes(url) ? null : warmModel(g.scene, false);
+        if (!warm) return t;
+        dressing.count++;
+        return warm.then(() => {
+          dressing.count--;
+          return t;
+        });
       });
     tpl2.set(url, p);
     p.catch(() => tpl2.delete(url));
@@ -126,7 +173,7 @@ const HIDDEN_STOCK = /_(Hat|BearHat|BearPelt|Backpack|Goggles|Quiver|Helmet|Cape
 export function dressNpc(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed> {
   // flag `gobkit`: a Gobkit body where the renderer can decode its atlas; any failure falls through to the KayKit bodies
   if (detail > 0 && renderer && ff("gobkit")) {
-    return body2(URL_G[plan.gob]).then((body) => dressG(plan, body)).catch((e) => {
+    return body2(URL_G[plan.gob]).then((body) => inTurn(() => dressG(plan, body))).catch((e) => {
       console.error("gobkit body failed, wearing the KayKit body:", plan.gob, e);
       return dressNpcKayKit(plan, look, detail);
     });
@@ -137,7 +184,7 @@ export function dressNpc(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise
 function dressNpcKayKit(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed> {
   const two = detail > 0 && renderer && plan.body in URL_2 ? (plan.body as keyof typeof URL_2) : null;
   const dress = two
-    ? Promise.all([body2(URL_2[two]), clips2(), colourway(two, plan.colourway)]).then(([body, anim, way]) => dress2(plan, look, two, body, anim, way))
+    ? Promise.all([body2(URL_2[two]), clips2(), colourway(two, plan.colourway)]).then(([body, anim, way]) => inTurn(() => dress2(plan, look, two, body, anim, way)))
     : dress1(plan, look, detail);
   // a failed 2.0 load (no transcoder, offline) still gets a person: the 1.0 body
   return two ? dress.catch(() => dress1(plan, look, detail)) : dress;
@@ -190,7 +237,7 @@ function retargetedMeshyClip(url: string, name: string, body: ModelTemplate): Pr
         try {
           const donor = await body2(donorUrl);
           const clip = donor.clips.get(name);
-          if (clip) return retargetClip(donor.scene, clip, body.scene, { name });
+          if (clip) return await inTurn(() => retargetClip(donor.scene, clip, body.scene, { name }));
         } catch {
           continue;
         }
@@ -205,7 +252,7 @@ function retargetedMeshyClip(url: string, name: string, body: ModelTemplate): Pr
 function meshGaitSpeed(url: string, body: ModelTemplate, names: MeshyClips, clips: Map<string, THREE.AnimationClip>) {
   let pending = meshGaitSpeeds.get(url);
   if (!pending) {
-    pending = Promise.resolve().then(() => {
+    pending = inTurn(() => {
       const walk = clips.get(names.walk);
       if (!walk) return { walk: 0 };
       const run = names.run ? clips.get(names.run) : undefined;
@@ -240,12 +287,13 @@ export function dressMeshy(url: string, height: number, clips: MeshyClips): Prom
       talk: clips.talk && template.clips.has(clips.talk) ? clips.talk : undefined,
     };
     const rootSpeeds = await meshGaitSpeed(url, body, animationNames, template.clips);
-    const a = new ModelActor(template, 1);
-    a.fit(height);
-    if (lowTier()) {
-      cullOutOfView(a);
-      await thinFarBody(a);
-    }
+    const a = await inTurn(() => {
+      const made = new ModelActor(template, 1);
+      made.fit(height);
+      if (lowTier()) cullOutOfView(made);
+      return made;
+    });
+    if (lowTier()) await thinFarBody(a);
     const fitScale = a.root.scale.y;
     const walkV = rootSpeeds.walk * fitScale;
     const runV = rootSpeeds.run === undefined ? undefined : rootSpeeds.run * fitScale;
@@ -318,40 +366,51 @@ function dress1(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed>
   const url = URL_OF[plan.lowBody];
   const donorUrl = plan.head ? URL_OF[plan.head] : "";
   return Promise.all([loadAdventurer(url), donorUrl && donorUrl !== url ? loadModel(donorUrl) : Promise.resolve<ModelTemplate | null>(null)]).then(async ([[body, anim], donor]) => {
-    const tall = plan.height / ADV_HEIGHT;
-    const a = new ModelActor(body, tall, plan.headScale, 0xe0d8cc, anim).emptyHands();
-    a.root.scale.set(tall * plan.width, tall, tall * plan.depth);
-    // props are measured on the head as it will be worn, already shrunk (ModelActor.pose keeps it at this scale)
-    a.node("head")?.scale.setScalar(plan.headScale);
-    if (donor) a.graft(donor, /_Head$/, 0xe0d8cc);
-    stockVisibility(a, plan);
-    const pixels = await atlasPixels(a);
-    const owned: THREE.BufferGeometry[] = [];
-    const textures: THREE.Texture[] = [];
-    paint(a, look, textures, pixels);
-    fit(a, plan, detail, owned);
-    if (lowTier()) {
-      mergeSkinnedParts(a);
-      cullOutOfView(a);
-      await thinFarBody(a);
+    const worn = donor ? [body, donor] : [body];
+    const release = holdModels(anim, ...worn);
+    try {
+      const pixels = await atlasPixels(worn);
+      const dressed = await inTurn(() => putOn(plan, look, detail, body, anim, donor, pixels));
+      if (lowTier()) await thinFarBody(dressed.actor);
+      return dressed;
+    } finally {
+      release();
     }
-    return {
-      actor: a,
-      pose: (p: NpcPose, dt: number) => poseAdventurer(a, p, dt),
-      dispose: (defer?: DisposeLater) => {
-        const dispose = (r: { dispose: () => void }) => (defer ? defer(r) : r.dispose());
-        for (const g of owned) dispose(g);
-        for (const t of textures) dispose(t);
-      },
-    };
   });
 }
 
+function putOn(plan: NpcPlan, look: HumanLook, detail: 0 | 1, body: ModelTemplate, anim: ModelTemplate, donor: ModelTemplate | null, pixels: Map<THREE.Texture, THREE.Texture>): Dressed {
+  const tall = plan.height / ADV_HEIGHT;
+  const a = new ModelActor(body, tall, plan.headScale, 0xe0d8cc, anim).emptyHands();
+  a.root.scale.set(tall * plan.width, tall, tall * plan.depth);
+  // props are measured on the head as it will be worn, already shrunk (ModelActor.pose keeps it at this scale)
+  a.node("head")?.scale.setScalar(plan.headScale);
+  if (donor) a.graft(donor, /_Head$/, 0xe0d8cc);
+  stockVisibility(a, plan);
+  const owned: THREE.BufferGeometry[] = [];
+  const textures: THREE.Texture[] = [];
+  paint(a, look, textures, pixels);
+  fit(a, plan, detail, owned);
+  if (lowTier()) {
+    mergeSkinnedParts(a);
+    cullOutOfView(a);
+  }
+  return {
+    actor: a,
+    pose: (p: NpcPose, dt: number) => poseAdventurer(a, p, dt),
+    dispose: (defer?: DisposeLater) => {
+      const dispose = (r: { dispose: () => void }) => (defer ? defer(r) : r.dispose());
+      for (const g of owned) dispose(g);
+      for (const t of textures) dispose(t);
+    },
+  };
+}
+
 /** The drawable image of each compressed (KTX2) atlas on the body: those have no pixels of their own to repaint. */
-async function atlasPixels(a: ModelActor) {
+async function atlasPixels(bodies: ModelTemplate[]) {
   const out = new Map<THREE.Texture, THREE.Texture>();
   const packed = new Set<THREE.Texture>();
-  a.root.traverse((o) => {
+  for (const { scene } of bodies) scene.traverse((o) => {
     const map = ((o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined)?.map;
     if (map?.userData.embedded) packed.add(map);
   });
@@ -366,6 +425,22 @@ function readable(hex: number) {
   const k = Math.max(1, 118 / (r * 0.3 + g * 0.59 + b * 0.11 || 1));
   const f = (v: number) => Math.min(255, Math.round(v * k));
   return (f(r) << 16) | (f(g) << 8) | f(b);
+}
+
+/** The size an atlas is painted at, and each one at that size: read back once, however many people wear it. */
+const AW = 256, AH = 128;
+const small = new WeakMap<THREE.Texture, ImageData>();
+function atCopySize(atlas: THREE.Texture, img: CanvasImageSource) {
+  let d = small.get(atlas);
+  if (!d) {
+    const cv = document.createElement("canvas");
+    cv.width = AW;
+    cv.height = AH;
+    const g = cv.getContext("2d")!;
+    g.drawImage(img, 0, 0, AW, AH);
+    small.set(atlas, (d = g.getImageData(0, 0, AW, AH)));
+  }
+  return new ImageData(new Uint8ClampedArray(d.data), AW, AH);
 }
 
 /**
@@ -392,33 +467,14 @@ function paint(a: ModelActor, look: HumanLook, out: THREE.Texture[], pixels: Map
       const img = plain?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
       if (!plain || !img || !img.width) return;
       const cv = document.createElement("canvas");
-      cv.width = 256;
-      cv.height = 128;
-      const g = cv.getContext("2d");
+      cv.width = AW;
+      cv.height = AH;
+      const g = cv.getContext("2d", { willReadFrequently: true }); // pixels in, straight out to a texture: no use for the graphics card between
       if (!g) return;
       try {
-        g.drawImage(img, 0, 0, 256, 128);
-        const w = 32, h = 32;
-        for (const [col, row, hex] of jobs) {
-          const d = g.getImageData(col * w, row * h, w, h);
-          const px = d.data;
-          let sum = 0, sat = 0;
-          for (let i = 0; i < px.length; i += 4) {
-            sum += px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11;
-            sat += Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]);
-          }
-          const n = px.length / 4;
-          if (row > 0 && sat / n < 40) continue;
-          const mean = sum / n || 1;
-          const r = (hex >> 16) & 255, gg = (hex >> 8) & 255, b = hex & 255;
-          for (let i = 0; i < px.length; i += 4) {
-            const k = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / mean;
-            px[i] = Math.min(255, r * k);
-            px[i + 1] = Math.min(255, gg * k);
-            px[i + 2] = Math.min(255, b * k);
-          }
-          g.putImageData(d, col * w, row * h);
-        }
+        const d = atCopySize(plain, img);
+        repaint(d.data, AW, AW / 8, AH / 4, jobs);
+        g.putImageData(d, 0, 0);
       } catch {
         return;
       }

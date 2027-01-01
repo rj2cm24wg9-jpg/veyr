@@ -202,6 +202,7 @@ export function buildTerrain(starterExcavation = false): Terrain {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
+  mesh.renderOrder = 1; // after the other solid things: its shader is the dearest, and much of it lies behind them
   mesh.name = "terrain";
   tag(mesh, "terrain");
 
@@ -349,6 +350,7 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
   const field = o.ground ? { ...o.ground, ox: o.ox, minX: B.minX, minZ: B.minZ, step, nx, nz, color: col, splat, water: waters, paved } : null;
   const mesh = new THREE.Mesh(geo, groundy(painted(surface({ vertexColors: true, roughness: 0.95 }), 0.85), 1, field));
   mesh.receiveShadow = true;
+  mesh.renderOrder = 1; // after the other solid things: its shader is the dearest, and much of it lies behind them
   mesh.name = "terrain";
   tag(mesh, "terrain");
   const grid = (arr: Float32Array, wx: number, z: number) => {

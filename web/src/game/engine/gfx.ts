@@ -37,8 +37,8 @@ export const GRASS_DENSITY = [0, 0.6, 1, 1.35, 1.7] as const;
 /** the most canvas pixels drawn per CSS pixel */
 export const PIXEL_CAP: Record<Quality, number> = { low: 1, medium: 1.5, high: 2, ultra: 2, cinematic: 2.5 };
 
-const LOW: Gfx = { scale: 1, adaptive: false, shadows: 0, view: 0, grass: 0, surfaces: 0, clouds: 0, ao: 0, reflections: false, shafts: false, bloom: false };
-const MEDIUM: Gfx = { ...LOW, adaptive: true, shadows: 1, view: 1, grass: 1, surfaces: 1, clouds: 1, bloom: true };
+const LOW: Gfx = { scale: 1, adaptive: true, shadows: 0, view: 0, grass: 0, surfaces: 0, clouds: 0, ao: 0, reflections: false, shafts: false, bloom: false };
+const MEDIUM: Gfx = { ...LOW, shadows: 1, view: 1, grass: 1, surfaces: 1, clouds: 1, bloom: true };
 const HIGH: Gfx = { ...MEDIUM, shadows: 3, view: 2, grass: 2, ao: 1, reflections: true, shafts: true };
 const ULTRA: Gfx = { ...HIGH, shadows: 4, view: 3, grass: 3, surfaces: 2, clouds: 2, ao: 2 };
 const CINEMATIC: Gfx = { ...ULTRA, view: 4, grass: 4, adaptive: false };
@@ -151,6 +151,9 @@ const SLOW = 50; // frames a second under which resolution is lowered
 const EASY = 57; // and over which it may be given back
 const REST = 30; // seconds without another try after a step up that was one too many
 const GIVE_UP = 60; // and after a step down that bought nothing
+/** How far down each preset may take its resolution. Low starts from fewer pixels, so it may give up fewer of them. */
+export const FLOOR: Record<Tier, number> = { low: 0.7, medium: 0.6, high: 0.6 };
+const FULL = 0.6; // the share of a frame spent in the game's own code from which the processor is what holds it up
 
 /**
  * Adaptive resolution. Lowers `share` a step at a time while frames run long and gives it back when there is room. If a
@@ -165,47 +168,86 @@ export class Pace {
   #easy = 0;
   #rest = 0;
   #before = 0; // frames a second before the step down that is being judged; 0 when none is
+  #from = 1; // and the share it was taken from
+  #work = 0;
+  #busy = 0; // share of the last window spent in the game's own code
   #raised = false;
+  #fps = 60; // of the last window
+  #trial: "" | "on" | "failed" = ""; // at the floor and at 30 a second: is that the screen, or the chip?
   constructor(floor = 0.6) {
     this.#floor = floor;
   }
   get atFloor() {
     return this.share <= this.#floor + 1e-6 || this.#rest > 0;
   }
-  reset() {
+  /** Start again at full resolution, for a preset that may go down to `floor` of it. */
+  reset(floor = this.#floor) {
+    this.#floor = floor;
     this.share = 1;
-    this.#t = this.#n = this.#easy = this.#rest = this.#before = 0;
+    this.#t = this.#n = this.#easy = this.#rest = this.#before = this.#work = this.#busy = 0;
     this.#raised = false;
+    this.#trial = "";
   }
   #to(share: number) {
     this.share = Math.round(Math.min(1, Math.max(this.#floor, share)) * 100) / 100;
     return true;
   }
-  /** Feed the real length of one frame in seconds. True when `share` has changed. */
-  frame(dt: number): boolean {
+  /**
+   * Frames a second under which a whole preset should go. Resolution comes first, so until that is spent only a hopeless
+   * rate counts. Then anything short of smooth does, as long as the machine is really the limit: a rate that stays low
+   * with time to spare in every frame is a 30 Hz screen or a phone saving power, and a plainer picture would not help it.
+   */
+  dropAt() {
+    if (!this.atFloor) return 15;
+    return this.#busy > FULL || (this.share <= this.#floor + 1e-6 && (!this.#capped || this.#trial === "failed")) ? 45 : 24;
+  }
+  /** Thirty a second with time to spare: as likely a screen or a battery saver as a chip that can do no more. */
+  get #capped() {
+    return Math.abs(this.#fps - 30) < 1.5 && this.#busy <= FULL;
+  }
+  /**
+   * Feed the real length of one frame in seconds, and how much of it the game's own code took. True when `share` has
+   * changed.
+   */
+  frame(dt: number, work = 0): boolean {
     if (dt > 0.25) return false; // a hidden tab or a loading hitch says nothing about drawing
     this.#t += dt;
     this.#n++;
+    this.#work += work;
     this.#rest = Math.max(0, this.#rest - dt);
     if (this.#t < WINDOW) return false;
-    const fps = this.#n / this.#t;
-    this.#t = this.#n = 0;
+    const fps = (this.#fps = this.#n / this.#t);
+    this.#busy = this.#work / this.#t;
+    this.#t = this.#n = this.#work = 0;
+    if (this.#trial === "on") {
+      const same = this.#capped;
+      this.#trial = same ? "" : "failed";
+      this.#rest = GIVE_UP;
+      return !same && this.#to(this.#floor);
+    }
     if (this.#before) {
       const gained = fps > this.#before * 1.05;
       this.#before = 0;
       if (!gained) {
         this.#rest = GIVE_UP;
-        return this.#to(this.share + STEP);
+        return this.#to(this.#from);
       }
     }
     if (fps < SLOW) {
       this.#easy = 0;
       if (this.#raised) this.#rest = REST; // the step up was one too many: go back, and stay there for a while
       else if (this.#rest > 0) return false;
-      if (this.share <= this.#floor + 1e-6) return false;
+      if (this.share <= this.#floor + 1e-6) {
+        if (this.#trial || !this.#capped) return false;
+        this.#trial = "on"; // full resolution for one window: if it comes just as fast, the pixels were given up for nothing
+        return this.#to(1);
+      }
       this.#before = this.#raised ? 0 : fps;
       this.#raised = false;
-      return this.#to(this.share - STEP);
+      this.#from = this.share;
+      // far off the mark, go most of the way at once: the time to draw goes with the number of pixels
+      const near = Math.ceil(this.share * Math.sqrt(fps / EASY) * 10) / 10;
+      return this.#to(Math.min(this.share - STEP, near));
     }
     this.#raised = false;
     this.#easy = fps > EASY ? this.#easy + WINDOW : 0;

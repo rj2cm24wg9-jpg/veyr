@@ -31,6 +31,7 @@ export class DogCompanion {
   }
   action(name: "greet" | "playbow" | "sniff" | "dig"): Promise<"done"> { this.actionT = 0.8; return this.animal.play(name); }
   update(dt: number, player: { x: number; y: number; z: number; vx?: number; vz?: number }) {
+    if (!this.animal.object.visible) return; // not won over yet: nobody sees it, and posing it cost as much as a villager
     this.target.set(player.x - Math.sin(0.7) * 2.5, player.y, player.z - Math.cos(0.7) * 2.5);
     this.velocity.set(player.vx ?? 0, 0, player.vz ?? 0);
     if (this.canFollow && this.save.mode === "follow") this.animal.follow(this.target, this.velocity);

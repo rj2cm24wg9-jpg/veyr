@@ -508,16 +508,25 @@ const fernBall = new THREE.Sphere(new THREE.Vector3(), 2.6);
  * with its camera before it looks at the children.
  */
 class WoodView extends THREE.LOD {
-  private readonly chunks: readonly WoodChunk[];
-  constructor(chunks: readonly WoodChunk[]) {
+  private readonly wood: { chunks: readonly WoodChunk[]; choice: number };
+  /** what the answer now standing was given for: a view, a choice of plants and a quality */
+  private readonly asked = new THREE.Matrix4();
+  private choice = -1;
+  private all = false;
+  constructor(wood: { chunks: readonly WoodChunk[]; choice: number }) {
     super();
     this.name = "wood-view";
-    this.chunks = chunks;
+    this.wood = wood;
   }
   override update(camera: THREE.Camera) {
     const all = !lowTier(); // built on Low, then switched up: a tree out of view still casts its shadow
-    view.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    for (const c of this.chunks) if (c.lod) c.mesh.visible = c.on && (all || c.lod.inView(view));
+    seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (this.choice === this.wood.choice && this.all === all && this.asked.equals(seen)) return;
+    this.asked.copy(seen);
+    this.choice = this.wood.choice;
+    this.all = all;
+    view.setFromProjectionMatrix(seen, camera.coordinateSystem, camera.reversedDepth);
+    for (const c of this.wood.chunks) if (c.lod) c.mesh.visible = c.on && (all || c.lod.inView(view));
   }
 }
 
@@ -539,6 +548,8 @@ export class ChunkBatch implements Cullable {
   /** budget category of every mesh this batch builds (engine/tag.ts) */
   cat: Cat = "foliage";
   private meshes: WoodChunk[] = [];
+  /** `choice` counts how often the plants have been chosen, or added to */
+  private wood = { chunks: this.meshes, choice: 0 };
   /** PERF-04: plants farther than this (m) show their `far` geometry. Far shapes are only built on Low, so Medium and High never switch. */
   public lodNear = LOD_NEAR_LOW;
   private chunk: number;
@@ -578,7 +589,7 @@ export class ChunkBatch implements Cullable {
   }
   build(parent: THREE.Object3D) {
     if ([...this.buckets.values()].some((b) => b.planted.length)) {
-      const wood = new WoodView(this.meshes);
+      const wood = new WoodView(this.wood);
       parent.add(wood);
       parent = wood;
     }
@@ -597,8 +608,10 @@ export class ChunkBatch implements Cullable {
       this.meshes.push({ mesh, lod, cx: b.cx, cz: b.cz, px: Infinity, pz: Infinity, near: 0, lim: 0, drawn: true, on: true });
     }
     this.buckets.clear();
+    this.wood.choice++;
   }
   cull(px: number, pz: number, dist = this.maxDist) {
+    this.wood.choice++;
     const lim = dist + this.chunk * 0.75;
     // a world built on Low and then switched up shows every plant in full
     const near = lowTier() ? this.lodNear : Infinity;

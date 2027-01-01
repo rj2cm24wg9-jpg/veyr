@@ -56,6 +56,16 @@ describe("what hangs at the well and the noticeboard", () => {
     assert.equal(made.corners, at.count);
     assert.ok(at.updateRanges.every((r) => r.start === 0 && r.count === made.corners * 3));
   });
+  it("writes nothing while everything hangs as it did", () => {
+    const s = new Sway(make()), made = buildSway(make(), [0.5, 0.5], s), at = made.geo.getAttribute("position") as BufferAttribute, nor = made.geo.getAttribute("normal") as BufferAttribute;
+    const version = at.version;
+    at.clearUpdateRanges();
+    made.pose(at, nor, 0);
+    assert.deepEqual([at.version, at.updateRanges.length], [version, 0]);
+    s.now[2].up += 0.02;
+    made.pose(at, nor, 0);
+    assert.deepEqual(at.updateRanges, [{ start: (made.corners - 6) * 3, count: 18 }], "one paper lifted: its six corners");
+  });
   it("gives the signs room: the furthest swing strikes neither the board, its papers nor a head", () => {
     // the noticeboard's sign, 1.1 by 0.55, hung 0.1 below its arms
     const p = unpackMarket(BOARD_MESH).getAttribute("position").array;

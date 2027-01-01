@@ -212,9 +212,9 @@ export function createPerfHud(renderer: THREE.WebGLRenderer, tier: () => string,
     };
   };
 
-  const set = (v: boolean) => {
+  const set = (v: boolean, remember = true) => {
     on = v;
-    localStorage.setItem(KEY, v ? "1" : "0");
+    if (remember) localStorage.setItem(KEY, v ? "1" : "0");
     if (v && !el) {
       el = document.createElement("pre");
       el.className = "vm-perfhud";
@@ -228,14 +228,15 @@ export function createPerfHud(renderer: THREE.WebGLRenderer, tier: () => string,
     }
   };
   const asked = diagFlag(globalThis.location?.search ?? "");
-  if (asked !== null) set(asked);
+  // asked for in the address, it is for this visit: the overlay costs time in every frame, and the switch in Settings is what lasts
+  if (asked !== null) set(asked, !asked);
   else if (localStorage.getItem(KEY) === "1") set(true);
 
   return {
     get on() {
       return on;
     },
-    set,
+    set: (v: boolean) => set(v),
     sample,
     downgrades: () => downgrades.slice(),
     downgrade(from: string, to: string) {

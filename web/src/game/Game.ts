@@ -60,7 +60,9 @@ import { kitOf } from "./play/bosses/shift-kit";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { LootPop } from "./engine/lootpop";
 import { Lanes } from "./systems/combat/struck";
-import { evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer } from "./engine/models";
+import { sleepWhenHidden } from "./engine/sleepy";
+import { createWarmer } from "./engine/warm";
+import { dressing, evictUnusedModels, loadModel, ModelActor, modelsLoading, poseAdventurer, setModelRenderer, setModelWarmer } from "./engine/models";
 import { lowTier, setLowTierModels } from "./engine/lowTier";
 import { batchStarterProp } from "./engine/staticProps";
 import { meshy19Url } from "./engine/meshy19";
@@ -81,7 +83,7 @@ import { createFireflies } from "./engine/fireflies.ts";
 import { hearthPuff, smokeTone } from "./engine/home-windows.ts";
 import { gloomLamps, moonlight, moonPhase, skyPhase, waterLight } from "./engine/sky-phase.ts";
 import { MOON_DIR, MOON_GLINT } from "./engine/sky-dusk.ts";
-import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
+import { alignEnvironment, createSkyEnv, HDR_SUN_AZIMUTH, iblIntensity, iblSpecular, blackEnv, installIbl, skyEnvGain, skyEnvLift, type SkyCapture } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -198,7 +200,7 @@ import { lookToHuman } from "./look.ts";
 import { GrassField } from "./look/grass-field.ts";
 import { dressStones } from "./look/crag.ts";
 import { clearLeaves } from "./look/wood-shader.ts";
-import { below, GRASS_METRES, guessQuality, isQuality, ownChanges, Pace, PIXEL_CAP, probeGpu, resolveGfx, storedChanges, storedQuality, storeQuality, tierOf, VIEW_METRES, type Gfx, type Quality, type Tier } from "./engine/gfx.ts";
+import { below, FLOOR, GRASS_METRES, guessQuality, isQuality, ownChanges, Pace, PIXEL_CAP, probeGpu, resolveGfx, storedChanges, storedQuality, storeQuality, tierOf, VIEW_METRES, type Gfx, type Quality, type Tier } from "./engine/gfx.ts";
 export type { Gfx, Quality };
 export type Mode = "loading" | "title" | "select" | "create" | "play" | "bag" | "talk" | "dead" | "reward" | "end" | "pause" | "shop" | "journal" | "map";
 
@@ -506,7 +508,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** the three-step tier most of the code branches on; Ultra and Cinematic are High with more in `gfx` */
   let quality: Tier = tierOf(preset);
   let gfx: Gfx = resolveGfx(preset, BENCH ? {} : storedChanges(localStorage));
-  const pace = new Pace();
+  const pace = new Pace(FLOOR[quality]);
   // ?fixed=1 (tests only: needs ?seed= or ?bench=1): every rendered frame advances the simulation by exactly 1/60 s
   // whatever the wall clock did, and gameplay timers read the simulated clock. With &hold=1 as well the simulation
   // stands still in play until a script asks for frames with __veyr.step(n), so that scripted input lands on the same
@@ -640,7 +642,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const keep = lit < slots;
       f.light.visible = keep;
       f.fill.visible = keep;
-      if (keep) lit++;
+      if (!keep) continue;
+      lit++;
+      // a light of three's never ends by itself, and every lit pixel in the land paid for it: it stops where it gives nothing
+      // that can be seen, about 30 m from a campfire, and pixels beyond skip it (`skipDarkLights`)
+      // (the bandits' fire has a fall-off and a reach of its own, world/bandit-fire.ts)
+      if (f.light.decay === 2) f.light.distance = f.fill.distance = Math.max(15, 13 * Math.sqrt(f.light.intensity));
     }
     while (fireLightPads.length < slots * 2) {
       const pad = new THREE.PointLight(0xff8f45, 0, 1, 2);
@@ -658,20 +665,35 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return false;
   });
   post.setOverlay((color, depth, view, target) => {
-    if (!hasFire()) return false;
+    if (!hasFire() || !fireLayer.inView(view)) return false;
     fireLayer.drawOver(color, depth, view, target);
     return true;
   });
   const shadowCache = new ShadowCache();
+  let shadowX = 0, shadowY = 0, shadowZ = 0;
   scene.onBeforeRender = () => {
     if (!renderer.shadowMap.enabled) return;
-    renderer.shadowMap.needsUpdate = quality === "medium" && !sunShadows.plan.wide
-      ? BENCH || shadowCache.needsUpdate(scene, camera, sun, P.zone)
-      : sunShadows.tick(BENCH);
+    const due = sunShadows.tick(BENCH);
+    if (BENCH || quality !== "medium" || sunShadows.plan.wide) return void (renderer.shadowMap.needsUpdate = due);
+    // Medium's one map: with every picture while the hero moves, or their shadow would lag behind the feet by turns; at rest
+    // every other picture at most, and not at all while nothing in it moves
+    const went = Math.hypot(P.x - shadowX, P.y - shadowY, P.z - shadowZ) > 0.004;
+    shadowX = P.x;
+    shadowY = P.y;
+    shadowZ = P.z;
+    renderer.shadowMap.needsUpdate = went || (due && shadowCache.needsUpdate(scene, camera, sun, P.zone));
   };
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   const grassProjection = new THREE.Matrix4();
   const mobView = new THREE.Frustum(), mobViewM = new THREE.Matrix4(), mobBall = new THREE.Sphere(new THREE.Vector3(), 6);
+  /** Whom the camera can see, by its last picture. A sphere wider than anyone is safe where an animated body's own bounds are not. */
+  const lookRound = () => void mobView.setFromProjectionMatrix(mobViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const sighted = (o: { x: number; y: number; z: number }) => {
+    mobBall.center.set(o.x, o.y + 1, o.z);
+    return mobView.intersectsSphere(mobBall);
+  };
+  /** seen, or near enough to throw a shadow into the picture */
+  const inSight = (o: { x: number; y: number; z: number }) => BENCH || Math.hypot(o.x - camera.position.x, o.z - camera.position.z) < 24 || sighted(o);
   const grassView = { frustum: new THREE.Frustum(), focalPixels: 0 };
   const field = new GrassField();
   scene.add(field.root);
@@ -680,7 +702,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (quality === "medium" && world && !field.active) {
       camera.updateMatrixWorld();
       grassView.frustum.setFromProjectionMatrix(grassProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      grassView.focalPixels = canvas.clientHeight * camera.projectionMatrix.elements[5] * 0.5;
+      grassView.focalPixels = viewH * camera.projectionMatrix.elements[5] * 0.5;
       cullGrass(GRASS_METRES[gfx.grass], grassView);
     }
     passCounter.begin();
@@ -700,6 +722,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
+  const warmer = createWarmer(renderer, scene, camera);
+  setModelWarmer((root, pictures) => (pictures ? warmer.all(root, 1500) : warmer.programs(root, 1500)));
   setModelRenderer(renderer); // MESHY-19 GLBs carry embedded KTX2 textures whatever that flag says (engine/models.ts)
   setLowTierModels(() => quality === "low"); // PERF-02: Low wolves load shared_mob_wolf_a_lod1.glb
   retierSurfaces(); // materials made at import time did not know the tier yet
@@ -725,10 +749,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
   // device with an unusual HDR decoder still gets the physical sky and lights.
   // hdrEnv: the sunset HDR (Low, interiors, and until the first sky render); skyEnv: the live sky (Medium/High outdoors)
-  let hdrEnv: THREE.Texture | null = null;
+  // until it is here a black one of the same shape stands in: materials are built for having one, and would all be built again
+  const noEnv = blackEnv(renderer);
+  let hdrEnv: THREE.Texture | null = scene.environment = noEnv.texture;
   let skyEnv: ReturnType<typeof createSkyEnv> | null = null;
   let envGain = 1; // test hook (setEnvGain): scales the sky environment for calibration runs
-  void installIbl(renderer, scene).then((env) => (hdrEnv = env)).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
+  void installIbl(renderer, scene).then((env) => { hdrEnv = env; noEnv.dispose(); }).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
@@ -1555,7 +1581,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Where a word really stands: clear of the bars and of every newer word, and a blow taken beside you, not on you. */
   function stand(f: Floater, p: { x: number; y: number } | null, dt: number) {
     if (f.kind === "hurt") {
-      if (atEye || !p) p = { x: canvas.clientWidth * 0.5, y: canvas.clientHeight * 0.6 };
+      if (atEye || !p) p = { x: viewW * 0.5, y: viewH * 0.6 };
       p.x -= 52;
     }
     if (!p) return null;
@@ -1566,10 +1592,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   const v3 = new THREE.Vector3();
+  // the canvas's size on the page, read once at the start of a frame: asking again after a label has been moved makes the browser lay the page out
+  let viewW = 1, viewH = 1;
   function project(x: number, y: number, z: number) {
     v3.set(x, y, z).project(camera);
     if (v3.z > 1) return null;
-    return { x: (v3.x * 0.5 + 0.5) * canvas.clientWidth, y: (-v3.y * 0.5 + 0.5) * canvas.clientHeight };
+    return { x: (v3.x * 0.5 + 0.5) * viewW, y: (-v3.y * 0.5 + 0.5) * viewH };
   }
 
   const npcPlates = new NpcPlates(overlay);
@@ -2435,8 +2463,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
   }
   const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
+  let pushing = false;
+  /** Tell the HUD. One blow can ask for this five times over: it is told once, when the code now running is done. */
   function push() {
-    if (!subs.size) return;
+    if (!subs.size || pushing) return;
+    pushing = true;
+    queueMicrotask(tell);
+  }
+  function tell() {
+    pushing = false;
+    if (!subs.size || disposed) return;
     const s = snapshot();
     if (stowedWeaponId(hotbar, mainWeapon().id) !== stowedId) syncStowed();
     for (const f of subs) f(s);
@@ -2461,6 +2497,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.05;
     push();
     await tick();
+    updateFireFx(0); // the full number of lights stands from the start: shaders are built for it
     const M = makeMaterials();
     mats = M;
     for (const material of Object.values(M)) own(material, "shared");
@@ -2513,6 +2550,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     homeView = createHomesteadView(world.col, (x, z) => excavatedFloor(x, z, Infinity));
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
+    sleepWhenHidden(world.root);
     heldModels.hammer = quality !== "low";
     buildMeshy20(world.root, world.groundAt, world.col, quality);
     buildBirchGroves(
@@ -2558,8 +2596,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
     await tick();
     watchMaterialUniforms(scene);
-    // warm the GPU: compile everything once from the title view
-    renderer.compile(scene, camera);
+    // build every shader before the title is shown
+    updateFireFx(0);
+    fireLayer.compileAsync(camera).catch(() => {});
+    await warmer.programs(scene);
     loading = 1;
     mode = "title";
     void setGroundSurfaces(gfx.surfaces, { renderer, scene, camera });
@@ -2580,6 +2620,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const lastZonePresent = new Map<ZoneId, number>();
   const disposeQueue: DisposeResource[] = [];
   const disposeQueued = new Set<DisposeResource>();
+  let draining: Set<Disposable> | null = null;
+  let drainedAt = 0;
   const compiledUniforms = new WeakMap<THREE.Material, Record<string, unknown>>();
   const watchedMaterials = new WeakSet<THREE.Material>();
 
@@ -2636,8 +2678,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  /** Sends a new land's pictures and shaders to the graphics chip while the old one is still being walked. */
+  async function readyLand(z: ZoneId, root: THREE.Object3D) {
+    sleepWhenHidden(root);
+    draining = null; // what it brought along is in use now
+    if (BENCH || P.zone === z) return;
+    zoneLoadStage.set(z, "warm");
+    await warmer.all(root, 3000);
+  }
+
   /** Builds a zone the first time anyone here needs it (its code is a separate download). */
   function ensureZone(z: ZoneId): Promise<boolean> {
+    const coming = zoneLoads.get(z); // it stands before its shaders do: everyone waits for both
+    if (coming) return coming;
     if (zones.has(z)) return Promise.resolve(true);
     if (z === "castle") {
       if (!world || !mats) return Promise.resolve(false);
@@ -2670,6 +2723,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           spawnZoneMobs("castle");
           watchMaterialUniforms(d.root);
           buildInteracts();
+          await readyLand("castle", d.root);
           return true;
         })().catch((e) => {
           console.warn("veyrmarch: zone castle failed to build", e);
@@ -2720,6 +2774,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         spawnZoneMobs(z);
         watchMaterialUniforms(b.root);
         buildInteracts();
+        await readyLand(z, b.root);
         return true;
       })().catch((e) => {
         console.warn("veyrmarch: zone " + z + " failed to build", e);
@@ -3382,6 +3437,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (disposeQueued.has(resource)) return;
     disposeQueued.add(resource);
     disposeQueue.push(resource);
+    draining = null; // it may have been in use when the last look was taken
   }
 
   function sceneResources() {
@@ -3395,7 +3451,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function drainDisposeQueue() {
     if (!disposeQueue.length) return;
-    const inUse = sceneResources();
+    // what is in use takes a walk of the whole world to know: once for a land's worth, and a fallen foe's few wait to share one
+    const now = performance.now();
+    if (!draining) {
+      if (disposeQueue.length < 50 && now - drainedAt < 10_000) return;
+      draining = sceneResources();
+    }
+    drainedAt = now;
+    const inUse = draining;
     let disposed = 0;
     while (disposed < 100 && disposeQueue.length) {
       const resource = disposeQueue.pop()!;
@@ -3406,6 +3469,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       resource.dispose();
       disposed++;
     }
+    if (!disposeQueue.length) draining = null;
   }
 
   /** Low leaves out what the haze has all but taken; without its file, everything is drawn as before */
@@ -4727,9 +4791,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return;
     }
-    if (!o || !mapHere || id === mapHere || !discovered.has(id)) return;
+    if (!o || !mapHere || id === mapHere || !discovered.has(id) || travelling) return;
     mode = "play";
     push();
+    travelling = true; // no second journey while the land ahead is being made ready
     heartbeat()
       .then(() => rpc<{ zone: ZoneId; x: number; z: number }>("vm_travel", { p_shrine: id }))
       .then(async (r) => {
@@ -4748,7 +4813,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           void heartbeat();
         });
       })
-      .catch(netError);
+      .catch(netError)
+      .finally(() => { travelling = false; });
   }
 
   function recallSafe(): boolean {
@@ -6893,9 +6959,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let autoFrames = 0;
   let autoTime = 0;
   let autoDrops = 0;
+  let frameWork = 0; // seconds of the last frame spent in our own code
   let fpsT = 0;
   /** Xbox Safe Startup: when the scene behind a menu was last drawn, and how long the frame after that took */
   let drewAt = 0, menuCost = 0, drewLast = false;
+  /** seconds the title has been up: its painting covers the world altogether */
+  let titleT = 0;
+  /** the player has chosen a preset by hand in this sitting: it only goes when it really cannot be played */
+  let byHand = false;
+  const titleRests = () => mode === "title" && titleT > 13 && !BENCH;
   let smokeT = FREEZE ? Infinity : 0;
   let ambT = FREEZE ? Infinity : 0;
   let cullT = 0;
@@ -7416,7 +7488,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     // npcs
     const night = hour >= 21 || hour < 5.6;
+    lookRound();
     for (const n of npcs) {
+      n.seen = inSight(n);
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < (quality === "low" && n.def.id === WIFE.id ? 26 : 70);
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
@@ -7464,6 +7538,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function frame(now: number) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
+    const began = performance.now();
     const xbox = isXbox() && !BENCH;
     if (xbox && tv().cap && now - last < 1000 / tv().cap - 4) return;
     const real = Math.max(0.001, (now - last) / 1000);
@@ -7483,14 +7558,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       frames = 0;
       fpsT = 0;
     }
+    titleT = mode === "title" ? titleT + real : 0;
+    dressing.ms = mode === "title" || mode === "loading" ? 14 : 4; // people are painted quickly while nobody is playing
     // keep weak hardware smooth: step graphics down once or twice if the
     // frame rate stays under ~24 fps. This used to run in play only, so the
     // title screen — which renders the full Hearthfen scene — could saturate
     // a weak GPU with no way down (playtest blocker #11 / M2).
-    if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !document.hidden && fade === 0 && !BENCH && !PINNED) {
+    if ((mode === "play" || mode === "title" || mode === "select" || mode === "create") && !titleRests() && !document.hidden && fade === 0 && !BENCH && !PINNED) {
       // fewer pixels first, for as long as that helps; a whole preset only when it does not (or things are far too slow)
       // (it aims for 60: a frame held back to a steady 30 on purpose counts as one that was on time)
-      if (gfx.adaptive && !FIXED) pace.frame(xbox && tv().cap ? (real * tv().cap) / 60 : real);
+      if (gfx.adaptive && !FIXED) pace.frame(xbox && tv().cap ? (real * tv().cap) / 60 : real, frameWork);
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -7500,19 +7577,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           autoFrames = 0;
           autoTime = 0;
           const next = below(preset);
-          if (f < 24 && next && autoDrops < 4 && (f < 15 || !gfx.adaptive || pace.atFloor)) {
+          if (next && autoDrops < 4 && f < Math.min(gfx.adaptive && !byHand ? pace.dropAt() : 24, xbox && tv().cap ? 24 : 60)) {
             autoDrops++;
             autoT = 0;
             perfHud.downgrade(preset, next);
             api.setQuality(next);
+            byHand = false;
             say("Graphics lowered to keep things smooth. Change it in the menu.");
           }
         }
       }
-    } else autoT = 0;
-    resize();
+    } else autoT = autoFrames = autoTime = 0;
+    if (!warming) resize();
     let dt = rdt;
-    if (held) dt = 0;
+    if (held || (warming && soloSession())) dt = 0;
     else if (hitStop > 0) {
       hitStop -= rdt;
       dt = rdt * 0.08;
@@ -7610,7 +7688,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         // Low tier: an animated foe's own bounds cannot be trusted for culling (PERF-01), so every foe within 110 m was
         // drawn, even behind the camera. A sphere wider than any foe is safe, and Low casts no shadows to lose.
         const cull = lowTier();
-        if (cull) mobView.setFromProjectionMatrix(mobViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        lookRound();
         const nearAny = (m: Mob) => everyone.some((q) => q.zone === m.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - q.x, m.z - q.z) <= 110));
         for (const m of mobs) {
           const localNear = m.zone === P.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - P.x, m.z - P.z) <= 110);
@@ -7623,11 +7701,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           }
           if (!localNear) m.rig.group.visible = false;
           else if (m.bodyShown) m.rig.group.visible = true;
+          m.seen = localNear && inSight(m);
           m.update(dt);
-          if (cull && localNear && m.rig.group.visible) {
-            mobBall.center.set(m.x, m.y + 1, m.z);
-            if (!mobView.intersectsSphere(mobBall)) m.rig.group.visible = false; // shown again at the top of the next frame
-          }
+          if (cull && localNear && m.rig.group.visible && !sighted(m)) m.rig.group.visible = false; // shown again at the top of the next frame
           if (!coach.done && m.state === "tell" && m.atk && Math.hypot(m.x - P.x, m.z - P.z) < m.atk.size + 1.5) coachNote("tell");
           const key = mobKey.get(m);
           if (m.alive && key) reloadedTimers.delete(key);
@@ -7760,10 +7836,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
       // on a console the scene gives way to the menu: none while it is covered (loading, and the title's painting), and a
       // slow one behind character select and create only now and then
-      const menu = xbox && (mode === "loading" || mode === "title" || mode === "select" || mode === "create");
+      // (nothing is ever seen of it while it loads: each thing drawn then would only hold the loading up)
+      // (in a browser the title is drawn until the preset has been judged once below, so that a slow machine finds its preset before play, and then rests)
+      const menu = mode === "loading" || titleRests() || xbox && (mode === "title" || mode === "select" || mode === "create");
       if (drewLast) menuCost = real * 1000;
       drewLast = !menu || (mode !== "loading" && mode !== "title" && menuDrawDue(now - drewAt, menuCost));
-      if (drewLast) {
+      if (drewLast && !warming) {
         drewAt = now;
         updateFireFx(rdt);
         draw(rdt);
@@ -7778,16 +7856,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (saveT > 12 && mode === "play") {
       saveT = 0;
     }
+    frameWork = (performance.now() - began) / 1000;
   }
 
+  let refit = false;
+  /** Shaders are being built for a new preset: the last picture stands until they are, where the page used to freeze. */
+  let warming = false;
+  let warmTurn = 0;
+  function rebuild() {
+    const mine = ++warmTurn;
+    warming = true;
+    updateFireFx(0); // the number of lights goes with the preset, and is part of every shader
+    void warmer.programs(scene, soloSession() ? 2500 : 700).then(() => { if (mine === warmTurn) warming = false; });
+  }
   function resize() {
-    const w = canvas.clientWidth || 1;
-    const h = canvas.clientHeight || 1;
+    const w = viewW = canvas.clientWidth || 1;
+    const h = viewH = canvas.clientHeight || 1;
     const cap = PIXEL_CAP[preset] * Math.max(1, gfx.scale);
     const most = Math.min(window.devicePixelRatio || 1, cap);
     // a television is held to a number of pixels, whatever its own resolution
     const pr = (isXbox() && !BENCH ? tvRatio(most, w, h, safePixels(preset, soft, xboxPixels(tv().console, quality))) : most) * Math.min(1, gfx.scale) * (gfx.adaptive ? pace.share : 1);
-    if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
+    if (refit || canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) {
+      refit = false;
       renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);
       post.setSize(w, h, pr);
@@ -7924,8 +8014,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   window.addEventListener("wheel", onHotbarWheel, { passive: true });
   document.addEventListener("visibilitychange", onVis);
-  const onLost = (e: Event) => e.preventDefault();
-  const onRestored = () => location.reload();
+  let lostInPlay = false;
+  const onLost = (e: Event) => {
+    e.preventDefault();
+    lostInPlay = !document.hidden && mode === "play";
+  };
+  const onRestored = () => {
+    // a chip that gives out twice in a row is being asked for too much: come back a preset lower, not into the same again
+    // (twice within five minutes of play, that is: a laptop that sleeps or a phone that puts the tab away loses it too)
+    const before = Number(sessionStorage.getItem("veyrmarch.lost") ?? 0), next = below(preset);
+    if (!document.hidden && lostInPlay) sessionStorage.setItem("veyrmarch.lost", String(Date.now()));
+    if (!document.hidden && lostInPlay && Date.now() - before < 300_000 && next) storeQuality(localStorage, next, {});
+    location.reload();
+  };
   canvas.addEventListener("webglcontextlost", onLost);
   canvas.addEventListener("webglcontextrestored", onRestored);
 
@@ -9757,8 +9858,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       push();
     },
     setQuality(q) {
+      byHand = true;
       preset = q;
-      pace.reset();
+      pace.reset(FLOOR[tierOf(preset)]);
       api.setGfx({}); // a preset is picked whole: the player's own changes to the last one go
     },
     setGfx(own) {
@@ -9776,7 +9878,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       dressScans(renderer, quality, gfx.surfaces);
       renderer.shadowMap.enabled = gfx.shadows > 0;
       reshadow();
-      canvas.width = 0;
+      fireLayer.resolution = quality === "low" ? 0.42 : 0.5;
+      refit = true;
+      if (world && mode !== "loading" && !BENCH) rebuild();
       cull();
       push();
     },

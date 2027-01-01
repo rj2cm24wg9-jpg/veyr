@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { REF_LAYOUT, useMedia } from "./useMedia";
 import type { GameApi, Hud } from "../game/Game";
 import { ItemIcon } from "./icons";
@@ -8,6 +8,29 @@ import { hotbarKey } from "./hotbarKey";
 import { hotbarCount } from "./hotbarCount";
 import { hotbarSlotTitle } from "./hotbarSlotTitle";
 import { hotbarPadHint } from "./hotbarPadHint";
+
+type Slot = Hud["hotbar"]["slots"][number];
+/** The snapshot makes every slot anew, so a slot is drawn again only when something in it is not what it was. */
+const HotSlot = memo(function HotSlot({ s, i, api }: { s: Slot; i: number; api: GameApi }) {
+  const k = hotbarKey(i);
+  const count = hotbarCount(s);
+  return (
+    <button type="button" disabled={!s.id}
+      className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
+      aria-label={s.id ? `${s.name}${count.phrase}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}
+      aria-pressed={s.selected} title={s.id ? hotbarSlotTitle(s) : `Slot ${k}`}
+      onClick={() => api.hotbarSelect(i)}>
+      <span className="vm-hot-key">{k}</span>
+      {s.id ? (
+        <>
+          <span className="vm-hot-icon"><ItemIcon id={s.id} size={30} /></span>
+          <span className="vm-hot-name">{s.name}</span>
+          {count.text && <span className={`vm-hot-count${count.last ? " is-last" : ""}`}>{count.text}</span>}
+        </>
+      ) : null}
+    </button>
+  );
+}, (a, b) => a.api === b.api && a.i === b.i && (Object.keys(a.s) as (keyof Slot)[]).every((k) => a.s[k] === b.s[k]));
 
 /** Item hotbar: 10 numbered slots (1-9, then 0) over the inventory. Click (or the number keys / mouse wheel) to select; weapons and tools equip, consumables use on a second press. Each slot shows its item icon, count and key number; a last consumable shows ×1 and titles it as the last one, consumables carry a green dot, and the selected item briefly appears in a name label above or below the bar. On a controller that label names the buttons that switch items and, for a consumable, the button that uses it. */
 export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
@@ -64,26 +87,7 @@ export function Hotbar({ api, hud }: { api: GameApi; hud: Hud }) {
   return (<>
     <GuardRead hud={hud} />
     <div className="vm-hotbar" role="toolbar" aria-label="Hotbar">
-      {bar.slots.map((s, i) => {
-        const k = hotbarKey(i);
-        const count = hotbarCount(s);
-        return (
-        <button key={i} type="button" disabled={!s.id}
-          className={`vm-hot-slot${s.selected ? " is-selected" : ""}${s.equipped ? " is-equipped" : ""}${!s.id ? " is-empty" : ""}${s.kind === "consumable" ? " is-consumable" : ""}`}
-          aria-label={s.id ? `${s.name}${count.phrase}${s.equipped ? ", equipped" : ""}${s.kind === "consumable" ? ", consumable" : ""} (slot ${k})${s.selected && s.kind === "consumable" ? " — press again to use" : ""}` : `Empty slot ${k}`}
-          aria-pressed={s.selected} title={s.id ? hotbarSlotTitle(s) : `Slot ${k}`}
-          onClick={() => api.hotbarSelect(i)}>
-          <span className="vm-hot-key">{k}</span>
-          {s.id ? (
-            <>
-              <span className="vm-hot-icon"><ItemIcon id={s.id} size={30} /></span>
-              <span className="vm-hot-name">{s.name}</span>
-              {count.text && <span className={`vm-hot-count${count.last ? " is-last" : ""}`}>{count.text}</span>}
-            </>
-          ) : null}
-        </button>
-        );
-      })}
+      {bar.slots.map((s, i) => <HotSlot key={i} s={s} i={i} api={api} />)}
       {selectedSlot?.id && (
         <div className="vm-hot-label" role="status" style={{
           position: "absolute",

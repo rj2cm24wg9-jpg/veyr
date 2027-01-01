@@ -59,6 +59,12 @@ for (const u of NIGHT_CREATURE_MODELS) KTX2_URLS.add(u);
 // the boar and the crocodile: without this they never load, and the stand-in body stays
 for (const u of BEAST_MODELS) KTX2_URLS.add(u);
 
+let warmer: ((root: THREE.Object3D, pictures: boolean) => Promise<unknown>) | null = null;
+/** The game gets a new model's pictures and shaders ready here, so that its first draw does not have to wait for them. */
+export const setModelWarmer = (w: typeof warmer) => { warmer = w; };
+/** Resolves once `root` is warm, or cannot be; null when there is nothing to wait for. */
+export const warmModel = (root: THREE.Object3D, pictures = true): Promise<void> | null => warmer && Promise.resolve(root).then((r) => warmer!(r, pictures)).then(() => {}, () => {});
+
 export function loadModel(asked: string): Promise<ModelTemplate> {
   const url = tierPropUrl(asked);
   const hit = pending.get(url);
@@ -87,8 +93,12 @@ export function loadModel(asked: string): Promise<ModelTemplate> {
       if ((m as THREE.SkinnedMesh).isSkinnedMesh) m.frustumCulled = false;
     });
     const t = { scene: g.scene, clips: new Map(g.animations.map((c) => [c.name, c])) };
-    cache.set(url, t);
-    return t;
+    const ready = () => {
+      cache.set(url, t);
+      return t;
+    };
+    // people's bodies are repainted before they are worn, so the pictures they come with are not worth sending
+    return warmModel(g.scene, !Object.values<string>(ADV).includes(url))?.then(ready) ?? ready();
   });
   pending.set(url, p);
   // A failed load leaves no stale entry: a later call retries instead of reusing the rejection.
@@ -99,8 +109,41 @@ export function loadModel(asked: string): Promise<ModelTemplate> {
 }
 
 export const modelReady = (url: string) => cache.get(url);
+/** townsfolk's bodies still being warmed or waiting to be put together, and how long a frame may spend on that (npcdress.ts) */
+export const dressing = { count: 0, ms: 4 };
 /** models asked for and not yet arrived (or failed) */
-export const modelsLoading = () => pending.size - cache.size;
+export const modelsLoading = () => pending.size - cache.size + dressing.count;
+
+/** Keeps models that are waiting to be worn from being evicted; call the result to let them go. */
+export function holdModels(...held: ModelTemplate[]) {
+  for (const t of held) acquireRef(users, t);
+  return () => { for (const t of held) releaseRef(users, t); };
+}
+
+/**
+ * Takes swatches of an atlas (`px`, `across` pixels wide, in cells of `w` by `h`) to a new hue, each keeping its shading.
+ * `jobs` are column, row and colour. Below the top row a grey or white swatch (steel, linen) stays as it is.
+ */
+export function repaint(px: Uint8ClampedArray, across: number, w: number, h: number, jobs: [number, number, number][]) {
+  for (const [col, row, hex] of jobs) {
+    const from = (row * h * across + col * w) * 4, to = from + h * across * 4;
+    let sum = 0, sat = 0;
+    for (let y = from; y < to; y += across * 4) for (let i = y; i < y + w * 4; i += 4) {
+      sum += px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11;
+      sat += Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]);
+    }
+    const n = w * h;
+    if (row > 0 && sat / n < 40) continue;
+    const mean = sum / n || 1;
+    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    for (let y = from; y < to; y += across * 4) for (let i = y; i < y + w * 4; i += 4) {
+      const k = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / mean;
+      px[i] = Math.min(255, r * k);
+      px[i + 1] = Math.min(255, g * k);
+      px[i + 2] = Math.min(255, b * k);
+    }
+  }
+}
 
 function collectTextures(value: unknown, out: Set<THREE.Texture>, seen: Set<object>) {
   if (!value || typeof value !== "object") return;
@@ -262,33 +305,14 @@ export class ModelActor {
         const cv = document.createElement("canvas");
         cv.width = img.width;
         cv.height = img.height;
-        const g = cv.getContext("2d");
+        const g = cv.getContext("2d", { willReadFrequently: true }); // kept off the graphics card: a read back waits for it
         if (!g) return this;
         try {
           g.drawImage(img, 0, 0);
           const w = Math.floor(cv.width / 8), h = Math.floor(cv.height / 4);
-          for (const [col, row, hex] of jobs) {
-            if (row === 1 && this.worn.has(m)) continue;
-            const d = g.getImageData(col * w, row * h, w, h);
-            const px = d.data;
-            let sum = 0, sat = 0;
-            for (let i = 0; i < px.length; i += 4) {
-              sum += px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11;
-              sat += Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]);
-            }
-            const n = px.length / 4;
-            // leave grey or white swatches (steel, linen) alone when asked for a cloth colour
-            if (row === 1 && sat / n < 40) continue;
-            const mean = sum / n || 1;
-            const r = (hex >> 16) & 255, gg = (hex >> 8) & 255, b = hex & 255;
-            for (let i = 0; i < px.length; i += 4) {
-              const k = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / mean;
-              px[i] = Math.min(255, r * k);
-              px[i + 1] = Math.min(255, gg * k);
-              px[i + 2] = Math.min(255, b * k);
-            }
-            g.putImageData(d, col * w, row * h);
-          }
+          const d = g.getImageData(0, 0, w * 2, h * 2); // the jobs are all in this corner
+          repaint(d.data, w * 2, w, h, jobs.filter(([, row]) => row === 0 || !this.worn.has(m)));
+          g.putImageData(d, 0, 0);
         } catch {
           return this;
         }
@@ -563,7 +587,9 @@ export class ModelActor {
     const k = Math.min(1, dt * fade);
     for (const [n, x] of this.actions) {
       const w = x.getEffectiveWeight();
-      x.setEffectiveWeight(w + ((n === name ? 1 : 0) - w) * k);
+      const goal = n === name ? 1 : 0, next = w + (goal - w) * k;
+      // a fade never quite arrives, and the mixer works out every clip with any weight at all
+      x.setEffectiveWeight(Math.abs(goal - next) < 0.002 ? goal : next);
     }
     this.mixer.update(dt);
     if (this.head && this.headScale !== 1) this.head.scale.setScalar(this.headScale);

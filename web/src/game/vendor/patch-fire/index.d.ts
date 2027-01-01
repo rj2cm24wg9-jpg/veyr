@@ -20,6 +20,8 @@ export class FireLayer {
   add(options?: { type?: string; position?: [number, number, number]; intensity?: number; wind?: number; smoke?: number; embers?: number; light?: number; lights?: boolean; shadow?: boolean }): Fire;
   remove(fire: Fire): void;
   update(dt: number): void;
+  /** could any fire that burns now be on the screen? If not, drawOver would change nothing */
+  inView(camera: THREE.Camera): boolean;
   drawOver(colorTexture: THREE.Texture, depthTexture: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget): void;
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   compileAsync(camera: THREE.Camera): Promise<void>;

@@ -136,6 +136,50 @@ test("fewer pixels cannot help a slow processor or a 30 Hz screen, so the pictur
   }
 });
 
+test("a machine that is far too slow is not walked down a tenth at a time", () => {
+  const pace = new Pace();
+  play(pace, 3, 0.004, 0.045);
+  assert.ok(pace.share <= 0.7, `still at ${pace.share} after three seconds`);
+  play(pace, 30, 0.004, 0.045);
+  assert.ok(0.045 * pace.share ** 2 <= 1 / 49, "still slow");
+});
+
+test("a preset is dropped for a picture that stays slow, but never for a screen or a phone that only shows 30 a second", () => {
+  // drawing is what holds it up, and the resolution has nothing left to give: 40 a second is not smooth
+  const pixels = new Pace();
+  play(pixels, 30, 0.004, 1 / 40 / 0.6 ** 2);
+  assert.ok(pixels.share <= 0.6 && pixels.dropAt() > 40, "the chip is at its floor");
+  // the game's own work fills the frame: a preset with fewer things in it helps
+  const busy = new Pace();
+  for (let t = 0; t < 20; t += 1 / 35) busy.frame(1 / 35, 0.024);
+  assert.ok(busy.dropAt() > 35, "the processor is full");
+  // 30 a second with time to spare is a cap, not a struggle
+  const capped = new Pace();
+  for (let t = 0; t < 20; t += 1 / 30) capped.frame(1 / 30, 0.008);
+  assert.ok(capped.dropAt() < 30, "held to 30 on purpose");
+  // and while there is resolution left to give up, that comes first, unless it is hopeless
+  assert.equal(new Pace().dropAt(), 15);
+});
+
+test("a screen held to 30 a second keeps its preset and gets its sharpness back, however rough the first seconds were", () => {
+  const pace = new Pace();
+  for (let t = 0; t < 1.6; t += 1 / 20) pace.frame(1 / 20, 0.012); // still loading
+  assert.ok(pace.share <= 0.7, "went down for it");
+  for (let t = 0; t < 20; t += 1 / 30) pace.frame(1 / 30, 0.008);
+  assert.equal(pace.share, 1);
+  assert.ok(pace.dropAt() < 30);
+  // a chip that only happens to sit at 30 at its floor finds out at once, and goes back
+  const slow = new Pace();
+  play(slow, 40, 0.004, 1 / 30 / 0.6 ** 2);
+  assert.equal(slow.share, 0.6);
+  assert.ok(slow.dropAt() > 30);
+});
+
+test("Low may lower its resolution too: it is where the weakest machines are, and has no preset below it", () => {
+  assert.equal(PRESETS.low.adaptive, true);
+  assert.equal(PRESETS.cinematic.adaptive, false);
+});
+
 test("it stops at the floor and shrugs off a hidden tab", () => {
   const pace = new Pace(0.6);
   play(pace, 40, 0.004, 0.2);

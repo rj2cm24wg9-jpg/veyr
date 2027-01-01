@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { percentile } from "./perfhud.ts";
+import { createPerfHud, percentile } from "./perfhud.ts";
 
 test("percentile: empty list is 0", () => {
   assert.equal(percentile([], 0.5), 0);
@@ -38,5 +38,24 @@ test("percentile: never decreases as q rises", () => {
     const v = percentile(a, q);
     assert.ok(v >= prev);
     prev = v;
+  }
+});
+
+test("the overlay asked for in the address is there for that visit only; Settings remembers, and ?diag=0 clears", () => {
+  const kept = new Map<string, string>(), g = globalThis as Record<string, unknown>;
+  const names = ["localStorage", "location", "document"], was = names.map((n) => Object.getOwnPropertyDescriptor(globalThis, n));
+  const put = (name: string, value: unknown) => Object.defineProperty(g, name, { value, configurable: true, writable: true });
+  put("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+  put("document", { createElement: () => ({ style: {}, remove() {} }), documentElement: { dataset: {} }, body: { appendChild() {} } });
+  const visit = (search: string) => { put("location", { search }); return createPerfHud({} as never, () => "low"); };
+  try {
+    assert.equal(visit("?diag=1").on, true);
+    assert.equal(visit("").on, false);
+    visit("").set(true);
+    assert.equal(visit("").on, true);
+    assert.equal(visit("?diag=0").on, false);
+    assert.equal(visit("").on, false);
+  } finally {
+    names.forEach((n, i) => (was[i] ? Object.defineProperty(g, n, was[i]!) : delete g[n]));
   }
 });

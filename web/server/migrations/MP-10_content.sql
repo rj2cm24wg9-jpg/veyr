@@ -1,4 +1,4 @@
--- MP-10: Chapter II online. The realm says which chapters it carries; the client opens the Chapter II
+-- MP-10: Chapter II online (MP-11: and 3 once the caves and Burger Land are there). The realm says which chapters it carries; the client opens the Chapter II
 -- roads (keep_waste and the rest) and its quests in shared worlds when vm_content() is 2 or more.
 -- The Chapter II rows themselves come from seed.sql (already on a realm seeded since the Wasteland was added).
 -- Copied from web/server/schema.sql. Safe to run more than once; changes no data.
@@ -16,7 +16,11 @@ language sql stable security definer set search_path = public as $$
           and (select count(*) from vm_portals where id in ('keep_waste', 'waste_keep', 'waste_citadel', 'citadel_waste', 'citadel_waste_back')) = 5
           and exists (select 1 from vm_bosses where id = 'grave_king')
           and exists (select 1 from vm_world_flag_rules where flag = 'citadel_gate')
-    then 2 else 1 end)
+    then case when (select count(*) from vm_zones where id like 'cave\_%') >= 12
+               and (select count(*) from vm_portals where id in ('over_burger', 'burger_over')) = 2
+               and exists (select 1 from vm_bosses where id = 'stevie')
+         then 3 else 2 end
+    else 1 end)
 $$;
 
 revoke execute on function public.vm_content() from public;

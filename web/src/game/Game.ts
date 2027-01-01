@@ -92,7 +92,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, firstPortalToward, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { clearView } from "./world/caveView";
-import { CAVE_DAYLIGHT_Z, CAVE_BY_ID, CAVE_TIERS, caveWarning, isCave, levelText } from "./data/caves";
+import { CAVES_CONTENT, CAVE_DAYLIGHT_Z, CAVE_BY_ID, CAVE_TIERS, caveWarning, isCave, levelText } from "./data/caves";
 import type { Scene as RiverScene } from "./engine/riverlife";
 import { told } from "./engine/skim.ts";
 import { fordLead } from "./systems/ford-lead.ts";
@@ -2265,7 +2265,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
    */
   function afterRoad(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!roadDone(quests, questContent())) return { text: "", sub: "", at: null };
-    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && sharedNow()));
+    const id = OPTIONAL_BOSSES.find((b) => !worldFlags[BOSSES[b].flag] && !(BOSSES[b].zone === "burger" && sharedNow() && realmContent() < CAVES_CONTENT));
     if (id) {
       const b = BOSSES[id];
       const at = b.zone === P.zone ? new THREE.Vector3(ZONES[b.zone].ox + b.x, 0, b.z) : wayTo(b.zone);
@@ -3181,7 +3181,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const rec = { root, glow, lid, x, z };
     findMeshes.set(f.id, rec);
     if (!zoneUnloadEnabled || !soloSession() || !findColliders.has(f.id)) {
-      if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => !sharedNow() && findMeshes.has(f.id) && !broken(codex.mg, f.id));
+      if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => (!sharedNow() || GATE_VEINS.has(f.id)) && findMeshes.has(f.id) && !broken(codex.mg, f.id));
       else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => !sharedNow() && findMeshes.has(f.id));
       if (zoneUnloadEnabled && soloSession()) findColliders.add(f.id);
     }
@@ -3297,9 +3297,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       push();
     });
   }
+  /** the ore walls that seal a cave mouth (the rest are Single Player finds) */
+  const GATE_VEINS = new Set<string>(PORTALS.flatMap((p) => (p.vein ? [p.vein] : [])));
   /** Breaks an ore wall open if a pick in the bag is good enough. */
   function breakVein(v: Vein) {
-    if (broken(codex.mg, v.id) || sharedNow()) return;
+    if (broken(codex.mg, v.id) || (sharedNow() && !GATE_VEINS.has(v.id))) return;
     const why = veinRefusal(v, toolTier());
     if (why) {
       audio.deny();
@@ -3315,7 +3317,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     shake = Math.max(shake, 0.35);
     showBanner("WALL BROKEN", `${VEINS.filter((x) => broken(codex.mg, x.id)).length} of ${VEINS.length}`);
     say(v.text);
-    grant(v.loot);
+    if (!sharedNow()) grant(v.loot);
     push();
   }
   /** the grave whose name you are carrying, until you say it to one of the dead */
@@ -3356,7 +3358,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // in a shared world a quest's stone stands, without the glint that marks a name to take
       const stoneOnly = sharedNow() && f.kind === "grave" && QUEST_STONES.has(f.id);
       // Low: a hidden cache is six small draws, so it is drawn only from where it can be made out
-      m.root.visible = (!sharedNow() || stoneOnly) && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
+      m.root.visible = (!sharedNow() || stoneOnly || GATE_VEINS.has(f.id)) && !(quality === "low" && f.kind === "cache" && Math.hypot(m.x - camera.position.x, m.z - camera.position.z) > 45);
       m.glow.visible = !got && !stoneOnly;
       if (!got && !stoneOnly) {
         m.glow.position.y = (f.kind === "cache" ? 1.0 : f.kind === "vein" ? 2.1 : 1.35) + Math.sin(findT * 2 + m.x) * 0.06;
@@ -3645,8 +3647,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!m) continue;
         interacts.push({ x: m.x, z: m.z, r: 2.2, zone: e.zone, label: () => encounterLabel(e, encounterCtx()), act: () => takeEncounter(e) });
       }
-    if (!sharedNow())
-      for (const v of VEINS) {
+    for (const v of VEINS) {
+        if (sharedNow() && !GATE_VEINS.has(v.id)) continue;
         const m = buildFind(v);
         if (!m) continue;
         interacts.push({ x: m.x, z: m.z, r: 3.2, zone: v.zone, label: () => (broken(codex.mg, v.id) ? null : "Break the ore wall"), act: () => breakVein(v) });
@@ -4895,13 +4897,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     cutClock(); // arriving through the black, this land's own light and air are there at first sight
   }
 
+  /** what the hosted realm carries (vm_content), known before a saved place is restored; 1 until it answers */
+  let entryContent = 1;
+  const realmContent = () => online?.content ?? entryContent;
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
   const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
-  const burgerShut = (p: PortalDef, shared = sharedNow()) => p.to === "burger" && shared;
-  // the caves (data/caves.ts) are Single Player until the realm carries them (server/migrations/CAVES-01.sql)
-  const caveShut = (p: PortalDef, shared = sharedNow()) => isCave(p.to) && shared;
+  // Burger Land and the caves open in a shared world once the realm carries them (STEVIE-01, CAVES-01, MP-11)
+  const burgerShut = (p: PortalDef, shared = sharedNow()) => p.to === "burger" && shared && realmContent() < CAVES_CONTENT;
+  const caveShut = (p: PortalDef, shared = sharedNow()) => isCave(p.to) && shared && realmContent() < CAVES_CONTENT;
   // a cave mouth walled with ore opens once the wall is broken (single-player codex)
   const veinShut = (p: PortalDef) => !!p.vein && !broken(codex.mg, p.vein);
   const portalOpen = (p: PortalDef, shared?: boolean) => !burgerShut(p, shared) && !mineShut(p, shared) && !chapterShut(p, shared) && !caveShut(p, shared) && !veinShut(p) && (!p.flag || !!worldFlags[p.flag]);
@@ -4941,7 +4946,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (!portalOpen(p)) {
-      if (p.flag === "citadel_gate" && mobByKey.get("wgc")?.alive === false) openSoloBoneGate();
+      if (p.flag === "citadel_gate" && mobByKey.get("wgc")?.alive === false) openBoneGate();
       if (p.edge) {
         if (simNow() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = simNow();
@@ -8554,7 +8559,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function applyLoot(r: LootJson, key: string, m?: Mob) {
     setItems(r.items);
-    if (key === "wgc") openSoloBoneGate();
+    if (key === "wgc") openBoneGate();
     if (r.dup) return;
     if (r.shared) questHint();
     lootDrops(r.drops, m);
@@ -8568,8 +8573,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  function openSoloBoneGate() {
-    if (online?.realm.solo && !worldFlags.citadel_gate) {
+  /** The Confessor is dead: ask the world to open the bone gate (shared worlds too; the realm checks he has fallen) */
+  function openBoneGate() {
+    if (online && !worldFlags.citadel_gate) {
       void worldFlag("citadel_gate").then(() => applyWorldFlag("citadel_gate")).catch(() => {});
     }
   }
@@ -9556,7 +9562,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const target = id as ZoneId;
     if (target !== "castle" && !zones.has(target) && !ZONE_BUILDERS[target]) return null;
     // A legacy solo save can already be inside Burger Land without having opened the Green Gate.
-    if (target === "burger") return shared ? null : target;
+    if (target === "burger") return shared && realmContent() < CAVES_CONTENT ? null : target;
     const reachable = new Set<ZoneId>(["over"]);
     for (const zone of reachable) {
       if (zone === target) return zone;
@@ -10038,6 +10044,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       for (const k of Object.keys(worldFlags)) delete worldFlags[k];
       for (const [f, on] of Object.entries(w.flags ?? {})) if (on) worldFlags[f] = true;
       coldDue = false;
+      // MP-10/MP-11: a realm that carries Chapter II, the caves and Burger Land says so; on older SQL they stay shut online
+      const carried = realm.solo ? 2 : await realm.backend.rpc<number>("vm_content", {}).catch(() => 1);
+      if (disposed || !isCurrent()) return;
+      entryContent = typeof carried === "number" ? carried : 1;
       if (mem.x !== null && mem.z !== null) {
         const zone = savedZone(mem.zone ?? (mem.dungeon ? "castle" : "over"), !realm.solo);
         if (zone && !zones.has(zone)) {
@@ -10073,19 +10083,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null, eng: mpB() && !realm.solo ? new EngageQueue() : null, claims: mpB() && !realm.solo && room.stageA ? new ClaimQueue() : null, reported: new Set<string>(),
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,
-        content: realm.solo ? 2 : 1,
+        content: entryContent,
         mining: null,
       };
       const session = online;
       // MP-13 (veyrmarch.ff.mpB): ask for the strict boss reward rule (present for half the fight and contributing); the old rule otherwise
       if (mpB() && !realm.solo) void rpc("vm_boss_rules", {}).catch(() => {});
-      // MP-10: a realm that carries Chapter II says so; until then (or on older SQL) its roads stay shut online
-      if (!realm.solo) void realm.backend.rpc<number>("vm_content", {}).then((content) => {
-        if (online === session && typeof content === "number" && content > session.content) {
-          session.content = content;
-          push();
-        }
-      }).catch(() => {});
       // The hosted migration adds this capability probe. A local realm can
       // only answer functions in REALM_API. Keep its existing false default
       // when the probe is absent, without sending an unsupported request.

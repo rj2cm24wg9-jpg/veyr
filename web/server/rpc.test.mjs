@@ -3862,7 +3862,7 @@ test("MP-32 a new fight clears the immunity; solo and the API surface (MPT-26)",
 
 // ---- MP-10: Chapter II online
 test("MP-10 vm_content reports Chapter II from the seeded rows; content_version overrides it; the migration matches schema.sql and reruns", async () => {
-  assert.equal(await call("vm_content", {}), 2, "the seed carries the Wasteland, the Citadel, their roads, the Grave King and the bone gate rule");
+  assert.equal(await call("vm_content", {}), 3, "the seed carries Chapter II, the twelve caves and Burger Land with Stevie");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const mig = readFileSync(new URL("./migrations/MP-10_content.sql", import.meta.url), "utf8");
   const fn = mig.match(/create or replace function vm_content\(\)[\s\S]*?\n\$\$;/)[0];
@@ -3879,11 +3879,20 @@ test("MP-10 vm_content reports Chapter II from the seeded rows; content_version 
     const content = async () => (await pg.query("select vm_content() as n")).rows[0].n;
     assert.equal(await content(), 1, "the roads are missing: Chapter II stays shut");
     await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
-    assert.equal(await content(), 2, "seeded: Chapter II opens");
+    assert.equal(await content(), 3, "seeded: Chapter II, the caves and Burger Land open");
     await pg.exec(`insert into vm_config values ('content_version', '1') on conflict (key) do update set value = excluded.value`);
     assert.equal(await content(), 1, "the owner can shut it again without a deploy");
     await pg.exec(`delete from vm_config where key = 'content_version'`);
-    assert.equal(await content(), 2);
+    assert.equal(await content(), 3);
+    // MP-11: a realm seeded before the caves and Burger Land keeps them shut, and CAVES-01 with STEVIE-01 opens them
+    await pg.exec(`delete from vm_mine_defs where zone like 'cave\\_%'; delete from vm_mob_spawns where zone like 'cave\\_%';
+      delete from vm_portals where from_zone like 'cave\\_%' or to_zone like 'cave\\_%' or 'burger' in (from_zone, to_zone);
+      delete from vm_bosses where id = 'stevie'; delete from vm_zones where id like 'cave\\_%' or id = 'burger'`);
+    assert.equal(await content(), 2, "no caves, no Stevie: they stay shut online");
+    await pg.exec(readFileSync(new URL("./migrations/CAVES-01.sql", import.meta.url), "utf8"));
+    assert.equal(await content(), 2, "the caves alone are not enough while Burger Land is missing");
+    await pg.exec(readFileSync(new URL("./migrations/STEVIE-01.sql", import.meta.url), "utf8"));
+    assert.equal(await content(), 3);
   } finally {
     await pg.close();
   }

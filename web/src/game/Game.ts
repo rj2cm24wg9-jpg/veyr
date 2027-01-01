@@ -4946,7 +4946,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (!portalOpen(p)) {
-      if (p.flag === "citadel_gate" && mobByKey.get("wgc")?.alive === false) openSoloBoneGate();
+      if (p.flag === "citadel_gate" && mobByKey.get("wgc")?.alive === false) openBoneGate();
       if (p.edge) {
         if (simNow() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = simNow();
@@ -8559,7 +8559,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function applyLoot(r: LootJson, key: string, m?: Mob) {
     setItems(r.items);
-    if (key === "wgc") openSoloBoneGate();
+    if (key === "wgc") openBoneGate();
     if (r.dup) return;
     if (r.shared) questHint();
     lootDrops(r.drops, m);
@@ -8573,8 +8573,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  function openSoloBoneGate() {
-    if (online?.realm.solo && !worldFlags.citadel_gate) {
+  /** The Confessor is dead: ask the world to open the bone gate (shared worlds too; the realm checks he has fallen) */
+  function openBoneGate() {
+    if (online && !worldFlags.citadel_gate) {
       void worldFlag("citadel_gate").then(() => applyWorldFlag("citadel_gate")).catch(() => {});
     }
   }

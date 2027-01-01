@@ -1,0 +1,66 @@
+--- a/godot/hearthfen.gd
++++ b/godot/hearthfen.gd
+@@ -30,2 +30,11 @@
+ var chatting := false
++var comms
++
++# Called by the online host only after it authenticates this dedicated socket.
++func attach_chat(socket: WebSocketPeer, cid: String, names: Dictionary) -> bool:
++	if comms == null:
++		comms = preload("res://voice/VoiceRoom.gd").new()
++		add_child(comms)
++	return comms.attach(socket, cid, camera, names, chat)
++
+ var paused := false
+@@ -148,2 +157,4 @@
+ func _exit_tree():
++	if comms:
++		comms.stop()
+-	village.close()
++	village.close()
+@@ -158,2 +169,4 @@
+ func interrupt(reason: String):
++	if comms:
++		comms.stop()
+-	if village.speaker != "":
++	if village.speaker != "":
+@@ -173,2 +186,4 @@
+ func _unhandled_input(event: InputEvent):
++	if comms and comms.panel.visible:
++		return
+-	if event is InputEventJoypadButton or event is InputEventKey:
++	if event is InputEventJoypadButton or event is InputEventKey:
+@@ -212,4 +227,8 @@
+-	if paused and event.is_action_pressed("bag"):
++	if paused and event.is_action_pressed("bag"):
++		chat.hold(false)
++		if comms:
++			if comms.open():
++				return
++			chat.feedback = comms.failure
+-		chatting = true
++		chatting = true
+-		chat.hold(false)
+-		return
++		return
+--- a/godot/chat.gd
++++ b/godot/chat.gd
+@@ -7,3 +7,3 @@
+-
++
+-const STATES := ["off","requesting","ready","unsupported","denied","unavailable","interrupted"]
++const STATES := ["off","requesting","ready","listening","policy-blocked","no-input","device-busy","unsupported","denied","unavailable","interrupted"]
+ const QUICK := ["Meet at the quarry", "Need help", "Ready"]
+@@ -33,3 +33,3 @@
+ func request_join(consent: bool):
+-	if online and consent and status not in ["ready","requesting"]:
++	if online and consent and status not in ["ready","listening","requesting"]:
+-		status = "requesting"
++		status = "requesting"
+--- a/godot/release_web.py
++++ b/godot/release_web.py
+@@ -38,2 +38,4 @@
+     tag = f'<script src="content.js" data-release="{RELEASE}" data-version="{version}"></script>'
++    files[PREFIX + "proximity.js"] = (HERE / "build/proximity.js").read_bytes()
++    tag += '\n<script src="proximity.js"></script>'
+     files[entry] = page.replace(marker, tag + "\n" + marker).encode()
